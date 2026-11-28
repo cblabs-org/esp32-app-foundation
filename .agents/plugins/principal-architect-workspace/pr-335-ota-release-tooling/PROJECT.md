@@ -1,0 +1,67 @@
+---
+schema_version: 1
+charter:
+  pr_id: PR-335
+  programme_id: prog-ota-stabilisation
+  slug: pr-335-ota-release-tooling
+  title: 'feat(release,ota): consumer-ready deploy_release.py, hardware OTA test suite,
+    and documentation sync'
+  branch: feat/pr-335-ota-release-tooling
+  base_branch: feat/pr-334-ota-memory-headroom
+  depends_on:
+  - PR-334
+  allowed_modules:
+  - scripts/deploy_release.py
+  - scripts/generate_manifest.py
+  - scripts/tests/
+  - test/test_hardware/test_ota/
+  - docs/developer/ota-update-system.md
+  - docs/developer/security.md
+  - docs/developer/performance-guide.md
+  - CHANGELOG.md
+  required_skills:
+  - embedded-systems
+  - framework-expert
+  - pio-antigravity
+  verification_floor:
+  - python3 scripts/check_newlib_printf.py && pytest scripts/tests/ && python3 scripts/doc_lint.py
+    && python3 scripts/check_doc_cpp_samples.py && python3 scripts/run_web_tests.py
+  charter_locked: true
+  charter_hash: e45089d03c0cf4117fca9105f4a709c99032ef6cce2c7df8eb46f37ae8e474e6
+status: PLANNED
+approved_at: null
+github_pr: null
+work_orders: []
+---
+
+# PR-335 — feat(release,ota): consumer-ready deploy_release.py, hardware OTA test suite, and documentation sync
+
+## 1. PR Charter: Scope, Goals, & Non-Goals
+
+### Scope & Goals
+Complete consumer-ready release tooling (`#103` prerequisites), hardware OTA test coverage, and developer documentation alignment:
+1. **Consumer-Ready `scripts/deploy_release.py` & `scripts/generate_manifest.py`:**
+   - Add `--boards` CLI flag (auto-detecting `[platformio] default_envs` from `platformio.ini`, falling back to `esp32dev,esp32s3nano`) so consumers like Echenon (`ex3-waveshare-nano`) run `deploy_release.py` without code edits.
+   - Add `--security-version` CLI flag (auto-extracting `-DSECURITY_VERSION=N` from `platformio.ini`, falling back to `0`) and propagate `security_version` into manifest channel metadata.
+   - Replace external `sha256sum` dependency with Python `hashlib.sha256` and emit `size` (bytes) and `sha256` hex digest on every manifest board asset.
+   - Fix `preflight_gates()` vs `ensure_tag_on_head()` ordering and multi-tag HEAD resolution (`git tag --points-at HEAD` sorted deterministically).
+2. **Release Script Tests & Hardware OTA Test Suite:**
+   - Expand `scripts/tests/test_deploy_release.py` covering `--boards`, `platformio.ini` `default_envs` auto-detection, `--security-version` auto-extraction, `hashlib.sha256` + `size` manifest fields, multi-tag HEAD handling, and preflight ordering (ephemeral temp keys in pytest only).
+   - Update `test/test_hardware/test_ota/test_ota.cpp` for stabilized OTA contracts (`OTADownloadEngine`, `PROJECT_VER`, security version checks, manual upload reset behavior).
+3. **Documentation & Changelog Sync:**
+   - Update `docs/developer/ota-update-system.md`, `docs/developer/security.md`, `docs/developer/performance-guide.md`, and `CHANGELOG.md` (`[Unreleased]`) to reflect all APIs, `FrameworkConfig::otaReleaseNotesUrl`, two-step check, `#226` deferral veto + defaults, `#227` ring buffers, `#230` `OTA_PREPARING` / teardown, `#320` PROGMEM schemas, `#321` S3 PSRAM config, `PROJECT_VER` CMake injection, and `deploy_release.py` flags.
+   - Ensure `doc_lint.py` and `check_doc_cpp_samples.py` pass with zero errors.
+
+### Non-Goals
+- Do NOT execute `deploy_release.py` against any live releases repository or prompt for production signing passphrases (human action after bench review).
+- Do NOT modify `README.md`, `docs/design_specification.md`, or PR `#292` files.
+
+## 2. Architectural Requirements, Cross-PR Interfaces, & Required Skills/Tools
+
+- **Python CLI Safety:** All updates to `scripts/deploy_release.py` must be clean cross-platform Python (macOS/Linux, no GNU-only external tools like `sha256sum`) and preserve fail-closed signature/tag/floor validation.
+- **Hardware Verification:** If `/dev/cu.usbmodem101` is attached (`esp32s3nano`), execute final end-to-end bench verification on the stacked tip (`PR-335`), capturing fresh evidence (boot version match, DRAM/PSRAM telemetry, signed upload rejection/recovery, and rollback check if two OTA partitions are populated) without pushing tags or modifying `main`.
+- **Verification Floor:** `check_newlib_printf.py`, `pytest scripts/tests/`, `doc_lint.py`, `check_doc_cpp_samples.py`, and `run_web_tests.py` must all pass.
+
+## 3. Implementation Plan & Work Order Breakdown
+
+## 4. Outcome & Session Log
