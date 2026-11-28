@@ -5,7 +5,7 @@ pr_id: PR-332
 title: Fix manual upload 413/2 MiB limit, OTAManifest heap scope, manual upload lifecycle,
   publicKey.hpp, and PROJECT_VER propagation
 complexity: standard
-status: PENDING
+status: COMPLETED
 allowed_files:
 - CMakeLists.txt
 - sample-app/CMakeLists.txt
@@ -39,7 +39,33 @@ verification_command: python3 scripts/check_newlib_printf.py && python3 scripts/
 max_attempts: 5
 max_structural_failures: 2
 spec_hash: eabfc775107bdc408b3fd8db7f972ea9dab96f8dc6c933583a8bcf367c7a828a
-completion: null
+completion:
+  status: COMPLETED
+  attempt_num: 1
+  receipt_id: rcpt_36ea6b862a1e
+  commit_sha: ffc11152b3207a177cc731abbf9fdcf862a2705f
+  files_modified:
+  - CMakeLists.txt
+  - include/interfaces/IWebContributor.hpp
+  - modules/OTAUpdateManager/OTAUpdateManager.cpp
+  - modules/OTAUpdateManager/OTAUpdateManager.hpp
+  - modules/WebServer/WebServer.cpp
+  - sample-app/CMakeLists.txt
+  - scripts/generate_keys.sh
+  - scripts/inject_version.py
+  - template-app/CMakeLists.txt
+  - test/stubs/platform/Arduino.h
+  - test/stubs/platform/HTTPClient.h
+  - test/stubs/platform/Preferences.h
+  - test/stubs/platform/PsychicHttp.h
+  - test/stubs/platform/esp_app_format.h
+  - test/stubs/platform/esp_ota_ops.h
+  verification_summary: 'python3 scripts/check_newlib_printf.py && python3 scripts/lint_includes.py:
+    All include linting checks passed!'
+  out_of_scope_findings: []
+  escalation_request: null
+  decisions_made: []
+  dead_ends: []
 ---
 
 # WO-332.1 — Fix manual upload 413/2 MiB limit, OTAManifest heap scope, manual upload lifecycle, publicKey.hpp, and PROJECT_VER propagation

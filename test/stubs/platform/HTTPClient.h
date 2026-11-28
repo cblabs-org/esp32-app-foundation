@@ -20,21 +20,39 @@ inline void attach_ssl_certificate_bundle(sslclient_context* ssl_client, bool at
 
 class HTTPClient {
 public:
-    bool begin(WiFiClient& client, String url) { return true; }
-    bool begin(const String& url) { return true; }
-    void useHTTP10(bool use) {}
-    void setTimeout(int timeout) {}
-    void setFollowRedirects(int follow) {}
-    void setUserAgent(const char* userAgent) {}
-    void addHeader(const char* name, const char* value) {}
-    bool connected() { return false; }
-    int GET() { return 200; }
-    int POST(const String& payload) { return 200; }
-    int send(const String& method, const String& body) { return 200; }
-    String getLocation() { return ""; }
-    int getSize() { return 0; }
-    WiFiClient* getStreamPtr() { static WiFiClient c; return &c; }
+    bool begin(WiFiClient& client, String url) { (void)client; _lastUrl = url.c_str(); return _mockBeginSuccess; }
+    bool begin(const String& url) { _lastUrl = url.c_str(); return _mockBeginSuccess; }
+    void useHTTP10(bool use) { _lastUseHttp10 = use; }
+    void setTimeout(int timeout) { _lastTimeout = timeout; }
+    void setFollowRedirects(int follow) { _lastFollowRedirects = follow; }
+    void setUserAgent(const char* userAgent) { _lastUserAgent = userAgent ? userAgent : ""; }
+    void addHeader(const char* name, const char* value) { (void)name; (void)value; }
+    bool connected() { return _mockConnected; }
+    int GET() { return _mockGetCode; }
+    int POST(const String& payload) { (void)payload; return _mockGetCode; }
+    int send(const String& method, const String& body) { (void)method; (void)body; return _mockGetCode; }
+    String getLocation() { return String(_mockLocation); }
+    int getSize() { return _mockSize; }
+    WiFiClient* getStreamPtr() {
+        if (_mockStream != nullptr) return _mockStream;
+        static WiFiClient c;
+        return &c;
+    }
     void end() {}
+
+    // Mock configuration and inspection fields for native tests
+    bool _mockBeginSuccess = true;
+    int _mockGetCode = 200;
+    int _mockSize = 0;
+    bool _mockConnected = false;
+    std::string _mockLocation;
+    WiFiClient* _mockStream = nullptr;
+    std::string _lastUrl;
+    bool _lastUseHttp10 = false;
+    int _lastTimeout = 0;
+    int _lastFollowRedirects = 0;
+    std::string _lastUserAgent;
+
     // Private member stubs accessed by WeatherModule internal calls
     bool _use_ca_bundle = false;
     std::shared_ptr<sslclient_context> sslclient;

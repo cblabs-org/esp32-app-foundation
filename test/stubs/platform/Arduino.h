@@ -58,7 +58,13 @@ class __FlashStringHelper;
 #define STRING_STUB_DEFINED
 class String {
 public:
-    bool endsWith(const char* suffix) const { return false; }
+    bool endsWith(const char* suffix) const {
+        if (!suffix) return false;
+        size_t suffixLen = strlen(suffix);
+        if (suffixLen > _str.size()) return false;
+        return _str.compare(_str.size() - suffixLen, suffixLen, suffix) == 0;
+    }
+    bool endsWith(const String& suffix) const { return endsWith(suffix.c_str()); }
 public:
     String() {}
     String(const char* s) : _str(s ? s : "") {}

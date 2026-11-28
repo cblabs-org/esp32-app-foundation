@@ -316,6 +316,36 @@ public:
      */
     const char* getApiPrefix() const override { return "/api/ota"; }
 
+    /**
+     * @brief Return the exact streaming upload path for body-size middleware exemption.
+     * @return "/api/ota/upload"
+     */
+    const char* getUploadPath() const override { return "/api/ota/upload"; }
+
+    /**
+     * @brief PsychicHttp multipart upload handler for POST /api/ota/upload.
+     *
+     * Invoked per-chunk by PsychicHttp. Accumulates firmware bytes through
+     * MbedTLSSignatureVerifier::update() and collects the signature field bytes
+     * into _uploadSigBuf. Streams firmware directly into flash via Update.
+     *
+     * @param request  Incoming HTTP request context.
+     * @param filename Multipart field name ("firmware" or "signature").
+     * @param index    Byte offset of this chunk within the field.
+     * @param data     Pointer to chunk data.
+     * @param len      Number of bytes in this chunk.
+     * @param final    True when this is the last chunk for this field.
+     */
+    esp_err_t handleSignedUpload(PsychicRequest* request,
+                            const String& filename,
+                            uint64_t index, uint8_t* data, size_t len, bool final);
+
+    /**
+     * @brief Verify signature and finalise OTA after all multipart fields received.
+     * @param response  The response object to send the result on.
+     */
+    esp_err_t finaliseSignedUpload(PsychicResponse* response);
+
     // -------------------------------------------------------------------------
     // IConfigurable Interface
     // -------------------------------------------------------------------------
@@ -403,6 +433,13 @@ private:
     size_t   _uploadSigLen   = 0;        ///< Number of valid bytes in _uploadSigBuf
     size_t   _uploadBinSize  = 0;        ///< Total firmware bytes received so far
     bool     _uploadAborted  = false;    ///< Set true when a security check fails mid-upload
+    bool     _uploadInProgress = false;  ///< True while a manual upload session is active
+    bool     _uploadConflict = false;    ///< True when an upload is rejected due to concurrent OTA
+    bool     _uploadUpdateStarted = false; ///< True after Update.begin() succeeds for current upload
+    uint16_t _uploadHttpError = 500;     ///< HTTP status code to return on aborted upload
+    const char* _uploadErrorMsg = nullptr; ///< Human-readable error message for aborted upload
+    uint32_t _uploadLastChunkMs = 0;     ///< Timestamp (millis) of most recent upload chunk
+    size_t   _uploadLastReportedBytes = 0; ///< Last _uploadBinSize at which progress was published
     MbedTLSSignatureVerifier* _uploadVerifier = nullptr; ///< Heap-allocated per upload, freed after use
 
     // -------------------------------------------------------------------------
@@ -496,31 +533,6 @@ private:
      * @return true on success, false on failure (error state set internally).
      */
     bool fetchAndVerifyManifest_(OTAManifest& manifest);
-
-    /**
-     * @brief PsychicHttp multipart upload handler for POST /api/ota/upload.
-     *
-     * Invoked per-chunk by ESPAsyncWebServer. Accumulates firmware bytes
-     * through MbedTLSSignatureVerifier::update() and collects the signature
-     * field bytes into uploadSigBuf_. On the final chunk, calls verify()
-     * before writing to flash with the Update library.
-     *
-     * @param request  Incoming HTTP request context.
-     * @param filename Multipart field name ("firmware" or "signature").
-     * @param index    Byte offset of this chunk within the field.
-     * @param data     Pointer to chunk data.
-     * @param len      Number of bytes in this chunk.
-     * @param final    True when this is the last chunk for this field.
-     */
-    esp_err_t handleSignedUpload(PsychicRequest* request,
-                            const String& filename,
-                            uint64_t index, uint8_t* data, size_t len, bool final);
-
-    /**
-     * @brief Verify signature and finalise OTA after all multipart fields received.
-     * @param response  The response object to send the result on.
-     */
-    esp_err_t finaliseSignedUpload(PsychicResponse* response);
 };
 
 #endif // WITH_OTA

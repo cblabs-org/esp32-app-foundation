@@ -296,6 +296,26 @@ void OTAUpdateManager::begin(Application& app) {
  *   (time() > 1 000 000) and an active Wi-Fi connection.
  */
 void OTAUpdateManager::tick(uint32_t currentMillis) {
+    // --- Guard against stalled manual uploads (30s without chunks) ---
+    if (_uploadInProgress && (currentMillis - _uploadLastChunkMs) >= 30000u) {
+        ESP_LOGE(TAG, "Upload timed out after 30s without chunks — aborting");
+        if (_uploadUpdateStarted) {
+            Update.abort();
+            _uploadUpdateStarted = false;
+        }
+        delete _uploadVerifier;
+        _uploadVerifier = nullptr;
+        _uploadSigLen = 0;
+        memset(_uploadSigBuf, 0, sizeof(_uploadSigBuf));
+        _uploadInProgress = false;
+        _uploadAborted = false;
+        _state = OTAState::Error;
+        _lastOtaError = "Upload timed out";
+        publishProgress(0.0f, _lastOtaError, true, false);
+        AUDIT("ota", "manual_upload_failed", nullptr, _lastOtaError);
+        return;
+    }
+
     if (!_autoCheck || _state != OTAState::Idle) return;
 
     // Gate: do not attempt any network operation until Wi-Fi is confirmed up.
@@ -499,92 +519,124 @@ void OTAUpdateManager::performUpdateTask() {
         return;
     }
 
-    // --- Step 1: Fetch, verify, and parse the manifest ---
+    // --- Step 1-4: Fetch, verify, and parse manifest in a short-lived heap scope ---
+    // OTAManifest is ~10.2 KB; keeping it out of performUpdateTask()'s 16 KB
+    // DRAM stack frame avoids stack overflow before TLS and Update.write().
+    struct ResolvedOtaAsset {
+        char     channelVersion[kMaxVersionTagLen];
+        uint32_t securityVersion;
+        char     board[kMaxBoardIdLen];
+        char     firmwareUrl[kMaxUrlLen];
+        char     signatureUrl[kMaxUrlLen];
+        uint32_t size;
+        char     sha256[kMaxSha256Len];
+    };
+
     _lastCheckTimer.reset(millis());
     ESP_LOGI(TAG, "Fetching manifest — channel: '%s', local: %s", _channel, BUILD_VERSION);
 
-    OTAManifest manifest{};
-    if (!fetchAndVerifyManifest_(manifest)) {
-        // fetchAndVerifyManifest_ already sets _state, _lastOtaError, and
-        // publishes a progress event on failure.
-        if (!_silentCheck) {
-            // Error state already set by fetchAndVerifyManifest_
-        } else {
-            // Silent check: suppress error modal, return to idle
-            _state = OTAState::Idle;
-            _lastOtaError = nullptr;
+    ResolvedOtaAsset resolved{};
+    {
+        std::unique_ptr<OTAManifest> manifest(new (std::nothrow) OTAManifest{});
+        if (!manifest) {
+            ESP_LOGE(TAG, "Failed to allocate OTAManifest on heap");
+            _state = OTAState::Error;
+            _lastOtaError = "Manifest allocation failed";
+            publishProgress(0.0f, _lastOtaError, true, false);
+            _silentCheck = false;
+            return;
         }
-        _silentCheck = false;
-        return;
-    }
 
-    // --- Step 2: Channel lookup — direct, no risk-floor scanning ---
-    // The deploy script (WO4) ensures each channel entry in the manifest
-    // already contains the best available version for that risk floor.
-    const OTAChannel* channel = findChannel(manifest, _channel);
-    if (channel == nullptr) {
-        ESP_LOGW(TAG, "Channel '%s' not found in manifest (channels=%d) — no update for this channel",
-                 _channel, manifest.channelCount);
-        // Fail-closed: if the manifest doesn't contain our channel, do not
-        // attempt any update. This is not an error — it just means no release
-        // has been published for this channel yet.
-        if (!_silentCheck) {
-            // Not an error condition — just no update available
-        }
-        _state = OTAState::Idle;
-        _silentCheck = false;
-        return;
-    }
-
-    ESP_LOGI(TAG, "Channel '%s' found — manifest version: %s, securityVersion: %u",
-             _channel, channel->version, (unsigned)channel->securityVersion);
-
-    // --- Step 3: SemVer comparison — only proceed if remote > local ---
-    FirmwareVersion local = { VERSION_MAJOR, VERSION_MINOR, VERSION_PATCH,
-                              static_cast<Channel>(VERSION_CHANNEL), VERSION_PRE_NUM };
-    FirmwareVersion remote = parseVersionTag(channel->version);
-
-    if (!(remote > local)) {
-        // Check for implicit downgrade: channel changed since last check
-        // e.g., switched from beta to stable — allow "downgrade" to the latest stable
-        if (strcmp(_channel, _lastCheckedChannel) != 0 && _lastCheckedChannel[0] != '\0') {
-            ESP_LOGI(TAG, "Channel changed ('%s' → '%s') — allowing implicit version change",
-                     _lastCheckedChannel, _channel);
-            strlcpy(_lastCheckedChannel, _channel, sizeof(_lastCheckedChannel));
-            if (_configManager != nullptr) {
-                _configManager->saveModuleConfig(static_cast<IConfigurable*>(this));
+        if (!fetchAndVerifyManifest_(*manifest)) {
+            // fetchAndVerifyManifest_ already sets _state, _lastOtaError, and
+            // publishes a progress event on failure.
+            if (!_silentCheck) {
+                // Error state already set by fetchAndVerifyManifest_
+            } else {
+                // Silent check: suppress error modal, return to idle
+                _state = OTAState::Idle;
+                _lastOtaError = nullptr;
             }
-            // Fall through to download — channel switch is an implicit update
-        } else {
-            ESP_LOGI(TAG, "No update needed — local %s is current or newer than remote %s (channel='%s')",
-                     BUILD_VERSION, channel->version, _channel);
-            strlcpy(_lastCheckedChannel, _channel, sizeof(_lastCheckedChannel));
+            _silentCheck = false;
+            return;
+        }
+
+        // --- Step 2: Channel lookup — direct, no risk-floor scanning ---
+        // The deploy script (WO4) ensures each channel entry in the manifest
+        // already contains the best available version for that risk floor.
+        const OTAChannel* channel = findChannel(*manifest, _channel);
+        if (channel == nullptr) {
+            ESP_LOGW(TAG, "Channel '%s' not found in manifest (channels=%d) — no update for this channel",
+                     _channel, manifest->channelCount);
+            // Fail-closed: if the manifest doesn't contain our channel, do not
+            // attempt any update. This is not an error — it just means no release
+            // has been published for this channel yet.
+            if (!_silentCheck) {
+                // Not an error condition — just no update available
+            }
             _state = OTAState::Idle;
             _silentCheck = false;
             return;
         }
-    } else {
-        ESP_LOGI(TAG, "Update available: %s > %s (channel='%s') — proceeding",
-                 channel->version, BUILD_VERSION, _channel);
-    }
 
-    // Update lastCheckedChannel
-    strlcpy(_lastCheckedChannel, _channel, sizeof(_lastCheckedChannel));
+        ESP_LOGI(TAG, "Channel '%s' found — manifest version: %s, securityVersion: %u",
+                 _channel, channel->version, (unsigned)channel->securityVersion);
 
-    // --- Step 4: Board asset lookup ---
-    const OTAAsset* asset = findAssetForBoard(*channel, BOARD_ID);
-    if (asset == nullptr) {
-        ESP_LOGE(TAG, "No asset for board '%s' in channel '%s' (assets=%d)",
-                 BOARD_ID, _channel, channel->assetCount);
-        publishProgress(0.0f, "No firmware for this board", true, false);
-        _state = OTAState::Error;
-        _lastOtaError = "No firmware asset for this board in manifest";
-        _silentCheck = false;
-        return;
+        // --- Step 3: SemVer comparison — only proceed if remote > local ---
+        FirmwareVersion local = { VERSION_MAJOR, VERSION_MINOR, VERSION_PATCH,
+                                  static_cast<Channel>(VERSION_CHANNEL), VERSION_PRE_NUM };
+        FirmwareVersion remote = parseVersionTag(channel->version);
+
+        if (!(remote > local)) {
+            // Check for implicit downgrade: channel changed since last check
+            // e.g., switched from beta to stable — allow "downgrade" to the latest stable
+            if (strcmp(_channel, _lastCheckedChannel) != 0 && _lastCheckedChannel[0] != '\0') {
+                ESP_LOGI(TAG, "Channel changed ('%s' → '%s') — allowing implicit version change",
+                         _lastCheckedChannel, _channel);
+                strlcpy(_lastCheckedChannel, _channel, sizeof(_lastCheckedChannel));
+                if (_configManager != nullptr) {
+                    _configManager->saveModuleConfig(static_cast<IConfigurable*>(this));
+                }
+                // Fall through to download — channel switch is an implicit update
+            } else {
+                ESP_LOGI(TAG, "No update needed — local %s is current or newer than remote %s (channel='%s')",
+                         BUILD_VERSION, channel->version, _channel);
+                strlcpy(_lastCheckedChannel, _channel, sizeof(_lastCheckedChannel));
+                _state = OTAState::Idle;
+                _silentCheck = false;
+                return;
+            }
+        } else {
+            ESP_LOGI(TAG, "Update available: %s > %s (channel='%s') — proceeding",
+                     channel->version, BUILD_VERSION, _channel);
+        }
+
+        // Update lastCheckedChannel
+        strlcpy(_lastCheckedChannel, _channel, sizeof(_lastCheckedChannel));
+
+        // --- Step 4: Board asset lookup ---
+        const OTAAsset* asset = findAssetForBoard(*channel, BOARD_ID);
+        if (asset == nullptr) {
+            ESP_LOGE(TAG, "No asset for board '%s' in channel '%s' (assets=%d)",
+                     BOARD_ID, _channel, channel->assetCount);
+            publishProgress(0.0f, "No firmware for this board", true, false);
+            _state = OTAState::Error;
+            _lastOtaError = "No firmware asset for this board in manifest";
+            _silentCheck = false;
+            return;
+        }
+
+        strlcpy(resolved.channelVersion, channel->version, sizeof(resolved.channelVersion));
+        resolved.securityVersion = channel->securityVersion;
+        strlcpy(resolved.board, asset->board, sizeof(resolved.board));
+        strlcpy(resolved.firmwareUrl, asset->firmwareUrl, sizeof(resolved.firmwareUrl));
+        strlcpy(resolved.signatureUrl, asset->signatureUrl, sizeof(resolved.signatureUrl));
+        resolved.size = asset->size;
+        strlcpy(resolved.sha256, asset->sha256, sizeof(resolved.sha256));
     }
 
     ESP_LOGI(TAG, "Asset resolved — board: '%s', firmware: %s, signature: %s, size: %u",
-             asset->board, asset->firmwareUrl, asset->signatureUrl, (unsigned)asset->size);
+             resolved.board, resolved.firmwareUrl, resolved.signatureUrl, (unsigned)resolved.size);
 
     // Only now transition to Downloading — a download will actually happen
     _state = OTAState::Downloading;
@@ -656,8 +708,8 @@ void OTAUpdateManager::performUpdateTask() {
     size_t sigLen = 0;
     std::string token = cfg.otaToken ? cfg.otaToken : "";
 
-    if (asset->signatureUrl[0] != '\0') {
-        std::string sigUrlStr(asset->signatureUrl);
+    if (resolved.signatureUrl[0] != '\0') {
+        std::string sigUrlStr(resolved.signatureUrl);
         sigLen = engine.fetchSignature(*client, sigUrlStr, token, sigBuf, sizeof(sigBuf));
         if (sigLen == 0 && cfg.otaPublicKey != nullptr) {
             ESP_LOGE(TAG, "SECURITY ABORT: Signature fetch returned 0 bytes — refusing update");
@@ -680,13 +732,13 @@ void OTAUpdateManager::performUpdateTask() {
 
     // --- Step 10: Download and flash firmware using manifest asset URL ---
     // Set expected version for pre-flash binary validation safety gate.
-    // channel->version contains the SemVer string (e.g. "v0.0.11-dev.14")
+    // resolved.channelVersion contains the SemVer string (e.g. "v0.0.11-dev.14")
     // from the signed manifest. The engine strips the leading 'v' and
     // compares against the esp_app_desc_t.version field in the first chunk
     // of the downloaded binary before any flash writes occur.
-    engine.setExpectedVersion(channel->version);
+    engine.setExpectedVersion(resolved.channelVersion);
 
-    std::string binUrlStr(asset->firmwareUrl);
+    std::string binUrlStr(resolved.firmwareUrl);
 
     // Register with TWDT only for the download phase — the progress callback
     // feeds the watchdog every ~4KB. All prior phases (manifest, signature)
@@ -1184,6 +1236,32 @@ esp_err_t OTAUpdateManager::handleSignedUpload(PsychicRequest* request,
     }
     const FrameworkConfig& cfg = *_config;
 
+    // --- Concurrency guard & session initialization at start of new upload ---
+    if (!_uploadInProgress && !_uploadConflict && index == 0) {
+        if (_state != OTAState::Idle && _state != OTAState::Error) {
+            ESP_LOGW(TAG, "Upload rejected: OTA already in progress (state=%u)", (unsigned)_state);
+            _uploadConflict = true;
+            return ESP_OK;
+        }
+        _uploadInProgress        = true;
+        _uploadConflict          = false;
+        _uploadAborted           = false;
+        _uploadUpdateStarted     = false;
+        _uploadHttpError         = 500;
+        _uploadErrorMsg          = nullptr;
+        _uploadBinSize           = 0;
+        _uploadSigLen            = 0;
+        memset(_uploadSigBuf, 0, sizeof(_uploadSigBuf));
+        _uploadLastReportedBytes = 0;
+        _uploadLastChunkMs       = millis();
+    }
+
+    if (_uploadConflict) {
+        return ESP_OK; // Drain rejected request cleanly so finaliseSignedUpload returns HTTP 409
+    }
+
+    _uploadLastChunkMs = millis();
+
     // --- Identify field by file extension ---
     // NOTE: PsychicHTTP's MultipartProcessor passes the actual filename from
     // Content-Disposition (e.g. "firmware-esp32dev.bin"), NOT the form field
@@ -1193,13 +1271,19 @@ esp_err_t OTAUpdateManager::handleSignedUpload(PsychicRequest* request,
 
     // ---- Signature field: collect bytes into _uploadSigBuf ----
     if (isSigField) {
+        if (_uploadAborted) {
+            return ESP_OK; // Already aborted — drain silently
+        }
         if (index == 0) {
             _uploadSigLen = 0;
+            memset(_uploadSigBuf, 0, sizeof(_uploadSigBuf));
             ESP_LOGI(TAG, "Upload: receiving signature file '%s'", filename.c_str());
         }
         size_t space = sizeof(_uploadSigBuf) - _uploadSigLen;
         size_t toCopy = (len < space) ? len : space;
-        memcpy(_uploadSigBuf + _uploadSigLen, data, toCopy);
+        if (toCopy > 0 && data != nullptr) {
+            memcpy(_uploadSigBuf + _uploadSigLen, data, toCopy);
+        }
         _uploadSigLen += toCopy;
         if (final) {
             ESP_LOGI(TAG, "Upload: signature received — %u bytes", (unsigned)_uploadSigLen);
@@ -1213,14 +1297,30 @@ esp_err_t OTAUpdateManager::handleSignedUpload(PsychicRequest* request,
         return ESP_OK;
     }
 
-    if (_uploadAborted) return ESP_FAIL; // Already failed — drain remaining chunks silently
-
-    // --- First chunk: reset state and initialise verifier ---
+    // CRITICAL ORDERING: reset _uploadAborted at index == 0 BEFORE checking it,
+    // so a previously failed upload does not permanently brick subsequent uploads.
     if (index == 0) {
-        _uploadAborted  = false;
-        _uploadBinSize  = 0;
+        _uploadAborted           = false;
+        _uploadBinSize           = 0;
+        _uploadLastReportedBytes = 0;
+    }
 
+    if (_uploadAborted) {
+        return ESP_OK; // Already failed — drain remaining chunks cleanly
+    }
+
+    // --- First chunk: lifecycle transition, security checks, and flash begin ---
+    if (index == 0) {
         ESP_LOGI(TAG, "Upload: receiving firmware '%s'", filename.c_str());
+
+        if (_uploadUpdateStarted) {
+            Update.abort();
+            _uploadUpdateStarted = false;
+        }
+
+        _state = OTAState::Downloading;
+        _lastOtaError = nullptr;
+        publishProgress(0.0f, "Uploading firmware...", false, false);
 
         // Clean up any previous verifier
         delete _uploadVerifier;
@@ -1229,8 +1329,13 @@ esp_err_t OTAUpdateManager::handleSignedUpload(PsychicRequest* request,
 #ifndef OTA_ALLOW_UNSIGNED
         if (cfg.otaPublicKey == nullptr) {
             ESP_LOGE(TAG, "Upload SECURITY ABORT: otaPublicKey missing and unsigned OTA is disabled");
-            _uploadAborted = true;
-            return ESP_FAIL;
+            _uploadAborted   = true;
+            _uploadHttpError = 400;
+            _uploadErrorMsg  = "OTA public key not configured";
+            _state           = OTAState::Error;
+            _lastOtaError    = _uploadErrorMsg;
+            publishProgress(0.0f, _lastOtaError, true, false);
+            return ESP_OK;
         }
 #else
         if (cfg.otaPublicKey == nullptr) {
@@ -1244,52 +1349,101 @@ esp_err_t OTAUpdateManager::handleSignedUpload(PsychicRequest* request,
             if (!_uploadVerifier || !_uploadVerifier->begin(cfg.otaPublicKey)) {
                 ESP_LOGE(TAG, "Upload: verifier init failed");
                 delete _uploadVerifier;
-                _uploadVerifier = nullptr;
-                _uploadAborted  = true;
-                return ESP_FAIL;
+                _uploadVerifier  = nullptr;
+                _uploadAborted   = true;
+                _uploadHttpError = 500;
+                _uploadErrorMsg  = "Verifier initialization failed";
+                _state           = OTAState::Error;
+                _lastOtaError    = _uploadErrorMsg;
+                publishProgress(0.0f, _lastOtaError, true, false);
+                return ESP_OK;
             }
             ESP_LOGI(TAG, "Upload: signature verifier initialized");
         }
 
         // Validate ESP32 binary magic byte
-        if (len > 0 && data[0] != 0xE9) {
+        if (len > 0 && data != nullptr && data[0] != 0xE9) {
             ESP_LOGE(TAG, "Upload: invalid binary header 0x%02X (expected 0xE9)", data[0]);
-            _uploadAborted = true;
-            return ESP_FAIL;
+            delete _uploadVerifier;
+            _uploadVerifier  = nullptr;
+            _uploadSigLen    = 0;
+            memset(_uploadSigBuf, 0, sizeof(_uploadSigBuf));
+            _uploadAborted   = true;
+            _uploadHttpError = 400;
+            _uploadErrorMsg  = "Invalid firmware binary header (expected 0xE9)";
+            _state           = OTAState::Error;
+            _lastOtaError    = _uploadErrorMsg;
+            publishProgress(0.0f, _lastOtaError, true, false);
+            return ESP_OK;
         }
 
-        // Begin the flash update — size is unknown at this point so use OTA_SIZE_UNKNOWN
+        // Begin the flash update — size is unknown at this point so use UPDATE_SIZE_UNKNOWN
         // Ensure no screenshots or other deep stack jobs are mid-flight.
         DeepStackExecutor::awaitAllIdle();
 
         if (!Update.begin(UPDATE_SIZE_UNKNOWN)) {
             ESP_LOGE(TAG, "Upload: Update.begin() failed");
-            _uploadAborted = true;
-            return ESP_FAIL;
+            delete _uploadVerifier;
+            _uploadVerifier  = nullptr;
+            _uploadSigLen    = 0;
+            memset(_uploadSigBuf, 0, sizeof(_uploadSigBuf));
+            _uploadAborted   = true;
+            _uploadHttpError = 500;
+            _uploadErrorMsg  = "Update.begin() failed";
+            _state           = OTAState::Error;
+            _lastOtaError    = _uploadErrorMsg;
+            publishProgress(0.0f, _lastOtaError, true, false);
+            return ESP_OK;
         }
 
+        _uploadUpdateStarted = true;
         ESP_LOGI(TAG, "Upload: flash write started (OTA partition ready)");
     }
 
     // --- Accumulate firmware bytes into verifier and flash ---
-    if (_uploadVerifier != nullptr) {
-        _uploadVerifier->update(data, len);
-    }
+    if (len > 0 && data != nullptr) {
+        if (_uploadVerifier != nullptr) {
+            _uploadVerifier->update(data, len);
+        }
 
-    if (Update.write(data, len) != len) {
-        ESP_LOGE(TAG, "Upload: flash write failed at offset %u",
-                 (unsigned)_uploadBinSize);
-        Update.abort();
-        _uploadAborted = true;
-        delete _uploadVerifier;
-        _uploadVerifier = nullptr;
-        return ESP_FAIL;
+        if (Update.write(data, len) != len) {
+            ESP_LOGE(TAG, "Upload: flash write failed at offset %u",
+                     (unsigned)_uploadBinSize);
+            Update.abort();
+            _uploadUpdateStarted = false;
+            delete _uploadVerifier;
+            _uploadVerifier  = nullptr;
+            _uploadSigLen    = 0;
+            memset(_uploadSigBuf, 0, sizeof(_uploadSigBuf));
+            _uploadAborted   = true;
+            _uploadHttpError = 500;
+            _uploadErrorMsg  = "Flash write failed";
+            _state           = OTAState::Error;
+            _lastOtaError    = _uploadErrorMsg;
+            publishProgress(0.0f, _lastOtaError, true, false);
+            return ESP_OK;
+        }
     }
 
     _uploadBinSize += len;
 
+    // Publish progress every >= 64 KB so UI and displays track upload progress
+    if ((_uploadBinSize - _uploadLastReportedBytes) >= 65536u) {
+        _uploadLastReportedBytes = _uploadBinSize;
+        float p = 0.0f;
+        if (request != nullptr) {
+            size_t total = request->contentLength();
+            if (total > 0) {
+                p = static_cast<float>(_uploadBinSize) / static_cast<float>(total);
+                if (p < 0.0f) p = 0.0f;
+                if (p > 0.95f) p = 0.95f;
+            }
+        }
+        publishProgress(p, "Uploading firmware...", false, false);
+    }
+
     // Log progress every 128 KB
-    if ((_uploadBinSize % (128 * 1024)) < len) {
+    if (len > 0 && (_uploadBinSize % (128 * 1024)) < len) {
         ESP_LOGI(TAG, "Upload: %u KB written to flash", (unsigned)(_uploadBinSize / 1024));
     }
 
@@ -1312,25 +1466,77 @@ esp_err_t OTAUpdateManager::handleSignedUpload(PsychicRequest* request,
  * are available before we attempt verification.
  *
  * @param response  The PsychicResponse to send the result on.
- * @return ESP_OK on success, ESP_FAIL on any error.
+ * @return ESP_OK on success or 409 conflict flush, ESP_FAIL on upload error.
  */
 esp_err_t OTAUpdateManager::finaliseSignedUpload(PsychicResponse* response) {
+    if (_config == nullptr) {
+        ESP_LOGE(TAG, "Upload: module not initialized (begin() not called)");
+        if (response != nullptr) {
+            response->send(500, "application/json",
+                           "{\"status\":\"error\",\"msg\":\"OTA module not initialized\"}");
+        }
+        return ESP_FAIL;
+    }
+
+    if (_uploadConflict) {
+        _uploadConflict = false;
+        if (response != nullptr) {
+            response->send(409, "application/json",
+                           "{\"status\":\"error\",\"msg\":\"OTA update already in progress\"}");
+        }
+        return ESP_OK;
+    }
+
+    auto cleanupUpload = [this](bool abortUpdate) {
+        if (abortUpdate && _uploadUpdateStarted) {
+            Update.abort();
+        }
+        _uploadUpdateStarted = false;
+        delete _uploadVerifier;
+        _uploadVerifier = nullptr;
+        _uploadSigLen = 0;
+        memset(_uploadSigBuf, 0, sizeof(_uploadSigBuf));
+        _uploadInProgress = false;
+    };
+
     // If the upload was already aborted during chunk processing, report it
     if (_uploadAborted) {
         ESP_LOGE(TAG, "Upload: finalisation skipped — upload was aborted during transfer");
-        Update.abort();
-        delete _uploadVerifier;
-        _uploadVerifier = nullptr;
-        response->send(500, "application/json",
-                      "{\"status\":\"error\",\"msg\":\"Upload failed during transfer — check serial log\"}");
+        uint16_t errCode = (_uploadHttpError != 0) ? _uploadHttpError : 500;
+        const char* errMsg = (_uploadErrorMsg != nullptr)
+            ? _uploadErrorMsg
+            : "Upload failed during transfer";
+        cleanupUpload(true);
+        _state = OTAState::Error;
+        if (_lastOtaError == nullptr) {
+            _lastOtaError = errMsg;
+        }
+        if (!_progressEvent.complete || _progressEvent.success) {
+            publishProgress(0.0f, _lastOtaError, true, false);
+        }
+        AUDIT("ota", "manual_upload_failed", nullptr, _lastOtaError);
+        _uploadAborted   = false;
+        _uploadHttpError = 500;
+        _uploadErrorMsg  = nullptr;
+        if (response != nullptr) {
+            char body[192];
+            snprintf(body, sizeof(body), "{\"status\":\"error\",\"msg\":\"%s\"}", errMsg);
+            response->send(errCode, "application/json", body);
+        }
         return ESP_FAIL;
     }
 
     // No firmware received at all
     if (_uploadBinSize == 0) {
         ESP_LOGE(TAG, "Upload: no firmware data received");
-        response->send(400, "application/json",
-                      "{\"status\":\"error\",\"msg\":\"No firmware binary received\"}");
+        cleanupUpload(true);
+        _state = OTAState::Error;
+        _lastOtaError = "No firmware binary received";
+        publishProgress(0.0f, _lastOtaError, true, false);
+        if (response != nullptr) {
+            response->send(400, "application/json",
+                           "{\"status\":\"error\",\"msg\":\"No firmware binary received\"}");
+        }
         return ESP_FAIL;
     }
 
@@ -1340,25 +1546,34 @@ esp_err_t OTAUpdateManager::finaliseSignedUpload(PsychicResponse* response) {
     if (cfg.otaPublicKey != nullptr) {
         if (_uploadSigLen == 0) {
             ESP_LOGE(TAG, "Upload: SECURITY ABORT — no signature provided");
-            Update.abort();
-            delete _uploadVerifier;
-            _uploadVerifier = nullptr;
-            response->send(400, "application/json",
-                          "{\"status\":\"error\",\"msg\":\"Signature file required — upload both .bin and .sig\"}");
+            cleanupUpload(true);
+            _state = OTAState::Error;
+            _lastOtaError = "Signature file required";
+            publishProgress(0.0f, _lastOtaError, true, false);
+            AUDIT("ota", "manual_upload_failed", nullptr, _lastOtaError);
+            if (response != nullptr) {
+                response->send(400, "application/json",
+                               "{\"status\":\"error\",\"msg\":\"Signature file required — upload both .bin and .sig\"}");
+            }
             return ESP_FAIL;
         }
 
+        _state = OTAState::Verifying;
         ESP_LOGI(TAG, "Upload: verifying RSA-2048 signature (%u sig bytes, %u firmware bytes)...",
                  (unsigned)_uploadSigLen, (unsigned)_uploadBinSize);
 
         if (_uploadVerifier == nullptr ||
             !_uploadVerifier->verify(_uploadSigBuf, _uploadSigLen)) {
             ESP_LOGE(TAG, "Upload: RSA-2048 verification FAILED — firmware rejected");
-            Update.abort();
-            delete _uploadVerifier;
-            _uploadVerifier = nullptr;
-            response->send(403, "application/json",
-                          "{\"status\":\"error\",\"msg\":\"Signature verification failed — firmware rejected\"}");
+            cleanupUpload(true);
+            _state = OTAState::Error;
+            _lastOtaError = "Signature verification failed";
+            publishProgress(0.0f, _lastOtaError, true, false);
+            AUDIT("ota", "manual_upload_failed", nullptr, _lastOtaError);
+            if (response != nullptr) {
+                response->send(403, "application/json",
+                               "{\"status\":\"error\",\"msg\":\"Signature verification failed — firmware rejected\"}");
+            }
             return ESP_FAIL;
         }
 
@@ -1367,18 +1582,37 @@ esp_err_t OTAUpdateManager::finaliseSignedUpload(PsychicResponse* response) {
         ESP_LOGW(TAG, "Upload: no public key configured — signature check SKIPPED");
     }
 
-    delete _uploadVerifier;
-    _uploadVerifier = nullptr;
+    if (_configManager != nullptr) {
+        _configManager->getManifest().snapshotActiveToPrevious();
+        _configManager->getManifest().save();
+    }
 
     if (!Update.end(true /* set boot partition */)) {
         ESP_LOGE(TAG, "Upload: Update.end() failed — firmware not applied");
-        response->send(500, "application/json",
-                      "{\"status\":\"error\",\"msg\":\"Update finalisation failed\"}");
+        cleanupUpload(false);
+        _state = OTAState::Error;
+        _lastOtaError = "Update finalisation failed";
+        publishProgress(0.0f, _lastOtaError, true, false);
+        AUDIT("ota", "manual_upload_failed", nullptr, _lastOtaError);
+        if (response != nullptr) {
+            response->send(500, "application/json",
+                           "{\"status\":\"error\",\"msg\":\"Update finalisation failed\"}");
+        }
         return ESP_FAIL;
     }
 
+    cleanupUpload(false);
+    _state = OTAState::Complete;
+    publishProgress(1.0f, "Update complete — rebooting...", true, true);
     ESP_LOGI(TAG, "Upload: firmware flashed successfully — rebooting in 500ms");
-    response->send(200, "application/json", "{\"status\":\"ok\",\"msg\":\"Firmware verified and flashed — rebooting\"}");
+    AUDIT_SYNC("ota", "manual_upload_complete", nullptr, "rebooting");
+    if (_preRebootHook) {
+        _preRebootHook(_preRebootHookCtx);
+    }
+    if (response != nullptr) {
+        response->send(200, "application/json",
+                       "{\"status\":\"ok\",\"msg\":\"Firmware verified and flashed — rebooting\"}");
+    }
     delay(500);
     ESP.restart();
     return ESP_OK; // unreachable but keeps compiler happy
@@ -1428,6 +1662,12 @@ void OTAUpdateManager::registerRoutes(PsychicHttpServer& server) {
                     response->send(200, "application/json", "{\"status\":\"ok\"}");
                     return ESP_OK;
                 } else if (strcmp(action, "checkGithub") == 0) {
+                    if (this->_uploadInProgress ||
+                        (this->_state != OTAState::Idle && this->_state != OTAState::Error)) {
+                        response->send(409, "application/json",
+                                       "{\"status\":\"error\",\"msg\":\"OTA update already in progress\"}");
+                        return ESP_OK;
+                    }
                     ESP_LOGI(TAG, "GitHub OTA check triggered via API");
                     if (this->_state == OTAState::Error) {
                         this->_state = OTAState::Idle;

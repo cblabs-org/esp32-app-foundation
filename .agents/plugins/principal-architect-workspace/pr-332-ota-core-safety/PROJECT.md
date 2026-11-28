@@ -52,9 +52,9 @@ work_orders:
   title: Fix manual upload 413/2 MiB limit, OTAManifest heap scope, manual upload
     lifecycle, publicKey.hpp, and PROJECT_VER propagation
   complexity: standard
-  status: PENDING
-  attempts: 0
-  commit_sha: null
+  status: COMPLETED
+  attempts: 1
+  commit_sha: ffc11152b3207a177cc731abbf9fdcf862a2705f
 - id: WO-332.2
   slug: wo2-engine-security-channel-ui
   title: Harden OTADownloadEngine, anti-rollback, rollback, ota_signature, releaseNotesUrl,
