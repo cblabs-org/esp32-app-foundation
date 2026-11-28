@@ -43,10 +43,34 @@ charter:
     && python3 scripts/check_doc_cpp_samples.py && python3 scripts/run_web_tests.py
   charter_locked: true
   charter_hash: cdb134b1e16e8dd0d5f6d0f15b90381fe750039fbc40cf67d4ed85c7e892241c
-status: PLANNED
-approved_at: null
+status: APPROVED
+approved_at: '2026-11-28T23:50:07.752009Z'
 github_pr: null
-work_orders: []
+work_orders:
+- id: WO-332.1
+  slug: wo1-upload-version-keys-stack
+  title: Fix manual upload 413/2 MiB limit, OTAManifest heap scope, manual upload
+    lifecycle, publicKey.hpp, and PROJECT_VER propagation
+  complexity: standard
+  status: PENDING
+  attempts: 0
+  commit_sha: null
+- id: WO-332.2
+  slug: wo2-engine-security-channel-ui
+  title: Harden OTADownloadEngine, anti-rollback, rollback, ota_signature, releaseNotesUrl,
+    and ota.js
+  complexity: standard
+  status: PENDING
+  attempts: 0
+  commit_sha: null
+- id: WO-332.3
+  slug: wo3-tests-and-docs
+  title: Add comprehensive unit tests, pytest suite, Playwright tests, and developer
+    docs for PR-332
+  complexity: standard
+  status: PENDING
+  attempts: 0
+  commit_sha: null
 ---
 
 # PR-332 — fix(ota): core correctness, manual upload lifecycle, PROJECT_VER injection, and security hardening
@@ -93,5 +117,28 @@ Stabilise the core OTA subsystem, fix all P0 blockers preventing manual upload a
 - **Verification Requirements:** Every change must be covered by native GoogleTests (`test_otaUpdateManager`, `test_ota_fail_closed`, `test_ota_download_engine`, `test_ota_manifest`, `test_webServer`), pytest (`scripts/tests/`), Playwright (`test/web/tests/ota.spec.ts`), `check_newlib_printf.py`, `doc_lint.py`, `check_doc_cpp_samples.py`, and an inspected `pio_build(environment="esp32s3nano")` `.bin` verifying `esp_app_desc_t.version == BUILD_VERSION`.
 
 ## 3. Implementation Plan & Work Order Breakdown
+
+`PR-332` is decomposed into three sequential single-writer Work Orders on `feat/pr-332-ota-core-safety` (base `main`):
+
+| WO ID | Slug | Title | Complexity | Dependencies |
+| --- | --- | --- | --- | --- |
+| `WO-332.1` | `wo1-upload-version-keys-stack` | Fix manual upload 413/2 MiB limit, OTAManifest heap scope, manual upload lifecycle, publicKey.hpp, and PROJECT_VER propagation | `standard` | Charter locked |
+| `WO-332.2` | `wo2-engine-security-channel-ui` | Harden OTADownloadEngine, anti-rollback, rollback, ota_signature, releaseNotesUrl, and ota.js | `standard` | `WO-332.1` |
+| `WO-332.3` | `wo3-tests-and-docs` | Add comprehensive unit tests, pytest suite, Playwright tests, and developer docs for PR-332 | `standard` | `WO-332.2` |
+
+### Sequencing & Architectural Notes
+1. **`WO-332.1` (P0 Manual Upload, Stack Safety, Public Key RODATA, & `PROJECT_VER` Propagation):**
+   - `include/interfaces/IWebContributor.hpp` & `modules/WebServer/WebServer.cpp`: Add `getUploadPath()`/`getMaxUploadSize()` on `IWebContributor`; dynamically size `maxUploadSize` from `ESP.getFreeSketchSpace()` (capped at 4 MiB); exempt exact streaming upload route `/api/ota/upload` from the 4096 B JSON cap while keeping 4096 B on `/api/ota`, `/api/ota/check`, `/api/ota/rollback`, `/api/ota/upload/sig`.
+   - `modules/OTAUpdateManager/`: Move `OTAManifest` (~10.2 KB) in `performUpdateTask()` into a short-lived `std::unique_ptr<OTAManifest>` heap scope copied into a compact `ResolvedOtaAsset`; fix `_uploadAborted` reset before check at `index == 0` and clear `_uploadSigLen`/`_uploadSigBuf`; integrate manual upload into the full OTA lifecycle (HTTP 409 concurrency guard, `OTAState::Downloading`, `ota.progress` events, `ConfigManifest::snapshotActiveToPrevious()`, `AUDIT_SYNC`, `_preRebootHook`, HTTP 200 + 500 ms flush before `ESP.restart()`, fail-closed `Update.abort()` + `OTAState::Error`).
+   - `include/publicKey.hpp` & `scripts/generate_keys.sh`: Make `public_key_pem` `const` in `.rodata` and null-terminated (`0x00`), and update `scripts/generate_keys.sh` accordingly.
+   - `scripts/inject_version.py` & `CMakeLists.txt` (`root`, `sample-app`, `template-app`): Emit `.pio/ota_project_ver.cmake` (`set(PROJECT_VER "...")`) and conditionally include it before `project.cmake`; fix fallback channel `15 -> 3`; guard `Import("env")` for pytest.
+   - `test/stubs/platform/`: Align native stubs (`Arduino.h` `String::endsWith`, `PsychicHttp.h` `maxUploadSize`, `esp_app_format.h` 24+8 byte headers, `esp_ota_ops.h`, `Preferences.h` `getUInt`/`putUInt`).
+2. **`WO-332.2` (P1 Download Engine, Security Hardening, Channel Persistence `#104`, & Portal UI):**
+   - `modules/OTAUpdateManager/OTAUpdateManager.cpp`: Harden `downloadRawFile_()` (`useHTTP10(true)`, explicit timeout, `User-Agent`, full read loop rejecting partial reads, remove invalid `esp_task_wdt_reset()`).
+   - `lib/OTADownloadEngine/`: Fix `millis()` rollover arithmetic (`(millis() - start) < timeout`), buffer `>= 288 B` before Gate 3 check, enforce `asset->size` and `asset->sha256` (`OTAError::SizeMismatch`, `OTAError::Sha256Mismatch`).
+   - `OTAUpdateManager` security & `#104`: Persist `_lastCheckedChannel` on confirmed up-to-date and post-verification completions (never before downgrade download succeeds); validate `setChannel()` against `{"stable","beta","rc","dev"}`; enforce `SECURITY_VERSION` anti-rollback pre-flash and in `checkSecurityVersion()` (fail-closed -> `rollbackFirmware()`); harden `rollbackFirmware()` with bootable partition check, `_preRebootHook`, `AUDIT_SYNC`, and 500 ms flush; fix `ota_signature` precondition (`Cause::NotConfigured` when `otaPublicKey == nullptr` and `!OTA_ALLOW_UNSIGNED`).
+   - `FrameworkConfig::otaReleaseNotesUrl` + `Application.cpp` + `WebServer` + `OTAUpdateManager` + `modules/OTAUpdateManager/web/ota.js`: Wire `otaReleaseNotesUrl`, expose `release_notes_url` in `GET /api/ota` / `status` / `/api/system`, render link in `ota.js` only when configured, add `rc` option, fix `sys.ota_running_partition || sys.partition || '?'`, inspect `heap_max_alloc` accurately without false PSRAM claim, and HTML-escape `ota.lastError`.
+3. **`WO-332.3` (Comprehensive Native GoogleTests, Pytest, Playwright, & Documentation):**
+   - Expand `test_webServer`, `test_otaUpdateManager`, `test_ota_fail_closed`, `test_ota_download_engine`, `test_ota_manifest`, add `scripts/tests/test_inject_version.py`, update/expand `test/web/tests/ota.spec.ts`, and update `docs/developer/ota-update-system.md` and `docs/developer/security.md`.
 
 ## 4. Outcome & Session Log
