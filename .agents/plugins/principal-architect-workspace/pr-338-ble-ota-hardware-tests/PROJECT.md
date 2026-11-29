@@ -31,7 +31,7 @@ charter:
     && python3 scripts/check_doc_cpp_samples.py && python3 scripts/run_web_tests.py
   charter_locked: true
   charter_hash: 0c174632aca60f9d5a14475f60acfb849091660611d5da3824c666a1090b471a
-status: AUDIT_APPROVED
+status: GRADUATED
 approved_at: '2026-11-29T21:58:53.446751Z'
 github_pr: null
 work_orders:
@@ -98,3 +98,16 @@ PR-338 is decomposed into two sequential Work Orders within the locked Part I Ch
    - Run the full hardware test matrix on `/dev/cu.usbmodem101` (`test_hardware/test_ota` and `test_hardware/test_ble_ota` on both `esp32s3nano_ble` and `esp32s3nano_ble_ota`), `gitleaks`, and the verification floor.
 
 ## 4. Outcome & Session Log
+
+<!-- pa:graduation-summary start -->
+### Graduation Summary (`PR-338` / `pr-338-ble-ota-hardware-tests` — `GRADUATED`)
+
+- **Completed Date:** 2026-11-29
+- **Graduation Mode:** `builtin`
+- **Latest Audit:** Round 1 — `APPROVED` (`2561178192e1`)
+
+| WO-ID | Status | Attempts | Commit SHA |
+|---|---|---|---|
+| WO-338.1 | COMPLETED | 1 | `df91c717d030` |
+| WO-338.2 | COMPLETED | 2 | `91bc31d3f43d` |
+<!-- pa:graduation-summary end -->
