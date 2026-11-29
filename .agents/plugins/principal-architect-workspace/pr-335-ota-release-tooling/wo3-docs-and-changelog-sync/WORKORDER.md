@@ -86,4 +86,41 @@ Populate `## [Unreleased]` with clean Keep-a-Changelog subsections (`Added`, `Ch
 ---
 
 ## Completion Report
-<!-- Populated by Tier 3 Engineer upon completion -->
+
+### Summary of Changes
+Synchronized the OTA, security, and performance developer documentation and `CHANGELOG.md` (`## [Unreleased]`) across `PR-332`–`PR-335`, verified directly against the committed implementation:
+
+1. **[docs/developer/ota-update-system.md](../../../../docs/developer/ota-update-system.md):**
+   - Updated §1, §4.1, §4.2, §7.2, §8.1, §11.1–§11.2, and §17 to reflect the git-managed `manifest.json` workflow (`raw.githubusercontent.com/<owner>/<repo>/main/manifest.json` + `--releases-dir`), `.github/workflows/ci.yml`, `scripts/deploy_release.py` `--boards` (`[platformio] default_envs` auto-detection, fallback `esp32dev,esp32s3nano`), `--security-version` (`-DSECURITY_VERSION=N` auto-extraction, fallback `0`), Python `hashlib.sha256` (no `sha256sum`), asset `size`/`sha256` emission, `preflight_gates()` / `ensure_tag_on_head()` ordering, and deterministic multi-tag `HEAD` resolution (`git tag --points-at HEAD`).
+   - Updated §3.2 to document `OTAManifest` heap allocation (`std::unique_ptr<OTAManifest>(new (std::nothrow) OTAManifest{})`) inside `performUpdateTask()`, `FrameworkSecureClient` (`OTA_CA_BUNDLE` + `useDefaultCertBundle()`), 288-byte `esp_app_desc_t.version` + `PROJECT_VER` Gate 3 validation, `isTimeoutElapsed()` rollover-safe timeouts, and `SizeMismatch` / `Sha256Mismatch` checks; removed stale `GithubClient` / `manifest-latest` references from active flow descriptions.
+   - Added `POST /api/ota/upload` and **Manual Signed Upload** in §12 documenting `IWebContributor::getUploadPath()` / `getMaxUploadSize()` partition-aware dynamic sizing (`min(ESP.getFreeSketchSpace() + 4096, 4 MiB)`), fail-closed `otaPublicKey` check unless `OTA_ALLOW_UNSIGNED`, `0xE9` magic validation, `DeepStackExecutor::awaitAllIdle()` + `OTA_PREPARING`, streaming SHA-256/RSA verification, and clean `_uploadAborted` / `OTAState::Error` reset on retry (`index == 0`).
+
+2. **[docs/developer/security.md](../../../../docs/developer/security.md):**
+   - Replaced the stale `GithubClient` reference in §7 with `FrameworkSecureClient` (`setCACert(OTA_CA_BUNDLE)` for OTA manifests/signatures with `useDefaultCertBundle()` fallback, and `FrameworkSecureClient::useDefaultCertBundle()` for OTA firmware downloads and `DataManager` / `IDataSource` external HTTPS calls).
+   - Documented Gate 3 (`scripts/inject_version.py` `.pio/ota_project_ver.cmake` `PROJECT_VER` injection + 288-byte `esp_app_desc_t.version` check) plus manifest `size` (`SizeMismatch`) and streaming SHA-256 (`Sha256Mismatch`) verification in `OTADownloadEngine`.
+   - Documented `deploy_release.py --security-version` propagation in Anti-Rollback Protection and `IWebContributor::getUploadPath()` / `getMaxUploadSize()` + clean retry reset in Upload Security.
+
+3. **[docs/developer/performance-guide.md](../../../../docs/developer/performance-guide.md):**
+   - Replaced the stale §4 line 261 claim (`GithubClient` + `setInsecure()`) and updated §4 table row `CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_DEFAULT_NONE=y` to match `OTA_CA_BUNDLE` + `FrameworkSecureClient::useDefaultCertBundle()`.
+   - Fixed Newlib-nano format specifiers in §3 (`logHeapStatus()`: `%zu` → `%u` + `static_cast<unsigned>(...)`) and §9 (`%lld` → `%u` + `static_cast<unsigned>(elapsed)`).
+   - Verified `#320` (`MCPToolRegistry` / `MCPServer`) and `#321` (`sdkconfig.defaults` PSRAM offload + `Application::_reportHeap()` + `DEFAULT_WORKER_STACK_SIZE` / `BOARD_HTTP_STACK_SIZE` / `OTA_TASK_STACK_BYTES`) symbols and values against the codebase.
+
+4. **[CHANGELOG.md](../../../../CHANGELOG.md):**
+   - Populated `## [Unreleased]` with Keep-a-Changelog subsections (`Added`, `Changed`, `Fixed`, `Performance`, `Security`) covering all deliverables across `PR-332`, `PR-333`, `PR-334`, and `PR-335`.
+
+### Modified Files
+- `docs/developer/ota-update-system.md`
+- `docs/developer/security.md`
+- `docs/developer/performance-guide.md`
+- `CHANGELOG.md`
+
+### Verification Results
+- `python3 scripts/check_newlib_printf.py && pytest scripts/tests/ && python3 scripts/doc_lint.py && python3 scripts/check_doc_cpp_samples.py && python3 scripts/run_web_tests.py`: exited `0` (`check_newlib_printf`: 0 violations; `pytest`: 220 passed; `doc_lint`: 0 errors; `check_doc_cpp_samples`: 36 files, 51 contracts passed, 42 samples passed, 131 skipped, 0 failed; `run_web_tests`: 103 passed).
+- `python3 scripts/check_doc_cpp_samples.py --verbose docs/developer/ota-update-system.md docs/developer/security.md docs/developer/performance-guide.md`: exited `0` (23 blocks scanned: 5 contracts passed, 2 samples passed, 16 skipped, 0 failed).
+
+### Decisions Made (`decisions_made`)
+- Updated `docs/developer/ota-update-system.md` manifest URL examples from the superseded `manifest-latest` release tag to the git-managed `raw.githubusercontent.com/<owner>/<repo>/main/manifest.json` URL emitted by `scripts/deploy_release.py` so every section matches the actual release script behavior.
+- Fixed `%lld` in `docs/developer/performance-guide.md` §9 alongside `%zu` in §3 (`logHeapStatus()`) so all C++ profiling snippets follow Newlib-nano `CONFIG_NEWLIB_NANO_FORMAT=y`.
+
+### Dead Ends (`dead_ends`)
+- None.
