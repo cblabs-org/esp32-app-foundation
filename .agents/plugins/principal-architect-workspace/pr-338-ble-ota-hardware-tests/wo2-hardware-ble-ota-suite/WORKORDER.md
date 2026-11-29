@@ -5,7 +5,7 @@ pr_id: PR-338
 title: Add hardware BLE+OTA coexistence, PSRAM flash-safety, and FullTeardown Unity
   suite
 complexity: standard
-status: PENDING
+status: COMPLETED
 allowed_files:
 - test/test_hardware/test_ble_ota/test_ble_ota.cpp
 forbidden_files:
@@ -25,7 +25,21 @@ verification_command: python3 scripts/check_newlib_printf.py && pytest scripts/t
 max_attempts: 5
 max_structural_failures: 2
 spec_hash: 9d806028d07b30d0cdde915ef415b94bb242241ee74e207c9990c8aff2aadcb1
-completion: null
+completion:
+  status: COMPLETED
+  attempt_num: 2
+  receipt_id: null
+  commit_sha: null
+  files_modified:
+  - test/test_hardware/test_ble_ota/test_ble_ota.cpp
+  verification_summary: 'Hardware matrix PASSED on /dev/cu.usbmodem101: esp32s3nano_ble test_ota (5/5), esp32s3nano_ble_ota test_ota (7/7), esp32s3nano_ble test_ble_ota (3/3), esp32s3nano_ble_ota test_ble_ota (4/4, FullTeardown reclaimed 49548 B DRAM); live esp32s3nano_ble_ota flashed + 35s serial heartbeat (free_heap=8481379B, dram=112919B, dram_min=80240B); gitleaks 0 leaks; 220 pytest passed'
+  out_of_scope_findings:
+  - modules/EventBus/EventBus.hpp (#ifdef UNIT_TEST) causes 12B ABI mismatch with pio test on ESP_PLATFORM; guarded cleanly inside test_ble_ota.cpp (#undef UNIT_TEST on ESP_PLATFORM)
+  escalation_request: null
+  decisions_made:
+  - Guarded ESP_PLATFORM + UNIT_TEST inside test_ble_ota.cpp before framework headers to match modules/ EventBus ABI without modifying out-of-charter modules/EventBus/.
+  - Included test_ble_pause_resume_without_ota under #else so esp32s3nano_ble executes 3/3 cleanly.
+  dead_ends: []
 ---
 
 # WO-338.2 — Add hardware BLE+OTA coexistence, PSRAM flash-safety, and FullTeardown Unity suite
@@ -112,3 +126,42 @@ Create `test/test_hardware/test_ble_ota/test_ble_ota.cpp`:
 ---
 
 ## Completion Report
+
+### Summary of Changes
+Created `test/test_hardware/test_ble_ota/test_ble_ota.cpp` with CB Labs Apache-2.0 file header, Newlib-nano `%u` + `static_cast<unsigned>(...)` formatting, `#include "sdkconfig.h"` before checking `CONFIG_*` macros, test-only RSA-2048 public key PEM + precomputed signature (zero private keys/secrets), and live `Application` + `BLEManager` + `OTAUpdateManager` tests:
+1. `test_ble_stack_operational_and_advertising`: verifies `app.begin(config)` + LittleFS mount, Kconfig flags (`CONFIG_BT_ENABLED=1`, `CONFIG_BT_NIMBLE_ENABLED=1`, `CONFIG_BT_NIMBLE_MEM_ALLOC_MODE_INTERNAL=1`, `CONFIG_ESP_COEX_SW_COEXIST_ENABLE=1`, `CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP=1`, `CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=1`), `BLEManager::State::Active` & `isAdvertising() == true` under `AppState::Configuring` via RAM-only `applyConfig({"enabled": true, "advertiseInConfiguring": true})`, `esp_app_get_description()->version == BUILD_VERSION`, and DRAM/PSRAM headroom.
+2. `test_ble_active_ota_crypto_manifest_and_littlefs_safety`: exercises hardware `MbedTLSSignatureVerifier` (valid, tampered payload, flipped signature), heap-allocated `OTAManifest` v2 parsing, and 3 LittleFS write/flush/read-back/remove cycles while NimBLE is active & advertising.
+3. `test_ble_ota_pause_resume_and_progress_burst` (`#ifdef WITH_OTA`): exercises `OTAUpdateManager` contracts (`isValidChannel`, `checkSecurityVersion`, `setDeferralCheck`, `setDefaultAutoCheck`, `setDefaultCheckOnBoot`, `applyDefaults`), `BLEOtaMode::Pause`, `OTA_PREPARING(true)` + 16-event `OTA_PROGRESS` burst via real `EventBus` (zero dropped events, `DataManager::isOtaPaused() == true`, `State::Paused`), abort/resume (`State::Active`, `isOtaPaused() == false`), and admin-pause protection.
+4. `test_ble_ota_full_teardown_reclaims_dram` (`#ifdef WITH_OTA`, run last): triggers `BLEOtaMode::FullTeardown` (`threshold = 0`), verifies `State::Disabled` & `isOtaBtMemReleased() == true`, asserts >20 KB DRAM reclaimed (`49548` B reclaimed), verifies safe no-op `resume()`, and runs post-teardown RSA-2048 + LittleFS checks.
+5. `test_ble_pause_resume_without_ota` (`#ifndef WITH_OTA`): verifies `pause("admin")` -> `State::Paused` -> `resume()` -> `State::Active` on `esp32s3nano_ble`.
+
+### Modified / Created Files
+- `test/test_hardware/test_ble_ota/test_ble_ota.cpp` (new)
+
+### Hardware `pio_test` Results (`/dev/cu.usbmodem101`)
+1. `esp32s3nano_ble` — `test_hardware/test_ota`: **PASSED** (`5 test cases: 5 succeeded in 00:00:35.795`, image `487415` B; log `.pio-mcp-workspace/logs/test/test-2026-11-29T22-49-06-677Z-17990009.log`; note: test 1 `test_ota_project_ver_matches_build_version` ran during the initial 2s USB CDC host re-attach window; all 7/7 printed on `esp32s3nano_ble_ota`).
+2. `esp32s3nano_ble_ota` — `test_hardware/test_ota`: **PASSED** (`7 test cases: 7 succeeded in 00:01:03.238`, image `702503` B; log `.pio-mcp-workspace/logs/test/test-2026-11-29T22-49-46-721Z-7ead2a9b.log`).
+3. `esp32s3nano_ble` — `test_hardware/test_ble_ota`: **PASSED** (`3 test cases: 3 succeeded in 00:00:44.829`, image `1593884` B; log `.pio-mcp-workspace/logs/test/test-2026-11-29T22-50-53-285Z-161c5126.log`).
+4. `esp32s3nano_ble_ota` — `test_hardware/test_ble_ota`: **PASSED** (`4 test cases: 4 succeeded in 00:00:42.685`, image `1673528` B; log `.pio-mcp-workspace/logs/test/test-2026-11-29T22-51-41-357Z-d21fb551.log`; verbose run `4 Tests 0 Failures 0 Ignored` in `00:00:35.713`, log `.pio-mcp-workspace/logs/test/test-2026-11-29T22-53-17-050Z-7416515b.log`).
+
+### Live DRAM / PSRAM Measurements (`esp32s3nano_ble_ota`, `test_ble_ota`)
+- Pre-BLE `Application: Heap report`: `free: 8607155 B`, `min-free: 8572188 B`, `dram_free: 221031 B`, `dram_max_block: 139264 B`, `psram_free: 8386124 B`
+- Operational BLE active & advertising: `app_desc.version=1.0.0-beta.5 BUILD_VERSION=1.0.0-beta.5`, `operational DRAM free=153935 largest_block=81920 min_free=121808 PSRAM free=8386124`
+- `FullTeardown`: `DRAM before=155535 (largest=77824) -> DRAM after=205083 (largest=77824)`, **reclaimed = `49548` bytes** (`> 20480` B threshold), `PSRAM before=8386124 after=8386124`.
+
+### Live `esp32s3nano_ble_ota` Flash & >35s Serial Heartbeat Telemetry
+- `pio_build(esp32s3nano_ble_ota)`: `RAM: 71252 B | Flash: 1784371 B` (`.pio-mcp-workspace/logs/build/build-2026-11-29T22-53-57-626Z-8a34ac8d.log`)
+- `pio_flash(esp32s3nano_ble_ota, /dev/cu.usbmodem101)`: `Wrote 1784768 bytes (1195603 compressed)` (`.pio-mcp-workspace/logs/upload/upload-2026-11-29T22-55-53-890Z-ea45dd6e.log`)
+- `pio_serial_monitor` capture (`.pio-mcp-workspace/logs/serial/a3a10fad-d69e-4ce0-99dc-f6bc30dd749c.log`, 188 lines):
+  - `I (90836) Application: ♥ uptime=90s  free_heap=8481379B  dram=112919B  dram_min=80240B`
+  - `I (120836) Application: ♥ uptime=120s  free_heap=8481379B  dram=112919B  dram_min=80240B`
+  - `I (150850) Application: ♥ uptime=150s  free_heap=8481379B  dram=112919B  dram_min=80240B`
+
+### Offline Verification
+- `gitleaks detect --no-git -s test/test_hardware/test_ble_ota`: `0` leaks (`21.05 KB`)
+- `python3 scripts/check_newlib_printf.py`: `OK (0 violations)`
+- `pytest scripts/tests/`: `220 passed in 2.25s`
+- `python3 scripts/doc_lint.py`: exit `0`
+
+### Out-of-Scope Findings
+- PlatformIO's `pio test` injects `-DUNIT_TEST` only into `test/` translation units, not `modules/`. `modules/EventBus/EventBus.hpp` (lines 27, 123, 136) gates `_dispatchDepth`, `_needsCleanup`, and `_unitMutex` on `#ifdef UNIT_TEST` rather than `#if defined(UNIT_TEST) && !defined(ESP_PLATFORM)`, creating a 12-byte ABI mismatch with `Application.cpp`. Guarded cleanly inside `test/test_hardware/test_ble_ota/test_ble_ota.cpp` (`#if defined(ESP_PLATFORM) && defined(UNIT_TEST) / #undef UNIT_TEST / #endif`) without modifying out-of-charter `modules/EventBus/`.
