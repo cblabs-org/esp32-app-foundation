@@ -97,4 +97,31 @@ Replace the obsolete `localManager.beginUpdate(1024, ...)` placeholder test with
 ---
 
 ## Completion Report
-<!-- Populated by Tier 3 Engineer upon completion -->
+
+### Summary of Changes
+Replaced the obsolete `localManager.beginUpdate(1024, ...)` placeholder in `test/test_hardware/test_ota/test_ota.cpp` with a hardware Unity suite aligned to the stabilized OTA contracts (`PR-332`–`PR-334`):
+
+1. **`test_ota_project_ver_matches_build_version`:** Validates `esp_app_get_description()` (`magic_word == ESP_APP_DESC_MAGIC_WORD`), verifies `desc->version` matches `BUILD_VERSION` (`1.0.0-beta.5`) via `inject_version.py` / `CMakeLists.txt` `PROJECT_VER`, and asserts `SECURITY_VERSION >= 1`.
+2. **`test_ota_partitions_available`:** Verifies `esp_ota_get_running_partition()` (`app0` at `0x010000`) and `esp_ota_get_next_update_partition(nullptr)` (`app1` at `0x410000`, size `4194304`) are non-null, distinct `ESP_PARTITION_TYPE_APP` slots.
+3. **`test_ota_download_engine_contracts`:** Validates `OTADownloadEngine` initial state (`OTAError::None`, default `"ESP32-http-Update"` User-Agent), `setDeviceIdentity()`, `setExpectedSize`/`Sha256`/`Version`, uint32 rollover `isTimeoutElapsed(0xFFFFFF00u, 0x00000100u, 512u/513u)`, `compareSha256Hex()` (lower/upper/malformed/null), and `validateAppDescVersion()` (short `< 288` buffer fail-closed, valid header match with/without `'v'`, and `OTAError::BinaryVersionMismatch`).
+4. **`test_ota_manifest_heap_allocation_and_parse`:** Asserts `sizeof(OTAManifest) > 8192` (`10216` bytes), heap-allocates via `std::unique_ptr<OTAManifest>(new (std::nothrow) OTAManifest{})`, parses a multi-channel (`stable` + `rc`) v2 manifest JSON, and verifies `findChannel(*manifest, "rc")` and `findAssetForBoard(*rcCh, BOARD_ID)` resolve exact `securityVersion`, `size` (`912384`), and `sha256`.
+5. **`test_ota_mbedtls_verifier_hardware`:** Exercises real hardware `MbedTLSSignatureVerifier` SHA-256 + RSA-2048 PKCS#1 v1.5 verification using an embedded test-only RSA-2048 **PUBLIC** key PEM and precomputed signature bytes (ephemeral private key generated in `tmp/` and deleted immediately; `gitleaks` reports 0 leaks). Verifies `begin(nullptr)` and `begin("not-a-pem")` fail closed, valid payload/signature passes, and both tampered payload and flipped-bit signature fail closed.
+6. **`test_ota_dram_and_psram_headroom`:** Confirms internal DRAM (`free=353003`, `largest_block=253952`) exceeds `32768` / `16384` thresholds and `BOARD_HAS_PSRAM` SPIRAM (`free=8386192`) is > 0, using Newlib-nano `%u` + `static_cast<unsigned>` formatting.
+7. **`test_ota_update_manager_contracts` (`#ifdef WITH_OTA`):** Guarded for environments defining `-DWITH_OTA` (`isValidChannel`, `OTAState::Idle`, `checkSecurityVersion()`, `applyDefaults()`).
+
+### Modified Files
+- `test/test_hardware/test_ota/test_ota.cpp`
+
+### Verification Results
+- **Hardware Unity (`pio_test`, `environment="esp32s3nano"`, `filter="test_hardware/test_ota"`, `port="/dev/cu.usbmodem101"`):** `6 test cases: 6 succeeded in 00:00:38.785` (`app_desc.version=1.0.0-beta.5 == BUILD_VERSION`, `SECURITY_VERSION=1`, `running=app0 (0x010000)`, `next=app1 (0x410000, size=4194304)`, `sizeof(OTAManifest)=10216`, `DRAM free=353003`, `largest_block=253952`, `PSRAM free=8386192`).
+- **Native GoogleTest (`pio_test`, `environment="native"`, `filter="test_unit/test_ota*"`):** `101 test cases: 101 succeeded in 00:00:10.572` across `test_otaUpdateManager`, `test_ota_fail_closed`, `test_ota_download_engine`, `test_ota_channel`, `test_ota_manifest`, and `test_ota_verifier`.
+- **`verification_command`:** Exited `0` (`check_newlib_printf`: OK 0 violations; `pytest scripts/tests/`: 220 passed in 2.37s; `doc_lint.py`: passed; `check_doc_cpp_samples.py`: 51 contracts + 42 samples passed, 0 failed; `run_web_tests.py`: 103 passed).
+- **`gitleaks detect --config .gitleaks.toml --no-git --source test/test_hardware/test_ota`:** `no leaks found`.
+
+### Decisions Made (`decisions_made`)
+- Used separate scoped `MbedTLSSignatureVerifier` instances per sub-case (invalid PEM, valid verify, tampered payload, flipped signature) rather than calling `begin()` twice on one instance, avoiding mbedTLS `mbedtls_md_setup()` re-initialization on an already-setup context.
+- Added `fflush(stdout); Serial.flush(); delay(50);` in `setUp()` so Unity's `:PASS\n` output over USB CDC (`ARDUINO_USB_CDC_ON_BOOT=1`) flushes completely before `ESP_LOGE` lines in the next test execute.
+
+### Dead Ends (`dead_ends`)
+- Initial hardware test run without `fflush(stdout); Serial.flush(); delay(50);` in `setUp()` interleaved `ESP_LOGE` from `MbedTLSSignatureVerifier::begin(nullptr)` onto the `test_ota_manifest_heap_allocation_and_parse:PASS` line (`:PASSE (2620)...`), causing PlatformIO's test summary parser to count 5 instead of 6 cases despite Unity reporting 6/6; fixed by flushing in `setUp()`.
+- Passing comma-separated patterns in `pio_test(filter="a,b,c,d")` matched `0 test cases`; PlatformIO `-f` requires a single glob pattern (`test_unit/test_ota*`), which executed all 6 native OTA suites (101 cases).
