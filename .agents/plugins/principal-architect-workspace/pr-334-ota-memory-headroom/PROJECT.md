@@ -56,7 +56,7 @@ work_orders:
   complexity: architect
   status: COMPLETED
   attempts: 2
-  commit_sha: 2ef8e44280df8f3205623ad1919f5ed0dc65115c
+  commit_sha: 36aa9cf062d8ca3ee060f9e9a2165c95c3608365
 - id: WO-334.2
   slug: wo2-psram-offload-and-ota-unload
   title: ESP32-S3 PSRAM TLS/lwIP offload (#321) and OTA_PREPARING unload/teardown

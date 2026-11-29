@@ -48,12 +48,15 @@ completion:
   status: COMPLETED
   attempt_num: 2
   receipt_id: rcpt_61c6f859a44b
-  commit_sha: 2ef8e44280df8f3205623ad1919f5ed0dc65115c
+  commit_sha: 36aa9cf062d8ca3ee060f9e9a2165c95c3608365
   files_modified:
   - include/interfaces/IMCPContributor.hpp
   - lib/DisplayServiceHelper/DisplayServiceHelper.cpp
   - modules/AuditModule/AuditModule.cpp
   - modules/BLEManager/BLEManager.cpp
+  - modules/ButtonModule/ButtonModule.cpp
+  - modules/ConfigManager/ConfigManager.cpp
+  - modules/EncoderModule/EncoderModule.cpp
   - modules/HomeAssistant/HomeAssistant.cpp
   - modules/KeyManager/KeyManager.cpp
   - modules/LVGLDisplay/LVGLDisplay.cpp
@@ -63,6 +66,7 @@ completion:
   - modules/MCPServer/MCPToolRegistry.cpp
   - modules/MCPServer/MCPToolRegistry.hpp
   - modules/OTAUpdateManager/OTAUpdateManager.cpp
+  - modules/WifiManager/WifiManager.cpp
   - test/stubs/platform/Arduino.h
   - test/test_unit/test_mcpServer/test_mcpServer.cpp
   verification_summary: 'python3 scripts/check_newlib_printf.py && python3 scripts/lint_includes.py
