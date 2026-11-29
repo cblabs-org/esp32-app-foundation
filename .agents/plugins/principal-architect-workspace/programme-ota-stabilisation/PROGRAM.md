@@ -41,7 +41,7 @@ prs:
   - embedded-systems
   - framework-expert
   - pio-antigravity
-  status: PLANNED
+  status: GRADUATED
   github_pr: null
 - id: PR-333
   slug: pr-333-ota-concurrency-events

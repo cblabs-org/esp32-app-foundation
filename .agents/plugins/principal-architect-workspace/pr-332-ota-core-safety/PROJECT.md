@@ -43,7 +43,7 @@ charter:
     && python3 scripts/check_doc_cpp_samples.py && python3 scripts/run_web_tests.py
   charter_locked: true
   charter_hash: cdb134b1e16e8dd0d5f6d0f15b90381fe750039fbc40cf67d4ed85c7e892241c
-status: AUDIT_APPROVED
+status: GRADUATED
 approved_at: '2026-11-28T23:50:07.752009Z'
 github_pr: null
 work_orders:
@@ -142,3 +142,17 @@ Stabilise the core OTA subsystem, fix all P0 blockers preventing manual upload a
    - Expand `test_webServer`, `test_otaUpdateManager`, `test_ota_fail_closed`, `test_ota_download_engine`, `test_ota_manifest`, add `scripts/tests/test_inject_version.py`, update/expand `test/web/tests/ota.spec.ts`, and update `docs/developer/ota-update-system.md` and `docs/developer/security.md`.
 
 ## 4. Outcome & Session Log
+
+<!-- pa:graduation-summary start -->
+### Graduation Summary (`PR-332` / `pr-332-ota-core-safety` — `GRADUATED`)
+
+- **Completed Date:** 2026-11-28
+- **Graduation Mode:** `builtin`
+- **Latest Audit:** Round 1 — `APPROVED` (`af1e26e8b365`)
+
+| WO-ID | Status | Attempts | Commit SHA |
+|---|---|---|---|
+| WO-332.1 | COMPLETED | 1 | `ffc11152b320` |
+| WO-332.2 | COMPLETED | 1 | `05061b3372d0` |
+| WO-332.3 | COMPLETED | 3 | `a68f68ff01e8` |
+<!-- pa:graduation-summary end -->

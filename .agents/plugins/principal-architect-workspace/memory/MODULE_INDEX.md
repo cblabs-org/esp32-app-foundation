@@ -185,6 +185,7 @@
 | Project | Scope | Context |
 |---|---|---|
 | [pr-320-dhcp-ntp-timezone](../pr-320-dhcp-ntp-timezone/PROJECT.md) | feat(time): DHCP NTP (RFC 2132 opt 42) and DHCP Timezone (RFC 4833 opts 100/101) | [PROJECT.md](../pr-320-dhcp-ntp-timezone/PROJECT.md) |
+| [pr-332-ota-core-safety](../pr-332-ota-core-safety/PROJECT.md) | fix(ota): core correctness, manual upload lifecycle, PROJECT_VER injection, and security hardening | [PROJECT.md](../pr-332-ota-core-safety/PROJECT.md) |
 
 ## platformio.ini
 
@@ -216,6 +217,7 @@
 | Project | Scope | Context |
 |---|---|---|
 | [pr-320-dhcp-ntp-timezone](../pr-320-dhcp-ntp-timezone/PROJECT.md) | feat(time): DHCP NTP (RFC 2132 opt 42) and DHCP Timezone (RFC 4833 opts 100/101) | [PROJECT.md](../pr-320-dhcp-ntp-timezone/PROJECT.md) |
+| [pr-332-ota-core-safety](../pr-332-ota-core-safety/PROJECT.md) | fix(ota): core correctness, manual upload lifecycle, PROJECT_VER injection, and security hardening | [PROJECT.md](../pr-332-ota-core-safety/PROJECT.md) |
 
 ## sample-app/sdkconfig.defaults
 
@@ -234,6 +236,7 @@
 | Project | Scope | Context |
 |---|---|---|
 | [pr-320-dhcp-ntp-timezone](../pr-320-dhcp-ntp-timezone/PROJECT.md) | feat(time): DHCP NTP (RFC 2132 opt 42) and DHCP Timezone (RFC 4833 opts 100/101) | [PROJECT.md](../pr-320-dhcp-ntp-timezone/PROJECT.md) |
+| [pr-332-ota-core-safety](../pr-332-ota-core-safety/PROJECT.md) | fix(ota): core correctness, manual upload lifecycle, PROJECT_VER injection, and security hardening | [PROJECT.md](../pr-332-ota-core-safety/PROJECT.md) |
 
 ## template-app/sdkconfig.defaults
 
@@ -264,6 +267,7 @@
 | Project | Scope | Context |
 |---|---|---|
 | [pr-320-dhcp-ntp-timezone](../pr-320-dhcp-ntp-timezone/PROJECT.md) | feat(time): DHCP NTP (RFC 2132 opt 42) and DHCP Timezone (RFC 4833 opts 100/101) | [PROJECT.md](../pr-320-dhcp-ntp-timezone/PROJECT.md) |
+| [pr-332-ota-core-safety](../pr-332-ota-core-safety/PROJECT.md) | fix(ota): core correctness, manual upload lifecycle, PROJECT_VER injection, and security hardening | [PROJECT.md](../pr-332-ota-core-safety/PROJECT.md) |
 
 ## test/test_unit/test_timeManager/**
 
@@ -338,6 +342,7 @@
 | Project | Scope | Context |
 |---|---|---|
 | [pr-144-ci-workflows](../pr-144-ci-workflows/PROJECT.md) | ci: GitHub Actions quality gates and fail-closed web test runner (Resolves #144) | [PROJECT.md](../pr-144-ci-workflows/PROJECT.md) |
+| [pr-332-ota-core-safety](../pr-332-ota-core-safety/PROJECT.md) | fix(ota): core correctness, manual upload lifecycle, PROJECT_VER injection, and security hardening | [PROJECT.md](../pr-332-ota-core-safety/PROJECT.md) |
 
 ## test/web/playwright.config.ts
 
@@ -422,6 +427,7 @@
 | Project | Scope | Context |
 |---|---|---|
 | [pr-327-release-audit](../pr-327-release-audit/PROJECT.md) | chore(release): v1.0.0-beta.1 release audit, PKCS#7 padding fix, and esp32s3nano alignment | [PROJECT.md](../pr-327-release-audit/PROJECT.md) |
+| [pr-332-ota-core-safety](../pr-332-ota-core-safety/PROJECT.md) | fix(ota): core correctness, manual upload lifecycle, PROJECT_VER injection, and security hardening | [PROJECT.md](../pr-332-ota-core-safety/PROJECT.md) |
 
 ## modules/OTAUpdateManager/web/ota.js
 
@@ -434,6 +440,7 @@
 | Project | Scope | Context |
 |---|---|---|
 | [pr-327-release-audit](../pr-327-release-audit/PROJECT.md) | chore(release): v1.0.0-beta.1 release audit, PKCS#7 padding fix, and esp32s3nano alignment | [PROJECT.md](../pr-327-release-audit/PROJECT.md) |
+| [pr-332-ota-core-safety](../pr-332-ota-core-safety/PROJECT.md) | fix(ota): core correctness, manual upload lifecycle, PROJECT_VER injection, and security hardening | [PROJECT.md](../pr-332-ota-core-safety/PROJECT.md) |
 
 ## docs/codemender_findings.json
 
@@ -566,6 +573,7 @@
 | Project | Scope | Context |
 |---|---|---|
 | [pr-329-portal-mcp-newlib](../pr-329-portal-mcp-newlib/PROJECT.md) | fix(portal,core): slugify non-alnum tab IDs and eliminate Newlib-nano %zu format bugs | [PROJECT.md](../pr-329-portal-mcp-newlib/PROJECT.md) |
+| [pr-332-ota-core-safety](../pr-332-ota-core-safety/PROJECT.md) | fix(ota): core correctness, manual upload lifecycle, PROJECT_VER injection, and security hardening | [PROJECT.md](../pr-332-ota-core-safety/PROJECT.md) |
 
 ## modules/EncoderModule/EncoderModule.cpp
 
@@ -608,3 +616,99 @@
 | Project | Scope | Context |
 |---|---|---|
 | [pr-329-portal-mcp-newlib](../pr-329-portal-mcp-newlib/PROJECT.md) | fix(portal,core): slugify non-alnum tab IDs and eliminate Newlib-nano %zu format bugs | [PROJECT.md](../pr-329-portal-mcp-newlib/PROJECT.md) |
+
+## include/publicKey.hpp
+
+| Project | Scope | Context |
+|---|---|---|
+| [pr-332-ota-core-safety](../pr-332-ota-core-safety/PROJECT.md) | fix(ota): core correctness, manual upload lifecycle, PROJECT_VER injection, and security hardening | [PROJECT.md](../pr-332-ota-core-safety/PROJECT.md) |
+
+## include/types/FrameworkConfig.hpp
+
+| Project | Scope | Context |
+|---|---|---|
+| [pr-332-ota-core-safety](../pr-332-ota-core-safety/PROJECT.md) | fix(ota): core correctness, manual upload lifecycle, PROJECT_VER injection, and security hardening | [PROJECT.md](../pr-332-ota-core-safety/PROJECT.md) |
+
+## include/interfaces/IWebContributor.hpp
+
+| Project | Scope | Context |
+|---|---|---|
+| [pr-332-ota-core-safety](../pr-332-ota-core-safety/PROJECT.md) | fix(ota): core correctness, manual upload lifecycle, PROJECT_VER injection, and security hardening | [PROJECT.md](../pr-332-ota-core-safety/PROJECT.md) |
+
+## lib/OTADownloadEngine/
+
+| Project | Scope | Context |
+|---|---|---|
+| [pr-332-ota-core-safety](../pr-332-ota-core-safety/PROJECT.md) | fix(ota): core correctness, manual upload lifecycle, PROJECT_VER injection, and security hardening | [PROJECT.md](../pr-332-ota-core-safety/PROJECT.md) |
+
+## lib/OTAManifest/
+
+| Project | Scope | Context |
+|---|---|---|
+| [pr-332-ota-core-safety](../pr-332-ota-core-safety/PROJECT.md) | fix(ota): core correctness, manual upload lifecycle, PROJECT_VER injection, and security hardening | [PROJECT.md](../pr-332-ota-core-safety/PROJECT.md) |
+
+## modules/Application/Application.cpp
+
+| Project | Scope | Context |
+|---|---|---|
+| [pr-332-ota-core-safety](../pr-332-ota-core-safety/PROJECT.md) | fix(ota): core correctness, manual upload lifecycle, PROJECT_VER injection, and security hardening | [PROJECT.md](../pr-332-ota-core-safety/PROJECT.md) |
+
+## scripts/inject_version.py
+
+| Project | Scope | Context |
+|---|---|---|
+| [pr-332-ota-core-safety](../pr-332-ota-core-safety/PROJECT.md) | fix(ota): core correctness, manual upload lifecycle, PROJECT_VER injection, and security hardening | [PROJECT.md](../pr-332-ota-core-safety/PROJECT.md) |
+
+## scripts/generate_keys.sh
+
+| Project | Scope | Context |
+|---|---|---|
+| [pr-332-ota-core-safety](../pr-332-ota-core-safety/PROJECT.md) | fix(ota): core correctness, manual upload lifecycle, PROJECT_VER injection, and security hardening | [PROJECT.md](../pr-332-ota-core-safety/PROJECT.md) |
+
+## test/test_unit/test_otaUpdateManager/
+
+| Project | Scope | Context |
+|---|---|---|
+| [pr-332-ota-core-safety](../pr-332-ota-core-safety/PROJECT.md) | fix(ota): core correctness, manual upload lifecycle, PROJECT_VER injection, and security hardening | [PROJECT.md](../pr-332-ota-core-safety/PROJECT.md) |
+
+## test/test_unit/test_ota_fail_closed/
+
+| Project | Scope | Context |
+|---|---|---|
+| [pr-332-ota-core-safety](../pr-332-ota-core-safety/PROJECT.md) | fix(ota): core correctness, manual upload lifecycle, PROJECT_VER injection, and security hardening | [PROJECT.md](../pr-332-ota-core-safety/PROJECT.md) |
+
+## test/test_unit/test_ota_download_engine/
+
+| Project | Scope | Context |
+|---|---|---|
+| [pr-332-ota-core-safety](../pr-332-ota-core-safety/PROJECT.md) | fix(ota): core correctness, manual upload lifecycle, PROJECT_VER injection, and security hardening | [PROJECT.md](../pr-332-ota-core-safety/PROJECT.md) |
+
+## test/test_unit/test_ota_manifest/
+
+| Project | Scope | Context |
+|---|---|---|
+| [pr-332-ota-core-safety](../pr-332-ota-core-safety/PROJECT.md) | fix(ota): core correctness, manual upload lifecycle, PROJECT_VER injection, and security hardening | [PROJECT.md](../pr-332-ota-core-safety/PROJECT.md) |
+
+## test/test_unit/test_webServer/
+
+| Project | Scope | Context |
+|---|---|---|
+| [pr-332-ota-core-safety](../pr-332-ota-core-safety/PROJECT.md) | fix(ota): core correctness, manual upload lifecycle, PROJECT_VER injection, and security hardening | [PROJECT.md](../pr-332-ota-core-safety/PROJECT.md) |
+
+## test/web/tests/ota.spec.ts
+
+| Project | Scope | Context |
+|---|---|---|
+| [pr-332-ota-core-safety](../pr-332-ota-core-safety/PROJECT.md) | fix(ota): core correctness, manual upload lifecycle, PROJECT_VER injection, and security hardening | [PROJECT.md](../pr-332-ota-core-safety/PROJECT.md) |
+
+## test/web/mocks/
+
+| Project | Scope | Context |
+|---|---|---|
+| [pr-332-ota-core-safety](../pr-332-ota-core-safety/PROJECT.md) | fix(ota): core correctness, manual upload lifecycle, PROJECT_VER injection, and security hardening | [PROJECT.md](../pr-332-ota-core-safety/PROJECT.md) |
+
+## docs/developer/security.md
+
+| Project | Scope | Context |
+|---|---|---|
+| [pr-332-ota-core-safety](../pr-332-ota-core-safety/PROJECT.md) | fix(ota): core correctness, manual upload lifecycle, PROJECT_VER injection, and security hardening | [PROJECT.md](../pr-332-ota-core-safety/PROJECT.md) |
