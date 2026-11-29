@@ -38,10 +38,32 @@ charter:
     && python3 scripts/check_doc_cpp_samples.py && python3 scripts/run_web_tests.py
   charter_locked: true
   charter_hash: 3382e3b80632e28602726154821441ffefb38ede763b137fce6204eec9734ffa
-status: PLANNED
-approved_at: null
+status: APPROVED
+approved_at: '2026-11-29T00:35:43.119597Z'
 github_pr: null
-work_orders: []
+work_orders:
+- id: WO-333.1
+  slug: wo1-eventbus-ring-buffers-sync
+  title: EventBus ring buffers (#227), BLE fallback removal, cross-task sync, and
+    ConfigManifest mutex
+  complexity: architect
+  status: PENDING
+  attempts: 0
+  commit_sha: null
+- id: WO-333.2
+  slug: wo2-two-step-check-and-deferral
+  title: Two-step checkForUpdate(), MCP/REST/ota.js flow, and
+  complexity: architect
+  status: PENDING
+  attempts: 0
+  commit_sha: null
+- id: WO-333.3
+  slug: wo3-tests-and-docs
+  title: Comprehensive unit tests, Playwright E2E tests, and developer docs for PR-333
+  complexity: standard
+  status: PENDING
+  attempts: 0
+  commit_sha: null
 ---
 
 # PR-333 — fix(ota,events,ble,data): EventBus ring buffers (#227), cross-task safety, two-step check, and deferral veto (#226)
@@ -78,5 +100,16 @@ Resolve EventBus payload concurrency (`#227`), thread safety across tasks, two-s
 - **Newlib-Nano:** Strictly zero `%zu`/`%llu`/`PRI*64` (`scripts/check_newlib_printf.py` must pass).
 
 ## 3. Implementation Plan & Work Order Breakdown
+
+PR-333 is decomposed into 3 sequential, single-writer Work Orders:
+
+1. **`WO-333.1` (`wo1-eventbus-ring-buffers-sync`, complexity: `architect`):**
+   - `#227` EventBus ring buffers & throttling: `OTAUpdateManager` fixed ring buffer (8 non-terminal slots + 2 reserved terminal `complete == true` slots) with non-terminal progress throttling (`>= 2%` delta or `>= 250 ms` elapsed, always publishing initial `0%`, status transitions, and `complete == true`); `DataManager` 16-slot `_healthPayloadRing` replacing single `_publishPayload`; `BLEManager` removal of `// FALLBACK(#227)` comments and guarding `resume()` on `_otaPaused` (+ unit test); `docs/developer/event-bus.md` §2 update.
+   - Cross-task synchronization: `std::atomic` scalars + `std::recursive_mutex` metadata/upload protection across `OTAUpdateManager` (`loopTask`, `httpd`, `ota_worker`) without blocking `tick()` on network/flash I/O, and `std::recursive_mutex` protection in `lib/ConfigManifest/`.
+2. **`WO-333.2` (`wo2-two-step-check-and-deferral`, complexity: `architect`):**
+   - Real non-flashing `checkForUpdate()` + `AvailableUpdateInfo`, `POST /api/ota/check`, `GET /api/ota` / `POST /api/ota` (`status`, `check`, `install`, preserved `checkGithub`), MCP `ota_check_now` & `ota_get_status`, and `modules/OTAUpdateManager/web/ota.js` two-step Check → Confirm → Install UI.
+   - `#226` Part 2: `setDeferralCheck(bool (*cb)(void*), void* ctx)` (GRAVE-05 raw fn ptr + `ctx`) gating automatic boot/daily checks cleanly without faulting `OTAState::Error` (manual updates bypass), `setDefaultAutoCheck(bool)` / `setDefaultCheckOnBoot(bool)` honored across `applyDefaults()` / `resetConfig()` / `applyConfig()`, and scheduled check eligibility decoupled from transient `OTAState::Error` / `_lastOtaError`.
+3. **`WO-333.3` (`wo3-tests-and-docs`, complexity: `standard`):**
+   - Native HTTP mock hooks in `test/stubs/platform/HTTPClient.h` + `WiFiClient.h`; comprehensive GoogleTests in `test_otaUpdateManager`, `test_dataManager`, and `test_configManager`; expanded Playwright E2E tests in `test/web/tests/ota.spec.ts`; and `docs/developer/ota-update-system.md` updates.
 
 ## 4. Outcome & Session Log
