@@ -32,7 +32,7 @@ completion:
   status: COMPLETED
   attempt_num: 3
   receipt_id: rcpt_9f574185eabd
-  commit_sha: 8aca45c835feed74fe3889e9e76812b8a7cb804f
+  commit_sha: 9d6afd733b5b896abc7eec529e8baf17df1d1152
   files_modified:
   - scripts/deploy_release.py
   - scripts/generate_manifest.py

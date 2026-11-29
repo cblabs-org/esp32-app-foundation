@@ -39,7 +39,7 @@ work_orders:
   complexity: architect
   status: COMPLETED
   attempts: 3
-  commit_sha: 8aca45c835feed74fe3889e9e76812b8a7cb804f
+  commit_sha: 9d6afd733b5b896abc7eec529e8baf17df1d1152
 - id: WO-335.2
   slug: wo2-hardware-ota-test-suite
   title: Align hardware OTA test suite and validate on esp32s3nano
