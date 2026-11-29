@@ -45,10 +45,33 @@ charter:
     && python3 scripts/check_doc_cpp_samples.py && python3 scripts/run_web_tests.py
   charter_locked: true
   charter_hash: a0807f62ddc9d44249d08e2a691eeb96b7ef07b00aff96d595ce772824d12891
-status: PLANNED
-approved_at: null
+status: APPROVED
+approved_at: '2026-11-29T01:27:45.201150Z'
 github_pr: null
-work_orders: []
+work_orders:
+- id: WO-334.1
+  slug: wo1-progmem-mcp-schemas
+  title: PROGMEM pre-serialized MCP schemas, streaming tools/list, and Serial overflow
+    error (#320)
+  complexity: architect
+  status: PENDING
+  attempts: 0
+  commit_sha: null
+- id: WO-334.2
+  slug: wo2-psram-offload-and-ota-unload
+  title: ESP32-S3 PSRAM TLS/lwIP offload (#321) and OTA_PREPARING unload/teardown
+    coordinator (#230)
+  complexity: architect
+  status: PENDING
+  attempts: 0
+  commit_sha: null
+- id: WO-334.3
+  slug: wo3-tests-and-docs
+  title: Comprehensive unit tests and developer docs for PR-334
+  complexity: standard
+  status: PENDING
+  attempts: 0
+  commit_sha: null
 ---
 
 # PR-334 — perf(mcp,ota,s3): PROGMEM MCP schemas (#320), ESP32-S3 PSRAM TLS/lwIP offload (#321), and OTA unload/prep (#230)
@@ -83,5 +106,15 @@ Deliver sufficient internal DRAM headroom for TLS OTA alongside BLE/DataManager/
 - **Newlib-Nano & GRAVE-05:** Strictly zero `%zu`/`%llu`/`PRI*64` and zero `std::function`.
 
 ## 3. Implementation Plan & Work Order Breakdown
+
+PR-334 is decomposed into 3 sequential, single-writer Work Orders:
+
+1. **`WO-334.1` (`wo1-progmem-mcp-schemas`, complexity: `architect`):**
+   - Resolve `#320`: replace `MCPToolEntry::inputSchema` (`JsonDocument`) with flash-resident `const char* rawSchemaJson` (retaining backwards-compatible `const JsonDocument&` overload via serialized fallback so `U8G2Display` compiles untouched), stream `tools/list` tool-by-tool with `ArduinoJson::serialized()`, return JSON-RPC `-32600` on Serial input buffer overflow, and migrate `MCPBuiltinTools`, `DisplayServiceHelper`, and all 10 in-scope module MCP contributors to static JSON schema literals + unit tests.
+2. **`WO-334.2` (`wo2-psram-offload-and-ota-unload`, complexity: `architect`):**
+   - Resolve `#321`: enable `CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP=y` and `CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=y` in `hardware/esp32s3nano/sdkconfig.defaults` and `hardware/crowpanel-128-rotary/sdkconfig.defaults` while keeping NimBLE and flash-writing task stacks strictly in internal DRAM; surface DRAM/PSRAM in `Application::_reportHeap()`.
+   - Resolve `#230`: add `ApplicationEvents::OTA_PREPARING`, publish prepare/abort lifecycle from `OTAUpdateManager` (both download and manual upload paths), pause `DataManager` scheduled/job fetches and release idle `FrameworkSecureClient` buffers during OTA with clean resume on abort, and add `BLEManager` configurable `BLEOtaMode::Pause` vs `FullTeardown` (`BLEStack::deinit()` + `esp_bt_mem_release(ESP_BT_MODE_BTDM)` when internal DRAM < `otaTeardownThresholdBytes`, with safe recovery reboot on OTA abort after permanent BT memory release) + native stubs.
+3. **`WO-334.3` (`wo3-tests-and-docs`, complexity: `standard`):**
+   - Comprehensive native GoogleTests in `test_otaUpdateManager`, `test_dataManager`, and `test_bleManager`, plus developer docs updates in `docs/developer/performance-guide.md` and `docs/developer/ota-update-system.md`.
 
 ## 4. Outcome & Session Log
