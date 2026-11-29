@@ -19,10 +19,17 @@ charter:
     && python3 scripts/check_doc_cpp_samples.py && python3 scripts/run_web_tests.py
   charter_locked: true
   charter_hash: 64460b26e94b4ffc51b400edbecc015109ebe1ff239c6633406e2b0c02d7c40f
-status: PLANNED
-approved_at: null
+status: APPROVED
+approved_at: '2026-11-29T03:06:05.695921Z'
 github_pr: null
-work_orders: []
+work_orders:
+- id: WO-336.1
+  slug: wo1-devicecrypto-preferences-isolation
+  title: Isolate NVS Preferences mock across simulated devices and verify reboot persistence
+  complexity: standard
+  status: PENDING
+  attempts: 0
+  commit_sha: null
 ---
 
 # PR-336 — test(deviceCrypto): isolate NVS Preferences mock across simulated devices
@@ -46,5 +53,14 @@ Fix the `RealDeviceCryptoTest.RejectsWrongKey` regression introduced when `PR-33
 - **Verification Floor:** Run `python3 scripts/check_newlib_printf.py && pytest scripts/tests/ && python3 scripts/doc_lint.py && python3 scripts/check_doc_cpp_samples.py && python3 scripts/run_web_tests.py`.
 
 ## 3. Implementation Plan & Work Order Breakdown
+
+PR-336 is executed as a single bounded Work Order:
+
+1. **`WO-336.1` (`wo1-devicecrypto-preferences-isolation`, complexity: `standard`):**
+   - Include `<Preferences.h>` in `test/test_unit/test_deviceCrypto/test_deviceCrypto.cpp`.
+   - Call `Preferences::resetMockStorage();` in `RealDeviceCryptoTest::SetUp()` immediately before `crypto.begin()` for test-to-test NVS isolation.
+   - Call `Preferences::resetMockStorage();` in `RealDeviceCryptoTest.RejectsWrongKey` immediately before `DeviceCrypto otherCrypto; otherCrypto.begin();` to simulate a second distinct device with uninitialized NVS.
+   - Add `TEST_F(RealDeviceCryptoTest, PersistsKeyAcrossSimulatedReboot)` confirming a second `DeviceCrypto` instance without NVS reset loads `"aes_key"` and decrypts `crypto`'s ciphertext cleanly.
+   - Verify via `pio_test(environment="native", filter="test_unit/test_deviceCrypto")`, full `pio_test(environment="native")` sweep, and `verification_command`.
 
 ## 4. Outcome & Session Log
