@@ -167,6 +167,32 @@ prs:
   - pio-antigravity
   status: GRADUATED
   github_pr: null
+- id: PR-338
+  slug: pr-338-ble-ota-hardware-tests
+  title: 'test(ble,ota): hardware BLE+OTA coexistence, PSRAM flash-safety, and FullTeardown
+    suite'
+  branch: feat/pr-338-ble-ota-hardware-tests
+  base_branch: feat/pr-337-ota-test-clock-determinism
+  depends_on:
+  - PR-337
+  allowed_modules:
+  - platformio.ini
+  - test/test_hardware/test_ble_ota/
+  - test/test_hardware/test_ota/
+  - modules/OTAUpdateManager/
+  - modules/BLEManager/
+  - modules/DataManager/
+  - modules/WebServer/
+  - modules/Application/Application.cpp
+  - lib/OTADownloadEngine/
+  - lib/OTAManifest/
+  - docs/developer/ota-update-system.md
+  required_skills:
+  - embedded-systems
+  - framework-expert
+  - pio-antigravity
+  status: PLANNED
+  github_pr: null
 ---
 
 # OTA Subsystem Stabilisation & Consumer Readiness
