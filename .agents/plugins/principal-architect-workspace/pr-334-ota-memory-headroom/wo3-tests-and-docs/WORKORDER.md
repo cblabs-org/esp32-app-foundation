@@ -7,7 +7,7 @@ complexity: standard
 status: PENDING
 allowed_files:
 - test/test_unit/test_otaUpdateManager/test_otaUpdateManager.cpp
-- test/test_unit/test_dataManager/test_dataManager.cpp
+- test/test_unit/test_dataManager/test_main.cpp
 - test/test_unit/test_bleManager/test_bleManager.cpp
 - docs/developer/performance-guide.md
 - docs/developer/ota-update-system.md
@@ -29,7 +29,7 @@ verification_command: python3 scripts/check_newlib_printf.py && pytest scripts/t
   scripts/run_web_tests.py
 max_attempts: 5
 max_structural_failures: 2
-spec_hash: 3ac686fb01d628db3c6e731207221ee86cf26eddb7319c311163daca956f0066
+spec_hash: 41efa7779c6451ad08a7448f960e49dfb474b00a195f317caa60e6c4552eb4c9
 completion: null
 ---
 
@@ -56,7 +56,7 @@ Add unit tests verifying:
    - When `handleSignedUpload()` rejects invalid magic (`0x00`) at `index == 0` before `Update.begin()`, `OTA_PREPARING` is NOT fired spuriously.
 2. `OTAUpdateManager::registerMCPTools()` registers `ota_get_status`, `ota_check_now`, and `ota_trigger_update` with static `rawSchemaJson` (`!= nullptr`, `legacySchemaJson.empty()`) and valid JSON schema for `ota_trigger_update`.
 
-### 3.2 `test_dataManager.cpp`
+### 3.2 `test/test_unit/test_dataManager/test_main.cpp`
 Add unit tests verifying:
 1. Subscribing via `DataManager::setEventBus(&bus)` and publishing `ApplicationEvents::OTA_PREPARING` with `preparing = true` sets `isOtaPaused() == true` and stops `processNext()` from calling `IDataSource::fetchUpdate()`.
 2. Publishing `ApplicationEvents::OTA_PREPARING` with `preparing = false` clears `isOtaPaused() == false` and allows `processNext()` to resume fetching the registered `IDataSource`.

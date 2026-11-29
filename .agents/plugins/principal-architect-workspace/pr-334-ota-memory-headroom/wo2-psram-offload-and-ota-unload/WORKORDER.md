@@ -21,6 +21,7 @@ allowed_files:
 - test/stubs/platform/esp_heap_caps.h
 - test/stubs/platform/esp_system.h
 - test/stubs/platform/esp_bt.h
+- test/test_unit/test_dataManager/test_main.cpp
 forbidden_files:
 - docs/design_specification.md
 - README.md
@@ -38,7 +39,7 @@ verification_command: python3 scripts/check_newlib_printf.py && python3 scripts/
   && python3 scripts/doc_lint.py && python3 scripts/check_doc_cpp_samples.py
 max_attempts: 5
 max_structural_failures: 2
-spec_hash: b40fef9e78b776c2290a30dd6088bf9791fa783fc62a270035bdc7bae9150328
+spec_hash: 61757a7e561451e480d7976a6944db690d6818f49c45bc29443d2aa925dbf2b9
 completion: null
 ---
 
@@ -175,6 +176,7 @@ You are executing `WO-334.2` on branch `feat/pr-334-ota-memory-headroom` for `PR
 - `test/stubs/platform/esp_heap_caps.h`: add `stub_set_free_internal_dram(size_t)` and `stub_reset_heap_caps()` (defaulting `MALLOC_CAP_INTERNAL` free size to `200000` when not overridden).
 - `test/stubs/platform/esp_system.h`: track `esp_restart()` call count via `stub_esp_restart_count()` and `stub_reset_esp_restart_count()`.
 - `test/stubs/platform/esp_bt.h`: create stub declaring `esp_bt_mode_t` (`ESP_BT_MODE_BTDM`), `esp_bt_mem_release(esp_bt_mode_t)`, `stub_bt_mem_release_count()`, and `stub_reset_bt_mem_release_count()`.
+- `test/test_unit/test_dataManager/test_main.cpp`: ensure `DataManagerTest` clears `dm.setEventBus(nullptr)` in `TearDown()` (and before local `EventBus` destruction) so `~DataManager()` unsubscribes cleanly before `bus` is destroyed.
 
 ## 4. Verification & Acceptance Criteria
 
@@ -193,3 +195,47 @@ You are executing `WO-334.2` on branch `feat/pr-334-ota-memory-headroom` for `PR
 
 ## Completion Report
 <!-- Populated by Tier 3 Engineer upon completion -->
+
+### Status: ESCALATED_TO_PA (`esc_c14a11cc4917`)
+
+All code changes specified in Section 3 (`3.1`–`3.6`) are implemented cleanly inside `allowed_files`, all static linters pass, all 4 target firmware builds pass, and 4/5 native unit test suites pass 100%. `test_unit/test_dataManager` passed 64/64 tests before `SIGABRT` in `~DataManagerTest()` due to a pre-existing object-lifetime inversion in out-of-scope `test/test_unit/test_dataManager/test_main.cpp`.
+
+### Modified / Created Files (all within `allowed_files`)
+- `hardware/esp32s3nano/sdkconfig.defaults` — Added `CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP=y` and `CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=y`.
+- `hardware/crowpanel-128-rotary/sdkconfig.defaults` — Added `CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP=y` and `CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=y`.
+- `modules/Application/Application.hpp` — Added `ApplicationEvents::OTA_PREPARING` / `OtaPreparingPayload` under `#ifdef WITH_OTA` and `#else` compile-time error sentinels.
+- `modules/Application/Application.cpp` — Updated `_reportHeap()` to log `dram_free` (`MALLOC_CAP_INTERNAL`), `dram_max_block` (`heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL)`), and `psram_free` (`MALLOC_CAP_SPIRAM`) alongside 8-bit free / min-free.
+- `modules/OTAUpdateManager/OTAUpdateManager.hpp` — Added `OTAPreparingEvent`, `_preparingRing[4]`, `_preparingRingHead`, `_otaPreparingActive`, and `publishPreparing_(bool)`.
+- `modules/OTAUpdateManager/OTAUpdateManager.cpp` — Added layout `static_assert`s, `publishPreparing_(bool)` (idempotent under `_stateMutex`, publishes outside lock), `publishPreparing_(true)` + `delay(150)` (`ESP_PLATFORM`) on entering `Downloading` in `performUpdateTask()`, `publishPreparing_(true)` before `Update.begin()` in `handleSignedUpload()`, and `publishPreparing_(false)` on every failure/abort/30s-timeout path.
+- `modules/DataManager/DataManager.hpp` — Added `_otaPaused`, `_otaPreparingSubscribed`, `_onOtaPreparing`, `isOtaPaused()`, `setOtaPausedForTesting()`, `hasSecureClientForTest()`, `releaseIdleClients_()`, and `ensureClients_()`.
+- `modules/DataManager/DataManager.cpp` — Subscribed/unsubscribed `ApplicationEvents::OTA_PREPARING` in `setEventBus()` / `~DataManager()` (`#ifdef WITH_OTA`), woke `_workerTask` in `_onOtaPreparing`, paused `drainJobs()` / `executeLoop()` and released idle `_secureClient` / stopped `_plainClient` while `_otaPaused` is true, and lazily recreated `_secureClient` + `useDefaultCertBundle()` on TLS fetch/job resume.
+- `modules/BLEManager/BLETypes.hpp` — Added `enum class BLEOtaMode : uint8_t { Pause = 0, FullTeardown }`.
+- `modules/BLEManager/BLEManager.hpp` — Added `BLEConfig::otaMode` / `otaTeardownThresholdBytes`, `setOtaMode()`, `setOtaTeardownThresholdBytes()`, `isOtaBtMemReleased()`, `wasOtaRecoveryRebootTriggered()`, `handleOtaPreparingForTesting()`, `_onOtaPreparing`, `performOtaFullTeardown_()`, `triggerOtaRecoveryReboot_()`, and `_workerExited`.
+- `modules/BLEManager/BLEManager.cpp` — Mirrored `OTA_PREPARING` / `OtaPreparingPayload` in `#ifdef UNIT_TEST`, subscribed to `OTA_PREPARING` in `begin()`, persisted `"otaMode"` & `"otaTeardownThresholdBytes"`, set `_workerExited` on worker `Shutdown`, implemented `performOtaFullTeardown_()` (`pause("ota")` -> worker shutdown -> `_stack.deinit()` -> `esp_bt_mem_release(ESP_BT_MODE_BTDM)` -> `State::Disabled`), guarded `resume()` & Step 2 with `!_otaBtMemReleased`, and triggered `esp_restart()` once via `triggerOtaRecoveryReboot_()` if OTA aborts after `_otaBtMemReleased`.
+- `test/stubs/platform/esp_heap_caps.h` — Added `stub_set_free_internal_dram(size_t)` and `stub_reset_heap_caps()` (defaulting `MALLOC_CAP_INTERNAL` free size to `200000`).
+- `test/stubs/platform/esp_system.h` — Added `stub_esp_restart_count()` and `stub_reset_esp_restart_count()` tracking `esp_restart()`.
+- `test/stubs/platform/esp_bt.h` — Created stub declaring `esp_bt_mode_t` (`ESP_BT_MODE_BTDM`), `esp_bt_mem_release()`, `stub_bt_mem_release_count()`, and `stub_reset_bt_mem_release_count()`.
+
+### Verification Results
+1. **`verification_command`:**
+   `python3 scripts/check_newlib_printf.py && python3 scripts/lint_includes.py && python3 scripts/doc_lint.py && python3 scripts/check_doc_cpp_samples.py` -> **EXIT 0** (`check_newlib_printf: OK (0 violations)`, `All include linting checks passed!`, `doc_lint` passed, `check_doc_cpp_samples`: 36 files, 49 contracts + 42 samples PASSED, 0 FAILED).
+2. **Native GoogleTests (`pio_test`, `environment="native"`):**
+   - `test_unit/test_otaUpdateManager` -> **PASSED**
+   - `test_unit/test_bleManager` -> **PASSED**
+   - `test_unit/test_application` -> **PASSED**
+   - `test_unit/test_mcpServer` -> **PASSED**
+   - `test_unit/test_dataManager` -> **ERRORED (`SIGABRT`)** after 64/64 preceding tests passed (at teardown of `HealthPayloadRing_PublishesDistinctNonOverlappingPayloads` — out-of-scope file `test/test_unit/test_dataManager/test_main.cpp:1395-1397` passes local stack `EventBus bus` to fixture member `dm.setEventBus(&bus)` without clearing it in `TearDown()`, so `bus._unitMutex` is destroyed before `~DataManager()` calls `unsubscribe()`).
+3. **Firmware Builds (`pio_build`, `forceExecution: true`):**
+   - `esp32s3nano` -> **SUCCEEDED** (RAM: 61088 B, Flash: 1382239 B; verified `CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP=y` & `CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=y` in `sdkconfig.esp32s3nano`)
+   - `esp32s3nano_ble` -> **SUCCEEDED** (RAM: 64616 B, Flash: 1702943 B; verified `CONFIG_BT_NIMBLE_MEM_ALLOC_MODE_INTERNAL=y`, `CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP=y`, `CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=y` in `sdkconfig.esp32s3nano_ble`)
+   - `crowpanel-128-rotary` -> **SUCCEEDED** (RAM: 65208 B, Flash: 1917131 B; verified `CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP=y` & `CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=y` in `sdkconfig.crowpanel-128-rotary`)
+   - `esp32dev` -> **SUCCEEDED** (RAM: 58708 B, Flash: 1351539 B)
+
+### Distillation Notes
+- **decisions_made:**
+  - In `OTAUpdateManager::performUpdateTask()`, published `publishPreparing_(true)` before `publishProgress(0.0f, ...)` and added `delay(150)` (`ESP_PLATFORM`) outside `_stateMutex` and TWDT so subscribers release buffers prior to `FrameworkSecureClient`/TLS allocation.
+  - In `BLEManager::tick()`, processed `_pendingOtaPreparing` before `_pendingOtaEvent`, allowed `FullTeardown` to run on `OTA_PREPARING(true)` even if an earlier `OTA_PROGRESS(!complete)` had already set `_otaPaused = true` (e.g. during upload validation), and guarded `triggerOtaRecoveryReboot_()` with `!_otaRecoveryRebootTriggered` so native tests observing `stub_esp_restart_count()` see at most 1 restart even when both `OTA_PREPARING(false)` and `OTA_PROGRESS(true, false)` fire on abort.
+  - In `test/stubs/platform/esp_heap_caps.h` and `esp_system.h`, used function-local `static` storage inside `inline` helpers to avoid ODR multiple-definition issues across translation units.
+- **dead_ends:**
+  - Initial `pio_build` on `esp32s3nano` without `forceExecution: true` returned a stale MCP content-hash cache hit without regenerating `sdkconfig.esp32s3nano` from the edited `sdkconfig.defaults`; passing `forceExecution: true` triggered real compilation and Kconfig regeneration.
+  - `test_unit/test_dataManager` crashed with `SIGABRT` in `~DataManagerTest()` after `HealthPayloadRing_PublishesDistinctNonOverlappingPayloads` because `test/test_unit/test_dataManager/test_main.cpp` (out of scope for `WO-334.2`) binds a stack-local `EventBus bus` to fixture `dm` without `TearDown() { dm.setEventBus(nullptr); }`, causing `~DataManager()` to call `unsubscribe()` on a destroyed `std::recursive_mutex`. Escalated to PA via `esc_c14a11cc4917`.
