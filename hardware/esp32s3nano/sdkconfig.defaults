@@ -19,3 +19,9 @@ CONFIG_MBEDTLS_SSL_OUT_CONTENT_LEN=8192
 # S3 uses USB-JTAG for serial output — override base UART console setting
 CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
 CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
+
+# Offload WiFi/lwIP buffers and mbedTLS dynamic allocations to PSRAM on ESP32-S3,
+# reclaiming internal DRAM while keeping NimBLE and flash-writing task stacks
+# strictly in internal DRAM for SPI XIP-cache safety (#321).
+CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP=y
+CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=y

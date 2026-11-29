@@ -62,9 +62,9 @@ work_orders:
   title: ESP32-S3 PSRAM TLS/lwIP offload (#321) and OTA_PREPARING unload/teardown
     coordinator (#230)
   complexity: architect
-  status: PENDING
-  attempts: 0
-  commit_sha: null
+  status: COMPLETED
+  attempts: 2
+  commit_sha: c4d8f4b852c1c6d84678cac26a6870bbd94dc6db
 - id: WO-334.3
   slug: wo3-tests-and-docs
   title: Comprehensive unit tests and developer docs for PR-334

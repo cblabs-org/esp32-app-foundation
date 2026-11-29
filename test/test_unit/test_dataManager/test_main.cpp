@@ -70,6 +70,10 @@ protected:
         dm.setSimulatedTimeMs(1000); // Start at t=1000ms
         /* removed */      // Enable fetching for standard tests
     }
+
+    void TearDown() override {
+        dm.setEventBus(nullptr);
+    }
 };
 
 TEST_F(DataManagerTest, InitialFetchImmediate) {
@@ -1438,6 +1442,7 @@ TEST_F(DataManagerTest, HealthPayloadRing_PublishesDistinctNonOverlappingPayload
 
     EXPECT_STREQ(receivedPtrs[3]->name, "srcD");
     EXPECT_EQ(receivedPtrs[3]->state, SourceHealthState::Degraded);
+    dm.setEventBus(nullptr);
 }
 
 TEST_F(DataManagerTest, HealthPayloadRing_PreservesFull16SlotRingDepth) {
@@ -1475,6 +1480,7 @@ TEST_F(DataManagerTest, HealthPayloadRing_PreservesFull16SlotRingDepth) {
         EXPECT_EQ(receivedPtrs[i]->state,
                   (i % 2 == 0) ? SourceHealthState::Healthy : SourceHealthState::Degraded);
     }
+    dm.setEventBus(nullptr);
 }
 
 int main(int argc, char **argv) {

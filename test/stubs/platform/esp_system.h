@@ -1,7 +1,22 @@
 #pragma once
 #include <cstdint>
 
-inline void esp_restart() {}
+inline int& stub_esp_restart_count_storage() {
+    static int s_restartCount = 0;
+    return s_restartCount;
+}
+
+inline int stub_esp_restart_count() {
+    return stub_esp_restart_count_storage();
+}
+
+inline void stub_reset_esp_restart_count() {
+    stub_esp_restart_count_storage() = 0;
+}
+
+inline void esp_restart() {
+    ++stub_esp_restart_count_storage();
+}
 
 class ESPClass {
 public:

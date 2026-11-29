@@ -10,7 +10,25 @@
 #define MALLOC_CAP_DEFAULT (1<<3)
 #define MALLOC_CAP_DMA (1<<4)
 
-inline size_t heap_caps_get_free_size(uint32_t caps) { (void)caps; return 200000; }
+inline size_t& stub_internal_dram_free_storage() {
+    static size_t s_freeInternalDram = 200000;
+    return s_freeInternalDram;
+}
+
+inline void stub_set_free_internal_dram(size_t bytes) {
+    stub_internal_dram_free_storage() = bytes;
+}
+
+inline void stub_reset_heap_caps() {
+    stub_internal_dram_free_storage() = 200000;
+}
+
+inline size_t heap_caps_get_free_size(uint32_t caps) {
+    if ((caps & MALLOC_CAP_INTERNAL) != 0) {
+        return stub_internal_dram_free_storage();
+    }
+    return 200000;
+}
 inline size_t heap_caps_get_minimum_free_size(uint32_t caps) { (void)caps; return 150000; }
 inline size_t heap_caps_get_total_size(uint32_t caps) { (void)caps; return 300000; }
 inline size_t heap_caps_get_largest_free_block(uint32_t caps) { (void)caps; return 100000; }

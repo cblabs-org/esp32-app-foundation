@@ -119,6 +119,14 @@ namespace ApplicationEvents {
         bool complete;        // True when OTA cycle is finished
         bool success;         // True if OTA succeeded (only valid when complete)
     };
+
+    /// @brief Published when a confirmed OTA download/upload cycle prepares or aborts.
+    /// Payload: const OtaPreparingPayload*
+    constexpr const char* OTA_PREPARING = "ota.preparing";
+
+    struct OtaPreparingPayload {
+        bool preparing; ///< true = OTA confirmed/starting (release heavy resources); false = aborted/failed (resume)
+    };
 #else
     // EO-07: Legible absent-module error for consumers attempting to use OTA without the flag
     struct OTA_PROGRESS_requires_WITH_OTA {};
@@ -126,6 +134,12 @@ namespace ApplicationEvents {
     
     struct OtaProgressPayload_requires_WITH_OTA {};
     typedef OtaProgressPayload_requires_WITH_OTA OtaProgressPayload;
+
+    struct OTA_PREPARING_requires_WITH_OTA {};
+    constexpr OTA_PREPARING_requires_WITH_OTA OTA_PREPARING{}; ///< Sentinel — compile error if used without WITH_OTA
+
+    struct OtaPreparingPayload_requires_WITH_OTA {};
+    typedef OtaPreparingPayload_requires_WITH_OTA OtaPreparingPayload;
 #endif
 
 #ifndef WITH_AUDIT

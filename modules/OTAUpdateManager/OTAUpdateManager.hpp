@@ -131,6 +131,10 @@ struct OTAProgressEvent {
     bool success;         // True if OTA succeeded (only valid when complete)
 };
 
+struct OTAPreparingEvent {
+    bool preparing;       // True when confirmed OTA download/upload prepares; false on abort/failure
+};
+
 // ---------------------------------------------------------------------------
 // Available Update Metadata (populated by non-flashing checkForUpdate())
 // ---------------------------------------------------------------------------
@@ -561,10 +565,14 @@ private:
 
     static constexpr size_t OTA_PROGRESS_RING_SIZE = 8;
     static constexpr size_t OTA_TERMINAL_RING_SIZE = 2;
+    static constexpr size_t OTA_PREPARING_RING_SIZE = 4;
     OTAProgressEvent _progressRing[OTA_PROGRESS_RING_SIZE]{};         // Fixed ring buffer for non-terminal progress events
     size_t           _progressRingHead = 0;
     OTAProgressEvent _terminalProgressRing[OTA_TERMINAL_RING_SIZE]{}; // Reserved ring buffer for terminal complete==true events
     size_t           _terminalRingHead = 0;
+    OTAPreparingEvent _preparingRing[OTA_PREPARING_RING_SIZE]{};      // Ring buffer for ota.preparing events
+    size_t           _preparingRingHead = 0;
+    bool             _otaPreparingActive = false;                     // Guarded by _stateMutex
     bool             _lastTerminalPublished = false;
     bool             _lastTerminalSuccess   = false;
     bool             _hasPublishedProgress  = false;
@@ -626,6 +634,16 @@ private:
      * @param success  True if OTA succeeded.
      */
     void publishProgress(float progress, const char* status, bool complete, bool success);
+
+    /**
+     * @brief Publish an OTA preparing/abort event on ApplicationEvents::OTA_PREPARING.
+     *
+     * Idempotent: guarded by _stateMutex against _otaPreparingActive so duplicate
+     * calls with the same state do not re-publish. Publishes outside _stateMutex.
+     *
+     * @param preparing true when confirmed OTA download/upload starts; false on abort/failure.
+     */
+    void publishPreparing_(bool preparing);
 
     /**
      * @brief Fetch manifest.json + manifest.json.sig, verify signature, and parse.

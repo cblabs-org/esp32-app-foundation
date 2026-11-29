@@ -5,7 +5,7 @@ pr_id: PR-334
 title: ESP32-S3 PSRAM TLS/lwIP offload (#321) and OTA_PREPARING unload/teardown coordinator
   (#230)
 complexity: architect
-status: PENDING
+status: COMPLETED
 allowed_files:
 - hardware/esp32s3nano/sdkconfig.defaults
 - hardware/crowpanel-128-rotary/sdkconfig.defaults
@@ -40,7 +40,33 @@ verification_command: python3 scripts/check_newlib_printf.py && python3 scripts/
 max_attempts: 5
 max_structural_failures: 2
 spec_hash: 61757a7e561451e480d7976a6944db690d6818f49c45bc29443d2aa925dbf2b9
-completion: null
+completion:
+  status: COMPLETED
+  attempt_num: 2
+  receipt_id: rcpt_4ca9ac6656a4
+  commit_sha: c4d8f4b852c1c6d84678cac26a6870bbd94dc6db
+  files_modified:
+  - hardware/crowpanel-128-rotary/sdkconfig.defaults
+  - hardware/esp32s3nano/sdkconfig.defaults
+  - modules/Application/Application.cpp
+  - modules/Application/Application.hpp
+  - modules/BLEManager/BLEManager.cpp
+  - modules/BLEManager/BLEManager.hpp
+  - modules/BLEManager/BLETypes.hpp
+  - modules/DataManager/DataManager.cpp
+  - modules/DataManager/DataManager.hpp
+  - modules/OTAUpdateManager/OTAUpdateManager.cpp
+  - modules/OTAUpdateManager/OTAUpdateManager.hpp
+  - test/stubs/platform/esp_bt.h
+  - test/stubs/platform/esp_heap_caps.h
+  - test/stubs/platform/esp_system.h
+  - test/test_unit/test_dataManager/test_main.cpp
+  verification_summary: 'python3 scripts/check_newlib_printf.py && python3 scripts/lint_includes.py
+    && python3 scripts/doc_lint.py && python3 scripts/check_doc_cpp_samples.py: ======================================================================'
+  out_of_scope_findings: []
+  escalation_request: null
+  decisions_made: []
+  dead_ends: []
 ---
 
 # WO-334.2 — ESP32-S3 PSRAM TLS/lwIP offload (#321) and OTA_PREPARING unload/teardown coordinator (#230)

@@ -69,6 +69,7 @@ static constexpr const char* TAG = "OTAUpdateManager";
 #include <Preferences.h>
 #include "esp_task_wdt.h"
 #include <cmath>
+#include <cstddef>
 #include <inttypes.h>
 #include <freertos/idf_additions.h>
 #include "Application.hpp"
@@ -84,6 +85,11 @@ static constexpr const char* TAG = "OTAUpdateManager";
 #include "SemVer.hpp"
 #include "portal_assets/ota_js.hpp"
 #include "types/FrameworkSecureClient.hpp"
+
+static_assert(sizeof(OTAPreparingEvent) == sizeof(ApplicationEvents::OtaPreparingPayload),
+              "OTAPreparingEvent size must match ApplicationEvents::OtaPreparingPayload");
+static_assert(offsetof(OTAPreparingEvent, preparing) == offsetof(ApplicationEvents::OtaPreparingPayload, preparing),
+              "OTAPreparingEvent layout must match ApplicationEvents::OtaPreparingPayload");
 
 // ---------------------------------------------------------------------------
 // Global instance — REMOVED (Application now owns _otaManager)
@@ -358,6 +364,7 @@ void OTAUpdateManager::tick(uint32_t currentMillis) {
                 Update.abort();
             }
             delete verifierToDelete;
+            publishPreparing_(false);
             publishProgress(0.0f, "Upload timed out", true, false);
             AUDIT("ota", "manual_upload_failed", nullptr, "Upload timed out");
             return;
@@ -943,6 +950,12 @@ void OTAUpdateManager::performUpdateTask() {
 
     // Only now transition to Downloading — a download will actually happen
     _state.store(OTAState::Downloading);
+    publishPreparing_(true);
+#ifdef ESP_PLATFORM
+    // Allow EventBus subscribers (DataManager, BLEManager) to release TLS/BLE buffers
+    // before FrameworkSecureClient and mbedTLS handshake allocate. Outside _stateMutex and TWDT.
+    delay(150);
+#endif
     publishProgress(0.0f, "Update found — preparing download...", false, false);
     _silentCheck.store(false);
 
@@ -959,6 +972,7 @@ void OTAUpdateManager::performUpdateTask() {
         _state.store(OTAState::Verifying);
         if (!verifier.begin(cfg.otaPublicKey)) {
             ESP_LOGE(TAG, "Failed to initialize MbedTLS verifier with public key");
+            publishPreparing_(false);
             publishProgress(0.0f, "Verifier initialization failed", true, false);
             _state.store(OTAState::Error);
             _lastOtaError.store("Verifier initialization failed");
@@ -973,6 +987,7 @@ void OTAUpdateManager::performUpdateTask() {
     std::unique_ptr<FrameworkSecureClient> client(new (std::nothrow) FrameworkSecureClient());
     if (!client) {
         ESP_LOGE(TAG, "Failed to allocate FrameworkSecureClient on heap");
+        publishPreparing_(false);
         publishProgress(0.0f, "Memory allocation failed", true, false);
         _state.store(OTAState::Error);
         _lastOtaError.store("FrameworkSecureClient heap allocation failed");
@@ -1016,6 +1031,7 @@ void OTAUpdateManager::performUpdateTask() {
         sigLen = engine.fetchSignature(*client, sigUrlStr, token, sigBuf, sizeof(sigBuf));
         if (sigLen == 0 && cfg.otaPublicKey != nullptr) {
             ESP_LOGE(TAG, "SECURITY ABORT: Signature fetch returned 0 bytes — refusing update");
+            publishPreparing_(false);
             publishProgress(0.0f, "Signature fetch failed — update rejected", true, false);
             _state.store(OTAState::Error);
             _lastOtaError.store("Signature empty — update rejected (fail-closed)");
@@ -1025,6 +1041,7 @@ void OTAUpdateManager::performUpdateTask() {
         }
     } else if (cfg.otaPublicKey != nullptr) {
         ESP_LOGE(TAG, "SECURITY ABORT: No signature URL in manifest but otaPublicKey is configured — refusing unsigned firmware");
+        publishPreparing_(false);
         publishProgress(0.0f, "Missing signature URL — update rejected", true, false);
         _state.store(OTAState::Error);
         _lastOtaError.store("No signature URL in manifest — update rejected (fail-closed)");
@@ -1057,6 +1074,7 @@ void OTAUpdateManager::performUpdateTask() {
         _lastOtaError.store(errStr);
         ESP_LOGE(TAG, "OTA download failed: %s", errStr);
         AUDIT("ota", "pipeline_failed", nullptr, errStr);
+        publishPreparing_(false);
         publishProgress(0.0f, errStr, true, false);
         _state.store(OTAState::Error);
         return;
@@ -1163,6 +1181,27 @@ void OTAUpdateManager::publishProgress(float progress, const char* status,
     }
     ESP_LOGD(TAG, "OTA progress: %.1f%% — %s (complete=%d, success=%d)",
              progress * 100.0f, safeStatus, complete, success);
+}
+
+void OTAUpdateManager::publishPreparing_(bool preparing) {
+    const OTAPreparingEvent* payloadPtr = nullptr;
+    EventBus* bus = nullptr;
+    {
+        std::lock_guard<std::recursive_mutex> lock(_stateMutex);
+        if (preparing == _otaPreparingActive) {
+            return;
+        }
+        _otaPreparingActive = preparing;
+        OTAPreparingEvent& slot = _preparingRing[_preparingRingHead];
+        slot.preparing = preparing;
+        _preparingRingHead = (_preparingRingHead + 1) % OTA_PREPARING_RING_SIZE;
+        payloadPtr = &slot;
+        bus = _eventBus;
+    }
+    if (bus != nullptr && payloadPtr != nullptr) {
+        bus->publish(ApplicationEvents::OTA_PREPARING, payloadPtr);
+    }
+    ESP_LOGI(TAG, "OTA preparing=%d", preparing ? 1 : 0);
 }
 
 // ---------------------------------------------------------------------------
@@ -1906,6 +1945,7 @@ esp_err_t OTAUpdateManager::handleSignedUpload(PsychicRequest* request,
         // Begin the flash update — size is unknown at this point so use UPDATE_SIZE_UNKNOWN
         // Ensure no screenshots or other deep stack jobs are mid-flight (outside _stateMutex).
         DeepStackExecutor::awaitAllIdle();
+        publishPreparing_(true);
 
         if (!Update.begin(UPDATE_SIZE_UNKNOWN)) {
             ESP_LOGE(TAG, "Upload: Update.begin() failed");
@@ -1923,6 +1963,7 @@ esp_err_t OTAUpdateManager::handleSignedUpload(PsychicRequest* request,
                 _lastOtaError.store(_uploadErrorMsg);
             }
             delete verifierToDelete;
+            publishPreparing_(false);
             publishProgress(0.0f, "Update.begin() failed", true, false);
             return ESP_OK;
         }
@@ -1968,6 +2009,7 @@ esp_err_t OTAUpdateManager::handleSignedUpload(PsychicRequest* request,
                 _lastOtaError.store(_uploadErrorMsg);
             }
             delete verifierToDelete;
+            publishPreparing_(false);
             publishProgress(0.0f, "Flash write failed", true, false);
             return ESP_OK;
         }
@@ -2084,6 +2126,7 @@ esp_err_t OTAUpdateManager::finaliseSignedUpload(PsychicResponse* response) {
     if (wasAborted) {
         ESP_LOGE(TAG, "Upload: finalisation skipped — upload was aborted during transfer");
         cleanupUpload(true);
+        publishPreparing_(false);
         bool needTerminalEvent = false;
         const char* terminalMsg = nullptr;
         {
@@ -2114,6 +2157,7 @@ esp_err_t OTAUpdateManager::finaliseSignedUpload(PsychicResponse* response) {
     if (binSize == 0) {
         ESP_LOGE(TAG, "Upload: no firmware data received");
         cleanupUpload(true);
+        publishPreparing_(false);
         _state.store(OTAState::Error);
         _lastOtaError.store("No firmware binary received");
         publishProgress(0.0f, "No firmware binary received", true, false);
@@ -2131,6 +2175,7 @@ esp_err_t OTAUpdateManager::finaliseSignedUpload(PsychicResponse* response) {
         if (sigLen == 0) {
             ESP_LOGE(TAG, "Upload: SECURITY ABORT — no signature provided");
             cleanupUpload(true);
+            publishPreparing_(false);
             _state.store(OTAState::Error);
             _lastOtaError.store("Signature file required");
             publishProgress(0.0f, "Signature file required", true, false);
@@ -2156,6 +2201,7 @@ esp_err_t OTAUpdateManager::finaliseSignedUpload(PsychicResponse* response) {
         if (!verified) {
             ESP_LOGE(TAG, "Upload: RSA-2048 verification FAILED — firmware rejected");
             cleanupUpload(true);
+            publishPreparing_(false);
             _state.store(OTAState::Error);
             _lastOtaError.store("Signature verification failed");
             publishProgress(0.0f, "Signature verification failed", true, false);
@@ -2180,6 +2226,7 @@ esp_err_t OTAUpdateManager::finaliseSignedUpload(PsychicResponse* response) {
     if (!Update.end(true /* set boot partition */)) {
         ESP_LOGE(TAG, "Upload: Update.end() failed — firmware not applied");
         cleanupUpload(false);
+        publishPreparing_(false);
         _state.store(OTAState::Error);
         _lastOtaError.store("Update finalisation failed");
         publishProgress(0.0f, "Update finalisation failed", true, false);

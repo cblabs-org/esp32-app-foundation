@@ -41,6 +41,14 @@ enum class BLEManagerState : uint8_t {
 };
 
 /**
+ * @brief Configurable BLE behaviour when an OTA update prepares to allocate TLS/flash buffers.
+ */
+enum class BLEOtaMode : uint8_t {
+    Pause = 0,     ///< Pause advertising/scanning and disconnect peers; keep NimBLE initialized
+    FullTeardown   ///< Deinit NimBLE + release BT controller DRAM when internal DRAM < threshold
+};
+
+/**
  * @brief Bluetooth connection handle scalar.
  */
 using BLEConnHandle = uint16_t;

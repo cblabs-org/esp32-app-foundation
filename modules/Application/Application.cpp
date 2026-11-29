@@ -728,11 +728,18 @@ void Application::_compactAndLock() {
  */
 void Application::_reportHeap() {
     // heap_caps_get_free_size returns available bytes in a specific memory region.
-    uint32_t freeHeap    = heap_caps_get_free_size(MALLOC_CAP_8BIT);      // Current free bytes
-    uint32_t minFreeHeap = heap_caps_get_minimum_free_size(MALLOC_CAP_8BIT); // Historical low-watermark
+    uint32_t freeHeap     = heap_caps_get_free_size(MALLOC_CAP_8BIT);               // Current free bytes
+    uint32_t minFreeHeap  = heap_caps_get_minimum_free_size(MALLOC_CAP_8BIT);       // Historical low-watermark
+    uint32_t freeDram     = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);           // Internal DRAM free
+    uint32_t maxDramBlock = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL);  // Largest contiguous internal DRAM block
+    uint32_t freePsram    = heap_caps_get_free_size(MALLOC_CAP_SPIRAM);             // PSRAM free (0 if absent)
 
-    ESP_LOGI(TAG, "Heap report — free: %" PRIu32 " B  min-free: %" PRIu32 " B",
-             freeHeap, minFreeHeap);
+    ESP_LOGI(TAG, "Heap report — free: %u B  min-free: %u B  dram_free: %u B  dram_max_block: %u B  psram_free: %u B",
+             static_cast<unsigned>(freeHeap),
+             static_cast<unsigned>(minFreeHeap),
+             static_cast<unsigned>(freeDram),
+             static_cast<unsigned>(maxDramBlock),
+             static_cast<unsigned>(freePsram));
 }
 
 /**
