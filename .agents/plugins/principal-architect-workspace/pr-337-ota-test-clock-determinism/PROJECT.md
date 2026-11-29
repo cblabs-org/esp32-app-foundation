@@ -30,7 +30,7 @@ work_orders:
   complexity: standard
   status: COMPLETED
   attempts: 2
-  commit_sha: 2b7719f4acd971825819e213fb72c103f3cd70ef
+  commit_sha: 89780a49e311c85a0773f2ed2439ae7dad9f4d61
 ---
 
 # PR-337 — test(ota): decouple Tick_SkipsBootCheck test from host 03:00 checkHour
