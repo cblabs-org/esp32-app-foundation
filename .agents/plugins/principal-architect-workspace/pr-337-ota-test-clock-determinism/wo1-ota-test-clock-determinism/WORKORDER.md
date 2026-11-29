@@ -5,7 +5,7 @@ pr_id: PR-337
 title: Decouple Tick_SkipsBootCheck test from host 03:00 checkHour and audit tick
   tests
 complexity: standard
-status: PENDING
+status: COMPLETED
 allowed_files:
 - test/test_unit/test_otaUpdateManager/test_otaUpdateManager.cpp
 forbidden_files:
@@ -24,7 +24,20 @@ verification_command: python3 scripts/check_newlib_printf.py && pytest scripts/t
 max_attempts: 5
 max_structural_failures: 2
 spec_hash: 68ddb849ba0f08cfc23b56cc88598ce05ec522d2a207cdf18cbee1d2dded0561
-completion: null
+completion:
+  status: COMPLETED
+  attempt_num: 2
+  receipt_id: rcpt_7e70948a8f05
+  commit_sha: 2b7719f4acd971825819e213fb72c103f3cd70ef
+  files_modified:
+  - test/test_unit/test_otaUpdateManager/test_otaUpdateManager.cpp
+  verification_summary: 'python3 scripts/check_newlib_printf.py && pytest scripts/tests/
+    && python3 scripts/doc_lint.py: ============================= 220 passed in 2.25s
+    =============================='
+  out_of_scope_findings: []
+  escalation_request: null
+  decisions_made: []
+  dead_ends: []
 ---
 
 # WO-337.1 — Decouple Tick_SkipsBootCheck test from host 03:00 checkHour and audit tick tests

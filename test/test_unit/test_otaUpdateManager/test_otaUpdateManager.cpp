@@ -236,8 +236,12 @@ TEST_F(OtaUpdateManagerTest, ApplyConfig_MissingCheckOnBoot_DefaultsTrue) {
 TEST_F(OtaUpdateManagerTest, Tick_SkipsBootCheck_WhenCheckOnBootFalse) {
     Application app;
     manager.begin(app);
+    time_t now = time(nullptr);
+    struct tm t{};
+    localtime_r(&now, &t);
     JsonDocument inDoc;
     inDoc["checkOnBoot"] = false;
+    inDoc["checkHour"] = (t.tm_hour + 1) % 24;
     manager.applyConfig(inDoc.as<JsonObject>());
     manager.tick(0); // Should skip performUpdate()
     EXPECT_EQ(OTAState::Idle, manager.getState());

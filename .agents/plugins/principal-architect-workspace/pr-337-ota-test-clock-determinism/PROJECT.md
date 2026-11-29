@@ -28,9 +28,9 @@ work_orders:
   title: Decouple Tick_SkipsBootCheck test from host 03:00 checkHour and audit tick
     tests
   complexity: standard
-  status: PENDING
-  attempts: 0
-  commit_sha: null
+  status: COMPLETED
+  attempts: 2
+  commit_sha: 2b7719f4acd971825819e213fb72c103f3cd70ef
 ---
 
 # PR-337 — test(ota): decouple Tick_SkipsBootCheck test from host 03:00 checkHour
