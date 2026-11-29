@@ -32,7 +32,7 @@ completion:
   commit_sha: null
   files_modified:
   - test/test_hardware/test_ble_ota/test_ble_ota.cpp
-  verification_summary: 'Hardware matrix PASSED on /dev/cu.usbmodem101: esp32s3nano_ble test_ota (5/5), esp32s3nano_ble_ota test_ota (7/7), esp32s3nano_ble test_ble_ota (3/3), esp32s3nano_ble_ota test_ble_ota (4/4, FullTeardown reclaimed 49548 B DRAM); live esp32s3nano_ble_ota flashed + 35s serial heartbeat (free_heap=8481379B, dram=112919B, dram_min=80240B); gitleaks 0 leaks; 220 pytest passed'
+  verification_summary: 'Hardware matrix PASSED (/dev/cu.usbmodem101): ble test_ota 5/5, ble_ota test_ota 7/7, ble test_ble_ota 3/3, ble_ota test_ble_ota 4/4 (reclaimed 49548B DRAM); live boot 150s; 0 leaks; 220 pytest & 103 web passed'
   out_of_scope_findings:
   - modules/EventBus/EventBus.hpp (#ifdef UNIT_TEST) causes 12B ABI mismatch with pio test on ESP_PLATFORM; guarded cleanly inside test_ble_ota.cpp (#undef UNIT_TEST on ESP_PLATFORM)
   escalation_request: null
