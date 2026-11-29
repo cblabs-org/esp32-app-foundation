@@ -4,7 +4,7 @@ wo_id: WO-335.2
 pr_id: PR-335
 title: Align hardware OTA test suite and validate on esp32s3nano
 complexity: standard
-status: PENDING
+status: COMPLETED
 allowed_files:
 - test/test_hardware/test_ota/test_ota.cpp
 forbidden_files:
@@ -26,7 +26,20 @@ verification_command: python3 scripts/check_newlib_printf.py && pytest scripts/t
 max_attempts: 5
 max_structural_failures: 2
 spec_hash: c3115d6cb6e0d6504b7cf4bd366cc74c91893a13388010eac35336e84ffd34fd
-completion: null
+completion:
+  status: COMPLETED
+  attempt_num: 3
+  receipt_id: rcpt_2b06fa1a660d
+  commit_sha: 971076cc9e1fec87b29bc9418d2168bbb7ab8288
+  files_modified:
+  - test/test_hardware/test_ota/test_ota.cpp
+  verification_summary: 'python3 scripts/check_newlib_printf.py && pytest scripts/tests/
+    && python3 scripts/doc_lint.py && python3 scripts/check_doc_cpp_samples.py &&
+    python3 scripts/run_web_tests.py: [web-tests] All web tests passed (103 passed)'
+  out_of_scope_findings: []
+  escalation_request: null
+  decisions_made: []
+  dead_ends: []
 ---
 
 # WO-335.2 — Align hardware OTA test suite and validate on esp32s3nano

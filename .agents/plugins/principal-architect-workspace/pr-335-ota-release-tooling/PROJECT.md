@@ -44,9 +44,9 @@ work_orders:
   slug: wo2-hardware-ota-test-suite
   title: Align hardware OTA test suite and validate on esp32s3nano
   complexity: standard
-  status: PENDING
-  attempts: 0
-  commit_sha: null
+  status: COMPLETED
+  attempts: 3
+  commit_sha: 971076cc9e1fec87b29bc9418d2168bbb7ab8288
 - id: WO-335.3
   slug: wo3-docs-and-changelog-sync
   title: Sync OTA, security, performance developer docs and CHANGELOG.md [Unreleased]
