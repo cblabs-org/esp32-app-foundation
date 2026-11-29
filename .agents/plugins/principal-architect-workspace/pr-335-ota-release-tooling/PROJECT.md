@@ -28,10 +28,32 @@ charter:
     && python3 scripts/check_doc_cpp_samples.py && python3 scripts/run_web_tests.py
   charter_locked: true
   charter_hash: e45089d03c0cf4117fca9105f4a709c99032ef6cce2c7df8eb46f37ae8e474e6
-status: PLANNED
-approved_at: null
+status: APPROVED
+approved_at: '2026-11-29T02:31:24.354776Z'
 github_pr: null
-work_orders: []
+work_orders:
+- id: WO-335.1
+  slug: wo1-deploy-release-consumer-ready
+  title: Consumer-ready deploy_release.py, generate_manifest.py, and hermetic pytest
+    suite
+  complexity: architect
+  status: PENDING
+  attempts: 0
+  commit_sha: null
+- id: WO-335.2
+  slug: wo2-hardware-ota-test-suite
+  title: Align hardware OTA test suite and validate on esp32s3nano
+  complexity: standard
+  status: PENDING
+  attempts: 0
+  commit_sha: null
+- id: WO-335.3
+  slug: wo3-docs-and-changelog-sync
+  title: Sync OTA, security, performance developer docs and CHANGELOG.md [Unreleased]
+  complexity: standard
+  status: PENDING
+  attempts: 0
+  commit_sha: null
 ---
 
 # PR-335 — feat(release,ota): consumer-ready deploy_release.py, hardware OTA test suite, and documentation sync
@@ -63,5 +85,14 @@ Complete consumer-ready release tooling (`#103` prerequisites), hardware OTA tes
 - **Verification Floor:** `check_newlib_printf.py`, `pytest scripts/tests/`, `doc_lint.py`, `check_doc_cpp_samples.py`, and `run_web_tests.py` must all pass.
 
 ## 3. Implementation Plan & Work Order Breakdown
+
+PR-335 is decomposed into 3 sequential, single-writer Work Orders:
+
+1. **`WO-335.1` (`wo1-deploy-release-consumer-ready`, complexity: `architect`):**
+   - Make `scripts/deploy_release.py` and `scripts/generate_manifest.py` consumer-ready: add `--boards` (auto-detecting `[platformio] default_envs` from `platformio.ini`, fallback `esp32dev,esp32s3nano`), add `--security-version` (auto-extracting `-DSECURITY_VERSION=N` from `platformio.ini`, fallback `0`, propagated into manifest channel `securityVersion`), replace external `sha256sum` with Python `hashlib.sha256` and emit asset `size` + `sha256`, fix `preflight_gates()` vs `ensure_tag_on_head()` ordering and deterministic multi-tag HEAD resolution (`git tag --points-at HEAD`), and expand `scripts/tests/test_deploy_release.py` with hermetic pytest coverage.
+2. **`WO-335.2` (`wo2-hardware-ota-test-suite`, complexity: `standard`):**
+   - Align `test/test_hardware/test_ota/test_ota.cpp` with stabilized OTA contracts (`OTADownloadEngine`, `PROJECT_VER`, `SECURITY_VERSION`, `OTAManifest` heap allocation + `size`/`sha256`/`rc`, real hardware `MbedTLSSignatureVerifier`, OTA partition availability, and DRAM/PSRAM headroom), build & run via `pio_test` on `/dev/cu.usbmodem101` (`esp32s3nano`) and verify `native` OTA tests + `verification_command`.
+3. **`WO-335.3` (`wo3-docs-and-changelog-sync`, complexity: `standard`):**
+   - Sync `docs/developer/ota-update-system.md`, `docs/developer/security.md`, `docs/developer/performance-guide.md`, and `CHANGELOG.md` (`[Unreleased]`) across `PR-332`–`PR-335`, fixing stale `GithubClient`/`setInsecure()`/`%zu` doc snippets and ensuring `doc_lint.py` + `check_doc_cpp_samples.py` pass with 0 errors.
 
 ## 4. Outcome & Session Log
