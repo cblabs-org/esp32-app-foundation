@@ -64,4 +64,41 @@ In `test/test_unit/test_otaUpdateManager/test_otaUpdateManager.cpp`:
 
 ## Completion Report
 
-_Pending execution._
+### Summary of Changes
+Implemented `WO-337.1` strictly inside `test/test_unit/test_otaUpdateManager/test_otaUpdateManager.cpp`:
+1. Updated `OtaUpdateManagerTest.Tick_SkipsBootCheck_WhenCheckOnBootFalse` (lines 236–248) to read the host local clock (`time_t now = time(nullptr); struct tm t{}; localtime_r(&now, &t);`) and set `inDoc["checkHour"] = (t.tm_hour + 1) % 24;` alongside `inDoc["checkOnBoot"] = false;` (preserving `autoCheck = true` default). When `checkOnBoot` is `false`, `OTAUpdateManager::tick()` marks `_hasBootChecked = true` and falls through to the daily scheduled check (`modules/OTAUpdateManager/OTAUpdateManager.cpp:423-442`), which previously matched default `_checkHour == 3` whenever host local time was `03:00–03:59`.
+2. Audited all remaining `tick()` tests in `test/test_unit/test_otaUpdateManager/test_otaUpdateManager.cpp` with `autoCheck` enabled.
+
+### Modified Files
+- `test/test_unit/test_otaUpdateManager/test_otaUpdateManager.cpp`
+
+### Tick-Test Audit
+Audited all 4 tests invoking `.tick(` (8 call sites total; no calls to `loop()`) against `OTAUpdateManager::tick()` (`modules/OTAUpdateManager/OTAUpdateManager.cpp:337-443`):
+1. `OtaUpdateManagerTest.Tick_SkipsBootCheck_WhenCheckOnBootFalse` (lines 236–248): **Updated.** Previously left `checkHour` at default `3` with `autoCheck = true`, causing a deterministic failure during `03:00–03:59` local time. Now sets `checkHour = (t.tm_hour + 1) % 24`.
+2. `OtaUpdateManagerTest.Tick_PerformsBootCheck_WhenCheckOnBootTrue` (lines 250–258): **Safe (no change needed).** Sets `checkOnBoot = true` with `_hasBootChecked = false` and `WiFi.status() == WL_CONNECTED`; `tick(0)` executes the boot check and returns early at `OTAUpdateManager.cpp:416` before reaching the daily check block.
+3. `OtaUpdateManagerTest.DeferralCheck_BootAndDailyDefersThenProceedsAndManualBypasses` (lines 1189–1352): **Safe (no change needed).**
+   - `bootMgr` subcase (lines 1208–1225): `tick(10)` returns early on boot deferral (`OTAUpdateManager.cpp:408`) and `tick(20)` executes boot check and returns early (`OTAUpdateManager.cpp:416`) without reaching daily check.
+   - `dailyMgr` subcase (lines 1227–1252): already reads host local time (`localtime_r(&now, &localTm)`) and explicitly sets `cfgDoc["checkHour"] = localTm.tm_hour;`.
+4. `OtaUpdateManagerTest.ScheduledCheck_RecoversFromErrorAtScheduledHour` (lines 1417–1462): **Safe (no change needed).** Already reads host local time (`localtime_r(&now, &localTm)`), sets `checkHour = (localTm.tm_hour + 1) % 24` for the non-matching tick, and explicitly sets `checkHour = localTm.tm_hour` via `POST /api/ota` for the recovery tick.
+
+### Decisions Made (`decisions_made`)
+- Set `inDoc["checkHour"] = (t.tm_hour + 1) % 24;` directly in `Tick_SkipsBootCheck_WhenCheckOnBootFalse` rather than disabling `autoCheck` or modifying production `OTAUpdateManager` defaults, keeping boot-check skip coverage under realistic `autoCheck = true` conditions.
+- Left the 3 sibling `tick()` tests untouched after confirming none implicitly assume `tm_hour != 3`.
+
+### Dead Ends (`dead_ends`)
+- None.
+
+### Out-of-Scope Findings (`out_of_scope_findings`)
+- Note: `DeferralCheck_BootAndDailyDefersThenProceedsAndManualBypasses` (`dailyMgr` subcase) and `ScheduledCheck_RecoversFromErrorAtScheduledHour` read `localtime_r(&now, &localTm)` right before `tick()`; while free of any `tm_hour != 3` assumption, they share a negligible sub-millisecond window if a test starts at `HH:59:59.999` and `tick()` runs at `HH+1:00:00`. Left untouched per scope.
+
+### Verification Results
+- `pio_test(projectDir="/Users/mcneillm/Documents/Projects/esp32-app-foundation", environment="native", filter="test_unit/test_otaUpdateManager")`:
+  - `40 test cases: 40 succeeded in 00:00:04.081` (`PASSED`, 0 failures)
+  - Log: `/Users/mcneillm/Documents/Projects/esp32-app-foundation/.pio-mcp-workspace/logs/test/test-2026-11-29T03-19-39-367Z-ec2e4f8c.log`
+- `pio_test(projectDir="/Users/mcneillm/Documents/Projects/esp32-app-foundation", environment="native")` (full sweep):
+  - `1075 test cases: 1075 succeeded in 00:01:01.368` (**36/36 `test_unit/*` suites `PASSED`, 0 failures**; `test_native/test_homeassistant` and `test_unit/test_homeassistant` `SKIPPED`)
+  - Log: `/Users/mcneillm/Documents/Projects/esp32-app-foundation/.pio-mcp-workspace/logs/test/test-2026-11-29T03-19-52-760Z-400f9947.log`
+- `python3 scripts/check_newlib_printf.py && pytest scripts/tests/ && python3 scripts/doc_lint.py`:
+  - `check_newlib_printf: OK (0 violations)`
+  - `220 passed in 2.27s`
+  - `doc_lint.py`: exited 0
