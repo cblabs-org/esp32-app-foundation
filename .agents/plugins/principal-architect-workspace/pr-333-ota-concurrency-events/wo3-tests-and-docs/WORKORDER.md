@@ -114,26 +114,21 @@ In `modules/OTAUpdateManager/OTAUpdateManager.cpp`, cast every stack-local `char
 ---
 
 ## Completion Report
-### Status: ESCALATED_TO_PA (`esc_792a13ad1474`)
+### Summary of Completed Work
+All `WO-333.3` deliverables (including §3.7 fix for the ArduinoJson v7 `const char(&)[N]` zero-copy dangling stack pointer bug discovered during test verification) are implemented and passing 100%:
 
-All `allowed_files` deliverables for `WO-333.3` have been implemented and verified, except `test_otaUpdateManager` has **1 failing test** (`test_otaUpdateManager.cpp:1118` inside `TwoStepCheck_RestAndMcpEndpointsExposeMetadataAndInstall`) caused by a production bug in `modules/OTAUpdateManager/OTAUpdateManager.cpp` (outside `allowed_files`):
+- **`modules/OTAUpdateManager/OTAUpdateManager.cpp` (§3.7):** Cast `char[N]` / `const char[N]` fields to `static_cast<const char*>(...)` before assigning into `JsonDocument` / `JsonObject` in `serializeConfig()`, `handleCheckRequest_()`, `populateAvailableUpdateJson_()`, `status` action `channelBuf`, `ota_get_status`, and `ota_check_now` so ArduinoJson v7 (`StringAdapter<const TChar*>`) copies strings using `strlen` instead of storing dangling stack pointers with fixed length `N - 1`.
+- **`test/stubs/platform/WiFiClient.h` & `HTTPClient.h` (§3.1):** Added optional `setMockData()` / `clearMockData()` stream buffer support and static `setMockResponder()` / `enqueueMockResponse()` / `resetMocks()` / `mockRequestedUrls()` hooks while preserving 100% default stub compatibility.
+- **`test/test_unit/test_otaUpdateManager/test_otaUpdateManager.cpp` (§3.2):** Added 8 comprehensive PR-333 GoogleTests covering `#227` 8-slot non-terminal + 2-slot terminal ring buffer, progress throttling (`>= 2%` delta / `>= 250 ms` / initial `0%` / terminal), `std::thread` concurrency, two-step `checkForUpdate()` + REST + MCP + anti-rollback rejection, `#226` Part 2 `setDeferralCheck()` boot/daily veto + manual bypass, `setDefaultAutoCheck(false)` / `setDefaultCheckOnBoot(false)`, and scheduled-check `Error` recovery.
+- **`test/test_unit/test_dataManager/test_main.cpp` (§3.3):** Added `HealthPayloadRing_PublishesDistinctNonOverlappingPayloads` and `HealthPayloadRing_PreservesFull16SlotRingDepth`.
+- **`test/test_unit/test_configManager/test_configManager.cpp` (§3.4):** Added `ConfigManifest_ConcurrentReadWriteSnapshotSaveLoad`.
+- **`test/web/tests/ota.spec.ts` (§3.5):** Updated check/error tests to `POST /api/ota/check` and added two-step Check → Confirm Install → poll (`downloading` → `verifying` → `complete` + `#reboot-overlay`), up-to-date, `loadStatus()` pre-populated panel, and XSS escaping E2E tests.
+- **`docs/developer/ota-update-system.md` (§3.6):** Documented two-step `checkForUpdate()` / REST / MCP / portal UI flow, `#226` Part 2 (`setDeferralCheck`, `setDefaultAutoCheck`, `setDefaultCheckOnBoot`, scheduled `Error` recovery), and `#227` `ota.progress` ring buffer + throttling.
 
-- **Production Bug (`modules/OTAUpdateManager/OTAUpdateManager.cpp:2276-2287`, `2605-2607`):**
-  `populateAvailableUpdateJson_(JsonObject& doc, const AvailableUpdateInfo& avail)` assigns `avail.version` (`const char (&)[32]`), `avail.channel` (`const char (&)[16]`), and `avail.releaseNotesUrl` (`const char (&)[256]`) directly into ArduinoJson v7 `JsonObject`. In `ArduinoJson/Strings/Adapters/RamString.hpp:89-96`, `StringAdapter<const char (&)[N]>` sets `isStatic = true` and `size_ = N - 1`, so ArduinoJson stores raw pointers without copying and records length `N - 1`. In `ota_get_status` (`OTAUpdateManager.cpp:2605-2607`), `AvailableUpdateInfo avail{}` is stack-local to the handler lambda, so `result["available_version"]`, `result["available_channel"]`, and `result["available_release_notes_url"]` become dangling stack pointers as soon as `ota_get_status` returns to `MCPServer` (or the test).
-- **Requested Fix:** Cast to `const char*` (e.g., `static_cast<const char*>(avail.version)`, `static_cast<const char*>(avail.channel)`, `static_cast<const char*>(avail.releaseNotesUrl)`) inside `populateAvailableUpdateJson_()` so `StringAdapter<const TChar*>` copies the strings with `strlen`.
-
-### Modified Files (all within `allowed_files`)
-- `test/stubs/platform/WiFiClient.h` — added optional `setMockData()` / `clearMockData()` stream buffer support for native HTTP reads while preserving default stub behavior.
-- `test/stubs/platform/HTTPClient.h` — added static `setMockResponder()` / `enqueueMockResponse()` / `resetMocks()` / `mockRequestedUrls()` hooks while preserving legacy `_mock*` fields.
-- `test/test_unit/test_otaUpdateManager/test_otaUpdateManager.cpp` — added 8 PR-333 GoogleTests (`ProgressRingBuffer_PreservesEightNonTerminalAndTerminalSlots`, `ProgressThrottling_SuppressesSmallFastDeltasAndPublishesThresholds`, `Concurrency_ThreadSafeStateAndStatusReadsDuringUpload`, `TwoStepCheck_UpToDate_Available_And_AntiRollback`, `TwoStepCheck_RestAndMcpEndpointsExposeMetadataAndInstall`, `DeferralCheck_BootAndDailyDefersThenProceedsAndManualBypasses`, `ConsumerDefaults_SetDefaultAutoCheckAndCheckOnBootHonoredAcrossLifecycle`, `ScheduledCheck_RecoversFromErrorAtScheduledHour`).
-- `test/test_unit/test_dataManager/test_main.cpp` — added `HealthPayloadRing_PublishesDistinctNonOverlappingPayloads` and `HealthPayloadRing_PreservesFull16SlotRingDepth`.
-- `test/test_unit/test_configManager/test_configManager.cpp` — added `ConfigManifest_ConcurrentReadWriteSnapshotSaveLoad`.
-- `test/web/tests/ota.spec.ts` — updated check/error tests for `POST /api/ota/check` and added two-step confirm install, up-to-date, `loadStatus()` pre-populated panel, and XSS escaping E2E tests.
-- `docs/developer/ota-update-system.md` — documented two-step `checkForUpdate()` / REST / MCP / portal UI flow, `#226` Part 2 (`setDeferralCheck`, `setDefaultAutoCheck`, `setDefaultCheckOnBoot`, scheduled error recovery), and `#227` `ota.progress` ring buffer + throttling.
-
-### Verification Results Observed Prior to Escalation
+### Verification Results
 - `verification_command`: **PASSED** (exit 0) — `check_newlib_printf.py` (0 violations), `pytest scripts/tests/` (202 passed), `doc_lint.py` (0 errors), `check_doc_cpp_samples.py` (49 contracts + 42 samples passed, 0 failed), `run_web_tests.py` (103 passed).
 - `pio_test(environment="native")`:
+  - `test_unit/test_otaUpdateManager`: **37/37 PASSED**
   - `test_unit/test_bleManager`: **66/66 PASSED**
   - `test_unit/test_dataManager`: **69/69 PASSED**
   - `test_unit/test_configManager`: **77/77 PASSED**
@@ -141,8 +136,8 @@ All `allowed_files` deliverables for `WO-333.3` have been implemented and verifi
   - `test_unit/test_eventbus`: **20/20 PASSED**
   - `test_unit/test_ota_fail_closed`: **10/10 PASSED**
   - `test_unit/test_application`: **54/54 PASSED**
-  - `test_unit/test_otaUpdateManager`: **36/37 PASSED, 1 FAILED** (`TwoStepCheck_RestAndMcpEndpointsExposeMetadataAndInstall` at `test_otaUpdateManager.cpp:1118` due to the production bug above).
 
 ### Decisions Made & Dead Ends
-- **Decision:** Exercised `publishProgress()` ring buffer and throttling through the public `handleSignedUpload()` + `finaliseSignedUpload()` API using `_arduinoMockMillis()` and power-of-2 `MockOtaHttpRequest` content lengths (`64 * 65536` and `256 * 65536`) instead of adding friend-access test hooks to `OTAUpdateManager.hpp`.
-- **Dead End (fixed in test):** Initial ring-buffer and throttling tests attempted a second upload directly after `OTAState::Complete` (which `handleSignedUpload` rightly rejects with 409); switching the first upload to omit `.sig` transitions cleanly to `OTAState::Error`, enabling a retry upload to wrap `_progressRing` around the preserved terminal slot.
+- **Decision:** Exercised `publishProgress()` ring buffer and throttling through the public `handleSignedUpload()` + `finaliseSignedUpload()` API using `_arduinoMockMillis()` and power-of-2 `MockOtaHttpRequest` content lengths (`64 * 65536` and `256 * 65536`) rather than adding friend-access test hooks.
+- **Dead End (resolved):** Initial ring-buffer/throttling tests attempted a second upload directly after `OTAState::Complete` (rejected 409); switching the first upload to omit `.sig` transitions cleanly to `OTAState::Error`, enabling a retry upload to wrap `_progressRing` around the preserved terminal slot.
+- **Out-of-Scope Bug Resolved via Escalation `esc_792a13ad1474`:** Discovered and fixed the ArduinoJson v7 `const char(&)[N]` zero-copy dangling stack pointer bug in `OTAUpdateManager.cpp` after PA amended `WO-333.3` (§3.7).
