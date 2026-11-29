@@ -47,9 +47,9 @@ work_orders:
   title: Add hardware BLE+OTA coexistence, PSRAM flash-safety, and FullTeardown Unity
     suite
   complexity: standard
-  status: PENDING
-  attempts: 0
-  commit_sha: null
+  status: COMPLETED
+  attempts: 2
+  commit_sha: 91bc31d3f43dfe2551a82322fced8f79156d5fa0
 ---
 
 # PR-338 — test(ble,ota): hardware BLE+OTA coexistence, PSRAM flash-safety, and FullTeardown suite

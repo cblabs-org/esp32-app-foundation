@@ -28,17 +28,22 @@ spec_hash: 9d806028d07b30d0cdde915ef415b94bb242241ee74e207c9990c8aff2aadcb1
 completion:
   status: COMPLETED
   attempt_num: 2
-  receipt_id: null
-  commit_sha: null
+  receipt_id: rcpt_114fcb828b27
+  commit_sha: 91bc31d3f43dfe2551a82322fced8f79156d5fa0
   files_modified:
   - test/test_hardware/test_ble_ota/test_ble_ota.cpp
-  verification_summary: 'Hardware matrix PASSED (/dev/cu.usbmodem101): ble test_ota 5/5, ble_ota test_ota 7/7, ble test_ble_ota 3/3, ble_ota test_ble_ota 4/4 (reclaimed 49548B DRAM); live boot 150s; 0 leaks; 220 pytest & 103 web passed'
+  verification_summary: 'Hardware matrix PASSED (/dev/cu.usbmodem101): ble test_ota
+    5/5, ble_ota test_ota 7/7, ble test_ble_ota 3/3, ble_ota test_ble_ota 4/4 (reclaimed
+    49548B DRAM); live boot 150s; 0 leaks; 220 pytest & 103 web passed'
   out_of_scope_findings:
-  - modules/EventBus/EventBus.hpp (#ifdef UNIT_TEST) causes 12B ABI mismatch with pio test on ESP_PLATFORM; guarded cleanly inside test_ble_ota.cpp (#undef UNIT_TEST on ESP_PLATFORM)
+  - modules/EventBus/EventBus.hpp (#ifdef UNIT_TEST) causes 12B ABI mismatch with
+    pio test on ESP_PLATFORM; guarded cleanly inside test_ble_ota.cpp (#undef UNIT_TEST
+    on ESP_PLATFORM)
   escalation_request: null
   decisions_made:
-  - Guarded ESP_PLATFORM + UNIT_TEST inside test_ble_ota.cpp before framework headers to match modules/ EventBus ABI without modifying out-of-charter modules/EventBus/.
-  - Included test_ble_pause_resume_without_ota under #else so esp32s3nano_ble executes 3/3 cleanly.
+  - Guarded ESP_PLATFORM + UNIT_TEST inside test_ble_ota.cpp before framework headers
+    to match modules/ EventBus ABI without modifying out-of-charter modules/EventBus/.
+  - Included test_ble_pause_resume_without_ota under
   dead_ends: []
 ---
 
