@@ -39,9 +39,9 @@ work_orders:
   slug: wo1-esp32s3nano-ble-ota-env
   title: Add esp32s3nano_ble_ota PlatformIO environment
   complexity: standard
-  status: PENDING
-  attempts: 0
-  commit_sha: null
+  status: COMPLETED
+  attempts: 1
+  commit_sha: df91c717d030462d510f31f14667b4a920265bce
 - id: WO-338.2
   slug: wo2-hardware-ble-ota-suite
   title: Add hardware BLE+OTA coexistence, PSRAM flash-safety, and FullTeardown Unity

@@ -27,12 +27,12 @@ spec_hash: a9dac09d998f9feb2434d5f6a7f5167fc05fb49ee3a0a88d8403674519812b3f
 completion:
   status: COMPLETED
   attempt_num: 1
-  receipt_id: null
-  commit_sha: null
+  receipt_id: rcpt_dc6ddb9b72a5
+  commit_sha: df91c717d030462d510f31f14667b4a920265bce
   files_modified:
   - platformio.ini
-  verification_summary: 'pio_build + pio_size_report passed on esp32s3nano_ble and
-    esp32s3nano_ble_ota; esp_app_desc_t.version == 1.0.0-beta.5; 220 pytest passed'
+  verification_summary: pio_build + pio_size_report passed on esp32s3nano_ble and
+    esp32s3nano_ble_ota; esp_app_desc_t.version == 1.0.0-beta.5; 220 pytest passed
   out_of_scope_findings: []
   escalation_request: null
   decisions_made:
