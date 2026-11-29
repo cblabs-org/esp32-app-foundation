@@ -27,9 +27,9 @@ work_orders:
   slug: wo1-devicecrypto-preferences-isolation
   title: Isolate NVS Preferences mock across simulated devices and verify reboot persistence
   complexity: standard
-  status: PENDING
-  attempts: 0
-  commit_sha: null
+  status: COMPLETED
+  attempts: 1
+  commit_sha: 5cc792e811c85948bb8a99230a66afe4613faf62
 ---
 
 # PR-336 — test(deviceCrypto): isolate NVS Preferences mock across simulated devices

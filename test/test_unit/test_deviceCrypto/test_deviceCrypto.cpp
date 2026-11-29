@@ -7,6 +7,7 @@
 
 #include <gtest/gtest.h>
 #include "DeviceCrypto.hpp"
+#include <Preferences.h>
 #include <mbedtls/base64.h>
 #include <string>
 #include <vector>
@@ -126,6 +127,7 @@ protected:
     DeviceCrypto crypto;
 
     void SetUp() override {
+        Preferences::resetMockStorage();
         crypto.begin();
     }
 
@@ -277,6 +279,7 @@ TEST_F(RealDeviceCryptoTest, RejectsWrongKey) {
     std::string encFlipMsb = encodeBase64(raw);
     ASSERT_FALSE(encFlipMsb.empty());
 
+    Preferences::resetMockStorage();
     DeviceCrypto otherCrypto;
     otherCrypto.begin();
 
@@ -296,6 +299,25 @@ TEST_F(RealDeviceCryptoTest, RejectsWrongKey) {
     } else {
         EXPECT_NE(std::string(dec2.get(), outLen2), std::string(plaintext, 11));
     }
+}
+
+TEST_F(RealDeviceCryptoTest, PersistsKeyAcrossSimulatedReboot) {
+    const char* plaintext = "persisted-secret-payload";
+    const size_t origLen = std::strlen(plaintext);
+    size_t encLen = 0;
+    auto enc = crypto.encrypt(plaintext, origLen, &encLen);
+    ASSERT_NE(enc, nullptr);
+    ASSERT_GT(encLen, 0u);
+
+    // Do NOT reset Preferences mock storage: simulate reboot loading persisted "aes_key".
+    DeviceCrypto rebootedCrypto;
+    rebootedCrypto.begin();
+
+    size_t decLen = 0;
+    auto dec = rebootedCrypto.decrypt(enc.get(), encLen, &decLen);
+    ASSERT_NE(dec, nullptr);
+    EXPECT_EQ(decLen, origLen);
+    EXPECT_EQ(std::memcmp(dec.get(), plaintext, origLen), 0);
 }
 
 TEST_F(RealDeviceCryptoTest, RejectsTruncatedAndUnalignedPayloads) {

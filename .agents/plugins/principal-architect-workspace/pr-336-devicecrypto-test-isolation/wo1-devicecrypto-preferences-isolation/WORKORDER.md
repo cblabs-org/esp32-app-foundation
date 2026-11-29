@@ -4,7 +4,7 @@ wo_id: WO-336.1
 pr_id: PR-336
 title: Isolate NVS Preferences mock across simulated devices and verify reboot persistence
 complexity: standard
-status: PENDING
+status: COMPLETED
 allowed_files:
 - test/test_unit/test_deviceCrypto/test_deviceCrypto.cpp
 forbidden_files:
@@ -24,7 +24,20 @@ verification_command: python3 scripts/check_newlib_printf.py && pytest scripts/t
 max_attempts: 5
 max_structural_failures: 2
 spec_hash: e8149840430968852af681c063e99d3cb561bd64fbf3d32dfbdf90468bfe01e4
-completion: null
+completion:
+  status: COMPLETED
+  attempt_num: 1
+  receipt_id: rcpt_94a2fb452de9
+  commit_sha: 5cc792e811c85948bb8a99230a66afe4613faf62
+  files_modified:
+  - test/test_unit/test_deviceCrypto/test_deviceCrypto.cpp
+  verification_summary: 'python3 scripts/check_newlib_printf.py && pytest scripts/tests/
+    && python3 scripts/doc_lint.py: ============================= 220 passed in 2.54s
+    =============================='
+  out_of_scope_findings: []
+  escalation_request: null
+  decisions_made: []
+  dead_ends: []
 ---
 
 # WO-336.1 — Isolate NVS Preferences mock across simulated devices and verify reboot persistence
