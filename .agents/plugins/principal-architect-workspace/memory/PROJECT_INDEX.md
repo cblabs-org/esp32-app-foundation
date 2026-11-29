@@ -104,3 +104,4 @@
 | [pr-144-ci-workflows](../pr-144-ci-workflows/PROJECT.md) | 2026-11-15 | ci: GitHub Actions quality gates and fail-closed web test runner (Resolves #144) | 2026-11-15 | [PROJECT.md](../pr-144-ci-workflows/PROJECT.md) |
 | [pr-327-release-audit](../pr-327-release-audit/PROJECT.md) | 2026-11-16 | chore(release): v1.0.0-beta.1 release audit, PKCS#7 padding fix, and esp32s3nano alignment | 2026-11-16 | [PROJECT.md](../pr-327-release-audit/PROJECT.md) |
 | [pr-328-release-pipeline](../pr-328-release-pipeline/PROJECT.md) | 2026-11-16 | fix(release): infer split-repo slug from releases_dir and prune sub-floor manifest channels | 2026-11-16 | [PROJECT.md](../pr-328-release-pipeline/PROJECT.md) |
+| [pr-329-portal-mcp-newlib](../pr-329-portal-mcp-newlib/PROJECT.md) | 2026-11-17 | fix(portal,core): slugify non-alnum tab IDs and eliminate Newlib-nano %zu format bugs | 2026-11-17 | [PROJECT.md](../pr-329-portal-mcp-newlib/PROJECT.md) |

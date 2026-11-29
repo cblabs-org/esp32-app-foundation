@@ -19,7 +19,7 @@ charter:
     && python3 scripts/check_doc_cpp_samples.py && python3 scripts/run_web_tests.py
   charter_locked: true
   charter_hash: 64460b26e94b4ffc51b400edbecc015109ebe1ff239c6633406e2b0c02d7c40f
-status: AUDIT_APPROVED
+status: GRADUATED
 approved_at: '2026-11-29T03:06:05.695921Z'
 github_pr: null
 work_orders:
@@ -64,3 +64,15 @@ PR-336 is executed as a single bounded Work Order:
    - Verify via `pio_test(environment="native", filter="test_unit/test_deviceCrypto")`, full `pio_test(environment="native")` sweep, and `verification_command`.
 
 ## 4. Outcome & Session Log
+
+<!-- pa:graduation-summary start -->
+### Graduation Summary (`PR-336` / `pr-336-devicecrypto-test-isolation` — `GRADUATED`)
+
+- **Completed Date:** 2026-11-29
+- **Graduation Mode:** `builtin`
+- **Latest Audit:** Round 1 — `APPROVED` (`1b5610bc8583`)
+
+| WO-ID | Status | Attempts | Commit SHA |
+|---|---|---|---|
+| WO-336.1 | COMPLETED | 1 | `5cc792e811c8` |
+<!-- pa:graduation-summary end -->

@@ -488,6 +488,7 @@
 | Project | Scope | Context |
 |---|---|---|
 | [pr-327-release-audit](../pr-327-release-audit/PROJECT.md) | chore(release): v1.0.0-beta.1 release audit, PKCS#7 padding fix, and esp32s3nano alignment | [PROJECT.md](../pr-327-release-audit/PROJECT.md) |
+| [pr-336-devicecrypto-test-isolation](../pr-336-devicecrypto-test-isolation/PROJECT.md) | test(deviceCrypto): isolate NVS Preferences mock across simulated devices | [PROJECT.md](../pr-336-devicecrypto-test-isolation/PROJECT.md) |
 
 ## scripts/deploy_release.py
 
