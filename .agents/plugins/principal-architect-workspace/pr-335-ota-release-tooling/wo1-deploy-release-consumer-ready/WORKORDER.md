@@ -111,4 +111,43 @@ Expand the hermetic pytest suite (NO live deploys, NO real keys, use `tmp_path` 
 ---
 
 ## Completion Report
-<!-- Populated by Tier 3 Engineer upon completion -->
+
+### Summary of Changes
+Completed consumer-ready release tooling (`scripts/generate_manifest.py`, `scripts/deploy_release.py`) and expanded hermetic test coverage (`scripts/tests/test_deploy_release.py`):
+
+1. **`scripts/generate_manifest.py`:**
+   - Added `DEFAULT_BOARDS = ["esp32dev", "esp32s3nano"]`, `parse_boards_csv()`, `_read_platformio_ini()` (using `configparser.ConfigParser(inline_comment_prefixes=(";", "#"), interpolation=None, strict=False)`), `detect_boards_from_platformio()`, and `detect_security_version_from_platformio()`.
+   - Updated `main()` so omitted `--boards` (single-channel and multi-channel) auto-detects `[platformio] default_envs` with fallback to `DEFAULT_BOARDS`, omitted `--security-version` (single-channel) auto-extracts `-DSECURITY_VERSION=N` (or `-D SECURITY_VERSION=N`) with fallback to `0`, and explicit empty `--boards ""` or negative `--security-version` fail closed with exit 1.
+
+2. **`scripts/deploy_release.py`:**
+   - Kept `DEFAULT_BOARDS` and `BOARDS = list(DEFAULT_BOARDS)` for backwards compatibility; imported `generate_manifest as gm` cleanly via `_SCRIPTS_DIR`.
+   - Added `--boards` and `--security-version` CLI arguments plus `resolve_boards()` and `resolve_security_version()`.
+   - Threaded optional `boards` and `security_version` through `build_firmware()`, `collect_local_binaries()`, `sign_firmware()`, `generate_hashes()`, `update_manifest()`, and `main()`.
+   - Replaced external `sha256sum` invocation in `generate_hashes()` with Python `gm.sha256_file()` (`hashlib.sha256`), failing closed if the binary is missing in live mode and emitting standard `<digest>  <filename>` `.bin.sha256` files.
+   - Updated `update_manifest()` to assemble channel entries via `gm.build_channel_entry(..., security_version=resolved_security_version, firmware_dir=...)`, emitting `size` (bytes) and `sha256` (hex) on every board asset in live mode (fail-closed if missing) and in dry-run preview when binaries are staged.
+   - Replaced `git describe --tags --exact-match HEAD` in `preflight_gates()` with `git tag --points-at HEAD` (sorted deterministically) plus `check_clean` / `check_tag` flags; updated `resolve_tag()` sort key to `(x[0], x[1])`; reordered `main()` to run `check_clean` -> `check_prerequisites` -> `ensure_tag_on_head` -> `check_tag` -> build/collect -> sign -> hash -> release -> manifest.
+
+3. **`scripts/tests/test_deploy_release.py`:**
+   - Isolated `dr.ARTIFACTS_DIR` in the existing `update_manifest` dry-run test so it does not depend on workspace `./release/` binaries.
+   - Added 18 hermetic pytest cases covering `detect_boards_from_platformio`, `resolve_boards`, `detect_security_version_from_platformio`, `resolve_security_version`, `generate_hashes` (`hashlib.sha256` without `subprocess.run`, fail-closed missing binary), `update_manifest` (`dry_run` with staged binaries, live mode with `size`/`sha256`/`securityVersion` + risk-floor promotion, fail-closed missing binary), `resolve_tag` + `preflight_gates` multi-tag HEAD and dirty-tree behavior, `main()` call ordering and flag/auto-detection flow, and `generate_manifest.py` single/multi-channel CLI auto-detection + empty `--boards` rejection.
+
+### Modified Files
+- `scripts/generate_manifest.py`
+- `scripts/deploy_release.py`
+- `scripts/tests/test_deploy_release.py`
+
+### Decisions Made (`decisions_made`)
+- Configured `ConfigParser` with `interpolation=None` and `strict=False` in `_read_platformio_ini()` so consumer `platformio.ini` files containing `%` characters (e.g., URL-encoded flags) or duplicate keys never raise interpolation/duplicate errors during board or security-version auto-detection.
+- Isolated `dr.ARTIFACTS_DIR` to `tmp_path` in `test_update_manifest_dry_run_prunes_normalizes_and_leaves_disk_untouched` after observing that a pre-existing `./release/` directory in the workspace caused `update_manifest(dry_run=True)` to auto-include `size` and `sha256` in the preview.
+
+### Dead Ends (`dead_ends`)
+- Initial `test_update_manifest_dry_run_prunes_normalizes_and_leaves_disk_untouched` run failed because `./release/` happened to contain built `.bin` files on disk; fixed test hermeticity by monkeypatching `dr.ARTIFACTS_DIR` to a non-existent `tmp_path` subdir.
+
+### Verification Results
+- `python3 scripts/check_newlib_printf.py && pytest scripts/tests/ && python3 scripts/doc_lint.py && python3 scripts/check_doc_cpp_samples.py && python3 scripts/run_web_tests.py`: exited 0
+  - `check_newlib_printf`: OK (0 violations)
+  - `pytest scripts/tests/`: 220 passed in 2.41s (61 tests in `test_deploy_release.py`, all hermetic)
+  - `doc_lint.py`: exited 0
+  - `check_doc_cpp_samples.py`: 36 files scanned, 51 contracts passed, 42 samples passed, 0 failed
+  - `run_web_tests.py`: 103 passed
+- `rg -n "sha256sum" scripts/deploy_release.py`: 0 matches
