@@ -153,6 +153,20 @@ prs:
   - pio-antigravity
   status: GRADUATED
   github_pr: null
+- id: PR-337
+  slug: pr-337-ota-test-clock-determinism
+  title: 'test(ota): decouple Tick_SkipsBootCheck test from host 03:00 checkHour'
+  branch: feat/pr-337-ota-test-clock-determinism
+  base_branch: feat/pr-336-devicecrypto-test-isolation
+  depends_on:
+  - PR-336
+  allowed_modules:
+  - test/test_unit/test_otaUpdateManager/test_otaUpdateManager.cpp
+  required_skills:
+  - embedded-systems
+  - pio-antigravity
+  status: PLANNED
+  github_pr: null
 ---
 
 # OTA Subsystem Stabilisation & Consumer Readiness
