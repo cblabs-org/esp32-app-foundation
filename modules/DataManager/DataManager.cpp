@@ -733,7 +733,7 @@ void DataManager::executeLoop() {
         // Re-acquire mutex to update state
         if (_registryMutex) xSemaphoreTake(_registryMutex, portMAX_DELAY);
 
-        bool publishHealth = false;
+        const DataSourceHealthPayload* publishPayload = nullptr;
 
         // Ensure source is still registered before updating tracking data.
         // A source can be unregistered while its fetch is in flight, in which
@@ -748,8 +748,9 @@ void DataManager::executeLoop() {
                 recordFetchOutcome(r2, result, completedAt);
                 
                 if (r2._hasPendingHealthTransition) {
-                    publishHealth = true;
-                    _publishPayload = r2._healthPayload;
+                    _healthPayloadRing[_healthPayloadRingHead] = r2._healthPayload;
+                    publishPayload = &_healthPayloadRing[_healthPayloadRingHead];
+                    _healthPayloadRingHead = (_healthPayloadRingHead + 1) % HEALTH_PAYLOAD_RING_SIZE;
                     r2._hasPendingHealthTransition = false;
                 }
                 break;
@@ -759,8 +760,8 @@ void DataManager::executeLoop() {
         // Temporarily release lock to publish event safely
         if (_registryMutex) xSemaphoreGive(_registryMutex);
 
-        if (publishHealth && _eventBus) {
-            _eventBus->publish(ApplicationEvents::DATA_SOURCE_HEALTH, &_publishPayload);
+        if (publishPayload != nullptr && _eventBus) {
+            _eventBus->publish(ApplicationEvents::DATA_SOURCE_HEALTH, publishPayload);
         }
 
         // Re-acquire lock to maintain MutexLock destructor balance

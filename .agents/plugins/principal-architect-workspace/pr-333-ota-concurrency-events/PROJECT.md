@@ -47,9 +47,9 @@ work_orders:
   title: EventBus ring buffers (#227), BLE fallback removal, cross-task sync, and
     ConfigManifest mutex
   complexity: architect
-  status: PENDING
-  attempts: 0
-  commit_sha: null
+  status: COMPLETED
+  attempts: 2
+  commit_sha: 6e177b5703c6d5817af5fa891ad3223db39d59a1
 - id: WO-333.2
   slug: wo2-two-step-check-and-deferral
   title: Two-step checkForUpdate(), MCP/REST/ota.js flow, and

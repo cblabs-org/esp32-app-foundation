@@ -320,7 +320,6 @@ TEST(BLEManagerTest, OtaProgressHandlingFallback) {
     EXPECT_EQ(mgr.getState(), BLEManager::State::Active);
 
     // 1. First OTA progress event (!complete) -> pauses stack on tick
-    // FALLBACK(#227): reacts only to first ota.progress
     mgr.handleOtaProgressForTesting(false, false);
     mgr.tick(0);
     EXPECT_EQ(mgr.getState(), BLEManager::State::Paused);
@@ -344,6 +343,39 @@ TEST(BLEManagerTest, OtaProgressHandlingFallback) {
     mgr.handleOtaProgressForTesting(true, true);
     mgr.tick(0);
     EXPECT_EQ(mgr.getState(), BLEManager::State::Paused);
+}
+
+TEST(BLEManagerTest, OtaFailureDoesNotResumeAdminPause) {
+    BLEManager mgr;
+    mgr.setStateForTesting(BLEManager::State::Active);
+    EXPECT_EQ(mgr.getState(), BLEManager::State::Active);
+
+    // 1. Administrative pause (not initiated by OTA -> _otaPaused == false)
+    mgr.pause("admin");
+    EXPECT_EQ(mgr.getState(), BLEManager::State::Paused);
+
+    // 2. Direct OTA failure event -> must NOT resume administrative pause
+    mgr.handleOtaProgressForTesting(true, false);
+    mgr.tick(0);
+    EXPECT_EQ(mgr.getState(), BLEManager::State::Paused);
+
+    // 3. Non-terminal progress followed by OTA failure while administratively paused -> stays Paused
+    mgr.handleOtaProgressForTesting(false, false);
+    mgr.tick(0);
+    EXPECT_EQ(mgr.getState(), BLEManager::State::Paused);
+    mgr.handleOtaProgressForTesting(true, false);
+    mgr.tick(0);
+    EXPECT_EQ(mgr.getState(), BLEManager::State::Paused);
+
+    // 4. Resume administratively, then verify OTA-initiated pause still resumes on failure
+    mgr.resume();
+    EXPECT_EQ(mgr.getState(), BLEManager::State::Active);
+    mgr.handleOtaProgressForTesting(false, false);
+    mgr.tick(0);
+    EXPECT_EQ(mgr.getState(), BLEManager::State::Paused);
+    mgr.handleOtaProgressForTesting(true, false);
+    mgr.tick(0);
+    EXPECT_EQ(mgr.getState(), BLEManager::State::Active);
 }
 
 TEST(BLEManagerTest, CoexistenceDiscoveryRunningOnly) {

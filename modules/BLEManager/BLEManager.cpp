@@ -312,18 +312,15 @@ void BLEManager::_onOtaProgress(const char* /*topic*/, const void* payload, void
     auto* self = static_cast<BLEManager*>(ctx);
     if (!payload || !self) return;
 
-    // FALLBACK(#227): Single-slot payload may be mutated/overwritten by publisher.
-    // Copy complete and success immediately out of the payload.
-    // BLEManager reacts only to the first ota.progress event (pause) and to complete && !success (resume).
-    // No progress-percentage tracking. Mark all fallback code with // FALLBACK(#227).
+    // Ring-buffered ota.progress payload is stable across async esp_event dispatch;
+    // hand off completion flags to atomics immediately for tick() processing.
     const auto* ota = static_cast<const ApplicationEvents::OtaProgressPayload*>(payload);
     self->handleOtaProgress(ota->complete, ota->success);
 }
 #endif
 
 void BLEManager::handleOtaProgress(bool complete, bool success) {
-    // FALLBACK(#227): Copy fields into atomics immediately from event callback context.
-    // The callback runs on the esp_event task. No BLE calls happen here.
+    // Atomic esp_event -> tick() handoff; no BLE calls happen in event callback context.
     _otaComplete.store(complete, std::memory_order_relaxed);
     _otaSuccess.store(success, std::memory_order_relaxed);
     _pendingOtaEvent.store(true, std::memory_order_release);
@@ -735,21 +732,23 @@ void BLEManager::tick(uint32_t /*currentMillis*/) {
 
     // 1.5 Process pending OTA event (RFC #225 rev 2 §6.1, PROJECT.md D8)
     if (_pendingOtaEvent.exchange(false, std::memory_order_acq_rel)) {
-        // FALLBACK(#227): BLEManager reacts only to the first ota.progress event (pause)
-        // and to complete && !success (resume), copying fields immediately.
-        // No progress-percentage tracking. Mark all fallback code with // FALLBACK(#227).
+        // Consumes atomic flags handed off from ring-buffered ota.progress delivery
+        // on the esp_event task. Only pauses when Active and only resumes pauses
+        // initiated by OTA (_otaPaused == true).
         bool complete = _otaComplete.load(std::memory_order_relaxed);
         bool success = _otaSuccess.load(std::memory_order_relaxed);
 
         if (!complete) {
-            if (!_otaPaused) {
+            if (!_otaPaused && _state == State::Active) {
                 _otaPaused = true;
                 pause("ota");
             }
         } else {
-            _otaPaused = false;
-            if (!success) {
-                resume();
+            if (_otaPaused) {
+                _otaPaused = false;
+                if (!success) {
+                    resume();
+                }
             }
             // on complete && success, do nothing (the device reboots)
         }

@@ -58,11 +58,50 @@ int publish(const char* topic, const void* payload = nullptr);
 
 ## 2. Payload Lifetime Rule
 
+`EventBus::publish()` has **two distinct dispatch models** across platforms:
+- **Native unit tests (`UNIT_TEST`):** dispatch is synchronous and inline inside `publish()`.
+- **Target firmware (ESP32 / FreeRTOS):** `publish()` posts the `const void* payload` pointer to the `esp_event` default event loop (`esp_event_post()`), and subscriber callbacks execute asynchronously on the **`esp_event` loop task** *after* `publish()` has already returned.
+
+Because of this asynchronous target dispatch, **both sides** must uphold the payload lifetime contract:
+
+### Subscriber-Side Lifetime (Callback Duration)
+
 > [!WARNING]
-> **Strict Synchronous Lifetime:** 
-> Payloads passed via the EventBus (`void* payload`) are **only valid for the duration of the synchronous callback execution**. 
+> **Strict Callback-Duration Lifetime:**
+> Payloads passed into an `EventCallback` (`const void* payload`) are **only guaranteed valid for the duration of the callback invocation**.
 >
-> Once `publish()` returns, the memory occupied by the payload may be reclaimed or overwritten (especially if it was allocated on the publisher's stack). If a subscriber needs to use the payload data after the callback returns (e.g. deferring work to a loop or another thread), the subscriber **MUST** copy the data into its own persistent member variables.
+> Once your callback returns, the ring slot or member buffer backing `payload` may be reused by a subsequent `publish()`. If a subscriber defers processing to another task or `tick()` (for example, `BLEManager` or LVGL/U8G2 display updates), it **MUST** copy the needed fields into its own atomic flags or mutex-protected member storage before returning.
+
+### Publisher-Side Lifetime (Async `esp_event` Ring-Buffer / Per-Slot Contract)
+
+> [!IMPORTANT]
+> **Never Publish Stack Locals on Target:**
+> On ESP32, `publish()` returns before subscribers run on the `esp_event` task. Passing `&localStruct` from the stack causes silent use-after-return corruption on target even though native synchronous tests appear to pass.
+>
+> Publishers **MUST** keep each published payload alive in persistent storage until all queued subscribers have executed on the `esp_event` task.
+
+Use one of these publisher-side storage patterns:
+1. **Fixed Ring Buffer (High-Cadence / Burst Publishers):** Allocate a fixed-size ring buffer sized above the maximum queued `esp_event` depth, populate the next slot under the publisher's state lock, advance the ring head, release the lock, and then pass `&ring[slot]` to `publish()`.
+   - **Terminal-Event Slot Preservation:** When a topic carries both frequent non-terminal progress updates and critical terminal events, reserve a separate ring buffer for terminal events (`complete == true`) so rapid progress updates can never overwrite a queued terminal payload before `esp_event` dispatches it.
+   - **Example (`OTAUpdateManager`, `ota.progress`):** Uses an 8-slot `_progressRing` for throttled non-terminal updates (`>= 2%` delta or `>= 250 ms` elapsed, plus initial `0%` and status transitions) and a separate 2-slot `_terminalProgressRing` reserved exclusively for `complete == true` events.
+   - **Example (`DataManager`, `data.source.health`):** Copies each source's `DataSourceHealthPayload` into a 16-slot `_healthPayloadRing` under `_registryMutex`, advances `_healthPayloadRingHead`, releases `_registryMutex`, and publishes the captured slot pointer.
+2. **Dedicated Single Persistent Member (Low-Cadence Singleton Updates):** Acceptable only when consecutive publishes are separated by seconds/minutes (e.g., `Application::_systemHeapPayload` for `"system.heap"`).
+
+```cpp
+// Example: publisher-side ring buffer with lock release before publish()
+// no-compile: illustrative publisher pattern
+MyPayload slotCopy{};
+const MyPayload* payloadPtr = nullptr;
+{
+    std::lock_guard<std::recursive_mutex> lock(_stateMutex);
+    _payloadRing[_ringHead] = nextPayload;
+    payloadPtr = &_payloadRing[_ringHead];
+    _ringHead = (_ringHead + 1) % RING_SIZE;
+}
+if (_eventBus != nullptr) {
+    _eventBus->publish(MyEvents::STATUS, payloadPtr);
+}
+```
 
 ---
 

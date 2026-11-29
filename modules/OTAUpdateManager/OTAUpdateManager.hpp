@@ -67,6 +67,8 @@
 #include <Arduino.h>
 #include <Stream.h>
 #include <freertos/task.h>
+#include <atomic>
+#include <mutex>
 
 
 #include "interfaces/IWebContributor.hpp"
@@ -438,20 +440,21 @@ private:
     // -------------------------------------------------------------------------
     // IConfigurable config state
     // -------------------------------------------------------------------------
-    char    _channel[16]            = "stable";
-    bool    _autoCheck              = true;
-    bool    _checkOnBoot            = true;  ///< Whether to run auto-check on boot
-    bool    _updatesEnabled         = true;  ///< Master kill-switch for applying firmware updates
-    char    _lastCheckedChannel[16] = "";
-    uint8_t _checkHour              = 3;   ///< Hour (0-23) at which daily auto-check fires
-    char    _learnedManifestUrl[256] = ""; ///< Learned manifest URL (persisted via IConfigurable)
-    char    _deviceAppName[33] = "esp32-app-foundation"; ///< Sanitised application name for OTA User-Agent identity
+    char                  _channel[16]            = "stable";
+    std::atomic<bool>     _autoCheck{true};
+    std::atomic<bool>     _checkOnBoot{true};     ///< Whether to run auto-check on boot
+    std::atomic<bool>     _updatesEnabled{true};  ///< Master kill-switch for applying firmware updates
+    char                  _lastCheckedChannel[16] = "";
+    std::atomic<uint8_t>  _checkHour{3};          ///< Hour (0-23) at which daily auto-check fires
+    char                  _learnedManifestUrl[256] = ""; ///< Learned manifest URL (persisted via IConfigurable)
+    char                  _deviceAppName[33] = "esp32-app-foundation"; ///< Sanitised application name for OTA User-Agent identity
 
     // Scheduling state (not persisted — reset on each boot)
-    uint32_t _lastCheckDay   = 0;     ///< Unix day of last scheduled check (seconds/86400)
-    Periodic _lastCheckTimer;        ///< Timer for last check monitoring
-    bool     _hasBootChecked = false; ///< Set true once the boot auto-check has fired
-    bool     _silentCheck    = false; ///< True for auto-checks — suppresses transient error modals
+    uint32_t          _lastCheckDay   = 0;     ///< Unix day of last scheduled check (seconds/86400)
+    Periodic          _lastCheckTimer;         ///< Timer for last check monitoring
+    bool              _hasBootChecked = false; ///< Set true once the boot auto-check has fired
+    std::atomic<bool> _silentCheck{false};     ///< True for auto-checks — suppresses transient error modals
+    std::atomic<bool> _checkNowRequested{false}; ///< Deferred non-blocking check request flag
 
     // -------------------------------------------------------------------------
     // Legacy state
@@ -461,17 +464,17 @@ private:
     // -------------------------------------------------------------------------
     // Signed web-upload state (per-request, reset at upload start)
     // -------------------------------------------------------------------------
-    uint8_t  _uploadSigBuf[512] = {};   ///< Buffer for the .sig bytes from multipart upload
-    size_t   _uploadSigLen   = 0;        ///< Number of valid bytes in _uploadSigBuf
-    size_t   _uploadBinSize  = 0;        ///< Total firmware bytes received so far
-    bool     _uploadAborted  = false;    ///< Set true when a security check fails mid-upload
-    bool     _uploadInProgress = false;  ///< True while a manual upload session is active
-    bool     _uploadConflict = false;    ///< True when an upload is rejected due to concurrent OTA
-    bool     _uploadUpdateStarted = false; ///< True after Update.begin() succeeds for current upload
-    uint16_t _uploadHttpError = 500;     ///< HTTP status code to return on aborted upload
-    const char* _uploadErrorMsg = nullptr; ///< Human-readable error message for aborted upload
-    uint32_t _uploadLastChunkMs = 0;     ///< Timestamp (millis) of most recent upload chunk
-    size_t   _uploadLastReportedBytes = 0; ///< Last _uploadBinSize at which progress was published
+    uint8_t               _uploadSigBuf[512] = {};    ///< Buffer for the .sig bytes from multipart upload
+    size_t                _uploadSigLen   = 0;        ///< Number of valid bytes in _uploadSigBuf
+    size_t                _uploadBinSize  = 0;        ///< Total firmware bytes received so far
+    bool                  _uploadAborted  = false;    ///< Set true when a security check fails mid-upload
+    std::atomic<bool>     _uploadInProgress{false};   ///< True while a manual upload session is active
+    std::atomic<bool>     _uploadConflict{false};     ///< True when an upload is rejected due to concurrent OTA
+    bool                  _uploadUpdateStarted = false; ///< True after Update.begin() succeeds for current upload
+    uint16_t              _uploadHttpError = 500;     ///< HTTP status code to return on aborted upload
+    const char*           _uploadErrorMsg = nullptr;  ///< Human-readable error message for aborted upload
+    std::atomic<uint32_t> _uploadLastChunkMs{0};      ///< Timestamp (millis) of most recent upload chunk
+    size_t                _uploadLastReportedBytes = 0; ///< Last _uploadBinSize at which progress was published
     MbedTLSSignatureVerifier* _uploadVerifier = nullptr; ///< Heap-allocated per upload, freed after use
 
     // -------------------------------------------------------------------------
@@ -485,10 +488,23 @@ private:
     // -------------------------------------------------------------------------
     // Orchestrator state
     // -------------------------------------------------------------------------
-    OTAState          _state        = OTAState::Idle;      // Current state machine state
-    const char*       _lastOtaError = nullptr;             // Last error string from download engine
-    float             _lastProgress = 0.0f;                // Last progress fraction for API polling
-    OTAProgressEvent  _progressEvent{};                    // Persistent payload for async EventBus progress events
+    mutable std::recursive_mutex _stateMutex;
+    std::atomic<OTAState>        _state{OTAState::Idle};   // Current state machine state
+    std::atomic<const char*>     _lastOtaError{nullptr};   // Last error string from download engine (static literals)
+    std::atomic<float>           _lastProgress{0.0f};      // Last progress fraction for API polling
+
+    static constexpr size_t OTA_PROGRESS_RING_SIZE = 8;
+    static constexpr size_t OTA_TERMINAL_RING_SIZE = 2;
+    OTAProgressEvent _progressRing[OTA_PROGRESS_RING_SIZE]{};         // Fixed ring buffer for non-terminal progress events
+    size_t           _progressRingHead = 0;
+    OTAProgressEvent _terminalProgressRing[OTA_TERMINAL_RING_SIZE]{}; // Reserved ring buffer for terminal complete==true events
+    size_t           _terminalRingHead = 0;
+    bool             _lastTerminalPublished = false;
+    bool             _lastTerminalSuccess   = false;
+    bool             _hasPublishedProgress  = false;
+    float            _lastPublishedProgress = 0.0f;
+    uint32_t         _lastProgressPublishMs = 0;
+    char             _lastPublishedStatus[64] = "";
 
     TaskHandle_t  _taskHandle   = nullptr;             // FreeRTOS task handle for download
     PreRebootHook _preRebootHook    = nullptr;         // Hook to execute before reboot
@@ -530,8 +546,10 @@ private:
     /**
      * @brief Publish an OTA progress event to the EventBus.
      *
-     * Creates an OTAProgressEvent on the stack and publishes it on the
-     * "ota.progress" topic. Also logs the progress at DEBUG level.
+     * Updates _lastProgress unconditionally, throttles non-terminal updates
+     * (initial 0%, status change, >= 2% delta, or >= 250 ms elapsed), stores
+     * the payload in the non-terminal or reserved terminal ring buffer, and
+     * publishes on "ota.progress" after releasing _stateMutex.
      *
      * @param progress Download fraction (0.0 to 1.0).
      * @param status   Human-readable status message.

@@ -39,6 +39,7 @@ static constexpr const char* kManifestPath = "/config_manifest.json";
  * @return true if loaded or file not found; false on parse error.
  */
 bool ConfigManifest::load() {
+    std::lock_guard<std::recursive_mutex> lock(_mutex);
     _slotCount = 0;
     memset(_slots, 0, sizeof(_slots));
 
@@ -100,6 +101,7 @@ bool ConfigManifest::load() {
  * @return true if saved successfully; false on write error.
  */
 bool ConfigManifest::save() const {
+    std::lock_guard<std::recursive_mutex> lock(_mutex);
     JsonDocument doc;
     JsonArray modules = doc["modules"].to<JsonArray>();
 
@@ -182,6 +184,7 @@ ModuleSlot* ConfigManifest::findOrCreate(const char* ns) {
  * @param schemaVersion The schema version to record.
  */
 void ConfigManifest::updateActive(const char* ns, int schemaVersion) {
+    std::lock_guard<std::recursive_mutex> lock(_mutex);
     ModuleSlot* slot = findOrCreate(ns);
     if (slot != nullptr) {
         slot->activeVersion = schemaVersion;
@@ -195,6 +198,7 @@ void ConfigManifest::updateActive(const char* ns, int schemaVersion) {
  * @param schemaVersion The schema version to record.
  */
 void ConfigManifest::updatePrevious(const char* ns, int schemaVersion) {
+    std::lock_guard<std::recursive_mutex> lock(_mutex);
     ModuleSlot* slot = findOrCreate(ns);
     if (slot != nullptr) {
         slot->previousVersion = schemaVersion;
@@ -208,6 +212,7 @@ void ConfigManifest::updatePrevious(const char* ns, int schemaVersion) {
  * @param schemaVersion The schema version to record.
  */
 void ConfigManifest::updateGolden(const char* ns, int schemaVersion) {
+    std::lock_guard<std::recursive_mutex> lock(_mutex);
     ModuleSlot* slot = findOrCreate(ns);
     if (slot != nullptr) {
         slot->goldenVersion = schemaVersion;
@@ -225,6 +230,7 @@ void ConfigManifest::updateGolden(const char* ns, int schemaVersion) {
  * @return Pointer to the matching ModuleSlot, or nullptr if not found.
  */
 const ModuleSlot* ConfigManifest::getSlot(const char* ns) const {
+    std::lock_guard<std::recursive_mutex> lock(_mutex);
     if (ns == nullptr) return nullptr;
 
     for (uint8_t i = 0; i < _slotCount; i++) {
@@ -240,6 +246,7 @@ const ModuleSlot* ConfigManifest::getSlot(const char* ns) const {
  * @return Active version, or -1 if not found.
  */
 int ConfigManifest::getActiveVersion(const char* ns) const {
+    std::lock_guard<std::recursive_mutex> lock(_mutex);
     const ModuleSlot* slot = getSlot(ns);
     return slot ? slot->activeVersion : -1;
 }
@@ -249,6 +256,7 @@ int ConfigManifest::getActiveVersion(const char* ns) const {
  * @return Previous version, or -1 if not found.
  */
 int ConfigManifest::getPreviousVersion(const char* ns) const {
+    std::lock_guard<std::recursive_mutex> lock(_mutex);
     const ModuleSlot* slot = getSlot(ns);
     return slot ? slot->previousVersion : -1;
 }
@@ -258,6 +266,7 @@ int ConfigManifest::getPreviousVersion(const char* ns) const {
  * @return Golden version, or -1 if not found.
  */
 int ConfigManifest::getGoldenVersion(const char* ns) const {
+    std::lock_guard<std::recursive_mutex> lock(_mutex);
     const ModuleSlot* slot = getSlot(ns);
     return slot ? slot->goldenVersion : -1;
 }
@@ -273,6 +282,7 @@ int ConfigManifest::getGoldenVersion(const char* ns) const {
  * Called before an OTA download to preserve the pre-update config state.
  */
 void ConfigManifest::snapshotActiveToPrevious() {
+    std::lock_guard<std::recursive_mutex> lock(_mutex);
     for (uint8_t i = 0; i < _slotCount; i++) {
         _slots[i].previousVersion = _slots[i].activeVersion;
     }
@@ -286,6 +296,7 @@ void ConfigManifest::snapshotActiveToPrevious() {
  * Called after firmware is blessed to record the last-known-good state.
  */
 void ConfigManifest::snapshotActiveToGolden() {
+    std::lock_guard<std::recursive_mutex> lock(_mutex);
     for (uint8_t i = 0; i < _slotCount; i++) {
         _slots[i].goldenVersion = _slots[i].activeVersion;
     }

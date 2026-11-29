@@ -5,7 +5,7 @@ pr_id: PR-333
 title: EventBus ring buffers (#227), BLE fallback removal, cross-task sync, and ConfigManifest
   mutex
 complexity: architect
-status: PENDING
+status: COMPLETED
 allowed_files:
 - lib/ConfigManifest/ConfigManifest.hpp
 - lib/ConfigManifest/ConfigManifest.cpp
@@ -34,7 +34,28 @@ verification_command: python3 scripts/check_newlib_printf.py && python3 scripts/
 max_attempts: 5
 max_structural_failures: 2
 spec_hash: 6b1ef648357866eef50e105ca04550d1be3acb5fa2c9b11cb1afaa6271c085f3
-completion: null
+completion:
+  status: COMPLETED
+  attempt_num: 2
+  receipt_id: rcpt_3d3c6298a0e9
+  commit_sha: 6e177b5703c6d5817af5fa891ad3223db39d59a1
+  files_modified:
+  - docs/developer/event-bus.md
+  - lib/ConfigManifest/ConfigManifest.cpp
+  - lib/ConfigManifest/ConfigManifest.hpp
+  - modules/BLEManager/BLEManager.cpp
+  - modules/BLEManager/BLEManager.hpp
+  - modules/DataManager/DataManager.cpp
+  - modules/DataManager/DataManager.hpp
+  - modules/OTAUpdateManager/OTAUpdateManager.cpp
+  - modules/OTAUpdateManager/OTAUpdateManager.hpp
+  - test/test_unit/test_bleManager/test_bleManager.cpp
+  verification_summary: 'python3 scripts/check_newlib_printf.py && python3 scripts/lint_includes.py
+    && python3 scripts/doc_lint.py && python3 scripts/check_doc_cpp_samples.py: ======================================================================'
+  out_of_scope_findings: []
+  escalation_request: null
+  decisions_made: []
+  dead_ends: []
 ---
 
 # WO-333.1 — EventBus ring buffers (#227), BLE fallback removal, cross-task sync, and ConfigManifest mutex

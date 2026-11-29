@@ -410,9 +410,8 @@ private:
 #endif
     void handleOtaProgress(bool complete, bool success);
 
-    // FALLBACK(#227): Atomic flags for OTA coupling.
-    // BLEManager reacts only to the first ota.progress event (pause) and to complete && !success (resume).
-    // No progress-percentage tracking. Mark all fallback code with // FALLBACK(#227).
+    // Atomic esp_event -> tick() handoff for ring-buffered ota.progress delivery.
+    // BLEManager pauses on the first non-terminal event (if Active) and resumes on complete && !success.
     std::atomic<bool>                  _pendingOtaEvent{false};
     std::atomic<bool>                  _otaComplete{false};
     std::atomic<bool>                  _otaSuccess{false};

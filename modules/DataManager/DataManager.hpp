@@ -334,7 +334,9 @@ private:
     uint32_t _workerStackSize = DEFAULT_WORKER_STACK_SIZE;
     uint32_t _simulatedTimeMs = 0;
     EventBus* _eventBus = nullptr;
-    DataSourceHealthPayload _publishPayload;
+    static constexpr size_t HEALTH_PAYLOAD_RING_SIZE = 16;
+    DataSourceHealthPayload _healthPayloadRing[HEALTH_PAYLOAD_RING_SIZE]{};
+    size_t _healthPayloadRingHead = 0;
 
 #ifdef ESP_PLATFORM
     FrameworkSecureClient* _secureClient = nullptr;
