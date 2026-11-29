@@ -5,7 +5,7 @@ pr_id: PR-332
 title: Harden OTADownloadEngine, anti-rollback, rollback, ota_signature, releaseNotesUrl,
   and ota.js
 complexity: standard
-status: PENDING
+status: COMPLETED
 allowed_files:
 - include/types/FrameworkConfig.hpp
 - modules/Application/Application.cpp
@@ -34,7 +34,29 @@ verification_command: python3 scripts/check_newlib_printf.py && python3 scripts/
 max_attempts: 5
 max_structural_failures: 2
 spec_hash: 6a9ab5b5909a0f036dc910ca5048c0d9f0d9bf0957cfa4cd4440ba160c09f971
-completion: null
+completion:
+  status: COMPLETED
+  attempt_num: 1
+  receipt_id: rcpt_41a37383fc19
+  commit_sha: 05061b3372d02b722e12e8edd702f01eaca69996
+  files_modified:
+  - include/types/FrameworkConfig.hpp
+  - lib/OTADownloadEngine/OTADownloadEngine.cpp
+  - lib/OTADownloadEngine/OTADownloadEngine.hpp
+  - lib/OTADownloadEngine/OTAError.cpp
+  - lib/OTADownloadEngine/OTAError.hpp
+  - modules/Application/Application.cpp
+  - modules/OTAUpdateManager/OTAUpdateManager.cpp
+  - modules/OTAUpdateManager/OTAUpdateManager.hpp
+  - modules/OTAUpdateManager/web/ota.js
+  - modules/WebServer/WebServer.cpp
+  - modules/WebServer/WebServer.hpp
+  verification_summary: 'python3 scripts/check_newlib_printf.py && python3 scripts/lint_includes.py:
+    All include linting checks passed!'
+  out_of_scope_findings: []
+  escalation_request: null
+  decisions_made: []
+  dead_ends: []
 ---
 
 # WO-332.2 — Harden downloadRawFile_(), OTADownloadEngine, anti-rollback, rollbackFirmware(), ota_signature, FrameworkConfig::otaReleaseNotesUrl, and ota.js

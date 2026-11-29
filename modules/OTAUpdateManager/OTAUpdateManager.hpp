@@ -150,7 +150,7 @@ static constexpr uint32_t OTA_TASK_DRAM_HEADROOM_BYTES = 8192; ///< Ota Task Dra
  * Also retains the legacy direct-upload path for web-based OTA.
  *
  * IConfigurable fields (namespace: "ota", schema version: 5):
- *   - channel            (char[16]):  OTA release channel ("stable", "beta", "dev")
+ *   - channel            (char[16]):  OTA release channel ("stable", "beta", "rc", "dev")
  *   - autoCheck          (bool):      Whether to auto-check for updates on boot
  *   - lastCheckedChannel (char[16]):  Last channel used for an update check
  *   - updatesEnabled     (bool):      Master kill-switch for applying firmware updates
@@ -256,8 +256,40 @@ public:
 
     /**
      * @brief Triggers a rollback to the previous firmware partition and reboots.
+     * @return true if a valid rollback partition was found and set as boot partition, false otherwise.
      */
-    void rollbackFirmware();
+    bool rollbackFirmware();
+
+    /**
+     * @brief Check whether a valid bootable inactive OTA partition exists for rollback.
+     * @return true if an inactive OTA partition has a valid esp_app_desc_t header.
+     */
+    bool canRollback() const;
+
+    /**
+     * @brief Read the stored anti-rollback security version from NVS ("ota_security"/"sec_ver").
+     * @return Stored security version (0 if unset).
+     */
+    uint32_t getStoredSecurityVersion() const;
+
+    /**
+     * @brief Check and update the NVS security version counter.
+     *
+     * Compares the compile-time SECURITY_VERSION against the stored NVS
+     * value. Updates NVS if the compiled version is higher; fails closed
+     * (returns false) if the compiled version is lower than stored.
+     *
+     * @return true if compiled SECURITY_VERSION >= stored, false on rollback violation.
+     */
+    bool checkSecurityVersion();
+
+    /**
+     * @brief Validate whether a channel string is in the supported allowlist
+     *        ({"stable", "beta", "rc", "dev"}).
+     * @param ch Candidate channel string.
+     * @return true if ch is a valid channel name.
+     */
+    static bool isValidChannel(const char* ch);
 
     using PreRebootHook = void (*)(void* ctx);
 
@@ -494,15 +526,6 @@ private:
      * download & flash → finalize → reboot.
      */
     void performUpdateTask();
-
-    /**
-     * @brief Check and update the NVS security version counter.
-     *
-     * Compares the compile-time SECURITY_VERSION against the stored NVS
-     * value. Updates NVS if the compiled version is higher. Called from
-     * markAppValid() before blessing the partition.
-     */
-    void checkSecurityVersion();
 
     /**
      * @brief Publish an OTA progress event to the EventBus.

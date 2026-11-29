@@ -46,6 +46,8 @@ enum class OTAError : int8_t {
     UpdateEndFailed         = -14,  // Update.end() returned false
     StreamReadTimeout       = -15,  // Stream read timed out during chunked download
     BinaryVersionMismatch   = -16,  // Binary's embedded version doesn't match expected
+    SizeMismatch            = -17,  // Downloaded firmware size does not match expected
+    Sha256Mismatch          = -18,  // Firmware SHA-256 checksum does not match expected
 };
 
 /**

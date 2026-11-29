@@ -132,6 +132,19 @@ void OTADownloadEngine::setExpectedVersion(const char* version) {
     }
 }
 
+void OTADownloadEngine::setExpectedSize(uint32_t expectedSize) {
+    _expectedSize = expectedSize;
+}
+
+void OTADownloadEngine::setExpectedSha256(const char* sha256Hex) {
+    if (sha256Hex && sha256Hex[0] != '\0') {
+        strncpy(_expectedSha256, sha256Hex, sizeof(_expectedSha256) - 1);
+        _expectedSha256[sizeof(_expectedSha256) - 1] = '\0';
+    } else {
+        _expectedSha256[0] = '\0';
+    }
+}
+
 
 // =============================================================================
 // Hardware implementation — full OTA download engine
@@ -144,6 +157,109 @@ void OTADownloadEngine::setExpectedVersion(const char* version) {
 #include <Update.h>
 #include <Esp.h>
 #include "esp_task_wdt.h"
+#include <mbedtls/md.h>
+#include <algorithm>
+#include <cctype>
+#include <cstring>
+
+namespace {
+constexpr size_t kAppDescOffset = sizeof(esp_image_header_t) + sizeof(esp_image_segment_header_t);
+constexpr size_t kMinHeaderBytes = kAppDescOffset + sizeof(esp_app_desc_t);
+static_assert(kMinHeaderBytes == 288, "ESP32 image header + segment header + app_desc must be 288 bytes");
+
+struct MdContextGuard {
+    mbedtls_md_context_t ctx;
+    bool active = false;
+    MdContextGuard() { mbedtls_md_init(&ctx); }
+    ~MdContextGuard() { mbedtls_md_free(&ctx); }
+};
+} // namespace
+
+bool OTADownloadEngine::isTimeoutElapsed(uint32_t startMs, uint32_t nowMs, uint32_t timeoutMs) {
+    return (nowMs - startMs) >= timeoutMs;
+}
+
+bool OTADownloadEngine::validateAppDescVersion(const uint8_t* buf, size_t len,
+                                               const char* expectedVersion, OTAError& outErr) {
+    if (buf == nullptr || len == 0 || buf[0] != 0xE9) {
+        ESP_LOGE(TAG, "Binary header invalid — expected 0xE9, got 0x%02X",
+                 (buf != nullptr && len > 0) ? buf[0] : 0u);
+        outErr = OTAError::BinaryHeaderInvalid;
+        return false;
+    }
+
+    if (expectedVersion == nullptr || expectedVersion[0] == '\0') {
+        outErr = OTAError::None;
+        return true;
+    }
+
+    const char* exp = expectedVersion;
+    if (exp[0] == 'v' || exp[0] == 'V') {
+        exp++;
+    }
+    if (exp[0] == '\0') {
+        outErr = OTAError::None;
+        return true;
+    }
+
+    if (len < kMinHeaderBytes) {
+        ESP_LOGE(TAG, "Binary too small for app descriptor (%u < %u bytes) — fail-closed",
+                 static_cast<unsigned>(len), static_cast<unsigned>(kMinHeaderBytes));
+        outErr = OTAError::BinaryHeaderInvalid;
+        return false;
+    }
+
+    esp_app_desc_t appDesc{};
+    memcpy(&appDesc, buf + kAppDescOffset, sizeof(appDesc));
+
+    if (appDesc.magic_word != ESP_APP_DESC_MAGIC_WORD) {
+        ESP_LOGE(TAG, "App descriptor magic word invalid (0x%08X) — fail-closed",
+                 static_cast<unsigned>(appDesc.magic_word));
+        outErr = OTAError::BinaryHeaderInvalid;
+        return false;
+    }
+
+    char binaryVersion[32];
+    memcpy(binaryVersion, appDesc.version, sizeof(binaryVersion));
+    binaryVersion[sizeof(binaryVersion) - 1] = '\0';
+
+    const char* cmpVersion = binaryVersion;
+    if (cmpVersion[0] == 'v' || cmpVersion[0] == 'V') {
+        cmpVersion++;
+    }
+
+    if (strncmp(cmpVersion, exp, sizeof(binaryVersion)) != 0) {
+        ESP_LOGE(TAG, "SAFETY ABORT: Binary version mismatch — binary contains '%s', expected '%s'",
+                 cmpVersion, exp);
+        outErr = OTAError::BinaryVersionMismatch;
+        return false;
+    }
+
+    ESP_LOGI(TAG, "Binary version validated: '%s' matches expected", cmpVersion);
+    outErr = OTAError::None;
+    return true;
+}
+
+bool OTADownloadEngine::compareSha256Hex(const uint8_t digest[32], const char* expectedHex) {
+    if (digest == nullptr || expectedHex == nullptr) {
+        return false;
+    }
+    if (strlen(expectedHex) != 64) {
+        return false;
+    }
+    char actualHex[65];
+    for (size_t i = 0; i < 32; ++i) {
+        snprintf(actualHex + (i * 2), 3, "%02x", digest[i]);
+    }
+    actualHex[64] = '\0';
+    for (size_t i = 0; i < 64; ++i) {
+        if (tolower(static_cast<unsigned char>(actualHex[i])) !=
+            tolower(static_cast<unsigned char>(expectedHex[i]))) {
+            return false;
+        }
+    }
+    return true;
+}
 
 /**
  * @brief Follow HTTP redirects and return the final response code.
@@ -243,16 +359,33 @@ size_t OTADownloadEngine::fetchSignature(WiFiClient& client, const std::string& 
         return 0;
     }
 
-    // --- Read signature bytes with timeout guard ---
+    // --- Read signature bytes with rollover-safe timeout guard ---
     WiFiClient* tcp = http.getStreamPtr();
+    if (tcp == nullptr) {
+        ESP_LOGE(TAG, "Signature fetch failed — null stream pointer");
+        http.end();
+        _lastError = OTAError::SignatureFetchFailed;
+        return 0;
+    }
     size_t bytesRead = 0;
-    unsigned long timeout = millis() + _httpTimeout;
+    uint32_t lastActivityMs = static_cast<uint32_t>(millis());
+    uint32_t timeoutMs = (_httpTimeout > 0) ? static_cast<uint32_t>(_httpTimeout) : 0u;
 
-    while (bytesRead < static_cast<size_t>(contentLen) && millis() < timeout) {
+    while (bytesRead < static_cast<size_t>(contentLen) &&
+           !isTimeoutElapsed(lastActivityMs, static_cast<uint32_t>(millis()), timeoutMs)) {
         if (tcp->available()) {
-            int r = tcp->readBytes(sigBuf + bytesRead, contentLen - bytesRead);
-            bytesRead += r;
-            timeout = millis() + _httpTimeout; // Reset timeout on progress
+            size_t remaining = static_cast<size_t>(contentLen) - bytesRead;
+            size_t r = tcp->readBytes(sigBuf + bytesRead, remaining);
+            if (r > 0) {
+                bytesRead += r;
+                lastActivityMs = static_cast<uint32_t>(millis()); // Reset timeout on progress
+            } else if (!http.connected()) {
+                break;
+            } else {
+                delay(1);
+            }
+        } else if (!http.connected()) {
+            break;
         } else {
             delay(1); // Yield to RTOS scheduler
         }
@@ -326,12 +459,20 @@ OTAError OTADownloadEngine::downloadAndFlash(WiFiClient& client, const std::stri
         return _lastError;
     }
 
-    // --- Step 3: Validate content-length ---
+    // --- Step 3: Validate content-length & expected size ---
     int contentLen = http.getSize();
     if (contentLen <= 0) {
         ESP_LOGE(TAG, "Server did not report Content-Length");
         http.end();
         _lastError = OTAError::ServerNoContentLength;
+        return _lastError;
+    }
+
+    if (_expectedSize > 0 && static_cast<uint32_t>(contentLen) != _expectedSize) {
+        ESP_LOGE(TAG, "Binary size mismatch pre-flash — reported %d, expected %u",
+                 contentLen, static_cast<unsigned>(_expectedSize));
+        http.end();
+        _lastError = OTAError::SizeMismatch;
         return _lastError;
     }
 
@@ -356,7 +497,20 @@ OTAError OTADownloadEngine::downloadAndFlash(WiFiClient& client, const std::stri
     ESP_LOGI(TAG, "Partition space OK: %d free, %d needed", freeSpace, contentLen);
 
     // --- Step 5: Read first chunk and validate binary header ---
+    if (_expectedVersion[0] != '\0' && static_cast<size_t>(contentLen) < kMinHeaderBytes) {
+        ESP_LOGE(TAG, "Binary too small (%d bytes) for app descriptor — fail-closed", contentLen);
+        http.end();
+        _lastError = OTAError::BinaryHeaderInvalid;
+        return _lastError;
+    }
+
     WiFiClient* tcp = http.getStreamPtr();
+    if (tcp == nullptr) {
+        ESP_LOGE(TAG, "Failed to read first chunk — null stream pointer");
+        http.end();
+        _lastError = OTAError::StreamReadTimeout;
+        return _lastError;
+    }
     tcp->setTimeout(15000); // 15s — generous for flash write stalls and TLS record gaps
     delay(200); // Brief delay to ensure stream buffer is populated
 
@@ -365,76 +519,66 @@ OTAError OTADownloadEngine::downloadAndFlash(WiFiClient& client, const std::stri
     // remains accessible during SPI flash write operations.
     static uint8_t buf[kChunkSize];
 
-    // Read the first chunk — contains the image header + app descriptor
-    int firstChunkLen = 0;
-    unsigned long readDeadline = millis() + 15000;
-    while (firstChunkLen == 0 && millis() < readDeadline) {
+    // Buffer initial bytes until at least minInitialBytes (288 B when version
+    // validation is active) so small initial TCP packets never bypass Gate 3.
+    static constexpr uint32_t kReadTimeoutMs = 15000u;
+    const size_t minInitialBytes = (_expectedVersion[0] != '\0')
+        ? std::min<size_t>(static_cast<size_t>(contentLen), kMinHeaderBytes)
+        : 1u;
+    const size_t maxInitialRead = std::min<size_t>(static_cast<size_t>(contentLen), kChunkSize);
+    size_t firstChunkLen = 0;
+    uint32_t startMs = static_cast<uint32_t>(millis());
+
+    while (firstChunkLen < minInitialBytes &&
+           !isTimeoutElapsed(startMs, static_cast<uint32_t>(millis()), kReadTimeoutMs)) {
         if (tcp->available()) {
-            size_t bytesToRead = (static_cast<size_t>(contentLen) < kChunkSize)
-                ? static_cast<size_t>(contentLen) : kChunkSize;
-            firstChunkLen = tcp->readBytes(buf, bytesToRead);
+            size_t toRead = maxInitialRead - firstChunkLen;
+            size_t got = tcp->readBytes(buf + firstChunkLen, toRead);
+            if (got > 0) {
+                firstChunkLen += got;
+            } else if (!http.connected()) {
+                break;
+            } else {
+                delay(1);
+            }
+        } else if (!http.connected()) {
+            break;
         } else {
             delay(10);
         }
     }
 
-    if (firstChunkLen <= 0) {
-        ESP_LOGE(TAG, "Failed to read first chunk — stream timeout");
+    if (firstChunkLen < minInitialBytes) {
+        ESP_LOGE(TAG, "Failed to read initial header bytes — got %u of %u required",
+                 static_cast<unsigned>(firstChunkLen), static_cast<unsigned>(minInitialBytes));
         http.end();
         _lastError = OTAError::StreamReadTimeout;
         return _lastError;
     }
 
-    // --- Step 5a: Validate ESP32 binary magic byte ---
-    if (buf[0] != 0xE9) {
-        ESP_LOGE(TAG, "Binary header invalid — expected 0xE9, got 0x%02X", buf[0]);
+    // --- Step 5a & 5b: Validate ESP32 binary magic byte & Gate 3 app_desc version ---
+    OTAError headerErr = OTAError::None;
+    if (!validateAppDescVersion(buf, firstChunkLen, _expectedVersion, headerErr)) {
         http.end();
-        _lastError = OTAError::BinaryHeaderInvalid;
+        _lastError = headerErr;
         return _lastError;
     }
 
-    // --- Step 5b: Pre-flash binary version validation (safety gate) ---
-    // The esp_app_desc_t sits at byte offset 32 (after esp_image_header_t +
-    // esp_image_segment_header_t) and is 256 bytes. Total: 288 bytes needed.
-    // kChunkSize is 1024, so this is always available in the first chunk.
-    static constexpr size_t kAppDescOffset = sizeof(esp_image_header_t) + sizeof(esp_image_segment_header_t);
-
-    if (_expectedVersion[0] != '\0' &&
-        static_cast<size_t>(firstChunkLen) >= kAppDescOffset + sizeof(esp_app_desc_t)) {
-
-        const auto* appDesc = reinterpret_cast<const esp_app_desc_t*>(buf + kAppDescOffset);
-
-        if (appDesc->magic_word != ESP_APP_DESC_MAGIC_WORD) {
-            ESP_LOGW(TAG, "App descriptor magic word invalid (0x%08X) — skipping version check",
-                     (unsigned)appDesc->magic_word);
-        } else {
-            // Null-terminate safely for comparison (version field is char[32])
-            char binaryVersion[32];
-            memcpy(binaryVersion, appDesc->version, sizeof(binaryVersion));
-            binaryVersion[sizeof(binaryVersion) - 1] = '\0';
-
-            // Strip leading 'v'/'V' — ESP-IDF's PROJECT_VER (from git tags)
-            // often includes it, but _expectedVersion already has it stripped.
-            const char* cmpVersion = binaryVersion;
-            if (cmpVersion[0] == 'v' || cmpVersion[0] == 'V') {
-                cmpVersion++;
-            }
-
-            if (strncmp(cmpVersion, _expectedVersion, sizeof(binaryVersion)) != 0) {
-                ESP_LOGE(TAG, "SAFETY ABORT: Binary version mismatch — binary contains '%s', expected '%s'",
-                         cmpVersion, _expectedVersion);
-                http.end();
-                _lastError = OTAError::BinaryVersionMismatch;
-                return _lastError;
-            }
-            ESP_LOGI(TAG, "Binary version validated: '%s' matches expected", cmpVersion);
+    // --- Step 6: Initialize streaming SHA-256 (if configured) & Begin Update ---
+    MdContextGuard shaGuard;
+    if (_expectedSha256[0] != '\0') {
+        const mbedtls_md_info_t* mdInfo = mbedtls_md_info_from_type(MBEDTLS_MD_SHA256);
+        if (mdInfo == nullptr ||
+            mbedtls_md_setup(&shaGuard.ctx, mdInfo, 0) != 0 ||
+            mbedtls_md_starts(&shaGuard.ctx) != 0) {
+            ESP_LOGE(TAG, "Failed to initialize SHA-256 digest context");
+            http.end();
+            _lastError = OTAError::Sha256Mismatch;
+            return _lastError;
         }
-    } else if (_expectedVersion[0] != '\0') {
-        ESP_LOGW(TAG, "First chunk too small for app descriptor (%d bytes) — skipping version check",
-                 firstChunkLen);
+        shaGuard.active = true;
     }
 
-    // --- Step 6: Begin Update ---
     // Ensure no screenshots or other deep stack jobs are mid-flight.
     DeepStackExecutor::awaitAllIdle();
 
@@ -458,10 +602,13 @@ OTAError OTADownloadEngine::downloadAndFlash(WiFiClient& client, const std::stri
     ESP_LOGI(TAG, "Streaming firmware (%d bytes) in %u-byte chunks...", contentLen, (unsigned)kChunkSize);
 
     // --- Step 8b: Write the already-buffered first chunk ---
+    if (shaGuard.active) {
+        mbedtls_md_update(&shaGuard.ctx, buf, firstChunkLen);
+    }
     if (_verifier != nullptr) {
         _verifier->update(buf, firstChunkLen);
     }
-    if (Update.write(buf, firstChunkLen) != static_cast<size_t>(firstChunkLen)) {
+    if (Update.write(buf, firstChunkLen) != firstChunkLen) {
         ESP_LOGE(TAG, "Update.write() failed on first chunk");
         Update.abort();
         http.end();
@@ -469,7 +616,7 @@ OTAError OTADownloadEngine::downloadAndFlash(WiFiClient& client, const std::stri
         return _lastError;
     }
 
-    size_t totalWritten = static_cast<size_t>(firstChunkLen);
+    size_t totalWritten = firstChunkLen;
 
     if (_progressCb) {
         _progressCb(_progressCtx, totalWritten, static_cast<size_t>(contentLen));
@@ -481,19 +628,22 @@ OTAError OTADownloadEngine::downloadAndFlash(WiFiClient& client, const std::stri
         size_t bytesToRead = (remaining < kChunkSize) ? remaining : kChunkSize;
 
         // Wait for data with retry — TLS record boundaries can cause
-        // brief gaps where no decrypted data is practical
-        int bytesRead = 0;
-        readDeadline = millis() + 15000; // 15s hard deadline
+        // brief gaps where no decrypted data is available
+        size_t bytesRead = 0;
+        uint32_t readStartMs = static_cast<uint32_t>(millis());
 
-        while (bytesRead == 0 && millis() < readDeadline) {
+        while (bytesRead == 0 &&
+               !isTimeoutElapsed(readStartMs, static_cast<uint32_t>(millis()), kReadTimeoutMs)) {
             if (tcp->available()) {
                 bytesRead = tcp->readBytes(buf, bytesToRead);
+            } else if (!http.connected()) {
+                break;
             } else {
                 delay(10); // yield to WiFi/TCP stack
             }
         }
 
-        if (bytesRead <= 0) {
+        if (bytesRead == 0) {
             ESP_LOGE(TAG, "Stream read timeout at %u/%d bytes (%.1f%%)",
                      (unsigned)totalWritten, contentLen,
                      (totalWritten * 100.0f) / contentLen);
@@ -503,13 +653,16 @@ OTAError OTADownloadEngine::downloadAndFlash(WiFiClient& client, const std::stri
             return _lastError;
         }
 
-        // Feed chunk to cryptographic verifier if present
+        // Feed chunk to streaming SHA-256 and cryptographic verifier if present
+        if (shaGuard.active) {
+            mbedtls_md_update(&shaGuard.ctx, buf, bytesRead);
+        }
         if (_verifier != nullptr) {
             _verifier->update(buf, bytesRead);
         }
 
         // Write chunk to OTA partition
-        if (Update.write(buf, bytesRead) != static_cast<size_t>(bytesRead)) {
+        if (Update.write(buf, bytesRead) != bytesRead) {
             ESP_LOGE(TAG, "Update.write() failed at offset %u", (unsigned)totalWritten);
             Update.abort();
             http.end();
@@ -538,7 +691,29 @@ OTAError OTADownloadEngine::downloadAndFlash(WiFiClient& client, const std::stri
 
     ESP_LOGI(TAG, "Download complete — %u bytes written to flash", (unsigned)totalWritten);
 
-    // --- Step 10: Cryptographic signature verification ---
+    // --- Step 10: Size, SHA-256, and cryptographic signature verification ---
+    if (_expectedSize > 0 && totalWritten != static_cast<size_t>(_expectedSize)) {
+        ESP_LOGE(TAG, "SECURITY ABORT: Downloaded size %u != expected %u",
+                 static_cast<unsigned>(totalWritten), static_cast<unsigned>(_expectedSize));
+        Update.abort();
+        http.end();
+        _lastError = OTAError::SizeMismatch;
+        return _lastError;
+    }
+
+    if (shaGuard.active) {
+        uint8_t digest[32] = {};
+        if (mbedtls_md_finish(&shaGuard.ctx, digest) != 0 ||
+            !compareSha256Hex(digest, _expectedSha256)) {
+            ESP_LOGE(TAG, "SECURITY ABORT: SHA-256 checksum verification FAILED");
+            Update.abort();
+            http.end();
+            _lastError = OTAError::Sha256Mismatch;
+            return _lastError;
+        }
+        ESP_LOGI(TAG, "SHA-256 checksum verification PASSED");
+    }
+
     if (_verifier != nullptr) {
         // Fail closed: verifier is set, signature MUST be present
         if (sigBuf == nullptr || sigLen == 0) {

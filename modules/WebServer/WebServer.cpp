@@ -319,7 +319,8 @@ void WebServerManager::begin(const std::vector<IWebContributor*>& contributors,
     // -----------------------------------------------------------------------
     // GET /api/system — Enhanced system information (20+ fields)
     // -----------------------------------------------------------------------
-    activeServer->on("/api/system", HTTP_GET, [](PsychicRequest* request, PsychicResponse* response) {
+    const char* releaseNotesUrl = _releaseNotesUrl;
+    activeServer->on("/api/system", HTTP_GET, [releaseNotesUrl](PsychicRequest* request, PsychicResponse* response) {
         // --- Heap guard for this large response ---
         int current = activeHighMemRequests.load();
         if (current >= MAX_CONCURRENT_HIGH_MEM ||
@@ -406,6 +407,10 @@ void WebServerManager::begin(const std::vector<IWebContributor*>& contributors,
             doc["ota_running_partition"] = running->label;
         }
 #endif
+
+        if (releaseNotesUrl != nullptr && releaseNotesUrl[0] != '\0') {
+            doc["release_notes_url"] = releaseNotesUrl;
+        }
 
         doc["status"] = "ok";
 

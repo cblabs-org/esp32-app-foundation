@@ -60,9 +60,9 @@ work_orders:
   title: Harden OTADownloadEngine, anti-rollback, rollback, ota_signature, releaseNotesUrl,
     and ota.js
   complexity: standard
-  status: PENDING
-  attempts: 0
-  commit_sha: null
+  status: COMPLETED
+  attempts: 1
+  commit_sha: 05061b3372d02b722e12e8edd702f01eaca69996
 - id: WO-332.3
   slug: wo3-tests-and-docs
   title: Add comprehensive unit tests, pytest suite, Playwright tests, and developer

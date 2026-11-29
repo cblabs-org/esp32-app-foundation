@@ -82,6 +82,7 @@
         <select id="ota-channel" style="width:100%; margin-bottom:0;">
           <option value="stable">Stable</option>
           <option value="beta">Beta</option>
+          <option value="rc">RC</option>
           <option value="dev">Dev</option>
         </select>
       </div>
@@ -199,18 +200,35 @@
   }
 
   // -------------------------------------------------------------------------
-  // Helper: Format firmware version with release notes hyperlink
+  // Helper: HTML-escape untrusted strings before inserting into innerHTML
+  // -------------------------------------------------------------------------
+  function esc(str) {
+    if (typeof window.escapeHtml === 'function') {
+      return window.escapeHtml(str == null ? '' : String(str));
+    }
+    return String(str == null ? '' : str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  // -------------------------------------------------------------------------
+  // Helper: Format firmware version with release notes hyperlink (when configured)
   // -------------------------------------------------------------------------
   function formatVersionLink(ver, baseUrl) {
     if (!ver || ver === '?' || ver === 'unknown') {
-      return ver === 'unknown' ? 'unknown' : 'v' + (ver || '?');
+      return ver === 'unknown' ? 'unknown' : 'v' + esc(ver || '?');
     }
     const tag = (ver.startsWith('v') || ver.startsWith('V')) ? ver : 'v' + ver;
-    const template = baseUrl || 'https://github.com/cblabs-org/esp32-app-foundation-releases/releases/tag/{version}';
-    const url = template.includes('{version}')
-      ? template.replace('{version}', encodeURIComponent(tag))
-      : template.replace(/\/+$/, '') + '/' + encodeURIComponent(tag);
-    return `<a href="${url}" target="_blank" rel="noopener noreferrer" style="color:var(--primary); text-decoration:underline;">${tag}</a>`;
+    if (!baseUrl) {
+      return esc(tag);
+    }
+    const url = baseUrl.includes('{version}')
+      ? baseUrl.replace('{version}', encodeURIComponent(tag))
+      : baseUrl.replace(/\/+$/, '') + '/' + encodeURIComponent(tag);
+    return `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer" style="color:var(--primary); text-decoration:underline;">${esc(tag)}</a>`;
   }
 
   // -------------------------------------------------------------------------
@@ -233,12 +251,12 @@
 
       // --- Card 1: Firmware ---
       let rows = '';
-      rows += infoRow('Version',   formatVersionLink(ota.version || sys.firmware_version, ota.releaseNotesUrl || sys.release_notes_url));
-      rows += infoRow('Partition', sys.partition || '?');
-      rows += infoRow('Board',     ota.boardId   || '?');
+      rows += infoRow('Version',   formatVersionLink(ota.version || sys.firmware_version, ota.release_notes_url || ota.releaseNotesUrl || sys.release_notes_url));
+      rows += infoRow('Partition', esc(sys.ota_running_partition || sys.partition || '?'));
+      rows += infoRow('Board',     esc(ota.boardId   || '?'));
       if (ota.lastError) {
         rows += infoRow('Last Error',
-          '<span style="color:var(--error);">' + ota.lastError + '</span>', false);
+          '<span style="color:var(--error);">' + esc(ota.lastError) + '</span>', false);
       }
       infoEl.innerHTML = rows;
 
@@ -265,15 +283,17 @@
       // --- Card 3: Low-memory advisory ---
       const warningEl = document.getElementById('ota-low-memory-warning');
       const detailEl  = document.getElementById('ota-low-memory-detail');
-      if (warningEl && detailEl && ota.dram_free_bytes !== undefined && ota.ota_stack_bytes !== undefined) {
-        const freeMem   = ota.dram_free_bytes;
-        const required  = ota.ota_stack_bytes;
-        if (freeMem < required) {
-          const freeKB     = Math.round(freeMem / 1024);
+      const maxAlloc = (sys.heap_max_alloc !== undefined)
+        ? sys.heap_max_alloc
+        : (ota.dram_max_alloc_bytes !== undefined ? ota.dram_max_alloc_bytes : ota.dram_free_bytes);
+      if (warningEl && detailEl && maxAlloc !== undefined && ota.ota_stack_bytes !== undefined) {
+        const required = ota.ota_stack_bytes;
+        if (maxAlloc < required) {
+          const freeKB     = Math.round(maxAlloc / 1024);
           const requiredKB = Math.round(required / 1024);
           detailEl.textContent =
-            `Free DRAM: ${freeKB} KB — Required: ${requiredKB} KB.` +
-            ` Device has PSRAM fallback enabled but low DRAM may cause task delays.`;
+            `Largest free DRAM block: ${freeKB} KB — Required: ${requiredKB} KB.` +
+            ` Free memory or reboot before starting an OTA update.`;
           warningEl.style.display = 'block';
         } else {
           warningEl.style.display = 'none';

@@ -315,6 +315,9 @@ bool Application::begin(const FrameworkConfig& config) {
     if (_appStylesheet) {
         _webServerManager.setAppStylesheet(_appStylesheet);
     }
+    if (_config.otaReleaseNotesUrl != nullptr && _config.otaReleaseNotesUrl[0] != '\0') {
+        _webServerManager.setReleaseNotesUrl(_config.otaReleaseNotesUrl);
+    }
     _webServerManager.begin(_webContributors, &_authManager, &_wifiManager);
     _statusReporter->reportStatus("Web portal starting...", 0.90f);
 

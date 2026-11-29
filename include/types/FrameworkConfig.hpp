@@ -14,9 +14,10 @@
  *
  * Exported Classes:
  * - FrameworkConfig: Plain-old-data configuration struct
- *   - otaPublicKey:    PEM-encoded RSA public key for OTA signature verification
- *   - otaManifestUrl:  Compiled-in manifest URL (unkillable fallback for OTA)
- *   - otaToken:        Optional bearer token for private release hosting
+ *   - otaPublicKey:       PEM-encoded RSA public key for OTA signature verification
+ *   - otaManifestUrl:     Compiled-in manifest URL (unkillable fallback for OTA)
+ *   - otaToken:           Optional bearer token for private release hosting
+ *   - otaReleaseNotesUrl: Optional release notes URL template (e.g. ".../releases/tag/{version}")
  *
  * Note: The OTA enable/disable toggle (`updatesEnabled`) is now a persisted
  *       OTAUpdateManager module config field, not a boot-time framework field.
@@ -52,9 +53,10 @@
  * downstream code cannot mutate it after boot.
  */
 struct FrameworkConfig {
-    const char* otaPublicKey   = nullptr;          ///< PEM-encoded RSA public key for OTA signature verification (nullptr = skip)
-    const char* otaManifestUrl = nullptr;          ///< Compiled-in manifest URL — unkillable fallback for manifest-first OTA
-    const char* otaToken       = nullptr;          ///< Optional bearer token for authenticated manifest/asset downloads
+    const char* otaPublicKey       = nullptr;          ///< PEM-encoded RSA public key for OTA signature verification (nullptr = skip)
+    const char* otaManifestUrl     = nullptr;          ///< Compiled-in manifest URL — unkillable fallback for manifest-first OTA
+    const char* otaToken           = nullptr;          ///< Optional bearer token for authenticated manifest/asset downloads
+    const char* otaReleaseNotesUrl = nullptr;          ///< Optional release notes URL template (e.g. "https://github.com/org/repo/releases/tag/{version}")
 
     /// Gate re-publish throttle during CONFIGURING phase (milliseconds).
     /// Controls how often Application::tick() checks for gate/status changes
