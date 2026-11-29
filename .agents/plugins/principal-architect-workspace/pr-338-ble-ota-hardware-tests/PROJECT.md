@@ -31,10 +31,25 @@ charter:
     && python3 scripts/check_doc_cpp_samples.py && python3 scripts/run_web_tests.py
   charter_locked: true
   charter_hash: 0c174632aca60f9d5a14475f60acfb849091660611d5da3824c666a1090b471a
-status: PLANNED
-approved_at: null
+status: APPROVED
+approved_at: '2026-11-29T21:58:53.446751Z'
 github_pr: null
-work_orders: []
+work_orders:
+- id: WO-338.1
+  slug: wo1-esp32s3nano-ble-ota-env
+  title: Add esp32s3nano_ble_ota PlatformIO environment
+  complexity: standard
+  status: PENDING
+  attempts: 0
+  commit_sha: null
+- id: WO-338.2
+  slug: wo2-hardware-ble-ota-suite
+  title: Add hardware BLE+OTA coexistence, PSRAM flash-safety, and FullTeardown Unity
+    suite
+  complexity: standard
+  status: PENDING
+  attempts: 0
+  commit_sha: null
 ---
 
 # PR-338 — test(ble,ota): hardware BLE+OTA coexistence, PSRAM flash-safety, and FullTeardown suite
@@ -72,5 +87,14 @@ Explicitly validate OTA stability, EventBus ring buffers (`#227`), PSRAM/DRAM he
 - **Versioning Rule (`03-versioning.md`):** If any production C++ file under `modules/` or `lib/` is modified, create a local-only beta tag (`python3 scripts/next_version.py --channel beta --tag`, NO `--push`) before flashing. Otherwise `v1.0.0-beta.5` already covers the firmware sources (`test/`-only + new `[env:esp32s3nano_ble_ota]`).
 
 ## 3. Implementation Plan & Work Order Breakdown
+
+PR-338 is decomposed into two sequential Work Orders within the locked Part I Charter (`allowed_modules`), with room for a follow-up fix WO only if live hardware builds/tests uncover a genuine `ESP_PLATFORM` + `WITH_BLE` + `WITH_OTA` defect:
+
+1. **`WO-338.1` (`wo1-esp32s3nano-ble-ota-env`, complexity: `standard`):**
+   - Add `[env:esp32s3nano_ble_ota]` to `platformio.ini` extending `env:esp32s3nano_ble` with `-D WITH_OTA` and `OTAUpdateManager` in `lib_deps`, leaving `[env:esp32s3nano_ble]` and `[platformio] default_envs` unchanged.
+   - Verify `pio_build` and `pio_size_report` on both `esp32s3nano_ble` and `esp32s3nano_ble_ota`, plus `esp_app_desc_t.version == BUILD_VERSION` on `.pio/build/esp32s3nano_ble_ota/firmware.bin`.
+2. **`WO-338.2` (`wo2-hardware-ble-ota-suite`, complexity: `standard`):**
+   - Create `test/test_hardware/test_ble_ota/test_ble_ota.cpp` with CB Labs Apache-2.0 header, Newlib-nano `%u` + `static_cast<unsigned>(...)` formatting, `#include "sdkconfig.h"`, test-only RSA-2048 public key + precomputed signature (zero secrets), and live `Application` + `BLEManager` + `OTAUpdateManager` hardware tests covering Kconfig + operational advertising (`test_ble_stack_operational_and_advertising`), active BLE mbedTLS/OTAManifest/LittleFS SPI flash XIP safety (`test_ble_active_ota_crypto_manifest_and_littlefs_safety`), `BLEOtaMode::Pause`/resume + 16-event progress burst + `DataManager::isOtaPaused()` + admin-pause protection (`test_ble_ota_pause_resume_and_progress_burst`), and `BLEOtaMode::FullTeardown` DRAM reclamation (`test_ble_ota_full_teardown_reclaims_dram`, run last, plus non-OTA pause/resume fallback for `esp32s3nano_ble`).
+   - Run the full hardware test matrix on `/dev/cu.usbmodem101` (`test_hardware/test_ota` and `test_hardware/test_ble_ota` on both `esp32s3nano_ble` and `esp32s3nano_ble_ota`), `gitleaks`, and the verification floor.
 
 ## 4. Outcome & Session Log
