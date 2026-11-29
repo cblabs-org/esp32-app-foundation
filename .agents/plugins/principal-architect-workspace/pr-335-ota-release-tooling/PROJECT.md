@@ -28,7 +28,7 @@ charter:
     && python3 scripts/check_doc_cpp_samples.py && python3 scripts/run_web_tests.py
   charter_locked: true
   charter_hash: e45089d03c0cf4117fca9105f4a709c99032ef6cce2c7df8eb46f37ae8e474e6
-status: AUDIT_APPROVED
+status: GRADUATED
 approved_at: '2026-11-29T02:31:24.354776Z'
 github_pr: null
 work_orders:
@@ -96,3 +96,17 @@ PR-335 is decomposed into 3 sequential, single-writer Work Orders:
    - Sync `docs/developer/ota-update-system.md`, `docs/developer/security.md`, `docs/developer/performance-guide.md`, and `CHANGELOG.md` (`[Unreleased]`) across `PR-332`–`PR-335`, fixing stale `GithubClient`/`setInsecure()`/`%zu` doc snippets and ensuring `doc_lint.py` + `check_doc_cpp_samples.py` pass with 0 errors.
 
 ## 4. Outcome & Session Log
+
+<!-- pa:graduation-summary start -->
+### Graduation Summary (`PR-335` / `pr-335-ota-release-tooling` — `GRADUATED`)
+
+- **Completed Date:** 2026-11-29
+- **Graduation Mode:** `builtin`
+- **Latest Audit:** Round 1 — `APPROVED` (`7e0edb219d7c`)
+
+| WO-ID | Status | Attempts | Commit SHA |
+|---|---|---|---|
+| WO-335.1 | COMPLETED | 3 | `9d6afd733b5b` |
+| WO-335.2 | COMPLETED | 3 | `971076cc9e1f` |
+| WO-335.3 | COMPLETED | 2 | `10f18645c8ed` |
+<!-- pa:graduation-summary end -->

@@ -347,6 +347,7 @@
 |---|---|---|
 | [pr-144-ci-workflows](../pr-144-ci-workflows/PROJECT.md) | ci: GitHub Actions quality gates and fail-closed web test runner (Resolves #144) | [PROJECT.md](../pr-144-ci-workflows/PROJECT.md) |
 | [pr-332-ota-core-safety](../pr-332-ota-core-safety/PROJECT.md) | fix(ota): core correctness, manual upload lifecycle, PROJECT_VER injection, and security hardening | [PROJECT.md](../pr-332-ota-core-safety/PROJECT.md) |
+| [pr-335-ota-release-tooling](../pr-335-ota-release-tooling/PROJECT.md) | feat(release,ota): consumer-ready deploy_release.py, hardware OTA test suite, and documentation sync | [PROJECT.md](../pr-335-ota-release-tooling/PROJECT.md) |
 
 ## test/web/playwright.config.ts
 
@@ -449,6 +450,7 @@
 | [pr-332-ota-core-safety](../pr-332-ota-core-safety/PROJECT.md) | fix(ota): core correctness, manual upload lifecycle, PROJECT_VER injection, and security hardening | [PROJECT.md](../pr-332-ota-core-safety/PROJECT.md) |
 | [pr-333-ota-concurrency-events](../pr-333-ota-concurrency-events/PROJECT.md) | fix(ota,events,ble,data): EventBus ring buffers (#227), cross-task safety, two-step check, and deferral veto (#226) | [PROJECT.md](../pr-333-ota-concurrency-events/PROJECT.md) |
 | [pr-334-ota-memory-headroom](../pr-334-ota-memory-headroom/PROJECT.md) | perf(mcp,ota,s3): PROGMEM MCP schemas (#320), ESP32-S3 PSRAM TLS/lwIP offload (#321), and OTA unload/prep (#230) | [PROJECT.md](../pr-334-ota-memory-headroom/PROJECT.md) |
+| [pr-335-ota-release-tooling](../pr-335-ota-release-tooling/PROJECT.md) | feat(release,ota): consumer-ready deploy_release.py, hardware OTA test suite, and documentation sync | [PROJECT.md](../pr-335-ota-release-tooling/PROJECT.md) |
 
 ## docs/codemender_findings.json
 
@@ -467,6 +469,7 @@
 | Project | Scope | Context |
 |---|---|---|
 | [pr-327-release-audit](../pr-327-release-audit/PROJECT.md) | chore(release): v1.0.0-beta.1 release audit, PKCS#7 padding fix, and esp32s3nano alignment | [PROJECT.md](../pr-327-release-audit/PROJECT.md) |
+| [pr-335-ota-release-tooling](../pr-335-ota-release-tooling/PROJECT.md) | feat(release,ota): consumer-ready deploy_release.py, hardware OTA test suite, and documentation sync | [PROJECT.md](../pr-335-ota-release-tooling/PROJECT.md) |
 
 ## test/stubs/platform/mbedtls/aes.h
 
@@ -491,6 +494,7 @@
 | Project | Scope | Context |
 |---|---|---|
 | [pr-328-release-pipeline](../pr-328-release-pipeline/PROJECT.md) | fix(release): infer split-repo slug from releases_dir and prune sub-floor manifest channels | [PROJECT.md](../pr-328-release-pipeline/PROJECT.md) |
+| [pr-335-ota-release-tooling](../pr-335-ota-release-tooling/PROJECT.md) | feat(release,ota): consumer-ready deploy_release.py, hardware OTA test suite, and documentation sync | [PROJECT.md](../pr-335-ota-release-tooling/PROJECT.md) |
 
 ## scripts/test_ota_pagination.py
 
@@ -730,6 +734,7 @@
 | Project | Scope | Context |
 |---|---|---|
 | [pr-332-ota-core-safety](../pr-332-ota-core-safety/PROJECT.md) | fix(ota): core correctness, manual upload lifecycle, PROJECT_VER injection, and security hardening | [PROJECT.md](../pr-332-ota-core-safety/PROJECT.md) |
+| [pr-335-ota-release-tooling](../pr-335-ota-release-tooling/PROJECT.md) | feat(release,ota): consumer-ready deploy_release.py, hardware OTA test suite, and documentation sync | [PROJECT.md](../pr-335-ota-release-tooling/PROJECT.md) |
 
 ## include/interfaces/IOTAVerifier.hpp
 
@@ -860,3 +865,16 @@
 | Project | Scope | Context |
 |---|---|---|
 | [pr-334-ota-memory-headroom](../pr-334-ota-memory-headroom/PROJECT.md) | perf(mcp,ota,s3): PROGMEM MCP schemas (#320), ESP32-S3 PSRAM TLS/lwIP offload (#321), and OTA unload/prep (#230) | [PROJECT.md](../pr-334-ota-memory-headroom/PROJECT.md) |
+| [pr-335-ota-release-tooling](../pr-335-ota-release-tooling/PROJECT.md) | feat(release,ota): consumer-ready deploy_release.py, hardware OTA test suite, and documentation sync | [PROJECT.md](../pr-335-ota-release-tooling/PROJECT.md) |
+
+## scripts/generate_manifest.py
+
+| Project | Scope | Context |
+|---|---|---|
+| [pr-335-ota-release-tooling](../pr-335-ota-release-tooling/PROJECT.md) | feat(release,ota): consumer-ready deploy_release.py, hardware OTA test suite, and documentation sync | [PROJECT.md](../pr-335-ota-release-tooling/PROJECT.md) |
+
+## test/test_hardware/test_ota/
+
+| Project | Scope | Context |
+|---|---|---|
+| [pr-335-ota-release-tooling](../pr-335-ota-release-tooling/PROJECT.md) | feat(release,ota): consumer-ready deploy_release.py, hardware OTA test suite, and documentation sync | [PROJECT.md](../pr-335-ota-release-tooling/PROJECT.md) |

@@ -137,7 +137,7 @@ prs:
   - embedded-systems
   - framework-expert
   - pio-antigravity
-  status: PLANNED
+  status: GRADUATED
   github_pr: null
 ---
 
