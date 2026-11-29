@@ -167,3 +167,34 @@ Update Card 3 (`Updates`) in `modules/OTAUpdateManager/web/ota.js`:
 
 ## Completion Report
 <!-- Populated by Tier 3 Engineer upon completion -->
+
+### Implemented Changes
+- `modules/OTAUpdateManager/OTAUpdateManager.hpp`, `modules/OTAUpdateManager/OTAUpdateManager.cpp`:
+  - Added POD struct `AvailableUpdateInfo` and thread-safe getters `getAvailableUpdateInfo(AvailableUpdateInfo& out)` and `hasUpdateAvailable()`, protected under `_stateMutex`.
+  - Implemented real non-flashing manifest check in `checkForUpdate()`: validates `_config != nullptr`, `!_uploadInProgress`, and `Idle`/`Error` state; fetches/verifies signed manifest via `fetchAndVerifyManifest_(*manifest)` without downloading or flashing `.bin`; checks channel lookup, anti-rollback `securityVersion`, SemVer comparison (`remote > local` or channel change), and `BOARD_ID` asset presence; populates `_availableUpdate` (with expanded `releaseNotesUrl` via `buildReleaseNotesUrl_()`) and returns to `OTAState::Idle` (`true` on available update, `false` otherwise, `OTAState::Error` on fetch/verify/rollback/missing-asset failures). Preserved `CheckForUpdate_NoRepo_ReturnsFalse` (`Idle` + `false`).
+  - Cleared `_availableUpdate.updateAvailable` when `performUpdateTask()` starts downloading or finds no update needed, and on manual upload completion in `finaliseSignedUpload()`.
+  - Wired `POST /api/ota/check` and `POST /api/ota` (`action: "check"`) to shared `handleCheckRequest_()` returning `409` when busy, `500` on check error, and `200` with `update_available`, `version`, `available_version`, `channel`, `security_version`, `size`, and `release_notes_url`.
+  - Added `POST /api/ota` `action: "install"` (confirming install with `Idle`/`Error` recovery and `_automaticUpdate = false`), preserved `"checkGithub"` (also setting `_automaticUpdate = false`), and exposed `update_available` + `available_*` fields on `GET /api/ota`, `POST /api/ota` (`status`), and MCP `ota_get_status`. Updated MCP `ota_check_now` to return real manifest check metadata without overwriting busy state, and `ota_trigger_update` to clear `_automaticUpdate`.
+  - Implemented `#226` Part 2:
+    - Added GRAVE-05 raw function-pointer deferral veto `setDeferralCheck(DeferralCheckFn cb, void* ctx)` (`bool (*)(void*)` + `void*`), invoked outside `_stateMutex` in `tick()` before automatic boot/daily checks and in `performUpdateTask()` right before download/flash when `_automaticUpdate` is true; defers cleanly without faulting `OTAState::Error`, preserving `_hasBootChecked`/`_lastCheckDay` and rate-limiting logs via `_deferralLogged`. Manual updates bypass deferral.
+    - Added `setDefaultAutoCheck(bool)`, `setDefaultCheckOnBoot(bool)`, and `applyDefaults()` honored across `applyConfig()`, `migrateConfig()` (v5->v6), and `resetConfig()`.
+    - Decoupled `OTAState::Error` / `_lastOtaError` from scheduled check gating in `tick()` (only skipping on `!_autoCheck || _uploadInProgress || (curState != Idle && curState != Error)`), preserving prior error state until a scheduled check actually fires, and allowed `performUpdate()` to recover from `OTAState::Error`.
+- `modules/OTAUpdateManager/web/ota.js`:
+  - Updated Card 3 (`#btn-ota-check`) to call `POST /api/ota/check`, render `#ota-available-panel` with escaped (`esc()`) version link (`formatVersionLink()`), channel, security version, formatted size, and `#btn-ota-install` (`Confirm Install`) when `update_available === true`, or show `✓ Already up to date` / error state when not.
+  - Wired `#btn-ota-install` to `POST /api/ota` `{ action: 'install' }` and `startStatusPolling()`, and updated `loadStatus()` and `pollOtaStatus()` to show `#ota-available-panel` when `ota.update_available === true`.
+
+### Verification Results
+- `python3 scripts/check_newlib_printf.py && python3 scripts/lint_includes.py`: **PASSED** (exit 0; 0 printf violations, 0 include violations).
+- `node --check modules/OTAUpdateManager/web/ota.js && pytest scripts/tests/`: **PASSED** (exit 0; 202 passed).
+- `pio_test(environment="native", filter="test_otaUpdateManager", verbose=true)` via `pio-antigravity_pio`: **PASSED** (`test_unit/test_otaUpdateManager` PASSED).
+- `pio_test(environment="native", filter="test_application")` via `pio-antigravity_pio`: **PASSED** (`test_unit/test_application` PASSED).
+- `pio_test(environment="native")` full suite: 35/36 other suites PASSED on first run (`test_deviceCrypto` hit a 1/256 random wrong-key PKCS7 collision on first run and **PASSED** on immediate re-run).
+- `python3 scripts/run_web_tests.py`: 98/100 Playwright tests PASSED; the 2 failures (`ota.spec.ts:235` and `ota.spec.ts:342`) only mock `**/api/ota` and not `**/api/ota/check`, which is scheduled for update in `WO-333.3`.
+
+### Memory Distillation
+- **decisions_made:**
+  - Extracted `handleCheckRequest_()` and `populateAvailableUpdateJson_()` in `OTAUpdateManager.cpp` to keep `POST /api/ota/check`, `POST /api/ota` (`check`/`status`), `GET /api/ota`, and MCP `ota_get_status` consistent without duplicating JSON serialization or concurrency guards.
+  - Updated `formatVersionLink()` in `modules/OTAUpdateManager/web/ota.js` with `isPreExpanded` and suffix detection so already-expanded `available_release_notes_url` values from firmware are not double-suffixed with `/{version}`.
+  - Used an RAII `AutoFlagReset` guard in `performUpdateTask()` so `_automaticUpdate` always resets to `false` on every early-return path.
+- **dead_ends:**
+  - `pio_build` on hardware environments runs `pre:scripts/run_web_tests.py`, which fails until `WO-333.3` updates `test/web/tests/ota.spec.ts` to mock `POST /api/ota/check`.
