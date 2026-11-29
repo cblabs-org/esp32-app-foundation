@@ -18,23 +18,41 @@
 #include <cstring>
 
 /**
- * @brief Register a tool with no explicit schema — creates a default empty one.
+ * @brief Register a tool with no explicit schema — uses kDefaultEmptySchemaJson.
  */
 void MCPToolRegistry::addTool(const char* name,
                               const char* description,
                               MCPToolHandler handler,
                               void* context,
                               bool mutatesState) {
-    // Build a minimal JSON Schema: { "type": "object", "properties": {} }
-    JsonDocument defaultSchema;
-    defaultSchema["type"] = "object";
-    defaultSchema["properties"].to<JsonObject>();
-
-    addTool(name, description, defaultSchema, handler, context, mutatesState);
+    addTool(name, description, MCPToolEntry::kDefaultEmptySchemaJson,
+            handler, context, mutatesState);
 }
 
 /**
- * @brief Register a tool with an explicit JSON input schema.
+ * @brief Register a tool with a flash-resident pre-serialized JSON schema string.
+ */
+void MCPToolRegistry::addTool(const char* name,
+                              const char* description,
+                              const char* inputSchemaJson,
+                              MCPToolHandler handler,
+                              void* context,
+                              bool mutatesState) {
+    MCPToolEntry entry;
+    entry.name        = name ? name : "";
+    entry.description = description ? description : "";
+    entry.rawSchemaJson = (inputSchemaJson != nullptr && inputSchemaJson[0] != '\0')
+                              ? inputSchemaJson
+                              : MCPToolEntry::kDefaultEmptySchemaJson;
+    entry.handler      = handler;
+    entry.context      = context;
+    entry.mutatesState = mutatesState;
+
+    _tools.push_back(std::move(entry));
+}
+
+/**
+ * @brief Legacy overload: register a tool with an explicit JsonDocument schema.
  */
 void MCPToolRegistry::addTool(const char* name,
                               const char* description,
@@ -43,14 +61,13 @@ void MCPToolRegistry::addTool(const char* name,
                               void* context,
                               bool mutatesState) {
     MCPToolEntry entry;
-    entry.name        = name;
-    entry.description = description;
-    entry.handler     = handler;
-    entry.context     = context;
+    entry.name         = name ? name : "";
+    entry.description  = description ? description : "";
+    entry.rawSchemaJson = nullptr;
+    serializeJson(inputSchema, entry.legacySchemaJson);
+    entry.handler      = handler;
+    entry.context      = context;
     entry.mutatesState = mutatesState;
-
-    // Deep-copy the schema document into the entry
-    entry.inputSchema.set(inputSchema);
 
     _tools.push_back(std::move(entry));
 }
@@ -60,6 +77,7 @@ void MCPToolRegistry::addTool(const char* name,
  * @return Pointer to the matching entry, or nullptr if not found.
  */
 const MCPToolEntry* MCPToolRegistry::findTool(const char* name) const {
+    if (!name) return nullptr;
     for (const auto& tool : _tools) {
         if (tool.name == name) {
             return &tool;

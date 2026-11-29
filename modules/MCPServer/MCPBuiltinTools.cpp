@@ -196,20 +196,13 @@ void mcpBuiltinTools::registerAll(MCPToolRegistry& registry,
     // -----------------------------------------------------------------
     // Tool 2: get_config — Read system configuration (all or single ns)
     // -----------------------------------------------------------------
-
-    // Build the input schema — optional 'namespace' filter
-    JsonDocument getConfigSchema;
-    getConfigSchema["type"] = "object";
-    JsonObject getProps = getConfigSchema["properties"].to<JsonObject>();
-
-    JsonObject nsParam = getProps["namespace"].to<JsonObject>();
-    nsParam["type"]        = "string";
-    nsParam["description"] = "Optional namespace to query a single module (e.g. \"wifi\"). Omit to return all namespaces.";
+    static constexpr char kGetConfigSchema[] =
+        R"json({"type":"object","properties":{"namespace":{"type":"string","description":"Optional namespace to query a single module (e.g. \"wifi\"). Omit to return all namespaces."}}})json";
 
     registry.addTool(
         "get_config",
         "Get system configuration. Optionally pass 'namespace' to read a single module's config instead of all modules.",
-        getConfigSchema,
+        kGetConfigSchema,
         [](void* ctx, JsonObject& params, JsonObject& result) {
             auto* c = static_cast<BuiltinToolsContext*>(ctx);
             if (c->configManager == nullptr) {
@@ -245,20 +238,13 @@ void mcpBuiltinTools::registerAll(MCPToolRegistry& registry,
     // -----------------------------------------------------------------
     // Tool 3: set_config — Update system configuration fields
     // -----------------------------------------------------------------
-
-    // Build the input schema — accepts namespace-keyed config sections
-    JsonDocument setConfigSchema;
-    setConfigSchema["type"] = "object";
-    JsonObject props = setConfigSchema["properties"].to<JsonObject>();
-
-    JsonObject configP = props["config"].to<JsonObject>();
-    configP["type"]        = "object";
-    configP["description"] = "Configuration object with namespace-keyed sections (e.g. {\"wifi\":{\"ssid\":\"MyNetwork\"}})";
+    static constexpr char kSetConfigSchema[] =
+        R"json({"type":"object","properties":{"config":{"type":"object","description":"Configuration object with namespace-keyed sections (e.g. {\"wifi\":{\"ssid\":\"MyNetwork\"}})"}}})json";
 
     registry.addTool(
         "set_config",
         "Update system configuration fields by namespace. Returns {status, updated_namespaces} — does NOT echo the full config.",
-        setConfigSchema,
+        kSetConfigSchema,
         [](void* ctx, JsonObject& params, JsonObject& result) {
             auto* c = static_cast<BuiltinToolsContext*>(ctx);
             if (c->configManager == nullptr) {
@@ -298,30 +284,13 @@ void mcpBuiltinTools::registerAll(MCPToolRegistry& registry,
     // -----------------------------------------------------------------
     // Tool 4: patch_config — Apply RFC 6902 JSON Patch to a namespace
     // -----------------------------------------------------------------
-
-    // Build the input schema — namespace string + ops array
-    JsonDocument patchConfigSchema;
-    patchConfigSchema["type"] = "object";
-    JsonObject patchProps = patchConfigSchema["properties"].to<JsonObject>();
-
-    JsonObject patchNsParam = patchProps["namespace"].to<JsonObject>();
-    patchNsParam["type"]        = "string";
-    patchNsParam["description"] = "Config namespace to patch (e.g. \"wifi\", \"pm_channels\")";
-
-    JsonObject patchOpsParam = patchProps["ops"].to<JsonObject>();
-    patchOpsParam["type"]        = "array";
-    patchOpsParam["description"] = "Array of RFC 6902 JSON Patch ops. Each op: {\"op\": \"replace\"|\"add\"|\"test\"|\"remove\", \"path\": \"/json/pointer\", \"value\": ...}. Max 32 ops. Atomic: all succeed or none are applied.";
-    JsonObject patchOpsItems = patchOpsParam["items"].to<JsonObject>();
-    patchOpsItems["type"] = "object";
-
-    JsonArray patchRequired = patchConfigSchema["required"].to<JsonArray>();
-    patchRequired.add("namespace");
-    patchRequired.add("ops");
+    static constexpr char kPatchConfigSchema[] =
+        R"json({"type":"object","properties":{"namespace":{"type":"string","description":"Config namespace to patch (e.g. \"wifi\", \"pm_channels\")"},"ops":{"type":"array","description":"Array of RFC 6902 JSON Patch ops. Each op: {\"op\": \"replace\"|\"add\"|\"test\"|\"remove\", \"path\": \"/json/pointer\", \"value\": ...}. Max 32 ops. Atomic: all succeed or none are applied.","items":{"type":"object"}}},"required":["namespace","ops"]})json";
 
     registry.addTool(
         "patch_config",
         "Apply RFC 6902 JSON Patch ops to a single config namespace. Atomic: all ops succeed or none are applied. Returns stored (post-validation) values for patched paths.",
-        patchConfigSchema,
+        kPatchConfigSchema,
         [](void* ctx, JsonObject& params, JsonObject& result) {
             auto* c = static_cast<BuiltinToolsContext*>(ctx);
             if (c->configManager == nullptr) {
@@ -427,20 +396,13 @@ void mcpBuiltinTools::registerAll(MCPToolRegistry& registry,
     // -----------------------------------------------------------------
     // Tool 6: get_debug_logs — Placeholder for future log ring-buffer
     // -----------------------------------------------------------------
-
-    // Build input schema with optional 'count' parameter
-    JsonDocument getLogsSchema;
-    getLogsSchema["type"] = "object";
-    JsonObject logsProps = getLogsSchema["properties"].to<JsonObject>();
-
-    JsonObject countP = logsProps["count"].to<JsonObject>();
-    countP["type"]        = "integer";
-    countP["description"] = "Number of recent log lines to retrieve (default 20)";
+    static constexpr char kGetDebugLogsSchema[] =
+        R"json({"type":"object","properties":{"count":{"type":"integer","description":"Number of recent log lines to retrieve (default 20)"}}})json";
 
     registry.addTool(
         "get_debug_logs",
         "Get recent debug log entries from the volatile log buffer (ESP_LOG output)",
-        getLogsSchema,
+        kGetDebugLogsSchema,
         [](void* /*ctx*/, JsonObject& params, JsonObject& result) {
             // v1 stub — the full ring-buffer logger is a future enhancement.
             // When implemented, this will read the last N entries from a

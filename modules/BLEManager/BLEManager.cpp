@@ -1556,20 +1556,13 @@ void BLEManager::registerMCPTools(MCPToolRegistry& registry) {
     );
 
     // 2. ble_scan (Mutating, mutatesState = true)
-    JsonDocument scanSchema;
-    scanSchema["type"] = "object";
-    JsonObject scanProps = scanSchema["properties"].to<JsonObject>();
-    scanProps["providerId"]["type"] = "string";
-    scanProps["providerId"]["description"] = "Client provider identifier (e.g. 'hrm')";
-    scanProps["durationMs"]["type"] = "integer";
-    scanProps["durationMs"]["description"] = "Scan duration in milliseconds (max 30000, default 30000)";
-    JsonArray scanReq = scanSchema["required"].to<JsonArray>();
-    scanReq.add("providerId");
+    static constexpr char kBleScanSchema[] =
+        R"json({"type":"object","properties":{"providerId":{"type":"string","description":"Client provider identifier (e.g. 'hrm')"},"durationMs":{"type":"integer","description":"Scan duration in milliseconds (max 30000, default 30000)"}},"required":["providerId"]})json";
 
     registry.addTool(
         "ble_scan",
         "Start user-initiated BLE discovery scan for a central client provider",
-        scanSchema,
+        kBleScanSchema,
         [](void* ctx, JsonObject& params, JsonObject& result) {
             auto* mgr = static_cast<BLEManager*>(ctx);
             auto guard = mgr->lockState();  // O2: serialize with tick()
@@ -1626,31 +1619,13 @@ void BLEManager::registerMCPTools(MCPToolRegistry& registry) {
     );
 
     // 3. ble_pair (Mutating, mutatesState = true)
-    JsonDocument pairSchema;
-    pairSchema["type"] = "object";
-    JsonObject pairProps = pairSchema["properties"].to<JsonObject>();
-    pairProps["providerId"]["type"] = "string";
-    pairProps["providerId"]["description"] = "Client provider identifier";
-    pairProps["address"]["type"] = "string";
-    pairProps["address"]["description"] = "6-byte MAC address (AA:BB:CC:DD:EE:FF)";
-    pairProps["addressType"]["type"] = "string";
-    JsonArray enumArr = pairProps["addressType"]["enum"].to<JsonArray>();
-    enumArr.add("Public");
-    enumArr.add("RandomStatic");
-    enumArr.add("RandomResolvable");
-    enumArr.add("RandomNonResolvable");
-    pairProps["addressType"]["description"] = "Bluetooth address type classification";
-    pairProps["name"]["type"] = "string";
-    pairProps["name"]["description"] = "Optional device name (defaults to discovery name if known)";
-    JsonArray pairReq = pairSchema["required"].to<JsonArray>();
-    pairReq.add("providerId");
-    pairReq.add("address");
-    pairReq.add("addressType");
+    static constexpr char kBlePairSchema[] =
+        R"json({"type":"object","properties":{"providerId":{"type":"string","description":"Client provider identifier"},"address":{"type":"string","description":"6-byte MAC address (AA:BB:CC:DD:EE:FF)"},"addressType":{"type":"string","enum":["Public","RandomStatic","RandomResolvable","RandomNonResolvable"],"description":"Bluetooth address type classification"},"name":{"type":"string","description":"Optional device name (defaults to discovery name if known)"}},"required":["providerId","address","addressType"]})json";
 
     registry.addTool(
         "ble_pair",
         "Pair and store a remote BLE device for a central client provider",
-        pairSchema,
+        kBlePairSchema,
         [](void* ctx, JsonObject& params, JsonObject& result) {
             auto* mgr = static_cast<BLEManager*>(ctx);
             auto guard = mgr->lockState();  // O2: serialize with tick()
@@ -1700,18 +1675,13 @@ void BLEManager::registerMCPTools(MCPToolRegistry& registry) {
     );
 
     // 4. ble_forget (Mutating, mutatesState = true)
-    JsonDocument forgetSchema;
-    forgetSchema["type"] = "object";
-    JsonObject forgetProps = forgetSchema["properties"].to<JsonObject>();
-    forgetProps["providerId"]["type"] = "string";
-    forgetProps["providerId"]["description"] = "Client provider identifier";
-    JsonArray forgetReq = forgetSchema["required"].to<JsonArray>();
-    forgetReq.add("providerId");
+    static constexpr char kBleForgetSchema[] =
+        R"({"type":"object","properties":{"providerId":{"type":"string","description":"Client provider identifier"}},"required":["providerId"]})";
 
     registry.addTool(
         "ble_forget",
         "Forget stored device identity and remove bond for a central client provider",
-        forgetSchema,
+        kBleForgetSchema,
         [](void* ctx, JsonObject& params, JsonObject& result) {
             auto* mgr = static_cast<BLEManager*>(ctx);
             auto guard = mgr->lockState();  // O2: serialize with tick()

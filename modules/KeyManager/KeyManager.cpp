@@ -509,210 +509,177 @@ void KeyManager::registerMCPTools(MCPToolRegistry& registry) {
     // TODO: Add mutex for thread-safety between HTTP and MCP handlers
 
     // --- key_list: list all stored key IDs with metadata ---
-    {
-        JsonDocument schema;
-        schema["type"] = "object";
-        schema["properties"].to<JsonObject>(); // empty object
+    static constexpr char kKeyListSchema[] =
+        R"({"type":"object","properties":{}})";
 
-        registry.addTool("key_list",
-            "List all stored key IDs with ownership and lock metadata",
-            schema,
-            [](void* context, JsonObject& /*args*/, JsonObject& result) {
-            KeyManager* self = static_cast<KeyManager*>(context);
-            JsonArray keysArr = result["keys"].to<JsonArray>();
+    registry.addTool("key_list",
+        "List all stored key IDs with ownership and lock metadata",
+        kKeyListSchema,
+        [](void* context, JsonObject& /*args*/, JsonObject& result) {
+        KeyManager* self = static_cast<KeyManager*>(context);
+        JsonArray keysArr = result["keys"].to<JsonArray>();
 
-            std::vector<KeyInfo> keys = self->listKeysWithMetadata();
-            for (const auto& ki : keys) {
-                JsonObject entry = keysArr.add<JsonObject>();
-                entry["id"] = ki.id;
-                entry["hasValue"] = ki.hasValue;
-                if (!ki.managedBy.empty()) {
-                    entry["managedBy"] = ki.managedBy;
-                }
-                if (ki.exclusive) {
-                    entry["exclusive"] = true;
-                }
-                if (ki.systemLocked) {
-                    entry["systemLocked"] = true;
-                }
+        std::vector<KeyInfo> keys = self->listKeysWithMetadata();
+        for (const auto& ki : keys) {
+            JsonObject entry = keysArr.add<JsonObject>();
+            entry["id"] = ki.id;
+            entry["hasValue"] = ki.hasValue;
+            if (!ki.managedBy.empty()) {
+                entry["managedBy"] = ki.managedBy;
             }
-        }, this, false);
-    }
+            if (ki.exclusive) {
+                entry["exclusive"] = true;
+            }
+            if (ki.systemLocked) {
+                entry["systemLocked"] = true;
+            }
+        }
+    }, this, false);
 
     // --- key_get: retrieve key metadata for a single key (never plaintext) ---
-    {
-        JsonDocument schema;
-        schema["type"] = "object";
-        JsonObject props = schema["properties"].to<JsonObject>();
-        props["id"]["type"] = "string";
-        props["id"]["description"] = "Unique key identifier";
-        JsonArray req = schema["required"].to<JsonArray>();
-        req.add("id");
+    static constexpr char kKeyGetSchema[] =
+        R"({"type":"object","properties":{"id":{"type":"string","description":"Unique key identifier"}},"required":["id"]})";
 
-        registry.addTool("key_get",
-            "Retrieve metadata for a single stored key",
-            schema,
-            [](void* context, JsonObject& args, JsonObject& result) {
-                KeyManager* self = static_cast<KeyManager*>(context);
-                const char* id = args["id"] | static_cast<const char*>(nullptr);
-                if (!id || strlen(id) == 0) {
-                    result["success"] = false;
-                    result["error"] = "Missing or empty 'id' parameter";
-                    return;
-                }
+    registry.addTool("key_get",
+        "Retrieve metadata for a single stored key",
+        kKeyGetSchema,
+        [](void* context, JsonObject& args, JsonObject& result) {
+            KeyManager* self = static_cast<KeyManager*>(context);
+            const char* id = args["id"] | static_cast<const char*>(nullptr);
+            if (!id || strlen(id) == 0) {
+                result["success"] = false;
+                result["error"] = "Missing or empty 'id' parameter";
+                return;
+            }
 
-                KeyInfo info;
-                if (!self->getKeyMetadata(id, info)) {
-                    result["success"] = false;
-                    result["error"] = "Key not found";
-                    return;
-                }
+            KeyInfo info;
+            if (!self->getKeyMetadata(id, info)) {
+                result["success"] = false;
+                result["error"] = "Key not found";
+                return;
+            }
 
-                result["success"] = true;
-                result["id"] = info.id;
-                result["hasValue"] = info.hasValue;
-                if (!info.managedBy.empty()) {
-                    result["managedBy"] = info.managedBy;
-                }
-                if (info.exclusive) {
-                    result["exclusive"] = true;
-                }
-                if (info.systemLocked) {
-                    result["systemLocked"] = true;
-                }
-            }, this, false);
-    }
+            result["success"] = true;
+            result["id"] = info.id;
+            result["hasValue"] = info.hasValue;
+            if (!info.managedBy.empty()) {
+                result["managedBy"] = info.managedBy;
+            }
+            if (info.exclusive) {
+                result["exclusive"] = true;
+            }
+            if (info.systemLocked) {
+                result["systemLocked"] = true;
+            }
+        }, this, false);
 
     // --- key_add: add or update an encrypted key ---
-    {
-        JsonDocument schema;
-        schema["type"] = "object";
-        JsonObject props = schema["properties"].to<JsonObject>();
-        props["id"]["type"] = "string";
-        props["id"]["description"] = "Unique key identifier (max 64 chars)";
-        props["value"]["type"] = "string";
-        props["value"]["description"] = "Plaintext credential value to encrypt and store (max 1024 chars)";
-        props["managedBy"]["type"] = "string";
-        props["managedBy"]["description"] = "Optional owning module name (e.g. WiFi, Security)";
-        props["exclusive"]["type"] = "boolean";
-        props["exclusive"]["description"] = "If true, key is write-protected by its owner";
-        JsonArray req = schema["required"].to<JsonArray>();
-        req.add("id");
-        req.add("value");
+    static constexpr char kKeyAddSchema[] =
+        R"json({"type":"object","properties":{"id":{"type":"string","description":"Unique key identifier (max 64 chars)"},"value":{"type":"string","description":"Plaintext credential value to encrypt and store (max 1024 chars)"},"managedBy":{"type":"string","description":"Optional owning module name (e.g. WiFi, Security)"},"exclusive":{"type":"boolean","description":"If true, key is write-protected by its owner"}},"required":["id","value"]})json";
 
-        registry.addTool("key_add",
-            "Encrypt and store a new key or update an existing key",
-            schema,
-            [](void* context, JsonObject& args, JsonObject& result) {
-                KeyManager* self = static_cast<KeyManager*>(context);
-                const char* id = args["id"] | static_cast<const char*>(nullptr);
-                const char* value = args["value"] | static_cast<const char*>(nullptr);
+    registry.addTool("key_add",
+        "Encrypt and store a new key or update an existing key",
+        kKeyAddSchema,
+        [](void* context, JsonObject& args, JsonObject& result) {
+            KeyManager* self = static_cast<KeyManager*>(context);
+            const char* id = args["id"] | static_cast<const char*>(nullptr);
+            const char* value = args["value"] | static_cast<const char*>(nullptr);
 
-                if (!id || strlen(id) == 0 || !value || strlen(value) == 0) {
+            if (!id || strlen(id) == 0 || !value || strlen(value) == 0) {
+                result["success"] = false;
+                result["error"] = "Missing or empty 'id' or 'value' parameter";
+                return;
+            }
+
+            if (strlen(id) > 64) {
+                result["success"] = false;
+                result["error"] = "Key ID exceeds maximum length of 64 characters";
+                return;
+            }
+
+            if (strlen(value) > 1024) {
+                result["success"] = false;
+                result["error"] = "Key value exceeds maximum length of 1024 characters";
+                return;
+            }
+
+            if (self->isSystemLocked(id)) {
+                result["success"] = false;
+                result["error"] = "Key is system locked and cannot be modified";
+                return;
+            }
+
+            if (self->isExclusive(id)) {
+                const char* callerManagedBy = args["managedBy"] | static_cast<const char*>(nullptr);
+                std::string owner = self->getOwner(id);
+                if (!callerManagedBy || owner != callerManagedBy) {
                     result["success"] = false;
-                    result["error"] = "Missing or empty 'id' or 'value' parameter";
+                    result["error"] = "Key is exclusively managed by " + owner;
                     return;
                 }
+            }
 
-                if (strlen(id) > 64) {
-                    result["success"] = false;
-                    result["error"] = "Key ID exceeds maximum length of 64 characters";
-                    return;
-                }
+            const char* managedBy = args["managedBy"] | static_cast<const char*>(nullptr);
+            bool exclusive = args["exclusive"].is<bool>() ? args["exclusive"].as<bool>() : (self->isExclusive(id) || (managedBy && strlen(managedBy) > 0));
+            bool systemLocked = self->isSystemLocked(id);
 
-                if (strlen(value) > 1024) {
-                    result["success"] = false;
-                    result["error"] = "Key value exceeds maximum length of 1024 characters";
-                    return;
-                }
-
-                if (self->isSystemLocked(id)) {
-                    result["success"] = false;
-                    result["error"] = "Key is system locked and cannot be modified";
-                    return;
-                }
-
-                if (self->isExclusive(id)) {
-                    const char* callerManagedBy = args["managedBy"] | static_cast<const char*>(nullptr);
-                    std::string owner = self->getOwner(id);
-                    if (!callerManagedBy || owner != callerManagedBy) {
-                        result["success"] = false;
-                        result["error"] = "Key is exclusively managed by " + owner;
-                        return;
-                    }
-                }
-
-                const char* managedBy = args["managedBy"] | static_cast<const char*>(nullptr);
-                bool exclusive = args["exclusive"].is<bool>() ? args["exclusive"].as<bool>() : (self->isExclusive(id) || (managedBy && strlen(managedBy) > 0));
-                bool systemLocked = self->isSystemLocked(id);
-
-                if (self->addKey(id, value, managedBy, exclusive, systemLocked)) {
-                    result["success"] = true;
-                    result["id"] = id;
-                    result["hasValue"] = true;
-                    if (managedBy && strlen(managedBy) > 0) result["managedBy"] = managedBy;
-                    if (exclusive) result["exclusive"] = true;
-                    if (systemLocked) result["systemLocked"] = true;
-                } else {
-                    result["success"] = false;
-                    result["error"] = "Failed to store key";
-                }
-            }, this, true);
-    }
+            if (self->addKey(id, value, managedBy, exclusive, systemLocked)) {
+                result["success"] = true;
+                result["id"] = id;
+                result["hasValue"] = true;
+                if (managedBy && strlen(managedBy) > 0) result["managedBy"] = managedBy;
+                if (exclusive) result["exclusive"] = true;
+                if (systemLocked) result["systemLocked"] = true;
+            } else {
+                result["success"] = false;
+                result["error"] = "Failed to store key";
+            }
+        }, this, true);
 
     // --- key_delete: delete an encrypted key ---
-    {
-        JsonDocument schema;
-        schema["type"] = "object";
-        JsonObject props = schema["properties"].to<JsonObject>();
-        props["id"]["type"] = "string";
-        props["id"]["description"] = "Unique key identifier (max 64 chars)";
-        props["managedBy"]["type"] = "string";
-        props["managedBy"]["description"] = "Owning module name matching getOwner(id) if key is exclusive";
-        JsonArray req = schema["required"].to<JsonArray>();
-        req.add("id");
+    static constexpr char kKeyDeleteSchema[] =
+        R"json({"type":"object","properties":{"id":{"type":"string","description":"Unique key identifier (max 64 chars)"},"managedBy":{"type":"string","description":"Owning module name matching getOwner(id) if key is exclusive"}},"required":["id"]})json";
 
-        registry.addTool("key_delete",
-            "Delete an encrypted key from the registry",
-            schema,
-            [](void* context, JsonObject& args, JsonObject& result) {
-                KeyManager* self = static_cast<KeyManager*>(context);
-                const char* id = args["id"] | static_cast<const char*>(nullptr);
+    registry.addTool("key_delete",
+        "Delete an encrypted key from the registry",
+        kKeyDeleteSchema,
+        [](void* context, JsonObject& args, JsonObject& result) {
+            KeyManager* self = static_cast<KeyManager*>(context);
+            const char* id = args["id"] | static_cast<const char*>(nullptr);
 
-                if (!id || strlen(id) == 0) {
+            if (!id || strlen(id) == 0) {
+                result["success"] = false;
+                result["error"] = "Missing or empty 'id' parameter";
+                return;
+            }
+
+            if (strlen(id) > 64) {
+                result["success"] = false;
+                result["error"] = "Key ID exceeds maximum length of 64 characters";
+                return;
+            }
+
+            if (self->isSystemLocked(id)) {
+                result["success"] = false;
+                result["error"] = "Key is system locked and cannot be deleted";
+                return;
+            }
+
+            if (self->isExclusive(id)) {
+                const char* callerOwner = args["managedBy"] | static_cast<const char*>(nullptr);
+                std::string owner = self->getOwner(id);
+                if (!callerOwner || owner != callerOwner) {
                     result["success"] = false;
-                    result["error"] = "Missing or empty 'id' parameter";
+                    result["error"] = "Key is exclusively managed by " + owner;
                     return;
                 }
+            }
 
-                if (strlen(id) > 64) {
-                    result["success"] = false;
-                    result["error"] = "Key ID exceeds maximum length of 64 characters";
-                    return;
-                }
-
-                if (self->isSystemLocked(id)) {
-                    result["success"] = false;
-                    result["error"] = "Key is system locked and cannot be deleted";
-                    return;
-                }
-
-                if (self->isExclusive(id)) {
-                    const char* callerOwner = args["managedBy"] | static_cast<const char*>(nullptr);
-                    std::string owner = self->getOwner(id);
-                    if (!callerOwner || owner != callerOwner) {
-                        result["success"] = false;
-                        result["error"] = "Key is exclusively managed by " + owner;
-                        return;
-                    }
-                }
-
-                if (self->deleteKey(id)) {
-                    result["success"] = true;
-                } else {
-                    result["success"] = false;
-                    result["error"] = "Key not found or delete failed";
-                }
-            }, this, true);
-    }
+            if (self->deleteKey(id)) {
+                result["success"] = true;
+            } else {
+                result["success"] = false;
+                result["error"] = "Key not found or delete failed";
+            }
+        }, this, true);
 }

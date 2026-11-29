@@ -54,9 +54,9 @@ work_orders:
   title: PROGMEM pre-serialized MCP schemas, streaming tools/list, and Serial overflow
     error (#320)
   complexity: architect
-  status: PENDING
-  attempts: 0
-  commit_sha: null
+  status: COMPLETED
+  attempts: 2
+  commit_sha: 2ef8e44280df8f3205623ad1919f5ed0dc65115c
 - id: WO-334.2
   slug: wo2-psram-offload-and-ota-unload
   title: ESP32-S3 PSRAM TLS/lwIP offload (#321) and OTA_PREPARING unload/teardown

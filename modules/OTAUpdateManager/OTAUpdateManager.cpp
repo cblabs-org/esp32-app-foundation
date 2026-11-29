@@ -2652,44 +2652,39 @@ void OTAUpdateManager::registerMCPTools(MCPToolRegistry& registry) {
         }, this, true);
 
     // --- ota_trigger_update: begin the full OTA pipeline ---
-    {
-        JsonDocument schema;
-        JsonObject props = schema["properties"].to<JsonObject>();
-        props["version"]["type"] = "string";
-        props["version"]["description"] = "Optional target version string (reserved for future use)";
-        schema["type"] = "object";
+    static constexpr char kOtaTriggerUpdateSchema[] =
+        R"json({"type":"object","properties":{"version":{"type":"string","description":"Optional target version string (reserved for future use)"}}})json";
 
-        registry.addTool("ota_trigger_update",
-            "Trigger the full OTA download, verify, and flash pipeline",
-            schema,
-            [](void* context, JsonObject& args, JsonObject& result) {
-                OTAUpdateManager* self = static_cast<OTAUpdateManager*>(context);
-                (void)args;
+    registry.addTool("ota_trigger_update",
+        "Trigger the full OTA download, verify, and flash pipeline",
+        kOtaTriggerUpdateSchema,
+        [](void* context, JsonObject& args, JsonObject& result) {
+            OTAUpdateManager* self = static_cast<OTAUpdateManager*>(context);
+            (void)args;
 
-                {
-                    std::lock_guard<std::recursive_mutex> lock(self->_stateMutex);
-                    OTAState curState = self->_state.load();
-                    if (self->_uploadInProgress.load() ||
-                        (curState != OTAState::Idle && curState != OTAState::Error)) {
-                        result["status"] = "OTA pipeline is busy";
-                        return;
-                    }
-                    // Reset error state if stuck
-                    if (curState == OTAState::Error) {
-                        self->_state.store(OTAState::Idle);
-                        self->_lastOtaError.store(nullptr);
-                    }
-
-                    // Note: 'version' param accepted but not consumed yet.
-                    // The pipeline always targets the latest release for the
-                    // configured channel. Version-pinned OTA is a future feature.
-                    self->_silentCheck.store(false);
-                    self->_automaticUpdate.store(false);
+            {
+                std::lock_guard<std::recursive_mutex> lock(self->_stateMutex);
+                OTAState curState = self->_state.load();
+                if (self->_uploadInProgress.load() ||
+                    (curState != OTAState::Idle && curState != OTAState::Error)) {
+                    result["status"] = "OTA pipeline is busy";
+                    return;
                 }
-                self->performUpdate();
-                result["status"] = "Update initiated";
-            }, this, true);
-    }
+                // Reset error state if stuck
+                if (curState == OTAState::Error) {
+                    self->_state.store(OTAState::Idle);
+                    self->_lastOtaError.store(nullptr);
+                }
+
+                // Note: 'version' param accepted but not consumed yet.
+                // The pipeline always targets the latest release for the
+                // configured channel. Version-pinned OTA is a future feature.
+                self->_silentCheck.store(false);
+                self->_automaticUpdate.store(false);
+            }
+            self->performUpdate();
+            result["status"] = "Update initiated";
+        }, this, true);
 }
 
 #endif // WITH_OTA

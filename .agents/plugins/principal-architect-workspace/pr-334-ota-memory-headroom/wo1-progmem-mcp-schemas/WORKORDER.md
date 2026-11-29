@@ -5,7 +5,7 @@ pr_id: PR-334
 title: PROGMEM pre-serialized MCP schemas, streaming tools/list, and Serial overflow
   error (#320)
 complexity: architect
-status: PENDING
+status: COMPLETED
 allowed_files:
 - include/interfaces/IMCPContributor.hpp
 - lib/DisplayServiceHelper/DisplayServiceHelper.cpp
@@ -44,7 +44,33 @@ verification_command: python3 scripts/check_newlib_printf.py && python3 scripts/
 max_attempts: 5
 max_structural_failures: 2
 spec_hash: 9ec4a41c2376c0091d4b53eb56d9c341f69bbc91e35daf99089812736347dbe3
-completion: null
+completion:
+  status: COMPLETED
+  attempt_num: 2
+  receipt_id: rcpt_61c6f859a44b
+  commit_sha: 2ef8e44280df8f3205623ad1919f5ed0dc65115c
+  files_modified:
+  - include/interfaces/IMCPContributor.hpp
+  - lib/DisplayServiceHelper/DisplayServiceHelper.cpp
+  - modules/AuditModule/AuditModule.cpp
+  - modules/BLEManager/BLEManager.cpp
+  - modules/HomeAssistant/HomeAssistant.cpp
+  - modules/KeyManager/KeyManager.cpp
+  - modules/LVGLDisplay/LVGLDisplay.cpp
+  - modules/MCPServer/MCPBuiltinTools.cpp
+  - modules/MCPServer/MCPServer.cpp
+  - modules/MCPServer/MCPServer.hpp
+  - modules/MCPServer/MCPToolRegistry.cpp
+  - modules/MCPServer/MCPToolRegistry.hpp
+  - modules/OTAUpdateManager/OTAUpdateManager.cpp
+  - test/stubs/platform/Arduino.h
+  - test/test_unit/test_mcpServer/test_mcpServer.cpp
+  verification_summary: 'python3 scripts/check_newlib_printf.py && python3 scripts/lint_includes.py
+    && python3 scripts/doc_lint.py && python3 scripts/check_doc_cpp_samples.py: ======================================================================'
+  out_of_scope_findings: []
+  escalation_request: null
+  decisions_made: []
+  dead_ends: []
 ---
 
 # WO-334.1 — PROGMEM pre-serialized MCP schemas, streaming tools/list, and Serial overflow error (#320)
