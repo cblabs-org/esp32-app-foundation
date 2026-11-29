@@ -19,7 +19,7 @@ charter:
     && python3 scripts/check_doc_cpp_samples.py && python3 scripts/run_web_tests.py
   charter_locked: true
   charter_hash: e5150509a581cbe82adf28f6b21ca82011e1f6bcdc6db246f37a3035201e13c0
-status: AUDIT_APPROVED
+status: GRADUATED
 approved_at: '2026-11-29T03:18:43.228070Z'
 github_pr: null
 work_orders:
@@ -60,3 +60,15 @@ PR-337 is executed as a single bounded Work Order:
    - Verify via `pio_test(environment="native", filter="test_unit/test_otaUpdateManager")`, full `pio_test(environment="native")` sweep (confirming 0 failures across all 36 native unit suites), and `verification_command`.
 
 ## 4. Outcome & Session Log
+
+<!-- pa:graduation-summary start -->
+### Graduation Summary (`PR-337` / `pr-337-ota-test-clock-determinism` — `GRADUATED`)
+
+- **Completed Date:** 2026-11-29
+- **Graduation Mode:** `builtin`
+- **Latest Audit:** Round 1 — `APPROVED` (`f84a164492c2`)
+
+| WO-ID | Status | Attempts | Commit SHA |
+|---|---|---|---|
+| WO-337.1 | COMPLETED | 2 | `89780a49e311` |
+<!-- pa:graduation-summary end -->

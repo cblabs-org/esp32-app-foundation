@@ -879,3 +879,9 @@
 | Project | Scope | Context |
 |---|---|---|
 | [pr-335-ota-release-tooling](../pr-335-ota-release-tooling/PROJECT.md) | feat(release,ota): consumer-ready deploy_release.py, hardware OTA test suite, and documentation sync | [PROJECT.md](../pr-335-ota-release-tooling/PROJECT.md) |
+
+## test/test_unit/test_otaUpdateManager/test_otaUpdateManager.cpp
+
+| Project | Scope | Context |
+|---|---|---|
+| [pr-337-ota-test-clock-determinism](../pr-337-ota-test-clock-determinism/PROJECT.md) | test(ota): decouple Tick_SkipsBootCheck test from host 03:00 checkHour | [PROJECT.md](../pr-337-ota-test-clock-determinism/PROJECT.md) |

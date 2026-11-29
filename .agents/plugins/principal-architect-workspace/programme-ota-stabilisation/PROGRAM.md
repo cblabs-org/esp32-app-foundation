@@ -165,7 +165,7 @@ prs:
   required_skills:
   - embedded-systems
   - pio-antigravity
-  status: PLANNED
+  status: GRADUATED
   github_pr: null
 ---
 
