@@ -28,7 +28,7 @@ charter:
     && python3 scripts/check_doc_cpp_samples.py && python3 scripts/run_web_tests.py
   charter_locked: true
   charter_hash: e45089d03c0cf4117fca9105f4a709c99032ef6cce2c7df8eb46f37ae8e474e6
-status: APPROVED
+status: STAGED_FOR_AUDIT
 approved_at: '2026-11-29T02:31:24.354776Z'
 github_pr: null
 work_orders:
