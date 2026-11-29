@@ -152,4 +152,65 @@ Verify every schema JSON string literal is valid JSON with exact property names,
 ---
 
 ## Completion Report
-<!-- Populated by Tier 3 Engineer upon completion -->
+
+### Summary of Changes
+Implemented `#320` across `MCPToolRegistry`, `MCPServer`, `MCPBuiltinTools`, `DisplayServiceHelper`, all in-scope module MCP contributors, `MockSerial`, and unit tests:
+
+1. **`MCPToolRegistry` Flash-Resident Schemas (`modules/MCPServer/MCPToolRegistry.hpp`, `modules/MCPServer/MCPToolRegistry.cpp`, `include/interfaces/IMCPContributor.hpp`):**
+   - Removed persistent `JsonDocument inputSchema` from `MCPToolEntry`; replaced with `const char* rawSchemaJson = nullptr`, `std::string legacySchemaJson`, `kDefaultEmptySchemaJson`, and `getSchemaJson() const`.
+   - Added `addTool(name, description, const char* inputSchemaJson, handler, context, mutatesState)` overload with null/empty guards.
+   - Updated the 5-arg `addTool()` overload to delegate directly to `kDefaultEmptySchemaJson` with zero `JsonDocument` construction.
+   - Retained the legacy `const JsonDocument& inputSchema` overload, serializing once into `legacySchemaJson` with `rawSchemaJson = nullptr` so `U8G2Display` and external callers remain compatible unchanged.
+   - Updated `IMCPContributor.hpp` Doxygen comments to document the preferred static literal pattern and legacy overload support.
+
+2. **`MCPServer` Streaming `tools/list` & Serial Overflow Error (`modules/MCPServer/MCPServer.hpp`, `modules/MCPServer/MCPServer.cpp`):**
+   - Rewrote `_handleToolsList()` to stream the JSON-RPC envelope directly to `Print& out` one tool at a time using `ArduinoJson::serialized(tool.getSchemaJson())`, eliminating the monolithic `JsonDocument` copy.
+   - Added `_inputOverflowed` to `MCPServer` and updated `MCPServer::tick()` to ignore `\r`, reclaim `_inputBuffer` immediately on overflow (`> 8192` bytes), drain until `\n`, log `ESP_LOGW`, and emit JSON-RPC `-32600` (`"Invalid Request: input buffer overflow"`) before recovering cleanly on the next line.
+
+3. **Static JSON Schema Literal Migration:**
+   - Migrated `modules/MCPServer/MCPBuiltinTools.cpp` (`get_config`, `set_config`, `patch_config`, `get_debug_logs`), `lib/DisplayServiceHelper/DisplayServiceHelper.cpp` (`capture_display`), `modules/OTAUpdateManager/OTAUpdateManager.cpp` (`ota_trigger_update`), `modules/KeyManager/KeyManager.cpp` (`key_list`, `key_get`, `key_add`, `key_delete`), `modules/BLEManager/BLEManager.cpp` (`ble_scan`, `ble_pair`, `ble_forget`), `modules/HomeAssistant/HomeAssistant.cpp` (`ha_get_state`, `ha_call_service`), `modules/AuditModule/AuditModule.cpp` (`get_audit_log`), and `modules/LVGLDisplay/LVGLDisplay.cpp` (`display_control`) to `static constexpr char k...Schema[] = R"json({...})json";`.
+   - Verified `modules/WifiManager/WifiManager.cpp`, `modules/ConfigManager/ConfigManager.cpp`, `modules/EncoderModule/EncoderModule.cpp`, and `modules/ButtonModule/ButtonModule.cpp` use 5-arg `addTool()` (zero `JsonDocument`, delegating to `kDefaultEmptySchemaJson`).
+
+4. **Native Stub & GoogleTest Coverage (`test/stubs/platform/Arduino.h`, `test/test_unit/test_mcpServer/test_mcpServer.cpp`):**
+   - Added `feedInput()`, `clearInput()`, and functional `available()` / `read()` to `MockSerial`.
+   - Added 4 tests in `McpSchemaAndStreamingTest`: `RawSchemaOverloadZeroHeapAndEmitsExactSchema`, `LegacyJsonDocumentOverloadBackwardsCompatible`, `StreamingToolsListValidAcrossIdTypesAndBuiltinPlusKeyManagerSchemas`, and `SerialInputOverflowEmitsJsonRpcErrorAndRecovers`.
+
+### Modified Files
+- `include/interfaces/IMCPContributor.hpp`
+- `lib/DisplayServiceHelper/DisplayServiceHelper.cpp`
+- `modules/MCPServer/MCPToolRegistry.hpp`
+- `modules/MCPServer/MCPToolRegistry.cpp`
+- `modules/MCPServer/MCPServer.hpp`
+- `modules/MCPServer/MCPServer.cpp`
+- `modules/MCPServer/MCPBuiltinTools.cpp`
+- `modules/OTAUpdateManager/OTAUpdateManager.cpp`
+- `modules/KeyManager/KeyManager.cpp`
+- `modules/BLEManager/BLEManager.cpp`
+- `modules/HomeAssistant/HomeAssistant.cpp`
+- `modules/AuditModule/AuditModule.cpp`
+- `modules/LVGLDisplay/LVGLDisplay.cpp`
+- `test/stubs/platform/Arduino.h`
+- `test/test_unit/test_mcpServer/test_mcpServer.cpp`
+
+### Decisions Made (`decisions_made`)
+- Used `R"json(...)json"` raw string delimiters for all static JSON schema literals rather than `R"(...)"` so parenthesized phrases inside schema descriptions (e.g., `(e.g. "wifi")`, `(default 20)`, `(max 64 chars)`) cannot prematurely terminate the C++ raw string literal.
+- Defined `kDefaultEmptySchemaJson` as `static constexpr const char*` directly on `MCPToolEntry` (valid C++17 inline static constexpr) with inline `getSchemaJson()`, keeping `MCPToolEntry` header-only for lookup/inspection while avoiding any `JsonDocument` member.
+- Handled `\r` in `MCPServer::tick()` by skipping it on both normal and overflowed lines so CRLF serial clients do not consume buffer budget or pollute `_inputBuffer`.
+
+### Dead Ends (`dead_ends`)
+- Initial `R"({...})"` raw string literals failed native compilation in `MCPBuiltinTools.cpp`, `AuditModule.cpp`, `KeyManager.cpp`, and `BLEManager.cpp` because `)"` sequences inside schema `description` fields terminated the raw string literal early; resolved immediately by switching to `R"json(...)json"`.
+
+### Verification Results
+- **Verification Scripts (`verification_command`):**
+  - `python3 scripts/check_newlib_printf.py`: OK (0 violations)
+  - `python3 scripts/lint_includes.py`: Passed (0 boundary violations, 0 circular dependencies)
+  - `python3 scripts/doc_lint.py`: Passed (exit 0)
+  - `python3 scripts/check_doc_cpp_samples.py`: Passed (36 files scanned, 49 contracts passed, 42 samples passed, 0 failed)
+- **Native GoogleTests (`pio_test`, `environment="native"`):**
+  - `test_unit/test_mcpServer`: 81/81 passed
+  - `test_unit/test_otaUpdateManager`: 37/37 passed
+  - `test_unit/test_bleManager`: 66/66 passed
+  - `test_unit/test_application`: 54/54 passed
+- **Firmware Builds (`pio_build`):**
+  - `esp32s3nano`: Succeeded (RAM: 61088 bytes | Flash: 1381267 bytes)
+  - `crowpanel-128-rotary`: Succeeded (RAM: 65172 bytes | Flash: 1913799 bytes)
