@@ -187,6 +187,7 @@ OTAUpdateManager  → GET manifest.json                 (~3 KB, any host)
 | Channel | Tag Convention | Manifest Behaviour |
 |---------|----------------|--------------------|
 | `stable` | `v3.1.0` (no suffix) | `channels.stable` entry in manifest |
+| `rc` | `v3.2.0-rc.1` | `channels.rc` entry in manifest |
 | `beta` | `v3.2.0-beta.1` | `channels.beta` entry in manifest |
 | `dev` | `v3.2.0-dev.3` | `channels.dev` entry in manifest |
 
@@ -247,8 +248,13 @@ Gate 3: Binary version header  → prevents flashing wrong version (esp_app_desc
 ```
 
 > **Note:** Gate 3 validates the `esp_app_desc_t.version` field embedded in
-> the first 1KB of the downloaded binary against the expected version before
-> any flash partition writes occur (`BinaryVersionMismatch` error code -16).
+> the binary header (buffering at least 288 bytes before beginning flash writes)
+> against the expected version (`BinaryVersionMismatch` error code -16). At
+> build time, `scripts/inject_version.py` writes `.pio/ota_project_ver.cmake`
+> (`set(PROJECT_VER "<version>")`), which `CMakeLists.txt` includes before
+> `project.cmake` so ESP-IDF's `esp_app_desc.c` embeds `esp_app_desc_t.version == BUILD_VERSION`.
+> Additionally, `OTADownloadEngine` enforces manifest `asset->size` (`SizeMismatch`, -17)
+> and streaming SHA-256 (`Sha256Mismatch`, -18) when present.
 
 ### 4.2 Historical Context: Why Manifest-First?
 
@@ -262,13 +268,14 @@ PR-36 fully removed on-device GitHub API querying, replacing it with the **manif
 
 ### 4.3 Channel Configuration
 
-The active channel is persisted as an `IConfigurable` field in `/mod/ota.json`:
+The active channel is persisted as an `IConfigurable` field in `/mod/ota.json` (allowlist: `"stable"`, `"beta"`, `"rc"`, `"dev"`):
 
 ```json
 {
-  "schema": 5,
+  "schema": 6,
   "channel": "stable",
   "autoCheck": true,
+  "checkOnBoot": true,
   "updatesEnabled": true,
   "checkHour": 3,
   "lastCheckedChannel": "stable",
@@ -282,15 +289,18 @@ curl -X POST http://<device-ip>/api/ota \
   -H "Content-Type: application/json" \
   -d '{"action": "setChannel", "channel": "beta"}'
 ```
+Invalid channel names (anything outside `{"stable", "beta", "rc", "dev"}`) are rejected with HTTP `400`.
 
-**Change channel via web portal:** Use the OTA tab → Channel dropdown.
+**Change channel via web portal:** Use the OTA tab → Channel dropdown (`Stable`, `Beta`, `RC`, `Dev`).
 
 ### 4.4 Implicit Downgrade
 
-When the channel changes (e.g., `beta` → `stable`), `checkForUpdate()` detects
-that `_channel != _lastCheckedChannel` and signals "update available" even if the
-remote version is numerically lower than the running firmware. This allows
-seamless channel switching without manual intervention.
+When the channel changes (e.g., `beta` → `stable` or `rc` → `stable`), `performUpdateTask()` detects
+that `_channel != _lastCheckedChannel` and allows an implicit version change even if the
+remote version is numerically lower than the running firmware. `_lastCheckedChannel` is persisted
+only after a confirmed up-to-date check or after a downgrade/upgrade download and verification
+succeeds (never before a downgrade download completes, preventing a failed attempt from stranding
+the device on the old version).
 
 ### 4.5 SemVer Comparison
 
@@ -305,9 +315,9 @@ if (packVersion(remote) > packVersion(running)) {
 }
 ```
 
-**Bit layout:** `MAJOR(8) | MINOR(8) | PATCH(8) | CHANNEL(4) | PRE_NUM(4)`
+**Bit layout:** `MAJOR(8) | MINOR(8) | PATCH(8) | CHANNEL(2) | PRE_NUM(6)`
 
-**Channel ordering:** `DEV(0) < BETA(2) < RC(3) < STABLE(15)` — a stable
+**Channel ordering:** `DEV(0) < BETA(1) < RC(2) < STABLE(3)` — a stable
 release always sorts higher than any pre-release of the same major.minor.patch.
 
 ---
@@ -525,7 +535,12 @@ configs are at `/mod/<namespace>.json`.
 
 ## 10. Anti-Rollback
 
-The framework implements a software-based anti-rollback counter using the `SECURITY_VERSION` compile-time macro and an NVS monotonic counter. Increment `SECURITY_VERSION` in `platformio.ini` `build_flags` when a release contains a security fix that must not be rolled back past.
+The framework enforces a software-based anti-rollback counter using the `SECURITY_VERSION` compile-time macro and an NVS monotonic counter (`"ota_security"` / `"sec_ver"`):
+
+1. **Pre-flash manifest check:** Before downloading firmware, `performUpdateTask()` compares `channel->securityVersion` against `getStoredSecurityVersion()` and aborts if `channel->securityVersion < stored`.
+2. **Post-boot blessing check:** On boot, `markAppValid()` calls `checkSecurityVersion()`, which fails closed (`false`) if compiled `SECURITY_VERSION < stored`, refuses to bless the image, and triggers `rollbackFirmware()`.
+
+Increment `SECURITY_VERSION` in `platformio.ini` `build_flags` when a release contains a security fix that must not be rolled back past.
 
 > **Warning:** Incrementing `SECURITY_VERSION` is a **one-way operation**. Once
 > devices update past this barrier, they cannot be rolled back to any firmware
@@ -581,10 +596,10 @@ the locally-held private key before publishing the release.
 
 | Method | Route | Body | Description |
 |--------|-------|------|-------------|
-| `GET` | `/api/ota` | — | Health check: `{ "status": "ready" }` |
+| `GET` | `/api/ota` | — | Health check: `{ "status": "ready" }` (includes `release_notes_url` when `otaReleaseNotesUrl` is set) |
 | `POST` | `/api/ota` | `{ "action": "checkGithub" }` | Check for update + perform if available |
-| `POST` | `/api/ota` | `{ "action": "status" }` | Returns state, version, channel, boardId, autoCheck, lastError |
-| `POST` | `/api/ota` | `{ "action": "setChannel", "channel": "<ch>" }` | Change update channel (persisted) |
+| `POST` | `/api/ota` | `{ "action": "status" }` | Returns state, version, channel, boardId, autoCheck, checkOnBoot, updatesEnabled, checkHour, dram/stack info, progress, `release_notes_url` (when configured), and `lastError` |
+| `POST` | `/api/ota` | `{ "action": "setChannel", "channel": "<ch>" }` | Change update channel (`stable`, `beta`, `rc`, `dev`; HTTP 400 otherwise) |
 | `POST` | `/api/ota` | `{ "action": "rollback", "confirm": "ROLLBACK" }` | Rollback to previous firmware |
 | `POST` | `/api/ota` | `{ "action": "markValid" }` | Bless the running firmware |
 
@@ -710,16 +725,18 @@ and daily scheduling is handled by `checkHour`.
 | `otaPublicKey` | `const char*` | `nullptr` | PEM-encoded RSA public key (for manifest + firmware sig verification) |
 | `otaManifestUrl` | `const char*` | `nullptr` | Compiled-in manifest URL — unkillable fallback for manifest-first OTA |
 | `otaToken` | `const char*` | `nullptr` | Optional bearer token for authenticated manifest/asset downloads |
+| `otaReleaseNotesUrl` | `const char*` | `nullptr` | Optional release notes URL template (e.g. `"https://github.com/org/repo/releases/tag/{version}"`), exposed as `release_notes_url` in `/api/ota` and `/api/system` |
 
-### IConfigurable Fields (persisted in `/mod/ota.json`, schema version 5)
+### IConfigurable Fields (persisted in `/mod/ota.json`, schema version 6)
 
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
-| `channel` | `char[16]` | `"stable"` | Active release channel |
-| `autoCheck` | `bool` | `true` | Auto-check on boot |
+| `channel` | `char[16]` | `"stable"` | Active release channel (`stable`, `beta`, `rc`, `dev`) |
+| `autoCheck` | `bool` | `true` | Enable scheduled/boot auto-checks |
+| `checkOnBoot` | `bool` | `true` | Trigger an auto-check when Wi-Fi connects on boot |
 | `updatesEnabled` | `bool` | `true` | Master kill-switch for applying firmware updates |
 | `checkHour` | `uint8_t` | `3` | Hour (0–23) for the daily scheduled check |
-| `lastCheckedChannel` | `char[16]` | `""` | Implicit downgrade detection |
+| `lastCheckedChannel` | `char[16]` | `""` | Implicit downgrade detection (persisted only after confirmed check or verified flash) |
 | `learnedManifestUrl` | `char[256]` | `""` | Learned manifest URL — updated from verified manifest responses |
 
 ---
@@ -760,6 +777,8 @@ and daily scheduling is handled by `checkHour`.
 | `UpdateEndFailed` | -14 | `Update.end()` returned false |
 | `StreamReadTimeout` | -15 | Download stream timed out |
 | `BinaryVersionMismatch` | -16 | Binary's embedded version doesn't match expected |
+| `SizeMismatch` | -17 | Downloaded firmware size does not match expected |
+| `Sha256Mismatch` | -18 | Firmware SHA-256 checksum does not match expected |
 
 ---
 

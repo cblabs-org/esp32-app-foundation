@@ -15,6 +15,8 @@
 #include <gtest/gtest.h>
 #include "OTAManifest.hpp"
 #include <cstring>
+#include <memory>
+#include <new>
 
 // ---------------------------------------------------------------------------
 // Test fixture
@@ -413,6 +415,78 @@ TEST_F(OTAManifestTest, ManifestVersionDefaultsToZero) {
     bool ok = parseManifest(json, strlen(json), manifest);
     ASSERT_TRUE(ok);
     EXPECT_EQ(manifest.manifestVersion, 0);
+}
+
+// ---------------------------------------------------------------------------
+// Heap-scoped parse + compact ResolvedOtaAsset extraction + RC channel
+// ---------------------------------------------------------------------------
+
+TEST_F(OTAManifestTest, SizeAndHeapScopedExtraction_WithRcChannel) {
+    // OTAManifest is large (~10.2 KB), too big for a 16 KB stack frame alongside TLS
+    EXPECT_GT(sizeof(OTAManifest), 8192u);
+
+    struct ResolvedOtaAsset {
+        char     channelVersion[kMaxVersionTagLen];
+        uint32_t securityVersion;
+        char     board[kMaxBoardIdLen];
+        char     firmwareUrl[kMaxUrlLen];
+        char     signatureUrl[kMaxUrlLen];
+        uint32_t size;
+        char     sha256[kMaxSha256Len];
+    };
+    EXPECT_LT(sizeof(ResolvedOtaAsset), 1024u);
+
+    const char* json = R"({
+        "manifestVersion": 1,
+        "manifestUrl": "https://example.com/manifest.json",
+        "channels": {
+            "rc": {
+                "version": "v3.2.0-rc.1",
+                "securityVersion": 3,
+                "assets": [
+                    {
+                        "board": "esp32s3nano",
+                        "firmwareUrl": "https://example.com/v3.2.0-rc.1/firmware-esp32s3nano.bin",
+                        "signatureUrl": "https://example.com/v3.2.0-rc.1/firmware-esp32s3nano.bin.sig",
+                        "size": 1950000,
+                        "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+                    }
+                ]
+            }
+        }
+    })";
+
+    ResolvedOtaAsset resolved{};
+    {
+        std::unique_ptr<OTAManifest> heapManifest(new (std::nothrow) OTAManifest{});
+        ASSERT_NE(heapManifest, nullptr);
+        ASSERT_TRUE(parseManifest(json, strlen(json), *heapManifest));
+
+        const OTAChannel* rc = findChannel(*heapManifest, "rc");
+        ASSERT_NE(rc, nullptr);
+        EXPECT_STREQ(rc->name, "rc");
+        EXPECT_STREQ(rc->version, "v3.2.0-rc.1");
+        EXPECT_EQ(rc->securityVersion, 3u);
+
+        const OTAAsset* asset = findAssetForBoard(*rc, "esp32s3nano");
+        ASSERT_NE(asset, nullptr);
+
+        strncpy(resolved.channelVersion, rc->version, sizeof(resolved.channelVersion) - 1);
+        resolved.securityVersion = rc->securityVersion;
+        strncpy(resolved.board, asset->board, sizeof(resolved.board) - 1);
+        strncpy(resolved.firmwareUrl, asset->firmwareUrl, sizeof(resolved.firmwareUrl) - 1);
+        strncpy(resolved.signatureUrl, asset->signatureUrl, sizeof(resolved.signatureUrl) - 1);
+        resolved.size = asset->size;
+        strncpy(resolved.sha256, asset->sha256, sizeof(resolved.sha256) - 1);
+    }
+
+    EXPECT_STREQ(resolved.channelVersion, "v3.2.0-rc.1");
+    EXPECT_EQ(resolved.securityVersion, 3u);
+    EXPECT_STREQ(resolved.board, "esp32s3nano");
+    EXPECT_STREQ(resolved.firmwareUrl, "https://example.com/v3.2.0-rc.1/firmware-esp32s3nano.bin");
+    EXPECT_STREQ(resolved.signatureUrl, "https://example.com/v3.2.0-rc.1/firmware-esp32s3nano.bin.sig");
+    EXPECT_EQ(resolved.size, 1950000u);
+    EXPECT_STREQ(resolved.sha256, "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef");
 }
 
 // ---------------------------------------------------------------------------

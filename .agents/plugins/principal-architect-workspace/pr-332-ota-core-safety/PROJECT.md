@@ -68,9 +68,9 @@ work_orders:
   title: Add comprehensive unit tests, pytest suite, Playwright tests, and developer
     docs for PR-332
   complexity: standard
-  status: PENDING
-  attempts: 0
-  commit_sha: null
+  status: COMPLETED
+  attempts: 3
+  commit_sha: a68f68ff01e83bf7e418bee76756d728d8c61a51
 ---
 
 # PR-332 — fix(ota): core correctness, manual upload lifecycle, PROJECT_VER injection, and security hardening

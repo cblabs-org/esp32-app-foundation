@@ -28,6 +28,10 @@
 #include <gtest/gtest.h>
 #include "OTADownloadEngine.hpp"
 #include "OTAError.hpp"
+#include <esp_app_format.h>
+#include <esp_app_desc.h>
+#include <cstring>
+#include <vector>
 
 // =============================================================================
 // Testable helper — encapsulates the fail-closed abort decision
@@ -129,6 +133,48 @@ TEST_F(OTAFailClosedTest, ShouldNotAbort_NoVerifier) {
 TEST_F(OTAFailClosedTest, ShouldNotAbort_VerifierSet_SigPresent) {
     EXPECT_FALSE(shouldAbortOnMissingSig(true, true, 256));
     EXPECT_FALSE(shouldAbortOnMissingSig(true, true, 1));
+}
+
+TEST_F(OTAFailClosedTest, SizeAndSha256Mismatch_ValuesAndStrings) {
+    EXPECT_EQ(static_cast<int>(OTAError::SizeMismatch), -17);
+    EXPECT_EQ(static_cast<int>(OTAError::Sha256Mismatch), -18);
+
+    const char* sizeStr = otaErrorToString(OTAError::SizeMismatch);
+    const char* shaStr = otaErrorToString(OTAError::Sha256Mismatch);
+    ASSERT_NE(sizeStr, nullptr);
+    ASSERT_NE(shaStr, nullptr);
+    EXPECT_GT(std::strlen(sizeStr), 0u);
+    EXPECT_GT(std::strlen(shaStr), 0u);
+    EXPECT_STRNE(sizeStr, "Unknown OTA error");
+    EXPECT_STRNE(shaStr, "Unknown OTA error");
+}
+
+TEST_F(OTAFailClosedTest, ValidateAppDescVersion_SmallBufferFailsClosed) {
+    // Even if first byte is 0xE9, < 288 B MUST fail closed when expectedVersion is set
+    uint8_t small[64] = {0xE9};
+    OTAError err = OTAError::None;
+    EXPECT_FALSE(OTADownloadEngine::validateAppDescVersion(small, sizeof(small), "1.0.0", err));
+    EXPECT_EQ(err, OTAError::BinaryHeaderInvalid);
+
+    // Invalid esp_app_desc_t magic word at offset 32 must also fail closed
+    constexpr size_t kMinBytes = sizeof(esp_image_header_t) + sizeof(esp_image_segment_header_t) + sizeof(esp_app_desc_t);
+    std::vector<uint8_t> buf(kMinBytes, 0x00);
+    buf[0] = 0xE9;
+    err = OTAError::None;
+    EXPECT_FALSE(OTADownloadEngine::validateAppDescVersion(buf.data(), buf.size(), "1.0.0", err));
+    EXPECT_EQ(err, OTAError::BinaryHeaderInvalid);
+}
+
+TEST_F(OTAFailClosedTest, RolloverAndSha256Helpers_FailClosed) {
+    EXPECT_FALSE(OTADownloadEngine::isTimeoutElapsed(0xFFFFFF00u, 0x00000100u, 8000u));
+    EXPECT_TRUE(OTADownloadEngine::isTimeoutElapsed(0xFFFFFF00u, 0x00000100u, 256u));
+
+    uint8_t digest[32] = {};
+    EXPECT_FALSE(OTADownloadEngine::compareSha256Hex(digest, "not-64-chars"));
+    EXPECT_FALSE(OTADownloadEngine::compareSha256Hex(digest,
+        "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"));
+    EXPECT_TRUE(OTADownloadEngine::compareSha256Hex(digest,
+        "0000000000000000000000000000000000000000000000000000000000000000"));
 }
 
 int main(int argc, char** argv) {

@@ -54,10 +54,10 @@ const MOCK_WIFI_STATUS = {
 // Helpers
 // ---------------------------------------------------------------------------
 
-async function bootAndNavigateToOta(page: Page) {
+async function bootAndNavigateToOta(page: Page, systemOverrides: Record<string, any> = {}) {
   await page.route('**/api/app', route => route.fulfill({ json: { name: 'Foundation Test App' } }));
   await page.route('**/api/tabs', route => route.fulfill({ json: MOCK_TABS }));
-  await page.route('**/api/system', route => route.fulfill({ json: MOCK_SYSTEM }));
+  await page.route('**/api/system', route => route.fulfill({ json: { ...MOCK_SYSTEM, ...systemOverrides } }));
   await page.route('**/api/wifi/status', route => route.fulfill({ json: MOCK_WIFI_STATUS }));
   await page.route('**/api/wifi/scan', route => route.fulfill({ json: { networks: [] } }));
 
@@ -77,18 +77,159 @@ async function bootAndNavigateToOta(page: Page) {
 // ---------------------------------------------------------------------------
 
 test.describe('OTA Update Sub-pill', () => {
-  test('firmware info card renders version with release notes link and partition from /api/system', async ({ page }) => {
+  test('firmware info card renders plain version without release notes URL and falls back to sys.partition', async ({ page }) => {
+    await page.route('**/api/ota', route => {
+      const body = route.request().postDataJSON();
+      if (body && body.action === 'status') {
+        return route.fulfill({ json: { state: 'idle', version: '1.0.0-test', channel: 'stable', boardId: 'esp32s3nano' } });
+      }
+      return route.fulfill({ json: { status: 'ok' } });
+    });
+
     await bootAndNavigateToOta(page);
 
     const firmwareInfo = page.locator('#ota-firmware-info');
     await expect(firmwareInfo).toContainText('v1.0.0-test');
     await expect(firmwareInfo).toContainText('app0');
+    expect(await firmwareInfo.locator('a[href*="releases"]').count()).toBe(0);
+    await expect(firmwareInfo.locator('a')).toHaveCount(0);
+  });
 
-    const versionLink = firmwareInfo.locator('a[href*="releases/tag"]');
+  test('firmware info card renders release notes link from /api/ota and prefers ota_running_partition', async ({ page }) => {
+    await page.route('**/api/ota', route => {
+      const body = route.request().postDataJSON();
+      if (body && body.action === 'status') {
+        return route.fulfill({
+          json: {
+            state: 'idle',
+            version: '1.0.0-test',
+            release_notes_url: 'https://example.com/releases/{version}',
+          },
+        });
+      }
+      return route.fulfill({ json: { status: 'ok' } });
+    });
+
+    await bootAndNavigateToOta(page, { ota_running_partition: 'app1', partition: 'app0' });
+
+    const firmwareInfo = page.locator('#ota-firmware-info');
+    await expect(firmwareInfo).toContainText('app1');
+    await expect(firmwareInfo).not.toContainText('app0');
+
+    const versionLink = firmwareInfo.locator('a[href*="releases"]');
     await expect(versionLink).toHaveText('v1.0.0-test');
-    await expect(versionLink).toHaveAttribute('href', 'https://github.com/cblabs-org/esp32-app-foundation-releases/releases/tag/v1.0.0-test');
+    await expect(versionLink).toHaveAttribute('href', 'https://example.com/releases/v1.0.0-test');
     await expect(versionLink).toHaveAttribute('target', '_blank');
     await expect(versionLink).toHaveAttribute('rel', 'noopener noreferrer');
+  });
+
+  test('firmware info card renders release notes link from /api/system when /api/ota omits it', async ({ page }) => {
+    await page.route('**/api/ota', route => {
+      const body = route.request().postDataJSON();
+      if (body && body.action === 'status') {
+        return route.fulfill({ json: { state: 'idle', version: '1.0.0-test' } });
+      }
+      return route.fulfill({ json: { status: 'ok' } });
+    });
+
+    await bootAndNavigateToOta(page, { release_notes_url: 'https://example.com/releases/{version}' });
+
+    const firmwareInfo = page.locator('#ota-firmware-info');
+    const versionLink = firmwareInfo.locator('a[href*="releases"]');
+    await expect(versionLink).toHaveText('v1.0.0-test');
+    await expect(versionLink).toHaveAttribute('href', 'https://example.com/releases/v1.0.0-test');
+    await expect(versionLink).toHaveAttribute('target', '_blank');
+    await expect(versionLink).toHaveAttribute('rel', 'noopener noreferrer');
+  });
+
+  test('channel selector includes rc option and posts setChannel rc', async ({ page }) => {
+    let setChannelPayload: any = null;
+    await page.route('**/api/ota', route => {
+      const body = route.request().postDataJSON();
+      if (body && body.action === 'status') {
+        return route.fulfill({ json: { state: 'idle', channel: 'stable' } });
+      }
+      if (body && body.action === 'setChannel') {
+        setChannelPayload = body;
+      }
+      return route.fulfill({ json: { status: 'ok' } });
+    });
+
+    await bootAndNavigateToOta(page);
+
+    const channelSelect = page.locator('#ota-channel');
+    await expect(channelSelect.locator('option[value="rc"]')).toHaveCount(1);
+    await channelSelect.selectOption('rc');
+
+    await expect.poll(() => setChannelPayload).toEqual({ action: 'setChannel', channel: 'rc' });
+  });
+
+  test('DRAM headroom warning shows when heap_max_alloc < ota_stack_bytes without PSRAM fallback claim', async ({ page }) => {
+    await page.route('**/api/ota', route => {
+      const body = route.request().postDataJSON();
+      if (body && body.action === 'status') {
+        return route.fulfill({
+          json: {
+            state: 'idle',
+            dram_free_bytes: 50000,
+            dram_max_alloc_bytes: 12000,
+            ota_stack_bytes: 16384,
+          },
+        });
+      }
+      return route.fulfill({ json: { status: 'ok' } });
+    });
+
+    await bootAndNavigateToOta(page, { heap_max_alloc: 12000 });
+
+    const warning = page.locator('#ota-low-memory-warning');
+    await expect(warning).toBeVisible();
+    await expect(warning).toContainText('Largest free DRAM block: 12 KB');
+    await expect(warning).not.toContainText('PSRAM fallback enabled');
+  });
+
+  test('DRAM headroom warning stays hidden when heap_max_alloc >= ota_stack_bytes', async ({ page }) => {
+    await page.route('**/api/ota', route => {
+      const body = route.request().postDataJSON();
+      if (body && body.action === 'status') {
+        return route.fulfill({
+          json: {
+            state: 'idle',
+            dram_free_bytes: 8000,
+            dram_max_alloc_bytes: 8000,
+            ota_stack_bytes: 16384,
+          },
+        });
+      }
+      return route.fulfill({ json: { status: 'ok' } });
+    });
+
+    await bootAndNavigateToOta(page, { heap_max_alloc: 24000 });
+
+    await expect(page.locator('#ota-low-memory-warning')).toBeHidden();
+  });
+
+  test('HTML-escapes ota.lastError to prevent XSS injection', async ({ page }) => {
+    const xssPayload = '<img id="xss-probe" src=x onerror="window.__xss=1">';
+    await page.route('**/api/ota', route => {
+      const body = route.request().postDataJSON();
+      if (body && body.action === 'status') {
+        return route.fulfill({
+          json: {
+            state: 'error',
+            lastError: xssPayload,
+          },
+        });
+      }
+      return route.fulfill({ json: { status: 'ok' } });
+    });
+
+    await bootAndNavigateToOta(page);
+
+    const firmwareInfo = page.locator('#ota-firmware-info');
+    await expect(firmwareInfo).toContainText(xssPayload);
+    expect(await page.locator('#xss-probe').count()).toBe(0);
+    expect(await page.evaluate(() => (window as any).__xss)).toBeUndefined();
   });
 
   test('check for update flow — POST checkGithub, shows status message', async ({ page }) => {
