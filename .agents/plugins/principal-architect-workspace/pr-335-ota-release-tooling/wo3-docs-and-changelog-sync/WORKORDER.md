@@ -4,7 +4,7 @@ wo_id: WO-335.3
 pr_id: PR-335
 title: Sync OTA, security, performance developer docs and CHANGELOG.md [Unreleased]
 complexity: standard
-status: PENDING
+status: COMPLETED
 allowed_files:
 - docs/developer/ota-update-system.md
 - docs/developer/security.md
@@ -29,7 +29,23 @@ verification_command: python3 scripts/check_newlib_printf.py && pytest scripts/t
 max_attempts: 5
 max_structural_failures: 2
 spec_hash: 635ce8f7014544b384265dd48780ae0c6cca9c1cd454e22129148a5fb281cf58
-completion: null
+completion:
+  status: COMPLETED
+  attempt_num: 2
+  receipt_id: rcpt_1d4a0217cfa9
+  commit_sha: 10f18645c8eddfde10f25425d7448a6231f76202
+  files_modified:
+  - CHANGELOG.md
+  - docs/developer/ota-update-system.md
+  - docs/developer/performance-guide.md
+  - docs/developer/security.md
+  verification_summary: 'python3 scripts/check_newlib_printf.py && pytest scripts/tests/
+    && python3 scripts/doc_lint.py && python3 scripts/check_doc_cpp_samples.py &&
+    python3 scripts/run_web_tests.py: [web-tests] All web tests passed (103 passed)'
+  out_of_scope_findings: []
+  escalation_request: null
+  decisions_made: []
+  dead_ends: []
 ---
 
 # WO-335.3 — Sync OTA, security, performance developer docs and CHANGELOG.md [Unreleased]

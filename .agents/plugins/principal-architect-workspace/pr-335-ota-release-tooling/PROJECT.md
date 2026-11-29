@@ -51,9 +51,9 @@ work_orders:
   slug: wo3-docs-and-changelog-sync
   title: Sync OTA, security, performance developer docs and CHANGELOG.md [Unreleased]
   complexity: standard
-  status: PENDING
-  attempts: 0
-  commit_sha: null
+  status: COMPLETED
+  attempts: 2
+  commit_sha: 10f18645c8eddfde10f25425d7448a6231f76202
 ---
 
 # PR-335 — feat(release,ota): consumer-ready deploy_release.py, hardware OTA test suite, and documentation sync

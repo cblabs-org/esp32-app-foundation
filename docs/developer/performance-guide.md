@@ -122,8 +122,8 @@ To manually query heap state at any point in your code:
 void logHeapStatus(const char* label) {
     size_t free_heap = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
     size_t largest_block = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL);
-    ESP_LOGI(TAG, "[%s] Free heap: %zu bytes, Largest block: %zu bytes",
-             label, free_heap, largest_block);
+    ESP_LOGI(TAG, "[%s] Free heap: %u bytes, Largest block: %u bytes",
+             label, static_cast<unsigned>(free_heap), static_cast<unsigned>(largest_block));
 }
 ```
 
@@ -239,7 +239,7 @@ The framework's `sdkconfig.defaults` includes mbedTLS tuning (introduced in PR-2
 | :--- | :--- | :--- |
 | `CONFIG_MBEDTLS_DYNAMIC_BUFFER=y` | TX/RX buffers allocated on-demand, freed when idle | ~16–20 KB per idle connection |
 | `CONFIG_MBEDTLS_SSL_KEEP_PEER_CERTIFICATE=n` | Discards peer cert after handshake verification | ~2–3 KB per connection |
-| `CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_DEFAULT_NONE=y` | Disables built-in Mozilla CA bundle (framework uses `setCACert()`) | Reduces flash footprint |
+| `CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_DEFAULT_NONE=y` | Disables built-in Mozilla CA bundle by default (`OTA_CA_BUNDLE` pins OTA manifest/sig roots; firmware & `DataManager` use `useDefaultCertBundle()`) | Reduces flash footprint |
 | `CONFIG_MBEDTLS_SSL_RENEGOTIATION=n` | Disables TLS renegotiation (security anti-pattern) | Code size reduction |
 | `CONFIG_MBEDTLS_CLIENT_SSL_SESSION_TICKETS=n` | Disables session tickets (marginal benefit for short-lived connections) | Code size reduction |
 
@@ -258,7 +258,7 @@ After a full CA-validated TLS handshake + GitHub API call, `heap_min_free` never
 
 #### Certificate Bundle Modes
 
-The framework defaults to `DEFAULT_NONE` because its own connections don't need the bundle (`GithubClient` pins its CA; OTA uses `setInsecure()` with payload verification). Downstream apps that need to connect to arbitrary HTTPS servers should re-enable the bundle:
+The framework keeps `CONFIG_MBEDTLS_CERTIFICATE_BUNDLE=y` with `DEFAULT_NONE` enabled by default so the full Mozilla CA set is not compiled into flash unless a board enables it. OTA manifest and signature fetches pin root CAs in `lib/OTACerts/OTACerts.h` via `setCACert(OTA_CA_BUNDLE)` (falling back to `useDefaultCertBundle()` on TLS certificate errors), while OTA firmware downloads and `DataManager` external HTTPS calls use `FrameworkSecureClient::useDefaultCertBundle()` (the ESP-IDF root CA bundle). Downstream apps that need the common or full Mozilla CA bundle active by default can override the mode in their board-specific `sdkconfig.defaults.*`:
 
 | Mode | CAs Included | Flash Cost |
 | :--- | :--- | :--- |
@@ -543,7 +543,7 @@ ESP_LOGI(TAG, "Task stack high water mark: %u words (%u bytes)",
  
  int64_t elapsed = esp_timer_get_time() - start;
  if (elapsed > 10000) {  // 10ms = 10000µs
-     ESP_LOGW(TAG, "tick() exceeded 10ms budget: %lld µs", elapsed);
+     ESP_LOGW(TAG, "tick() exceeded 10ms budget: %u µs", static_cast<unsigned>(elapsed));
  }
  ```
 

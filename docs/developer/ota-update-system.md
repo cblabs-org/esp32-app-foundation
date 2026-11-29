@@ -17,7 +17,7 @@ To enable production OTA in your downstream application:
 2. **Configure `FrameworkConfig`** in your `main.cpp`:
    ```cpp
    FrameworkConfig config;
-   config.otaManifestUrl = "https://github.com/your-org/your-repo/releases/download/manifest-latest/manifest.json";
+   config.otaManifestUrl = "https://raw.githubusercontent.com/your-org/your-repo/main/manifest.json";
    config.otaPublicKey   = YOUR_PUBLIC_KEY_PEM;  // extern const char[]
    config.otaToken       = nullptr;              // or a PAT/bearer token for private repos
    ```
@@ -26,14 +26,14 @@ To enable production OTA in your downstream application:
    build_flags =
        -DSECURITY_VERSION=1
    ```
-4. **Tag a release** and let CI build the firmware:
+4. **Tag a release** (or let `deploy_release.py` create/push the tag on `HEAD`):
    ```bash
    git tag v1.0.0
    git push origin v1.0.0
    ```
-5. **Sign and deploy** (from your local machine):
+5. **Sign and deploy** (from your local machine — auto-detects `--boards` and `--security-version` from `platformio.ini`):
    ```bash
-   python scripts/deploy_release.py --tag v1.0.0
+   python3 scripts/deploy_release.py --tag v1.0.0 --local --build --private-key keys/private_key.pem
    ```
 
 ---
@@ -111,32 +111,26 @@ Any  ──→ Error                          (on failure)
 When `performUpdate()` is called, a FreeRTOS task (16KB stack (OTA_TASK_STACK_BYTES = 16384), priority 5)
 executes the following pipeline:
 
-1. **Guard checks** — firmware updates enabled? `otaManifestUrl` configured?
-2. **Fetch manifest** — download `manifest.json` from the learned URL (or
-   fall back to the compiled-in URL; see [§4.1.2](#412-manifest-url-resilience))
+1. **Guard checks** — firmware updates enabled? `otaManifestUrl` (compiled-in or learned) configured?
+2. **Fetch manifest** — allocate `OTAManifest` (`~10.2 KB`) on the heap inside a short-lived scope (`std::unique_ptr<OTAManifest>(new (std::nothrow) OTAManifest{})`) rather than on the 16 KB DRAM task stack, and download `manifest.json` from the learned URL (or fall back to the compiled-in URL; see [§4.1.2](#412-manifest-url-resilience)) using `FrameworkSecureClient` with `setCACert(OTA_CA_BUNDLE)` (falling back to `useDefaultCertBundle()` on TLS cert errors).
 3. **Verify manifest signature** (Gate 1) — download `manifest.json.sig`,
    verify the detached RSA-2048 signature. If verification fails on the learned
    URL, fall back to the compiled-in URL. If both fail, abort (fail-closed).
 4. **Parse manifest** — extract the channel entry for the device's configured
-   channel. Select the asset matching `BOARD_ID`.
+   channel, check `channel->securityVersion >= getStoredSecurityVersion()`, and select the asset matching `BOARD_ID`. Copy only the resolved asset fields out of the temporary `OTAManifest` scope before freeing it.
 5. **Version comparison** — compare the manifest channel version against the
-   running firmware version. If no update, stop here (2 HTTP requests total).
+   running firmware version (or allow implicit downgrade when `_channel != _lastCheckedChannel`). If no update, stop here (2 HTTP requests total).
 6. **Config snapshot** — `snapshotActiveToPrevious()` (see
    [§9. Config Lifecycle](#9-config-lifecycle))
 7. **Memory preparation** — publish `ApplicationEvents::OTA_PREPARING` (`preparing = true`) so `DataManager` pauses fetches/releases idle TLS buffers and `BLEManager` pauses or tears down BLE (see [§13.3](#133-ota-memory-preparation-events-otapreparing-230))
 8. **Init verifier** — load the RSA public key into `MbedTLSSignatureVerifier`
-9. **Allocate HTTPS client** — `WiFiClientSecure` on the heap
-10. **Create download engine** — configure `OTADownloadEngine`
+9. **Allocate HTTPS client** — `FrameworkSecureClient` on the heap (`std::unique_ptr<FrameworkSecureClient>`) configured with `useDefaultCertBundle()` (ESP-IDF root CA bundle)
+10. **Create download engine** — configure `OTADownloadEngine` (expected version, expected `size`, expected `sha256`, device User-Agent, progress callback, and rollover-safe 32-bit timeouts via `isTimeoutElapsed()`)
 11. **Fetch `.sig`** (Gate 2) — download the firmware signature file from the
     absolute URL in the manifest
 12. **Download and flash** — download firmware from the absolute URL in the
-    manifest. Read the first 1KB chunk, validate the ESP32 magic byte
-    (`0xE9`) and the `esp_app_desc_t` embedded version string against the
-    expected release version (Gate 3). If the binary version doesn't match,
-    abort before any flash writes occur (publishing `OTA_PREPARING` with `preparing = false`). Then stream the remaining firmware
-    in 1024-byte chunks, feeding the verifier and the task watchdog.
-13. **Finalise and reboot** — 2-second delay for EventBus event propagation,
-    then `esp_restart()`
+    manifest. Buffer the initial bytes (`>= 288` bytes when expected version is set) to validate the ESP32 magic byte (`0xE9`) and `esp_app_desc_t.version` against `BUILD_VERSION` (injected at build time via CMake `PROJECT_VER`; Gate 3), plus expected `Content-Length` (`OTAError::SizeMismatch`). If any pre-flash check fails, abort before any flash writes occur (publishing `OTA_PREPARING` with `preparing = false`). Then stream the remaining firmware in 1024-byte chunks, feeding the signature verifier, streaming SHA-256 (`OTAError::Sha256Mismatch`), and the task watchdog.
+13. **Finalise and reboot** — persist `_lastCheckedChannel` if changed, wait 2 seconds for EventBus event propagation, execute `_preRebootHook` if set, and call `ESP.restart()`
 
 **Request count summary:**
 
@@ -199,8 +193,9 @@ Downstream applications can customize automatic OTA scheduling and defer automat
 The OTA system uses a **manifest-first** architecture. A single signed
 `manifest.json` is the sole entry point for all OTA operations. The manifest
 covers all channels, contains absolute download URLs, and is self-describing
-(including its own URL for future migration). This eliminates `GithubClient`
-from the OTA path and makes the system fully portable to any hosting provider.
+(including its own URL for future migration). This eliminates direct GitHub
+REST API polling from the OTA path and makes the system fully portable to any
+hosting provider.
 
 **Discovery flow:**
 ```
@@ -220,10 +215,7 @@ OTAUpdateManager  → GET manifest.json                 (~3 KB, any host)
 | `beta` | `v3.2.0-beta.1` | `channels.beta` entry in manifest |
 | `dev` | `v3.2.0-dev.3` | `channels.dev` entry in manifest |
 
-The deploy script (`deploy_release.py`) scans all releases and constructs
-the manifest with the best available version for each channel, ensuring a
-consistent risk floor. The device simply reads its configured channel from
-the manifest — no scanning, no GitHub API pagination, no floating tags.
+The deploy script (`scripts/deploy_release.py`) updates the git-managed `manifest.json` in `releases_dir` (auto-detected `./releases/` checkout or current directory `.`, or `--releases-dir`), merges the deployed channel with `size` and `sha256` metadata per board, and runs `apply_risk_floor()` across existing channels (pruning invalid/sub-floor channels, promoting surviving channels when `new_ver > existing_ver`, and normalizing GitHub download URLs). The device simply reads its configured channel from the signed manifest — no scanning, no GitHub API pagination, no floating tags.
 
 ### 4.1.1 Manifest Signing
 
@@ -293,7 +285,7 @@ Prior versions of the ESP32 App Foundation queried the GitHub REST API (`/repos/
 2. **Rate Limiting:** Unauthenticated API calls from devices sharing a NAT IP were quickly rate-limited by GitHub (60 requests/hour), breaking update checks entirely.
 3. **Pagination Complexity:** Finding the latest beta release often required paginating through multiple API responses on the device.
 
-PR-36 fully removed on-device GitHub API querying, replacing it with the **manifest-first** architecture. The `deploy_release.py` script now does the heavy lifting off-device: it queries the API, builds a compact (~3KB) `manifest.json`, signs it, and uploads it to a fixed `manifest-latest` release. The ESP32 only ever downloads this tiny, static, signed file via a direct CDN link (no rate limits), completely eliminating the JSON parse crashes and memory pressure of the REST API.
+PR-36 removed on-device GitHub REST API querying and replaced it with the **manifest-first** architecture. Off-device, `scripts/deploy_release.py` builds a compact (~3 KB) multi-channel `manifest.json`, signs it with RSA-2048 (`manifest.json.sig`), and commits/pushes both files to the git-managed manifest repository (or `./releases/` checkout). The ESP32 only ever downloads this tiny, static, signed file via a direct CDN/raw URL (no API rate limits), completely eliminating large JSON parse crashes and heap pressure on the device.
 
 ### 4.3 Channel Configuration
 
@@ -430,9 +422,9 @@ section covers token creation, repository layout options, and the
 
 | Setup | `config.otaManifestUrl` | `otaSecrets.hpp` | `deploy_release.py` |
 |---|---|---|---|
-| Single private repo | `"https://github.com/owner/repo/releases/download/manifest-latest/manifest.json"` | Include PAT via `config.otaToken` | (default) |
-| Split releases repo | `"https://github.com/owner/releases-repo/releases/download/manifest-latest/manifest.json"` | Include PAT via `config.otaToken` | `--repo owner/releases-repo` |
-| Public repo | `"https://github.com/owner/public-repo/releases/download/manifest-latest/manifest.json"` | Omit (`nullptr`) | (default) |
+| Single private repo | `"https://raw.githubusercontent.com/owner/repo/main/manifest.json"` | Include PAT via `config.otaToken` | (default) |
+| Split releases repo | `"https://raw.githubusercontent.com/owner/releases-repo/main/manifest.json"` | Include PAT via `config.otaToken` | `--repo owner/releases-repo --releases-dir ./releases` |
+| Public repo | `"https://raw.githubusercontent.com/owner/public-repo/main/manifest.json"` | Omit (`nullptr`) | (default) |
 
 **Split releases repo** is recommended for blast-radius reduction: your source
 code repo and your firmware releases repo are separate. Devices only need
@@ -462,7 +454,7 @@ manifest covers all channels and all boards:
 ```json
 {
   "manifestVersion": 1,
-  "manifestUrl": "https://github.com/.../releases/download/manifest-latest/manifest.json",
+  "manifestUrl": "https://raw.githubusercontent.com/owner/repo/main/manifest.json",
   "channels": {
     "stable": {
       "version": "v1.0.0",
@@ -583,41 +575,51 @@ Increment `SECURITY_VERSION` in `platformio.ini` `build_flags` when a release co
 
 ### 11.1 Stage 1: GitHub Actions (CI)
 
-The `.github/workflows/build.yml` workflow:
+The [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) workflow runs lint/secret scans, Playwright web tests, native unit tests + doc C++ sample compilation, and the `firmware-build` matrix across `esp32dev`, `esp32dev_ha`, `esp32s3nano`, `esp32s3nano_ble`, `crowpanel-128-rotary`, `sample-app`, and `template-app` (plus a Path B standalone submodule smoke test).
 
-1. **Trigger:** Tag push matching `v*`
-2. **Matrix build:** `esp32dev` + `esp32s3nano`
-3. **Per-board steps:**
-   - `pio run -e <board>` — compile firmware
-   - Rename output to `firmware-<board>.bin`
-   - Generate `firmware-<board>.bin.sha256`
-   - Upload as GitHub Actions artifact
+You can either build locally (`deploy_release.py --local --build`) or download unsigned build artifacts from a CI workflow run (`deploy_release.py --run-id <run-id>`).
 
-### 11.2 Stage 2: Local Release
+### 11.2 Stage 2: Local Release (`scripts/deploy_release.py`)
 
-Run `scripts/deploy_release.py` on your local machine:
+Run `scripts/deploy_release.py` on your local machine (macOS or Linux):
 
 ```bash
-python scripts/deploy_release.py --tag v1.0.0
+# Local clean build + sign + publish (auto-detects tag, boards, and SECURITY_VERSION):
+python3 scripts/deploy_release.py --local --build --private-key private_key.pem
+
+# Explicit tag, boards, security version, and split releases checkout:
+python3 scripts/deploy_release.py \
+    --tag v1.0.0 \
+    --local --build \
+    --boards esp32dev,esp32s3nano \
+    --security-version 1 \
+    --repo owner/releases-repo \
+    --releases-dir ./releases \
+    --private-key private_key.pem
 ```
 
-This script:
-1. Downloads CI artifacts: `gh run download <run-id>`
-2. Signs each board's firmware: `openssl dgst -sha256 -sign private_key.pem`
-3. Generates `manifest.json` (v2 multi-channel schema) with absolute asset URLs
-4. Signs the manifest: `openssl dgst -sha256 -sign private_key.pem manifest.json`
-5. Creates the versioned GitHub Release: `gh release create <tag>`
-6. Uploads versioned assets: `.bin`, `.bin.sig`, `.bin.sha256`
-7. Uploads/updates the `manifest-latest` fixed release with `manifest.json` + `manifest.json.sig`
+**CLI Flags & Consumer Auto-Detection:**
+- **`--tag`** (optional): Release tag (e.g., `v1.0.0`). When omitted, `resolve_tag()` runs `git tag --points-at HEAD` and deterministically selects the highest SemVer tag (handles multi-tag `HEAD` cleanly without `git describe` ambiguity).
+- **`--private-key`** (required): Path to the local RSA-2048 private key PEM.
+- **`--local [--build]`** vs **`--run-id <id>`** (mutually exclusive): Use local `.pio/build/<board>/firmware.bin` artifacts (with optional clean `pio run -t clean && pio run` via `--build`) or download unsigned CI artifacts via `gh run download`.
+- **`--boards`** (optional): Comma-separated board environments. When omitted, auto-detects `[platformio] default_envs` from `platformio.ini`, falling back to `esp32dev,esp32s3nano`.
+- **`--security-version`** (optional): Anti-rollback counter (`>= 0`) propagated into the manifest channel's `securityVersion`. When omitted, auto-extracts `-DSECURITY_VERSION=N` from `platformio.ini` (maximum across sections, falling back to `0`).
+- **`--repo`** / **`--releases-dir`** / **`--sign-only`** / **`--dry-run`**: Target GitHub repository slug, local git checkout for `manifest.json` (auto-detects `./releases/` if `.git` exists, else `.`), local sign+hash only without publishing, or dry-run preview.
 
-The manifest is hosted at a fixed release tag (`manifest-latest`) so the device
-always fetches from the same URL regardless of which version is latest.
+**Pipeline Execution Order:**
+1. **Gate 1 — Clean working tree (`preflight_gates(..., check_clean=True, check_tag=False)`):** Runs *first*, before mutating any git tags, so ESP-IDF's `git describe --dirty` never appends `-dirty` to `esp_app_desc_t.version`.
+2. **Prerequisites check (`check_prerequisites`):** Verifies `gh`, `openssl`, the private key file, and `pio` (when `--build` is set).
+3. **Tag synchronization (`ensure_tag_on_head`):** Creates or moves `--tag` onto `HEAD` and pushes it to `origin` before building so `scripts/inject_version.py` bakes the exact tag into `BUILD_VERSION` and `.pio/ota_project_ver.cmake` (`PROJECT_VER`).
+4. **Gate 2 — Tag on `HEAD` (`preflight_gates(..., check_clean=False, check_tag=True)`):** Verifies `git tag --points-at HEAD` contains `--tag` (deterministic across multi-tag `HEAD` commits).
+5. **Build / collect or download:** Runs clean per-board PlatformIO builds (`pio run -e <board> -t clean` then `pio run -e <board>`) when `--build` is used so CMake does not cache a stale `PROJECT_VER`, then stages `release/firmware-<board>.bin` (or downloads CI artifacts).
+6. **Sign & hash:** Signs each board binary (`openssl dgst -sha256 -sign <key>`) and generates `firmware-<board>.bin.sha256` using Python's built-in `hashlib.sha256` (`generate_manifest.sha256_file()`, cross-platform on macOS and Linux with no external `sha256sum` dependency).
+7. **GitHub Release (`create_release`):** Creates the versioned GitHub Release (`gh release create`, passing `--prerelease` automatically for `dev`/`beta`/`rc` tags) and uploads `*.bin`, `*.bin.sig`, and `*.bin.sha256`.
+8. **Git-managed manifest (`update_manifest`):** Pulls `origin/main` in `releases_dir`, reads existing `manifest.json`, calls `generate_manifest.build_channel_entry()` to emit the channel entry with `securityVersion` and per-board `size` (bytes) + `sha256` hex digest on every asset, runs `apply_risk_floor()` (pruning invalid/sub-floor channels, promoting surviving channels when `new_ver > existing_ver`, and normalizing GitHub asset URLs), sets `manifestUrl` to `https://raw.githubusercontent.com/<repo>/main/manifest.json`, signs `manifest.json` → `manifest.json.sig`, commits, and pushes to `origin/main`.
 
 ### 11.3 Why Sign Locally?
 
 The private key must **never** be stored in GitHub Secrets or any remote system.
-The CI pipeline produces unsigned artifacts; the human operator signs them with
-the locally-held private key before publishing the release.
+The CI pipeline or local build produces unsigned binaries; the human operator signs them and the manifest with the locally-held private key before publishing the release.
 
 ---
 
@@ -634,6 +636,18 @@ the locally-held private key before publishing the release.
 | `POST` | `/api/ota` | `{ "action": "setChannel", "channel": "<ch>" }` | Change update channel (`stable`, `beta`, `rc`, `dev`; HTTP 400 otherwise) |
 | `POST` | `/api/ota` | `{ "action": "rollback", "confirm": "ROLLBACK" }` | Rollback to previous firmware |
 | `POST` | `/api/ota` | `{ "action": "markValid" }` | Bless the running firmware |
+| `POST` | `/api/ota/upload` | Multipart (`firmware-*.bin` + `firmware-*.bin.sig`) | Stream-upload and verify a signed firmware image directly from the portal |
+
+### Manual Signed Upload (`POST /api/ota/upload`)
+
+- **Dynamic upload limit (`IWebContributor`):** `OTAUpdateManager` overrides `getApiPrefix()` (`"/api/ota"`, capped at `getMaxPostBody()` = `4096` bytes for JSON control calls) and `getUploadPath()` (`"/api/ota/upload"`). `WebServerManager` exempts `getUploadPath()` from the small JSON cap and enforces `getMaxUploadSize()` (`0` = server dynamic partition-aware limit `min(ESP.getFreeSketchSpace() + 4096, 4 MiB)`, fallback `2 MiB`), preventing spurious HTTP `413` rejections on firmware binaries larger than 2 MiB.
+- **Upload lifecycle & fail-closed checks:**
+  1. Rejects concurrent OTA activity with HTTP `409` (`_uploadConflict`).
+  2. Requires `FrameworkConfig::otaPublicKey != nullptr` unless `OTA_ALLOW_UNSIGNED` is defined at build time (HTTP `400` fail-closed).
+  3. Validates the ESP32 `0xE9` magic byte on the first firmware chunk (HTTP `400` on mismatch).
+  4. Waits for `DeepStackExecutor::awaitAllIdle()`, emits `ApplicationEvents::OTA_PREPARING` (`preparing = true`), calls `Update.begin(UPDATE_SIZE_UNKNOWN)`, and streams chunks simultaneously into `MbedTLSSignatureVerifier::update()` and `Update.write()` while publishing progress every `>= 64 KB`.
+  5. After all multipart parts arrive, `finaliseSignedUpload()` requires a non-empty `.sig` field (HTTP `400` if missing when keyed) and runs `MbedTLSSignatureVerifier::verify()`. Invalid signatures call `Update.abort()`, publish `OTA_PREPARING` (`preparing = false`), and return HTTP `403`. Valid signatures snapshot Active→Previous config, call `Update.end(true)`, emit `OTA_PROGRESS` (`complete = true`, `success = true`), return HTTP `200`, and reboot.
+  6. **Clean retry reset:** At `index == 0` of a subsequent upload, `handleSignedUpload()` resets `_uploadAborted`, `_uploadLastReportedBytes`, and any prior `OTAState::Error` / stale `Update` session before checking `_uploadAborted`, so one rejected upload never permanently bricks subsequent retries.
 
 ### MCP Tools (`IMCPContributor`)
 
@@ -865,9 +879,9 @@ and daily scheduling is handled by `checkHour`.
 Before deploying to production, verify the OTA security posture:
 
 - [ ] `FrameworkConfig.otaPublicKey` is set to your PEM-encoded RSA public key
-- [ ] `FrameworkConfig.otaManifestUrl` points to your `manifest-latest` release
+- [ ] `FrameworkConfig.otaManifestUrl` points to your git-managed raw `manifest.json` URL (or compiled-in fallback URL)
 - [ ] `SECURITY_VERSION` is set in all PlatformIO environments
-- [ ] `manifest.json` is signed and uploaded to the `manifest-latest` release on every deploy
+- [ ] `manifest.json` is signed and pushed on every deploy
 - [ ] `manifest.json.sig` (detached signature) accompanies the manifest
 - [ ] All `.bin` assets have corresponding `.bin.sig` files
 - [ ] The `deploy_release.py` script is used for signing (not CI)
