@@ -65,3 +65,36 @@ In `test/test_unit/test_deviceCrypto/test_deviceCrypto.cpp`:
 ---
 
 ## Completion Report
+
+
+### Summary of Changes
+Implemented `WO-336.1` strictly inside `test/test_unit/test_deviceCrypto/test_deviceCrypto.cpp`:
+1. Added `#include <Preferences.h>` immediately after `#include "DeviceCrypto.hpp"`.
+2. Added `Preferences::resetMockStorage();` in `RealDeviceCryptoTest::SetUp()` immediately before `crypto.begin()` to isolate each test run's simulated NVS storage.
+3. Added `Preferences::resetMockStorage();` in `RealDeviceCryptoTest.RejectsWrongKey` immediately before `DeviceCrypto otherCrypto; otherCrypto.begin();` to simulate an uninitialized second device generating a distinct 256-bit AES key.
+4. Added `TEST_F(RealDeviceCryptoTest, PersistsKeyAcrossSimulatedReboot)` verifying that a second `DeviceCrypto` instance initialized without resetting `Preferences` loads the persisted `"aes_key"` and decrypts `crypto`'s ciphertext back to the exact original plaintext (length and bytes).
+
+### Modified Files
+- `test/test_unit/test_deviceCrypto/test_deviceCrypto.cpp`
+
+### Decisions Made (`decisions_made`)
+- Placed `Preferences::resetMockStorage()` in `RealDeviceCryptoTest::SetUp()` immediately before `crypto.begin()` for per-test NVS isolation and in `RejectsWrongKey` immediately before `DeviceCrypto otherCrypto; otherCrypto.begin();` to simulate a distinct uninitialized device.
+- Added `RealDeviceCryptoTest.PersistsKeyAcrossSimulatedReboot` omitting `resetMockStorage()` to prove `"aes_key"` persists across `DeviceCrypto` instances via the shared NVS mock.
+
+### Dead Ends (`dead_ends`)
+- None.
+
+### Out-of-Scope Findings
+- During the full `pio_test(environment="native")` sweep (`test-2026-11-29T03-07-33-658Z-7ea75102.log`), 35 of 36 suites passed (`1074 succeeded`), while 1 pre-existing unrelated suite `test_unit/test_otaUpdateManager` errored (`1 failed, 39 succeeded` in `41 test cases` + `Program received signal SIGHUP`), failing at `test/test_unit/test_otaUpdateManager/test_otaUpdateManager.cpp:243` (`OtaUpdateManagerTest.Tick_SkipsBootCheck_WhenCheckOnBootFalse`). Root cause: host wall-clock is `Sun Nov 29 03:09:32 GMT 2026` (`tm_hour == 3`), matching `OTAUpdateManager`'s default `_checkHour = 3` (`modules/OTAUpdateManager/OTAUpdateManager.cpp:432`), so `tick(0)` skips the boot check and falls through to the daily scheduled check. Left untouched per Strict Boundary Box (`allowed_files` = `test/test_unit/test_deviceCrypto/test_deviceCrypto.cpp`).
+
+### Verification Results
+- `pio_test(projectDir="/Users/mcneillm/Documents/Projects/esp32-app-foundation", environment="native", filter="test_unit/test_deviceCrypto")`:
+  - `15 test cases: 15 succeeded in 00:00:02.343` (`PASSED`, 0 failures)
+  - Log: `/Users/mcneillm/Documents/Projects/esp32-app-foundation/.pio-mcp-workspace/logs/test/test-2026-11-29T03-07-18-600Z-5122af32.log`
+- `pio_test(projectDir="/Users/mcneillm/Documents/Projects/esp32-app-foundation", environment="native")` (full sweep):
+  - `1076 test cases: 1 failed, 1074 succeeded in 00:01:02.845` (35/36 suites `PASSED`, including `test_unit/test_deviceCrypto` `PASSED`; 1/36 `ERRORED`: `test_unit/test_otaUpdateManager`, pre-existing wall-clock failure at `03:xx GMT`)
+  - Log: `/Users/mcneillm/Documents/Projects/esp32-app-foundation/.pio-mcp-workspace/logs/test/test-2026-11-29T03-07-33-658Z-7ea75102.log`
+- `python3 scripts/check_newlib_printf.py && pytest scripts/tests/ && python3 scripts/doc_lint.py`:
+  - `check_newlib_printf: OK (0 violations)`
+  - `220 passed in 2.25s`
+  - `doc_lint.py`: exited 0
