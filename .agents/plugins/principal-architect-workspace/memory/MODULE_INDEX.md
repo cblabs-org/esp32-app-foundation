@@ -268,6 +268,7 @@
 |---|---|---|
 | [pr-320-dhcp-ntp-timezone](../pr-320-dhcp-ntp-timezone/PROJECT.md) | feat(time): DHCP NTP (RFC 2132 opt 42) and DHCP Timezone (RFC 4833 opts 100/101) | [PROJECT.md](../pr-320-dhcp-ntp-timezone/PROJECT.md) |
 | [pr-332-ota-core-safety](../pr-332-ota-core-safety/PROJECT.md) | fix(ota): core correctness, manual upload lifecycle, PROJECT_VER injection, and security hardening | [PROJECT.md](../pr-332-ota-core-safety/PROJECT.md) |
+| [pr-333-ota-concurrency-events](../pr-333-ota-concurrency-events/PROJECT.md) | fix(ota,events,ble,data): EventBus ring buffers (#227), cross-task safety, two-step check, and deferral veto (#226) | [PROJECT.md](../pr-333-ota-concurrency-events/PROJECT.md) |
 
 ## test/test_unit/test_timeManager/**
 
@@ -428,6 +429,7 @@
 |---|---|---|
 | [pr-327-release-audit](../pr-327-release-audit/PROJECT.md) | chore(release): v1.0.0-beta.1 release audit, PKCS#7 padding fix, and esp32s3nano alignment | [PROJECT.md](../pr-327-release-audit/PROJECT.md) |
 | [pr-332-ota-core-safety](../pr-332-ota-core-safety/PROJECT.md) | fix(ota): core correctness, manual upload lifecycle, PROJECT_VER injection, and security hardening | [PROJECT.md](../pr-332-ota-core-safety/PROJECT.md) |
+| [pr-333-ota-concurrency-events](../pr-333-ota-concurrency-events/PROJECT.md) | fix(ota,events,ble,data): EventBus ring buffers (#227), cross-task safety, two-step check, and deferral veto (#226) | [PROJECT.md](../pr-333-ota-concurrency-events/PROJECT.md) |
 
 ## modules/OTAUpdateManager/web/ota.js
 
@@ -441,6 +443,7 @@
 |---|---|---|
 | [pr-327-release-audit](../pr-327-release-audit/PROJECT.md) | chore(release): v1.0.0-beta.1 release audit, PKCS#7 padding fix, and esp32s3nano alignment | [PROJECT.md](../pr-327-release-audit/PROJECT.md) |
 | [pr-332-ota-core-safety](../pr-332-ota-core-safety/PROJECT.md) | fix(ota): core correctness, manual upload lifecycle, PROJECT_VER injection, and security hardening | [PROJECT.md](../pr-332-ota-core-safety/PROJECT.md) |
+| [pr-333-ota-concurrency-events](../pr-333-ota-concurrency-events/PROJECT.md) | fix(ota,events,ble,data): EventBus ring buffers (#227), cross-task safety, two-step check, and deferral veto (#226) | [PROJECT.md](../pr-333-ota-concurrency-events/PROJECT.md) |
 
 ## docs/codemender_findings.json
 
@@ -567,6 +570,7 @@
 | Project | Scope | Context |
 |---|---|---|
 | [pr-329-portal-mcp-newlib](../pr-329-portal-mcp-newlib/PROJECT.md) | fix(portal,core): slugify non-alnum tab IDs and eliminate Newlib-nano %zu format bugs | [PROJECT.md](../pr-329-portal-mcp-newlib/PROJECT.md) |
+| [pr-333-ota-concurrency-events](../pr-333-ota-concurrency-events/PROJECT.md) | fix(ota,events,ble,data): EventBus ring buffers (#227), cross-task safety, two-step check, and deferral veto (#226) | [PROJECT.md](../pr-333-ota-concurrency-events/PROJECT.md) |
 
 ## modules/WebServer/WebServer.cpp
 
@@ -628,6 +632,7 @@
 | Project | Scope | Context |
 |---|---|---|
 | [pr-332-ota-core-safety](../pr-332-ota-core-safety/PROJECT.md) | fix(ota): core correctness, manual upload lifecycle, PROJECT_VER injection, and security hardening | [PROJECT.md](../pr-332-ota-core-safety/PROJECT.md) |
+| [pr-333-ota-concurrency-events](../pr-333-ota-concurrency-events/PROJECT.md) | fix(ota,events,ble,data): EventBus ring buffers (#227), cross-task safety, two-step check, and deferral veto (#226) | [PROJECT.md](../pr-333-ota-concurrency-events/PROJECT.md) |
 
 ## include/interfaces/IWebContributor.hpp
 
@@ -652,6 +657,7 @@
 | Project | Scope | Context |
 |---|---|---|
 | [pr-332-ota-core-safety](../pr-332-ota-core-safety/PROJECT.md) | fix(ota): core correctness, manual upload lifecycle, PROJECT_VER injection, and security hardening | [PROJECT.md](../pr-332-ota-core-safety/PROJECT.md) |
+| [pr-333-ota-concurrency-events](../pr-333-ota-concurrency-events/PROJECT.md) | fix(ota,events,ble,data): EventBus ring buffers (#227), cross-task safety, two-step check, and deferral veto (#226) | [PROJECT.md](../pr-333-ota-concurrency-events/PROJECT.md) |
 
 ## scripts/inject_version.py
 
@@ -670,6 +676,7 @@
 | Project | Scope | Context |
 |---|---|---|
 | [pr-332-ota-core-safety](../pr-332-ota-core-safety/PROJECT.md) | fix(ota): core correctness, manual upload lifecycle, PROJECT_VER injection, and security hardening | [PROJECT.md](../pr-332-ota-core-safety/PROJECT.md) |
+| [pr-333-ota-concurrency-events](../pr-333-ota-concurrency-events/PROJECT.md) | fix(ota,events,ble,data): EventBus ring buffers (#227), cross-task safety, two-step check, and deferral veto (#226) | [PROJECT.md](../pr-333-ota-concurrency-events/PROJECT.md) |
 
 ## test/test_unit/test_ota_fail_closed/
 
@@ -700,15 +707,71 @@
 | Project | Scope | Context |
 |---|---|---|
 | [pr-332-ota-core-safety](../pr-332-ota-core-safety/PROJECT.md) | fix(ota): core correctness, manual upload lifecycle, PROJECT_VER injection, and security hardening | [PROJECT.md](../pr-332-ota-core-safety/PROJECT.md) |
+| [pr-333-ota-concurrency-events](../pr-333-ota-concurrency-events/PROJECT.md) | fix(ota,events,ble,data): EventBus ring buffers (#227), cross-task safety, two-step check, and deferral veto (#226) | [PROJECT.md](../pr-333-ota-concurrency-events/PROJECT.md) |
 
 ## test/web/mocks/
 
 | Project | Scope | Context |
 |---|---|---|
 | [pr-332-ota-core-safety](../pr-332-ota-core-safety/PROJECT.md) | fix(ota): core correctness, manual upload lifecycle, PROJECT_VER injection, and security hardening | [PROJECT.md](../pr-332-ota-core-safety/PROJECT.md) |
+| [pr-333-ota-concurrency-events](../pr-333-ota-concurrency-events/PROJECT.md) | fix(ota,events,ble,data): EventBus ring buffers (#227), cross-task safety, two-step check, and deferral veto (#226) | [PROJECT.md](../pr-333-ota-concurrency-events/PROJECT.md) |
 
 ## docs/developer/security.md
 
 | Project | Scope | Context |
 |---|---|---|
 | [pr-332-ota-core-safety](../pr-332-ota-core-safety/PROJECT.md) | fix(ota): core correctness, manual upload lifecycle, PROJECT_VER injection, and security hardening | [PROJECT.md](../pr-332-ota-core-safety/PROJECT.md) |
+
+## include/interfaces/IOTAVerifier.hpp
+
+| Project | Scope | Context |
+|---|---|---|
+| [pr-333-ota-concurrency-events](../pr-333-ota-concurrency-events/PROJECT.md) | fix(ota,events,ble,data): EventBus ring buffers (#227), cross-task safety, two-step check, and deferral veto (#226) | [PROJECT.md](../pr-333-ota-concurrency-events/PROJECT.md) |
+
+## lib/ConfigManifest/
+
+| Project | Scope | Context |
+|---|---|---|
+| [pr-333-ota-concurrency-events](../pr-333-ota-concurrency-events/PROJECT.md) | fix(ota,events,ble,data): EventBus ring buffers (#227), cross-task safety, two-step check, and deferral veto (#226) | [PROJECT.md](../pr-333-ota-concurrency-events/PROJECT.md) |
+
+## modules/DataManager/
+
+| Project | Scope | Context |
+|---|---|---|
+| [pr-333-ota-concurrency-events](../pr-333-ota-concurrency-events/PROJECT.md) | fix(ota,events,ble,data): EventBus ring buffers (#227), cross-task safety, two-step check, and deferral veto (#226) | [PROJECT.md](../pr-333-ota-concurrency-events/PROJECT.md) |
+
+## modules/Application/Application.hpp
+
+| Project | Scope | Context |
+|---|---|---|
+| [pr-333-ota-concurrency-events](../pr-333-ota-concurrency-events/PROJECT.md) | fix(ota,events,ble,data): EventBus ring buffers (#227), cross-task safety, two-step check, and deferral veto (#226) | [PROJECT.md](../pr-333-ota-concurrency-events/PROJECT.md) |
+
+## test/test_unit/test_bleManager/
+
+| Project | Scope | Context |
+|---|---|---|
+| [pr-333-ota-concurrency-events](../pr-333-ota-concurrency-events/PROJECT.md) | fix(ota,events,ble,data): EventBus ring buffers (#227), cross-task safety, two-step check, and deferral veto (#226) | [PROJECT.md](../pr-333-ota-concurrency-events/PROJECT.md) |
+
+## test/test_unit/test_dataManager/
+
+| Project | Scope | Context |
+|---|---|---|
+| [pr-333-ota-concurrency-events](../pr-333-ota-concurrency-events/PROJECT.md) | fix(ota,events,ble,data): EventBus ring buffers (#227), cross-task safety, two-step check, and deferral veto (#226) | [PROJECT.md](../pr-333-ota-concurrency-events/PROJECT.md) |
+
+## test/test_unit/test_configManager/
+
+| Project | Scope | Context |
+|---|---|---|
+| [pr-333-ota-concurrency-events](../pr-333-ota-concurrency-events/PROJECT.md) | fix(ota,events,ble,data): EventBus ring buffers (#227), cross-task safety, two-step check, and deferral veto (#226) | [PROJECT.md](../pr-333-ota-concurrency-events/PROJECT.md) |
+
+## test/test_unit/test_eventBus/
+
+| Project | Scope | Context |
+|---|---|---|
+| [pr-333-ota-concurrency-events](../pr-333-ota-concurrency-events/PROJECT.md) | fix(ota,events,ble,data): EventBus ring buffers (#227), cross-task safety, two-step check, and deferral veto (#226) | [PROJECT.md](../pr-333-ota-concurrency-events/PROJECT.md) |
+
+## docs/developer/event-bus.md
+
+| Project | Scope | Context |
+|---|---|---|
+| [pr-333-ota-concurrency-events](../pr-333-ota-concurrency-events/PROJECT.md) | fix(ota,events,ble,data): EventBus ring buffers (#227), cross-task safety, two-step check, and deferral veto (#226) | [PROJECT.md](../pr-333-ota-concurrency-events/PROJECT.md) |

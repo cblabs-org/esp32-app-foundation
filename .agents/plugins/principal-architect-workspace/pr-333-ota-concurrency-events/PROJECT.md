@@ -38,7 +38,7 @@ charter:
     && python3 scripts/check_doc_cpp_samples.py && python3 scripts/run_web_tests.py
   charter_locked: true
   charter_hash: 3382e3b80632e28602726154821441ffefb38ede763b137fce6204eec9734ffa
-status: AUDIT_APPROVED
+status: GRADUATED
 approved_at: '2026-11-29T00:35:43.119597Z'
 github_pr: null
 work_orders:
@@ -113,3 +113,17 @@ PR-333 is decomposed into 3 sequential, single-writer Work Orders:
    - Native HTTP mock hooks in `test/stubs/platform/HTTPClient.h` + `WiFiClient.h`; comprehensive GoogleTests in `test_otaUpdateManager`, `test_dataManager`, and `test_configManager`; expanded Playwright E2E tests in `test/web/tests/ota.spec.ts`; and `docs/developer/ota-update-system.md` updates.
 
 ## 4. Outcome & Session Log
+
+<!-- pa:graduation-summary start -->
+### Graduation Summary (`PR-333` / `pr-333-ota-concurrency-events` — `GRADUATED`)
+
+- **Completed Date:** 2026-11-29
+- **Graduation Mode:** `builtin`
+- **Latest Audit:** Round 1 — `APPROVED` (`3d7709c8ee13`)
+
+| WO-ID | Status | Attempts | Commit SHA |
+|---|---|---|---|
+| WO-333.1 | COMPLETED | 2 | `6e177b5703c6` |
+| WO-333.2 | COMPLETED | 3 | `5e48d535504b` |
+| WO-333.3 | COMPLETED | 3 | `5cdff5cdbab2` |
+<!-- pa:graduation-summary end -->

@@ -74,7 +74,7 @@ prs:
   - embedded-systems
   - framework-expert
   - pio-antigravity
-  status: PLANNED
+  status: GRADUATED
   github_pr: null
 - id: PR-334
   slug: pr-334-ota-memory-headroom
