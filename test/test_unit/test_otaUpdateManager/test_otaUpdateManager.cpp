@@ -1457,6 +1457,118 @@ TEST_F(OtaUpdateManagerTest, ScheduledCheck_RecoversFromErrorAtScheduledHour) {
     EXPECT_EQ(manager.getLastOtaError(), nullptr);
 }
 
+TEST_F(OtaUpdateManagerTest, ManualUpload_OtaPreparingFiresOnBeginAndResumesOnAbort) {
+    Application app;
+    FrameworkConfig cfg;
+    cfg.otaPublicKey = kTestPemKey;
+    ASSERT_TRUE(app.begin(cfg));
+    manager.begin(app);
+
+    std::vector<bool> preparingEvents;
+    app.getEventBus().subscribe(ApplicationEvents::OTA_PREPARING,
+        [](const char* /*topic*/, const void* payload, void* ctx) {
+            auto* list = static_cast<std::vector<bool>*>(ctx);
+            const auto* ev = static_cast<const ApplicationEvents::OtaPreparingPayload*>(payload);
+            ASSERT_NE(ev, nullptr);
+            list->push_back(ev->preparing);
+        }, &preparingEvents);
+
+    MockOtaHttpRequest req("/api/ota/upload", HTTP_POST, "", 1024);
+    uint8_t goodBin[16] = {0xE9, 0x01, 0x02, 0x03};
+
+    // Passing magic + key checks calls Update.begin() and emits OTA_PREPARING(true)
+    EXPECT_EQ(manager.handleSignedUpload(&req, String("firmware.bin"), 0, goodBin, sizeof(goodBin), true), ESP_OK);
+    EXPECT_EQ(manager.getState(), OTAState::Downloading);
+    ASSERT_EQ(preparingEvents.size(), 1u);
+    EXPECT_TRUE(preparingEvents[0]);
+
+    // Missing signature fails in finaliseSignedUpload() and emits OTA_PREPARING(false)
+    PsychicResponse failResp;
+    EXPECT_EQ(manager.finaliseSignedUpload(&failResp), ESP_FAIL);
+    ASSERT_EQ(failResp.sentResponses.size(), 1u);
+    EXPECT_EQ(std::get<0>(failResp.sentResponses[0]), 400);
+    EXPECT_EQ(manager.getState(), OTAState::Error);
+    ASSERT_EQ(preparingEvents.size(), 2u);
+    EXPECT_FALSE(preparingEvents[1]);
+
+    // A subsequent valid upload re-emits OTA_PREPARING(true) before flash write
+    uint8_t sig[256];
+    std::memset(sig, 0xCC, sizeof(sig));
+    EXPECT_EQ(manager.handleSignedUpload(&req, String("firmware.sig"), 0, sig, sizeof(sig), true), ESP_OK);
+    EXPECT_EQ(manager.handleSignedUpload(&req, String("firmware.bin"), 0, goodBin, sizeof(goodBin), true), ESP_OK);
+    ASSERT_EQ(preparingEvents.size(), 3u);
+    EXPECT_TRUE(preparingEvents[2]);
+
+    PsychicResponse okResp;
+    EXPECT_EQ(manager.finaliseSignedUpload(&okResp), ESP_OK);
+    ASSERT_EQ(okResp.sentResponses.size(), 1u);
+    EXPECT_EQ(std::get<0>(okResp.sentResponses[0]), 200);
+    EXPECT_EQ(manager.getState(), OTAState::Complete);
+}
+
+TEST_F(OtaUpdateManagerTest, ManualUpload_InvalidMagicDoesNotFireOtaPreparing) {
+    Application app;
+    FrameworkConfig cfg;
+    cfg.otaPublicKey = kTestPemKey;
+    ASSERT_TRUE(app.begin(cfg));
+    manager.begin(app);
+
+    std::vector<bool> preparingEvents;
+    app.getEventBus().subscribe(ApplicationEvents::OTA_PREPARING,
+        [](const char* /*topic*/, const void* payload, void* ctx) {
+            auto* list = static_cast<std::vector<bool>*>(ctx);
+            const auto* ev = static_cast<const ApplicationEvents::OtaPreparingPayload*>(payload);
+            ASSERT_NE(ev, nullptr);
+            list->push_back(ev->preparing);
+        }, &preparingEvents);
+
+    MockOtaHttpRequest req("/api/ota/upload", HTTP_POST, "", 1024);
+    uint8_t badBin[16] = {0x00, 0x01, 0x02, 0x03};
+    EXPECT_EQ(manager.handleSignedUpload(&req, String("firmware.bin"), 0, badBin, sizeof(badBin), true), ESP_OK);
+    EXPECT_EQ(manager.getState(), OTAState::Error);
+
+    PsychicResponse resp;
+    EXPECT_EQ(manager.finaliseSignedUpload(&resp), ESP_FAIL);
+    ASSERT_EQ(resp.sentResponses.size(), 1u);
+    EXPECT_EQ(std::get<0>(resp.sentResponses[0]), 400);
+    EXPECT_TRUE(preparingEvents.empty());
+}
+
+TEST_F(OtaUpdateManagerTest, RegisterMCPTools_UsesStaticRawSchemasAndValidTriggerSchema) {
+    MCPToolRegistry mcpRegistry;
+    manager.registerMCPTools(mcpRegistry);
+
+    const MCPToolEntry* statusTool  = mcpRegistry.findTool("ota_get_status");
+    const MCPToolEntry* checkTool   = mcpRegistry.findTool("ota_check_now");
+    const MCPToolEntry* triggerTool = mcpRegistry.findTool("ota_trigger_update");
+
+    ASSERT_NE(statusTool, nullptr);
+    ASSERT_NE(checkTool, nullptr);
+    ASSERT_NE(triggerTool, nullptr);
+
+    EXPECT_FALSE(statusTool->mutatesState);
+    EXPECT_TRUE(checkTool->mutatesState);
+    EXPECT_TRUE(triggerTool->mutatesState);
+
+    for (const MCPToolEntry* tool : {statusTool, checkTool, triggerTool}) {
+        EXPECT_NE(tool->rawSchemaJson, nullptr);
+        EXPECT_TRUE(tool->legacySchemaJson.empty());
+        EXPECT_STREQ(tool->getSchemaJson(), tool->rawSchemaJson);
+
+        JsonDocument schemaDoc;
+        DeserializationError err = deserializeJson(schemaDoc, tool->rawSchemaJson);
+        ASSERT_FALSE(err) << "Invalid JSON schema for " << tool->name;
+        EXPECT_STREQ(schemaDoc["type"] | "", "object");
+    }
+
+    JsonDocument triggerSchemaDoc;
+    DeserializationError trigErr = deserializeJson(triggerSchemaDoc, triggerTool->rawSchemaJson);
+    ASSERT_FALSE(trigErr);
+    EXPECT_STREQ(triggerSchemaDoc["type"] | "", "object");
+    EXPECT_TRUE(triggerSchemaDoc["properties"]["version"].is<JsonObjectConst>());
+    EXPECT_STREQ(triggerSchemaDoc["properties"]["version"]["type"] | "", "string");
+}
+
 #endif // WITH_OTA
 
 int main(int argc, char **argv) {

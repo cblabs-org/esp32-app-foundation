@@ -12,6 +12,7 @@
 #include <gtest/gtest.h>
 #include "DataManager.hpp"
 #include "EventBus.hpp"
+#include "Application.hpp"
 #include <string>
 #include <memory>
 #include <algorithm>
@@ -1482,6 +1483,86 @@ TEST_F(DataManagerTest, HealthPayloadRing_PreservesFull16SlotRingDepth) {
     }
     dm.setEventBus(nullptr);
 }
+
+#ifdef WITH_OTA
+TEST_F(DataManagerTest, OtaPreparing_TruePausesFetchesAndFalseResumes) {
+    EventBus bus;
+    bus.begin();
+    dm.setEventBus(&bus);
+
+    MockDataSource src("ota_pause_src", 1000, PriorityTier::Normal);
+    dm.registerSource(&src);
+
+    EXPECT_FALSE(dm.isOtaPaused());
+    dm.processNext();
+    EXPECT_EQ(src.fetchCount, 1);
+
+    // OTA_PREPARING(true) sets isOtaPaused() and blocks scheduled & priority fetches
+    const ApplicationEvents::OtaPreparingPayload prepStart{true};
+    bus.publish(ApplicationEvents::OTA_PREPARING, &prepStart);
+    EXPECT_TRUE(dm.isOtaPaused());
+
+    dm.setSimulatedTimeMs(2500);
+    dm.processNext();
+    EXPECT_EQ(src.fetchCount, 1);
+
+    dm.requestPriorityFetch(&src);
+    dm.processNext();
+    EXPECT_EQ(src.fetchCount, 1);
+
+    // OTA_PREPARING(false) clears isOtaPaused() and allows processNext() to resume
+    const ApplicationEvents::OtaPreparingPayload prepStop{false};
+    bus.publish(ApplicationEvents::OTA_PREPARING, &prepStop);
+    EXPECT_FALSE(dm.isOtaPaused());
+
+    dm.setSimulatedTimeMs(3500);
+    dm.processNext();
+    EXPECT_EQ(src.fetchCount, 2);
+
+    dm.setEventBus(nullptr);
+}
+
+TEST_F(DataManagerTest, OtaPreparing_SetEventBusNullOrReplaceUnsubscribesCleanly) {
+    EventBus bus2;
+    bus2.begin();
+
+    {
+        EventBus bus1;
+        bus1.begin();
+        dm.setEventBus(&bus1);
+
+        const ApplicationEvents::OtaPreparingPayload prepTrue{true};
+        const ApplicationEvents::OtaPreparingPayload prepFalse{false};
+
+        bus1.publish(ApplicationEvents::OTA_PREPARING, &prepTrue);
+        EXPECT_TRUE(dm.isOtaPaused());
+        bus1.publish(ApplicationEvents::OTA_PREPARING, &prepFalse);
+        EXPECT_FALSE(dm.isOtaPaused());
+
+        // Setting nullptr unsubscribes cleanly
+        dm.setEventBus(nullptr);
+        bus1.publish(ApplicationEvents::OTA_PREPARING, &prepTrue);
+        EXPECT_FALSE(dm.isOtaPaused());
+
+        // Re-attach bus1 then replace with bus2 -> bus1 is unsubscribed, bus2 is active
+        dm.setEventBus(&bus1);
+        dm.setEventBus(&bus2);
+        bus1.publish(ApplicationEvents::OTA_PREPARING, &prepTrue);
+        EXPECT_FALSE(dm.isOtaPaused());
+    }
+    // bus1 destroyed; replacing with bus2 left no dangling callback
+
+    const ApplicationEvents::OtaPreparingPayload prepTrue{true};
+    const ApplicationEvents::OtaPreparingPayload prepFalse{false};
+    bus2.publish(ApplicationEvents::OTA_PREPARING, &prepTrue);
+    EXPECT_TRUE(dm.isOtaPaused());
+
+    bus2.publish(ApplicationEvents::OTA_PREPARING, &prepFalse);
+    EXPECT_FALSE(dm.isOtaPaused());
+
+    dm.setEventBus(nullptr);
+}
+#endif // WITH_OTA
 
 int main(int argc, char **argv) {
     ::testing::InitGoogleTest(&argc, argv);

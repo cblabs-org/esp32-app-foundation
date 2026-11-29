@@ -4,7 +4,7 @@ wo_id: WO-334.3
 pr_id: PR-334
 title: Comprehensive unit tests and developer docs for PR-334
 complexity: standard
-status: PENDING
+status: COMPLETED
 allowed_files:
 - test/test_unit/test_otaUpdateManager/test_otaUpdateManager.cpp
 - test/test_unit/test_dataManager/test_main.cpp
@@ -30,7 +30,24 @@ verification_command: python3 scripts/check_newlib_printf.py && pytest scripts/t
 max_attempts: 5
 max_structural_failures: 2
 spec_hash: 41efa7779c6451ad08a7448f960e49dfb474b00a195f317caa60e6c4552eb4c9
-completion: null
+completion:
+  status: COMPLETED
+  attempt_num: 1
+  receipt_id: rcpt_bfaa36293ca5
+  commit_sha: 11cdb8696ad625f1364ffeeb4024da7752f1db19
+  files_modified:
+  - docs/developer/ota-update-system.md
+  - docs/developer/performance-guide.md
+  - test/test_unit/test_bleManager/test_bleManager.cpp
+  - test/test_unit/test_dataManager/test_main.cpp
+  - test/test_unit/test_otaUpdateManager/test_otaUpdateManager.cpp
+  verification_summary: 'python3 scripts/check_newlib_printf.py && pytest scripts/tests/
+    && python3 scripts/doc_lint.py && python3 scripts/check_doc_cpp_samples.py &&
+    python3 scripts/run_web_tests.py: [web-tests] All web tests passed (103 passed)'
+  out_of_scope_findings: []
+  escalation_request: null
+  decisions_made: []
+  dead_ends: []
 ---
 
 # WO-334.3 — Comprehensive unit tests and developer docs for PR-334

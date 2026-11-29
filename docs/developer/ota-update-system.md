@@ -123,18 +123,19 @@ executes the following pipeline:
    running firmware version. If no update, stop here (2 HTTP requests total).
 6. **Config snapshot** — `snapshotActiveToPrevious()` (see
    [§9. Config Lifecycle](#9-config-lifecycle))
-7. **Init verifier** — load the RSA public key into `MbedTLSSignatureVerifier`
-8. **Allocate HTTPS client** — `WiFiClientSecure` on the heap
-9. **Create download engine** — configure `OTADownloadEngine`
-10. **Fetch `.sig`** (Gate 2) — download the firmware signature file from the
+7. **Memory preparation** — publish `ApplicationEvents::OTA_PREPARING` (`preparing = true`) so `DataManager` pauses fetches/releases idle TLS buffers and `BLEManager` pauses or tears down BLE (see [§13.3](#133-ota-memory-preparation-events-otapreparing-230))
+8. **Init verifier** — load the RSA public key into `MbedTLSSignatureVerifier`
+9. **Allocate HTTPS client** — `WiFiClientSecure` on the heap
+10. **Create download engine** — configure `OTADownloadEngine`
+11. **Fetch `.sig`** (Gate 2) — download the firmware signature file from the
     absolute URL in the manifest
-11. **Download and flash** — download firmware from the absolute URL in the
+12. **Download and flash** — download firmware from the absolute URL in the
     manifest. Read the first 1KB chunk, validate the ESP32 magic byte
     (`0xE9`) and the `esp_app_desc_t` embedded version string against the
     expected release version (Gate 3). If the binary version doesn't match,
-    abort before any flash writes occur. Then stream the remaining firmware
+    abort before any flash writes occur (publishing `OTA_PREPARING` with `preparing = false`). Then stream the remaining firmware
     in 1024-byte chunks, feeding the verifier and the task watchdog.
-12. **Finalise and reboot** — 2-second delay for EventBus event propagation,
+13. **Finalise and reboot** — 2-second delay for EventBus event propagation,
     then `esp_restart()`
 
 **Request count summary:**
@@ -707,6 +708,38 @@ Events are published:
 - With `complete=true` on both success and failure
 
 > **Subscriber Lifetime Note:** Payloads passed into `EventCallback` are only valid for the duration of the callback invocation. Subscribers that defer work to `tick()` or another task must copy the fields before returning (see [Event Bus §2](event-bus.md#2-payload-lifetime-rule)).
+
+### 13.3 OTA Memory Preparation Events (`ota.preparing`, #230)
+
+Before allocating the firmware TLS client or opening the flash partition, `OTAUpdateManager` coordinates heavy subsystems via `ApplicationEvents::OTA_PREPARING` (`"ota.preparing"`):
+
+```cpp
+// no-compile: payload definition from Application.hpp (under WITH_OTA)
+namespace ApplicationEvents {
+    constexpr const char* OTA_PREPARING = "ota.preparing";
+    struct OtaPreparingPayload {
+        bool preparing; // true = release heavy resources; false = aborted/failed (resume)
+    };
+}
+```
+
+- **Emission lifecycle:**
+  - `preparing = true` is published once an update is confirmed: in `performUpdateTask()` after manifest/anti-rollback checks succeed and before opening the firmware TLS stream, and in `handleSignedUpload()` after key and `0xE9` header checks succeed and before calling `Update.begin()`. Early rejections (invalid magic, missing key, no update available) do not emit `OTA_PREPARING`.
+  - `preparing = false` is published if the OTA cycle aborts or fails before reboot so subsystems can resume normal operation.
+- **`DataManager` coordination:**
+  - `DataManager::setEventBus()` subscribes to `ApplicationEvents::OTA_PREPARING` (and unsubscribes cleanly when replaced or cleared to `nullptr`).
+  - While `isOtaPaused()` is `true`, `DataManager` skips scheduled `IDataSource::fetchUpdate()` passes (`executeLoop()`) and queued background jobs (`drainJobs()`), and releases its idle `FrameworkSecureClient` (`releaseIdleClients_()`) to free TLS DRAM. When `preparing = false` arrives, `DataManager` clears the pause flag and recreates TLS clients on demand.
+- **`BLEManager` coordination (`BLEOtaMode::Pause` vs `BLEOtaMode::FullTeardown`):**
+  - `BLEManager` receives `OTA_PREPARING` (and `OTA_PROGRESS` as fallback) via atomic flags consumed in `BLEManager::tick()`. Behaviour is configured in `BLEConfig` (`/mod/ble.json`) or via `setOtaMode()` / `setOtaTeardownThresholdBytes()`:
+
+| `otaMode` (`BLEOtaMode`) | Condition | Action on `preparing = true` | Action on OTA Abort (`preparing = false`) |
+|---|---|---|---|
+| `"pause"` (`Pause`, default) | Always | Calls `pause("ota")` (`State::Paused`); stops advertising/scanning, keeps NimBLE initialized | Calls `resume()` (`State::Active`) |
+| `"full_teardown"` (`FullTeardown`) | `dram_free >= otaTeardownThresholdBytes` (default `81920`) | Falls back to `pause("ota")` (`State::Paused`) | Calls `resume()` (`State::Active`) |
+| `"full_teardown"` (`FullTeardown`) | `dram_free < otaTeardownThresholdBytes` (or threshold `== 0`) | Shuts down BLE worker, calls `BLEStack::deinit()` and `esp_bt_mem_release(ESP_BT_MODE_BTDM)` (`State::Disabled`, `isOtaBtMemReleased() == true`) | Does **not** re-init BLE; triggers safe recovery reboot (`esp_restart()`, `wasOtaRecoveryRebootTriggered() == true`) |
+
+> [!WARNING]
+> Once `esp_bt_mem_release(ESP_BT_MODE_BTDM)` releases Bluetooth controller DRAM (~69 KB), ESP-IDF cannot re-initialize the controller without a chip reset. `BLEManager` blocks subsequent `Idle → Starting` transitions in `tick()` and triggers `esp_restart()` on OTA abort so the device never gets stuck without Bluetooth or crashes trying to re-init NimBLE.
 
 ---
 

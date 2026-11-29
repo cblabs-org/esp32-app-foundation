@@ -69,9 +69,9 @@ work_orders:
   slug: wo3-tests-and-docs
   title: Comprehensive unit tests and developer docs for PR-334
   complexity: standard
-  status: PENDING
-  attempts: 0
-  commit_sha: null
+  status: COMPLETED
+  attempts: 1
+  commit_sha: 11cdb8696ad625f1364ffeeb4024da7752f1db19
 ---
 
 # PR-334 — perf(mcp,ota,s3): PROGMEM MCP schemas (#320), ESP32-S3 PSRAM TLS/lwIP offload (#321), and OTA unload/prep (#230)
