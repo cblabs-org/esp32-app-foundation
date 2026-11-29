@@ -19,10 +19,18 @@ charter:
     && python3 scripts/check_doc_cpp_samples.py && python3 scripts/run_web_tests.py
   charter_locked: true
   charter_hash: e5150509a581cbe82adf28f6b21ca82011e1f6bcdc6db246f37a3035201e13c0
-status: PLANNED
-approved_at: null
+status: APPROVED
+approved_at: '2026-11-29T03:18:43.228070Z'
 github_pr: null
-work_orders: []
+work_orders:
+- id: WO-337.1
+  slug: wo1-ota-test-clock-determinism
+  title: Decouple Tick_SkipsBootCheck test from host 03:00 checkHour and audit tick
+    tests
+  complexity: standard
+  status: PENDING
+  attempts: 0
+  commit_sha: null
 ---
 
 # PR-337 — test(ota): decouple Tick_SkipsBootCheck test from host 03:00 checkHour
@@ -43,5 +51,12 @@ Eliminate the time-of-day test flake in `test/test_unit/test_otaUpdateManager/te
 - **Verification Floor:** Run `python3 scripts/check_newlib_printf.py && pytest scripts/tests/ && python3 scripts/doc_lint.py && python3 scripts/check_doc_cpp_samples.py && python3 scripts/run_web_tests.py`.
 
 ## 3. Implementation Plan & Work Order Breakdown
+
+PR-337 is executed as a single bounded Work Order:
+
+1. **`WO-337.1` (`wo1-ota-test-clock-determinism`, complexity: `standard`):**
+   - In `test/test_unit/test_otaUpdateManager/test_otaUpdateManager.cpp`, update `OtaUpdateManagerTest.Tick_SkipsBootCheck_WhenCheckOnBootFalse` to compute host local hour (`time_t now = time(nullptr); struct tm t{}; localtime_r(&now, &t);`) and set `inDoc["checkHour"] = (t.tm_hour + 1) % 24;` while preserving `autoCheck = true` and `checkOnBoot = false`.
+   - Audit all remaining `tick()` tests in `test/test_unit/test_otaUpdateManager/test_otaUpdateManager.cpp` with `autoCheck` enabled to confirm none implicitly assume `tm_hour != 3`.
+   - Verify via `pio_test(environment="native", filter="test_unit/test_otaUpdateManager")`, full `pio_test(environment="native")` sweep (confirming 0 failures across all 36 native unit suites), and `verification_command`.
 
 ## 4. Outcome & Session Log
