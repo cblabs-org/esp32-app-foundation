@@ -54,9 +54,9 @@ work_orders:
   slug: wo2-two-step-check-and-deferral
   title: Two-step checkForUpdate(), MCP/REST/ota.js flow, and
   complexity: architect
-  status: PENDING
-  attempts: 0
-  commit_sha: null
+  status: COMPLETED
+  attempts: 3
+  commit_sha: 5e48d535504b3d3c0df18cd20ccb02fe792fb4f6
 - id: WO-333.3
   slug: wo3-tests-and-docs
   title: Comprehensive unit tests, Playwright E2E tests, and developer docs for PR-333

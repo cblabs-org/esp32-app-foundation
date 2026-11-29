@@ -5,7 +5,7 @@ pr_id: PR-333
 title: 'Two-step checkForUpdate(), MCP/REST/ota.js flow, and #226 Part 2 deferral
   veto, defaults, and error recovery'
 complexity: architect
-status: PENDING
+status: COMPLETED
 allowed_files:
 - modules/OTAUpdateManager/OTAUpdateManager.hpp
 - modules/OTAUpdateManager/OTAUpdateManager.cpp
@@ -26,7 +26,21 @@ verification_command: python3 scripts/check_newlib_printf.py && python3 scripts/
 max_attempts: 5
 max_structural_failures: 2
 spec_hash: 2799fe42848d3e47d2516b8aaf6ef6214e6f68a4c08ceedd6cae60aa3b0e7d0b
-completion: null
+completion:
+  status: COMPLETED
+  attempt_num: 3
+  receipt_id: rcpt_a4b92e1abbb7
+  commit_sha: 5e48d535504b3d3c0df18cd20ccb02fe792fb4f6
+  files_modified:
+  - modules/OTAUpdateManager/OTAUpdateManager.cpp
+  - modules/OTAUpdateManager/OTAUpdateManager.hpp
+  - modules/OTAUpdateManager/web/ota.js
+  verification_summary: 'python3 scripts/check_newlib_printf.py && python3 scripts/lint_includes.py:
+    All include linting checks passed!'
+  out_of_scope_findings: []
+  escalation_request: null
+  decisions_made: []
+  dead_ends: []
 ---
 
 # WO-333.2 — Two-step checkForUpdate(), MCP/REST/ota.js flow, and #226 Part 2 deferral veto, defaults, and error recovery

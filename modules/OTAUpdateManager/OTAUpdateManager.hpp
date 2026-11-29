@@ -28,14 +28,21 @@
  * Exported Classes:
  * - OTAState: Lifecycle state enum for the OTA pipeline
  * - OTAProgressEvent: EventBus payload struct for OTA progress events
+ * - AvailableUpdateInfo: Cached metadata from non-flashing checkForUpdate()
  * - OTAUpdateManager: Full OTA orchestrator service class
  *
  *   Orchestrator API:
  *   - begin():                Initialize with Application dependencies
- *   - checkForUpdate():       Check for a newer firmware version via manifest
+ *   - checkForUpdate():       Check for a newer firmware version via manifest (non-flashing)
+ *   - getAvailableUpdateInfo(): Retrieve cached available update metadata
+ *   - hasUpdateAvailable():   Query whether checkForUpdate() found an installable update
  *   - performUpdate():        Launch the full download→verify→flash pipeline in a FreeRTOS task
  *   - getState():             Query the current OTA state machine state
  *   - getLastOtaError():      Retrieve the last OTA error string
+ *   - setDeferralCheck():     Register a runtime veto callback for automatic updates
+ *   - setDefaultAutoCheck():  Set consumer default for autoCheck
+ *   - setDefaultCheckOnBoot(): Set consumer default for checkOnBoot
+ *   - applyDefaults():        Apply factory/consumer defaults without persisting
  *
  *   Legacy Direct-Upload API:
  *   - beginUpdate():          Initiate direct OTA update with size and MD5
@@ -125,6 +132,19 @@ struct OTAProgressEvent {
 };
 
 // ---------------------------------------------------------------------------
+// Available Update Metadata (populated by non-flashing checkForUpdate())
+// ---------------------------------------------------------------------------
+
+struct AvailableUpdateInfo {
+    bool     updateAvailable      = false;
+    char     version[32]          = "";
+    char     channel[16]          = "";
+    uint32_t securityVersion      = 0;
+    uint32_t size                 = 0;
+    char     releaseNotesUrl[256] = "";
+};
+
+// ---------------------------------------------------------------------------
 // OTA Task Sizing Constants
 // ---------------------------------------------------------------------------
 
@@ -193,17 +213,28 @@ public:
     void tick(uint32_t currentMillis) override;
 
     /**
-     * @brief Check for a newer firmware version. Non-blocking.
+     * @brief Check for a newer firmware version via manifest without downloading or flashing.
      *
-     * Validates preconditions (initialized, Idle state, manifest URL) and
-     * transitions to Checking state. The full manifest-first check is
-     * performed by performUpdateTask(); this standalone method is retained
-     * for the MCP ota_check_now tool and returns false on both native and
-     * hardware until a lightweight manifest-only check is wired.
+     * Fetches and verifies the signed manifest, resolves the configured channel,
+     * validates anti-rollback securityVersion, compares SemVer (and channel changes),
+     * verifies a board asset exists, and caches the result in _availableUpdate.
      *
      * @return true if a new version is available, false otherwise.
      */
     bool checkForUpdate();
+
+    /**
+     * @brief Copy the cached available update metadata under _stateMutex.
+     * @param out [out] Destination struct receiving the cached metadata.
+     * @return true if an update is currently marked available.
+     */
+    bool getAvailableUpdateInfo(AvailableUpdateInfo& out) const;
+
+    /**
+     * @brief Thread-safe query for whether checkForUpdate() found an available update.
+     * @return true if an update is currently available.
+     */
+    bool hasUpdateAvailable() const;
 
     /**
      * @brief Start the full OTA download + verify + flash pipeline.
@@ -302,6 +333,36 @@ public:
      * @param ctx  User context passed to the hook.
      */
     void setPreRebootHook(PreRebootHook hook, void* ctx = nullptr);
+
+    using DeferralCheckFn = bool (*)(void* ctx);
+
+    /**
+     * @brief Register a consumer deferral veto callback for automatic updates.
+     *
+     * Consulted before automatic boot/daily checks (and right before download/flash
+     * on automatic tasks). Manual updates bypass this callback.
+     *
+     * @param cb  Function returning true when automatic OTA should be deferred.
+     * @param ctx Opaque user context passed to cb.
+     */
+    void setDeferralCheck(DeferralCheckFn cb, void* ctx = nullptr);
+
+    /**
+     * @brief Set the consumer default for autoCheck (used in applyDefaults/resetConfig/missing key).
+     * @param enabled Default value for autoCheck.
+     */
+    void setDefaultAutoCheck(bool enabled);
+
+    /**
+     * @brief Set the consumer default for checkOnBoot (used in applyDefaults/resetConfig/missing key).
+     * @param enabled Default value for checkOnBoot.
+     */
+    void setDefaultCheckOnBoot(bool enabled);
+
+    /**
+     * @brief Apply factory/consumer defaults to runtime OTA configuration state.
+     */
+    void applyDefaults();
 
     // -------------------------------------------------------------------------
     // IMCPContributor Interface
@@ -449,12 +510,17 @@ private:
     char                  _learnedManifestUrl[256] = ""; ///< Learned manifest URL (persisted via IConfigurable)
     char                  _deviceAppName[33] = "esp32-app-foundation"; ///< Sanitised application name for OTA User-Agent identity
 
-    // Scheduling state (not persisted — reset on each boot)
-    uint32_t          _lastCheckDay   = 0;     ///< Unix day of last scheduled check (seconds/86400)
-    Periodic          _lastCheckTimer;         ///< Timer for last check monitoring
-    bool              _hasBootChecked = false; ///< Set true once the boot auto-check has fired
-    std::atomic<bool> _silentCheck{false};     ///< True for auto-checks — suppresses transient error modals
-    std::atomic<bool> _checkNowRequested{false}; ///< Deferred non-blocking check request flag
+    // Scheduling & consumer-default state
+    uint32_t          _lastCheckDay      = 0;     ///< Unix day of last scheduled check (seconds/86400)
+    Periodic          _lastCheckTimer;            ///< Timer for last check monitoring
+    bool              _hasBootChecked    = false; ///< Set true once the boot auto-check has fired
+    std::atomic<bool> _silentCheck{false};        ///< True for auto-checks — suppresses transient error modals
+    std::atomic<bool> _checkNowRequested{false};  ///< Deferred non-blocking check request flag
+    std::atomic<bool> _automaticUpdate{false};    ///< True when current update was triggered by tick()
+    bool              _defaultAutoCheck   = true; ///< Consumer-configured default for autoCheck
+    bool              _defaultCheckOnBoot = true; ///< Consumer-configured default for checkOnBoot
+    bool              _hasAppliedConfig   = false;///< Set true once applyConfig() has run
+    bool              _deferralLogged     = false;///< Rate-limits deferral log messages per episode
 
     // -------------------------------------------------------------------------
     // Legacy state
@@ -506,9 +572,12 @@ private:
     uint32_t         _lastProgressPublishMs = 0;
     char             _lastPublishedStatus[64] = "";
 
-    TaskHandle_t  _taskHandle   = nullptr;             // FreeRTOS task handle for download
-    PreRebootHook _preRebootHook    = nullptr;         // Hook to execute before reboot
-    void*         _preRebootHookCtx = nullptr;         // Context for pre-reboot hook
+    TaskHandle_t        _taskHandle        = nullptr; // FreeRTOS task handle for download
+    PreRebootHook       _preRebootHook     = nullptr; // Hook to execute before reboot
+    void*               _preRebootHookCtx  = nullptr; // Context for pre-reboot hook
+    DeferralCheckFn     _deferralCheck     = nullptr; // Consumer deferral veto callback (GRAVE-05)
+    void*               _deferralCheckCtx  = nullptr; // Context for deferral veto callback
+    AvailableUpdateInfo _availableUpdate{};           // Cached metadata from checkForUpdate()
 
     // -------------------------------------------------------------------------
     // FreeRTOS task plumbing
@@ -574,6 +643,11 @@ private:
      * @return true on success, false on failure (error state set internally).
      */
     bool fetchAndVerifyManifest_(OTAManifest& manifest);
+
+    /**
+     * @brief Shared REST handler for POST /api/ota/check and POST /api/ota { "action": "check" }.
+     */
+    esp_err_t handleCheckRequest_(PsychicResponse* response);
 };
 
 #endif // WITH_OTA

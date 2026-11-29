@@ -102,6 +102,11 @@
       <button id="btn-ota-check" style="width:100%;">Check for Updates</button>
       <div id="ota-check-status" style="margin-top:0.5rem; font-size:0.85rem; text-align:center;"></div>
 
+      <div id="ota-available-panel" style="display:none; margin-top:0.8rem; padding:0.75rem; background:var(--bg); border:1px solid var(--border); border-radius:8px;">
+        <div id="ota-available-details"></div>
+        <button id="btn-ota-install" style="width:100%; margin-top:0.7rem;">Confirm Install</button>
+      </div>
+
       <div id="ota-progress-wrapper" style="display:none; margin-top:1rem;">
         <div style="display:flex; justify-content:space-between; font-size:0.8rem; margin-bottom:4px;">
           <span id="ota-progress-label">Idle</span>
@@ -217,7 +222,7 @@
   // -------------------------------------------------------------------------
   // Helper: Format firmware version with release notes hyperlink (when configured)
   // -------------------------------------------------------------------------
-  function formatVersionLink(ver, baseUrl) {
+  function formatVersionLink(ver, baseUrl, isPreExpanded) {
     if (!ver || ver === '?' || ver === 'unknown') {
       return ver === 'unknown' ? 'unknown' : 'v' + esc(ver || '?');
     }
@@ -225,10 +230,82 @@
     if (!baseUrl) {
       return esc(tag);
     }
-    const url = baseUrl.includes('{version}')
-      ? baseUrl.replace('{version}', encodeURIComponent(tag))
-      : baseUrl.replace(/\/+$/, '') + '/' + encodeURIComponent(tag);
+    let url;
+    if (baseUrl.includes('{version}')) {
+      url = baseUrl.replace('{version}', encodeURIComponent(tag));
+    } else if (isPreExpanded || baseUrl.endsWith('/' + tag) || baseUrl.endsWith('/' + ver)) {
+      url = baseUrl;
+    } else {
+      url = baseUrl.replace(/\/+$/, '') + '/' + encodeURIComponent(tag);
+    }
+    if (!/^(https?:\/\/|\/)/i.test(url)) {
+      return esc(tag);
+    }
     return `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer" style="color:var(--primary); text-decoration:underline;">${esc(tag)}</a>`;
+  }
+
+  // -------------------------------------------------------------------------
+  // Helper: Format byte count as KB / MB
+  // -------------------------------------------------------------------------
+  function formatBytes(bytes) {
+    const num = Number(bytes);
+    if (!num || num <= 0) return '';
+    if (num >= 1024 * 1024) {
+      return (num / (1024 * 1024)).toFixed(2) + ' MB';
+    }
+    return Math.round(num / 1024) + ' KB';
+  }
+
+  // -------------------------------------------------------------------------
+  // Helper: Render or hide #ota-available-panel
+  // -------------------------------------------------------------------------
+  function renderAvailablePanel(data) {
+    const panel = document.getElementById('ota-available-panel');
+    const detailsEl = document.getElementById('ota-available-details');
+    const installBtn = document.getElementById('btn-ota-install');
+    if (!panel || !detailsEl) return;
+
+    if (!data || data.update_available !== true) {
+      panel.style.display = 'none';
+      detailsEl.innerHTML = '';
+      if (installBtn) {
+        installBtn.disabled = false;
+        installBtn.textContent = 'Confirm Install';
+      }
+      return;
+    }
+
+    const availVer = data.available_version || '';
+    const availCh = data.available_channel || data.channel || '';
+    const secVer = (data.available_security_version !== undefined)
+      ? data.available_security_version
+      : data.security_version;
+    const sizeBytes = (data.available_size !== undefined)
+      ? data.available_size
+      : data.size;
+    const hasExpandedUrl = !!data.available_release_notes_url;
+    const notesUrl = data.available_release_notes_url || data.release_notes_url || '';
+
+    const hasSecVer = (secVer !== undefined && secVer !== null);
+    const hasSize = (Number(sizeBytes) > 0);
+
+    let rows = '';
+    rows += infoRow('Available Version', formatVersionLink(availVer, notesUrl, hasExpandedUrl), !!(availCh || hasSecVer || hasSize));
+    if (availCh) {
+      rows += infoRow('Channel', esc(availCh), !!(hasSecVer || hasSize));
+    }
+    if (hasSecVer) {
+      rows += infoRow('Security Version', esc(String(secVer)), hasSize);
+    }
+    if (hasSize) {
+      rows += infoRow('Size', esc(formatBytes(sizeBytes)), false);
+    }
+    detailsEl.innerHTML = rows;
+    if (installBtn) {
+      installBtn.disabled = false;
+      installBtn.textContent = 'Confirm Install';
+    }
+    panel.style.display = 'block';
   }
 
   // -------------------------------------------------------------------------
@@ -300,16 +377,19 @@
         }
       }
 
+      // --- Card 3: Available update panel (e.g. triggered via MCP ota_check_now) ---
+      renderAvailablePanel(ota.update_available === true ? ota : null);
+
     } catch (error) {
       infoEl.innerHTML = '<p style="color:var(--error);">Error loading firmware info.</p>';
     }
   }
 
   // -------------------------------------------------------------------------
-  // Card 3: Check for Updates
+  // Card 3: Check for Updates (non-flashing check -> confirm -> install)
   // -------------------------------------------------------------------------
   let statusPollInterval = null;
-  let checkInFlight = false; // true while a check/download task is running
+  let checkInFlight = false; // true while an install/download task is running
 
   document.getElementById('btn-ota-check').addEventListener('click', async () => {
     const statusEl = document.getElementById('ota-check-status');
@@ -318,32 +398,68 @@
     btn.disabled = true;
     btn.textContent = 'Checking...';
     statusEl.style.color = 'var(--primary)';
-    statusEl.textContent = 'Querying GitHub for updates...';
-    // Hide progress bar — it will only appear if a real download starts
+    statusEl.textContent = 'Checking for updates...';
     document.getElementById('ota-progress-wrapper').style.display = 'none';
+    renderAvailablePanel(null);
+
+    try {
+      const response = await window.apiFetch('/api/ota/check', {
+        method: 'POST'
+      });
+
+      if (response && response.update_available === true) {
+        statusEl.style.color = 'var(--primary)';
+        statusEl.textContent = 'Update available';
+        renderAvailablePanel(response);
+      } else {
+        renderAvailablePanel(null);
+        document.getElementById('ota-progress-wrapper').style.display = 'none';
+        statusEl.style.color = 'var(--success)';
+        statusEl.textContent = '✓ Already up to date';
+      }
+    } catch (error) {
+      renderAvailablePanel(null);
+      statusEl.style.color = 'var(--error)';
+      const errMsg = (error && error.body && (error.body.error || error.body.msg))
+        ? String(error.body.error || error.body.msg)
+        : 'Failed to check for updates.';
+      statusEl.textContent = errMsg;
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Check for Updates';
+    }
+  });
+
+  document.getElementById('btn-ota-install').addEventListener('click', async () => {
+    const statusEl = document.getElementById('ota-check-status');
+    const installBtn = document.getElementById('btn-ota-install');
+
+    installBtn.disabled = true;
+    installBtn.textContent = 'Starting update...';
+    statusEl.style.color = 'var(--primary)';
+    statusEl.textContent = 'Starting update...';
 
     try {
       const response = await window.apiFetch('/api/ota', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'checkGithub' })
+        body: JSON.stringify({ action: 'install' })
       });
 
-      const msg = response.msg || 'Check complete';
+      renderAvailablePanel(null);
       statusEl.style.color = 'var(--primary)';
-      statusEl.textContent = msg;
-
-      // Always start polling — we need to watch the background task
-      // to distinguish "no update found" from "download in progress"
+      statusEl.textContent = (response && response.msg) ? response.msg : 'OTA update started';
       checkInFlight = true;
       startStatusPolling();
     } catch (error) {
+      installBtn.disabled = false;
+      installBtn.textContent = 'Confirm Install';
       statusEl.style.color = 'var(--error)';
-      statusEl.textContent = 'Failed to check for updates.';
+      const errMsg = (error && error.body && (error.body.error || error.body.msg))
+        ? String(error.body.error || error.body.msg)
+        : 'Failed to start update.';
+      statusEl.textContent = errMsg;
       checkInFlight = false;
-    } finally {
-      btn.disabled = false;
-      btn.textContent = 'Check for Updates';
     }
   });
 
@@ -379,6 +495,11 @@
       if (state === 'idle') {
         stopStatusPolling();
         wrapper.style.display = 'none';
+        if (response.update_available === true && !checkInFlight) {
+          renderAvailablePanel(response);
+        } else {
+          renderAvailablePanel(null);
+        }
         if (checkInFlight) {
           // Task ran and returned to idle without downloading — firmware is current
           statusEl.style.color = 'var(--success)';
@@ -397,6 +518,7 @@
       }
 
       // --- States that show the progress bar ---
+      renderAvailablePanel(null);
       wrapper.style.display = 'block';
       let pct = Math.round((response.progress || 0) * 100);
       let label = state, barColor = 'var(--primary)';
