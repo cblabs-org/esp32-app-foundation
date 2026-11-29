@@ -58,10 +58,18 @@ Prerequisites: Python 3.8+
 """
 
 import argparse
+import configparser
 import hashlib
 import json
 import os
+import re
 import sys
+
+
+DEFAULT_BOARDS = ["esp32dev", "esp32s3nano"]
+_SECURITY_VERSION_RE = re.compile(
+    r"(?:^|\s)-D\s*SECURITY_VERSION\s*=\s*(\d+)(?=\s|$)"
+)
 
 
 def sha256_file(path: str) -> str:
@@ -151,6 +159,67 @@ def parse_csv(value: str) -> list[str]:
     return [v.strip() for v in value.split(",") if v.strip()]
 
 
+def parse_boards_csv(value: str) -> list[str]:
+    """Split a comma- or newline/whitespace-delimited board list into stripped tokens."""
+    if not value:
+        return []
+    return [v.strip() for v in re.split(r"[,\s]+", value.strip()) if v.strip()]
+
+
+def _read_platformio_ini(platformio_ini_path: str) -> configparser.ConfigParser | None:
+    """Parse a platformio.ini file safely, returning None if missing or unreadable."""
+    if not platformio_ini_path or not os.path.isfile(platformio_ini_path):
+        return None
+    cp = configparser.ConfigParser(
+        inline_comment_prefixes=(";", "#"),
+        interpolation=None,
+        strict=False,
+    )
+    try:
+        read_files = cp.read(platformio_ini_path, encoding="utf-8")
+    except (OSError, configparser.Error, UnicodeDecodeError):
+        return None
+    if not read_files:
+        return None
+    return cp
+
+
+def detect_boards_from_platformio(platformio_ini_path: str = "platformio.ini") -> list[str]:
+    """Detect board environments from ``[platformio] default_envs`` in platformio.ini.
+
+    Falls back to ``DEFAULT_BOARDS`` if the file, section, or key is missing or empty.
+    """
+    cp = _read_platformio_ini(platformio_ini_path)
+    if cp is None or not cp.has_option("platformio", "default_envs"):
+        return list(DEFAULT_BOARDS)
+    raw = cp.get("platformio", "default_envs")
+    boards = parse_boards_csv(raw)
+    return boards if boards else list(DEFAULT_BOARDS)
+
+
+def detect_security_version_from_platformio(
+    platformio_ini_path: str = "platformio.ini",
+) -> int:
+    """Extract ``-DSECURITY_VERSION=N`` from platformio.ini build flags.
+
+    Ignores commented lines and inline ``;`` / ``#`` comments. If multiple
+    valid definitions exist across environments, returns the maximum integer.
+    Falls back to ``0`` if absent or unreadable.
+    """
+    cp = _read_platformio_ini(platformio_ini_path)
+    if cp is None:
+        return 0
+    versions: list[int] = []
+    for section in cp.sections():
+        for option in ("build_flags", "build_src_flags"):
+            if not cp.has_option(section, option):
+                continue
+            value = cp.get(section, option, raw=True)
+            for match in _SECURITY_VERSION_RE.finditer(value):
+                versions.append(int(match.group(1)))
+    return max(versions) if versions else 0
+
+
 def parse_args() -> argparse.Namespace:
     """Parse command-line arguments."""
     parser = argparse.ArgumentParser(
@@ -196,12 +265,12 @@ def parse_args() -> argparse.Namespace:
         "--security-version",
         default=None,
         type=int,
-        help="Anti-rollback security version counter",
+        help="Anti-rollback security version counter (default: auto-extracted from -DSECURITY_VERSION=N in platformio.ini, fallback 0)",
     )
     single.add_argument(
         "--boards",
         default=None,
-        help="Comma-separated list of board names (e.g. esp32dev,esp32s3nano)",
+        help="Comma-separated list of board names (default: auto-detected from platformio.ini [platformio] default_envs, fallback esp32dev,esp32s3nano)",
     )
     single.add_argument(
         "--firmware-dir",
@@ -262,11 +331,13 @@ def main() -> None:
         sec_versions = parse_csv(args.security_versions) if args.security_versions else []
         firmware_dirs = parse_csv(args.firmware_dirs) if args.firmware_dirs else []
         base_urls = parse_csv(args.base_urls) if args.base_urls else []
-        boards = parse_csv(args.boards) if args.boards else []
-
-        if not boards:
-            print("ERROR: --boards must specify at least one board", file=sys.stderr)
-            sys.exit(1)
+        if args.boards is not None:
+            boards = parse_boards_csv(args.boards)
+            if not boards:
+                print("ERROR: --boards must specify at least one board", file=sys.stderr)
+                sys.exit(1)
+        else:
+            boards = detect_boards_from_platformio()
 
         n = len(channels)
         if len(versions) != n or len(sec_versions) != n or len(base_urls) != n:
@@ -296,22 +367,32 @@ def main() -> None:
 
     elif args.channel:
         # --- Single-channel mode ---
-        if not all([args.version, args.security_version is not None, args.boards, args.base_url]):
+        if not all([args.version, args.base_url]):
             print(
-                "ERROR: single-channel mode requires --version, --channel, "
-                "--security-version, --boards, and --base-url",
+                "ERROR: single-channel mode requires --version, --channel, and --base-url",
                 file=sys.stderr,
             )
             sys.exit(1)
 
-        boards = parse_csv(args.boards)
-        if not boards:
-            print("ERROR: --boards must specify at least one board", file=sys.stderr)
-            sys.exit(1)
+        if args.boards is not None:
+            boards = parse_boards_csv(args.boards)
+            if not boards:
+                print("ERROR: --boards must specify at least one board", file=sys.stderr)
+                sys.exit(1)
+        else:
+            boards = detect_boards_from_platformio()
+
+        if args.security_version is not None:
+            if args.security_version < 0:
+                print("ERROR: --security-version must be >= 0", file=sys.stderr)
+                sys.exit(1)
+            security_version = args.security_version
+        else:
+            security_version = detect_security_version_from_platformio()
 
         channel_entries[args.channel] = build_channel_entry(
             version=args.version,
-            security_version=args.security_version,
+            security_version=security_version,
             boards=boards,
             base_url=args.base_url,
             firmware_dir=args.firmware_dir,

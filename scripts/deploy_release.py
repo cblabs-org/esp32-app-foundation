@@ -56,9 +56,16 @@ import subprocess
 import sys
 from urllib.parse import urlparse
 
+_SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
 
-# Board list matching the CI matrix
-BOARDS = ["esp32dev", "esp32s3nano"]
+import generate_manifest as gm  # noqa: E402
+
+
+# Default board list matching the CI matrix (fallback when platformio.ini lacks default_envs)
+DEFAULT_BOARDS = ["esp32dev", "esp32s3nano"]
+BOARDS = list(DEFAULT_BOARDS)
 
 # Release staging directory
 ARTIFACTS_DIR = "./release"
@@ -133,6 +140,33 @@ def channel_stability_floor(channel_name: str) -> int:
 # ---------------------------------------------------------------------------
 #  Utilities
 # ---------------------------------------------------------------------------
+
+def resolve_boards(
+    explicit_boards: str | None = None,
+    platformio_ini_path: str = "platformio.ini",
+) -> list[str]:
+    """Resolve target board environments from --boards or platformio.ini."""
+    if explicit_boards is not None:
+        boards = [b.strip() for b in explicit_boards.split(",") if b.strip()]
+        if not boards:
+            print("ERROR: --boards must specify at least one board", file=sys.stderr)
+            sys.exit(1)
+        return boards
+    return gm.detect_boards_from_platformio(platformio_ini_path)
+
+
+def resolve_security_version(
+    explicit_version: int | None = None,
+    platformio_ini_path: str = "platformio.ini",
+) -> int:
+    """Resolve anti-rollback securityVersion from --security-version or platformio.ini."""
+    if explicit_version is not None:
+        if explicit_version < 0:
+            print("ERROR: --security-version must be >= 0", file=sys.stderr)
+            sys.exit(1)
+        return explicit_version
+    return gm.detect_security_version_from_platformio(platformio_ini_path)
+
 
 def check_prerequisites(private_key: str, need_pio: bool) -> None:
     """Verify that required tools and files are available."""
@@ -342,24 +376,26 @@ def ensure_tag_on_head(tag: str, dry_run: bool) -> None:
     print(f"  Tag '{tag}' is confirmed on origin.")
 
 
-def build_firmware(dry_run: bool) -> None:
+def build_firmware(dry_run: bool, boards: list[str] | None = None) -> None:
     """Build firmware for all boards with PlatformIO.
 
     Runs a clean build (``pio run -t clean`` then ``pio run``) to prevent
     ESP-IDF's CMake cache from retaining a stale PROJECT_VER in
     ``esp_app_desc_t.version`` across incremental rebuilds.
     """
+    target_boards = boards if boards is not None else BOARDS
     print("\n--- Step 0: Build firmware (local, clean) ---")
-    for board in BOARDS:
+    for board in target_boards:
         run(["pio", "run", "-e", board, "-t", "clean"], dry_run=dry_run)
         run(["pio", "run", "-e", board], dry_run=dry_run)
 
 
-def collect_local_binaries(dry_run: bool) -> None:
+def collect_local_binaries(dry_run: bool, boards: list[str] | None = None) -> None:
     """Copy locally-built .bin files into ARTIFACTS_DIR."""
+    target_boards = boards if boards is not None else BOARDS
     print("\n--- Step 1: Collect local binaries ---")
     os.makedirs(ARTIFACTS_DIR, exist_ok=True)
-    for board in BOARDS:
+    for board in target_boards:
         src = os.path.join(".pio", "build", board, "firmware.bin")
         dst = os.path.join(ARTIFACTS_DIR, f"firmware-{board}.bin")
         if not dry_run:
@@ -393,10 +429,15 @@ def download_artifacts(run_id: str, dry_run: bool) -> None:
                 os.rmdir(subdir)
 
 
-def sign_firmware(private_key: str, dry_run: bool) -> None:
+def sign_firmware(
+    private_key: str,
+    dry_run: bool,
+    boards: list[str] | None = None,
+) -> None:
     """Sign each board's firmware binary with the private key."""
+    target_boards = boards if boards is not None else BOARDS
     print("\n--- Step 2: Sign firmware binaries ---")
-    for board in BOARDS:
+    for board in target_boards:
         bin_file = os.path.join(ARTIFACTS_DIR, f"firmware-{board}.bin")
         sig_file = os.path.join(ARTIFACTS_DIR, f"firmware-{board}.bin.sig")
 
@@ -410,82 +451,112 @@ def sign_firmware(private_key: str, dry_run: bool) -> None:
         )
 
 
-def generate_hashes(dry_run: bool) -> None:
-    """Generate SHA-256 hash files for each firmware binary."""
+def generate_hashes(
+    dry_run: bool,
+    boards: list[str] | None = None,
+    artifacts_dir: str | None = None,
+) -> None:
+    """Generate SHA-256 hash files for each firmware binary using Python hashlib."""
+    target_boards = boards if boards is not None else BOARDS
+    staging_dir = artifacts_dir if artifacts_dir is not None else ARTIFACTS_DIR
     print("\n--- Step 3a: Generate SHA-256 hashes ---")
-    for board in BOARDS:
-        bin_file = os.path.join(ARTIFACTS_DIR, f"firmware-{board}.bin")
-        sha_file = os.path.join(ARTIFACTS_DIR, f"firmware-{board}.bin.sha256")
+    for board in target_boards:
+        bin_file = os.path.join(staging_dir, f"firmware-{board}.bin")
+        sha_file = os.path.join(staging_dir, f"firmware-{board}.bin.sha256")
         if not dry_run:
-            result = subprocess.run(
-                ["sha256sum", bin_file], capture_output=True, text=True, check=True
-            )
+            if not os.path.isfile(bin_file):
+                print(f"ERROR: Firmware binary not found: {bin_file}", file=sys.stderr)
+                sys.exit(1)
+            digest = gm.sha256_file(bin_file)
             with open(sha_file, "w") as f:
-                f.write(result.stdout)
-            print(f"  {sha_file}: {result.stdout.split()[0]}")
+                f.write(f"{digest}  {os.path.basename(bin_file)}\n")
+            print(f"  {sha_file}: {digest}")
         else:
-            print(f"  [DRY-RUN] sha256sum {bin_file} > {sha_file}")
+            print(f"  [DRY-RUN] sha256({bin_file}) -> {sha_file}")
 
 
-def preflight_gates(tag: str, dry_run: bool) -> None:
+def preflight_gates(
+    tag: str,
+    dry_run: bool,
+    check_clean: bool = True,
+    check_tag: bool = True,
+) -> None:
     """Run pre-flight safety gates before build/deploy.
 
     Gate 1 — Clean working tree: Abort if the working tree is dirty.
              ESP-IDF appends '-dirty' to esp_app_desc_t.version via
              ``git describe --dirty``, which will never match the manifest.
 
-    Gate 2 — Tag describes HEAD: Verify ``git describe --tags --exact-match HEAD``
-             matches the --tag argument. Multiple tags on HEAD can cause
-             git describe to pick a different one.
+    Gate 2 — Tag points at HEAD: Verify ``git tag --points-at HEAD``
+             includes the --tag argument. Handles multiple tags on HEAD
+             deterministically without spurious git describe failures.
 
     In dry-run mode gates are advisory (the tag may not exist yet).
     """
     print("\n--- Pre-flight safety gates ---")
 
     # Gate 1: Clean working tree
-    print("  Gate 1: Checking for clean working tree...")
-    result = subprocess.run(
-        ["git", "status", "--porcelain"],
-        capture_output=True, text=True, timeout=10,
-    )
-    if result.stdout.strip():
-        if dry_run:
-            print("  ⚠ WARNING: Working tree is dirty (would abort in live mode)")
-        else:
-            print("ERROR: Working tree is dirty. Commit or stash changes before deploying.",
-                  file=sys.stderr)
-            print(f"  Dirty files:\n{result.stdout}", file=sys.stderr)
-            sys.exit(1)
-    else:
-        print("  ✓ Working tree is clean")
-
-    # Gate 2: Tag describes HEAD
-    print(f"  Gate 2: Verifying git describe matches '{tag}'...")
-    result = subprocess.run(
-        ["git", "describe", "--tags", "--exact-match", "HEAD"],
-        capture_output=True, text=True,
-    )
-    if result.returncode != 0:
-        if dry_run:
-            print(f"  ⚠ WARNING: HEAD has no exact tag (would abort in live mode)")
-        else:
-            print(f"ERROR: HEAD has no exact tag. Expected '{tag}' to be on HEAD.\n"
-                  f"       Create the tag first: git tag {tag}",
-                  file=sys.stderr)
-            sys.exit(1)
-    else:
-        described_tag = result.stdout.strip()
-        if described_tag != tag:
+    if check_clean:
+        print("  Gate 1: Checking for clean working tree...")
+        result = subprocess.run(
+            ["git", "status", "--porcelain"],
+            capture_output=True, text=True, timeout=10,
+        )
+        if result.stdout.strip():
             if dry_run:
-                print(f"  ⚠ WARNING: git describe returns '{described_tag}', "
-                      f"expected '{tag}' (would abort in live mode)")
+                print("  ⚠ WARNING: Working tree is dirty (would abort in live mode)")
             else:
-                print(f"ERROR: git describe returns '{described_tag}', expected '{tag}'.\n"
-                      f"       Multiple tags on HEAD? Remove the stale one or use --tag.",
+                print("ERROR: Working tree is dirty. Commit or stash changes before deploying.",
                       file=sys.stderr)
+                print(f"  Dirty files:\n{result.stdout}", file=sys.stderr)
                 sys.exit(1)
         else:
-            print(f"  ✓ git describe confirms '{tag}' on HEAD")
+            print("  ✓ Working tree is clean")
+
+    # Gate 2: Tag points at HEAD
+    if check_tag:
+        print(f"  Gate 2: Verifying '{tag}' points at HEAD...")
+        result = subprocess.run(
+            ["git", "tag", "--points-at", "HEAD"],
+            capture_output=True, text=True, timeout=10,
+        )
+        if result.returncode != 0:
+            if dry_run:
+                print("  ⚠ WARNING: Could not query tags on HEAD (would abort in live mode)")
+            else:
+                print(
+                    f"ERROR: Could not query tags on HEAD (git tag --points-at HEAD failed).\n"
+                    f"       {result.stderr.strip()}",
+                    file=sys.stderr,
+                )
+                sys.exit(1)
+        else:
+            tags = sorted(t.strip() for t in result.stdout.splitlines() if t.strip())
+            if not tags:
+                if dry_run:
+                    print(f"  ⚠ WARNING: HEAD has no tag (expected '{tag}', would abort in live mode)")
+                else:
+                    print(
+                        f"ERROR: HEAD has no tag. Expected '{tag}' to be on HEAD.\n"
+                        f"       Create the tag first: git tag {tag}",
+                        file=sys.stderr,
+                    )
+                    sys.exit(1)
+            elif tag not in tags:
+                if dry_run:
+                    print(
+                        f"  ⚠ WARNING: Tags on HEAD {tags} do not include '{tag}' "
+                        f"(would abort in live mode)"
+                    )
+                else:
+                    print(
+                        f"ERROR: Tags on HEAD {tags} do not include '{tag}'.\n"
+                        f"       Ensure '{tag}' points at HEAD.",
+                        file=sys.stderr,
+                    )
+                    sys.exit(1)
+            else:
+                print(f"  ✓ git tag confirms '{tag}' on HEAD (tags: {tags})")
 
 
 def resolve_releases_dir(explicit_dir: str = None) -> str:
@@ -646,14 +717,22 @@ def apply_risk_floor(manifest: dict, new_version_str: str, repo_slug: str = None
     return manifest
 
 
-def update_manifest(tag: str, repo_slug: str, private_key: str,
-                    releases_dir: str, dry_run: bool) -> None:
+def update_manifest(
+    tag: str,
+    repo_slug: str,
+    private_key: str,
+    releases_dir: str,
+    dry_run: bool,
+    boards: list[str] | None = None,
+    security_version: int | None = None,
+    artifacts_dir: str | None = None,
+) -> None:
     """Update the git-managed OTA manifest and push to origin.
 
     Flow:
         1. Pull latest from origin/main
         2. Read existing manifest.json (or start fresh)
-        3. Merge new channel entry (version + constructed URLs)
+        3. Merge new channel entry (version + constructed URLs + size/sha256)
         4. Apply risk-floor scanning
         5. Set manifestUrl (raw.githubusercontent.com)
         6. Write manifest.json
@@ -666,8 +745,15 @@ def update_manifest(tag: str, repo_slug: str, private_key: str,
         private_key: Path to the RSA-2048 private key.
         releases_dir: Local git checkout of the releases repo.
         dry_run: If True, print commands without executing.
+        boards: Board environments to include in manifest assets (default: BOARDS).
+        security_version: Anti-rollback securityVersion counter (default: auto-resolved).
+        artifacts_dir: Staging directory containing firmware-{board}.bin files.
     """
     print("\n--- Step 6: Update git-managed manifest ---")
+
+    target_boards = boards if boards is not None else BOARDS
+    staging_dir = artifacts_dir if artifacts_dir is not None else ARTIFACTS_DIR
+    resolved_security_version = resolve_security_version(security_version)
 
     channel = parse_channel(tag)
     base_url = f"https://github.com/{repo_slug}/releases/download/{tag}"
@@ -695,20 +781,27 @@ def update_manifest(tag: str, repo_slug: str, private_key: str,
         print("  No existing manifest — creating from scratch")
         manifest = {"manifestVersion": 1, "channels": {}}
 
+    if not isinstance(manifest.get("channels"), dict):
+        manifest["channels"] = {}
+
     # 6c. Merge new channel entry
-    print(f"  Merging channel '{channel}' with version '{tag}'...")
-    manifest["channels"][channel] = {
-        "version": tag,
-        "securityVersion": 1,
-        "assets": [
-            {
-                "board": board,
-                "firmwareUrl": f"{base_url}/firmware-{board}.bin",
-                "signatureUrl": f"{base_url}/firmware-{board}.bin.sig",
-            }
-            for board in BOARDS
-        ],
-    }
+    if not dry_run:
+        firmware_dir = staging_dir
+    else:
+        all_present = all(
+            os.path.isfile(os.path.join(staging_dir, f"firmware-{board}.bin"))
+            for board in target_boards
+        )
+        firmware_dir = staging_dir if all_present else None
+
+    print(f"  Merging channel '{channel}' with version '{tag}' (securityVersion={resolved_security_version})...")
+    manifest["channels"][channel] = gm.build_channel_entry(
+        version=tag,
+        security_version=resolved_security_version,
+        boards=target_boards,
+        base_url=base_url,
+        firmware_dir=firmware_dir,
+    )
 
     # 6d. Apply risk-floor scanning
     print("  Applying risk-floor scanning...")
@@ -783,6 +876,19 @@ def parse_args() -> argparse.Namespace:
     )
 
     parser.add_argument(
+        "--boards",
+        default=None,
+        help="Comma-separated board environments (default: auto-detected from platformio.ini "
+             "[platformio] default_envs, fallback esp32dev,esp32s3nano)",
+    )
+    parser.add_argument(
+        "--security-version",
+        type=int,
+        default=None,
+        help="Anti-rollback securityVersion counter for manifest channels (default: "
+             "auto-extracted from -DSECURITY_VERSION=N in platformio.ini, fallback 0)",
+    )
+    parser.add_argument(
         "--build",
         action="store_true",
         help="(Local mode only) Run 'pio run' for all boards before staging",
@@ -835,7 +941,7 @@ def resolve_tag(explicit_tag: str = None) -> str:
             except ValueError:
                 continue
         if semver_tags:
-            semver_tags.sort(key=lambda x: x[0], reverse=True)
+            semver_tags.sort(key=lambda x: (x[0], x[1]), reverse=True)
             tag = semver_tags[0][1]
             if len(semver_tags) > 1:
                 print(f"Multiple tags on HEAD: {[t for _, t in semver_tags]} — using highest: {tag}")
@@ -858,32 +964,43 @@ def main() -> None:
         print("ERROR: --build is only valid with --local", file=sys.stderr)
         sys.exit(1)
 
+    boards = resolve_boards(args.boards)
+    security_version = resolve_security_version(args.security_version)
     args.tag = resolve_tag(args.tag)
 
     mode = "local" if args.local else f"CI (run {args.run_id})"
     releases_dir = None if args.sign_only else resolve_releases_dir(args.releases_dir)
     repo_slug = get_repo_slug(args.repo, releases_dir=releases_dir)
     print(f"=== Deploy Release: {args.tag} ===")
-    print(f"  Mode:        {mode}")
-    print(f"  Private key: {args.private_key}")
-    print(f"  Target repo: {repo_slug}")
-    print(f"  Dry-run:     {args.dry_run}")
+    print(f"  Mode:             {mode}")
+    print(f"  Boards:           {', '.join(boards)}")
+    print(f"  Security version: {security_version}")
+    print(f"  Private key:      {args.private_key}")
+    print(f"  Target repo:      {repo_slug}")
+    print(f"  Dry-run:          {args.dry_run}")
 
-    # Pre-flight safety gates (before build/deploy)
-    preflight_gates(args.tag, args.dry_run)
+    # 1. Clean working tree check first, before mutating any git tags
+    preflight_gates(args.tag, args.dry_run, check_clean=True, check_tag=False)
 
+    # 2. Prerequisites check
     check_prerequisites(args.private_key, need_pio=args.build)
+
+    # 3. Ensure tag is on HEAD before tag-gate check and before build
     ensure_tag_on_head(args.tag, args.dry_run)
 
+    # 4. Verify tag is on HEAD
+    preflight_gates(args.tag, args.dry_run, check_clean=False, check_tag=True)
+
+    # 5. Build/collect or download, sign, hash, release, manifest
     if args.local:
         if args.build:
-            build_firmware(args.dry_run)
-        collect_local_binaries(args.dry_run)
+            build_firmware(args.dry_run, boards=boards)
+        collect_local_binaries(args.dry_run, boards=boards)
     else:
         download_artifacts(args.run_id, args.dry_run)
 
-    sign_firmware(args.private_key, args.dry_run)
-    generate_hashes(args.dry_run)
+    sign_firmware(args.private_key, args.dry_run, boards=boards)
+    generate_hashes(args.dry_run, boards=boards)
 
     if args.sign_only:
         print(f"\n✅ Signed binaries + hashes ready in {ARTIFACTS_DIR}/")
@@ -898,6 +1015,8 @@ def main() -> None:
             private_key=args.private_key,
             releases_dir=releases_dir,
             dry_run=args.dry_run,
+            boards=boards,
+            security_version=security_version,
         )
 
         print("\n✅ Release deployed successfully!")

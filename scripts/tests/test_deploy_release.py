@@ -7,6 +7,7 @@ Description: Hermetic pytest suite for scripts/deploy_release.py.
     Run: python3 -m pytest scripts/tests
 """
 
+import hashlib
 import json
 import os
 import subprocess
@@ -18,6 +19,7 @@ SCRIPTS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, SCRIPTS)
 
 import deploy_release as dr  # noqa: E402
+import generate_manifest as gm  # noqa: E402
 
 
 RELEASES_SLUG = "cblabs-org/esp32-app-foundation-releases"
@@ -366,6 +368,7 @@ def test_update_manifest_dry_run_prunes_normalizes_and_leaves_disk_untouched(
         raise AssertionError("subprocess.run must not be called during update_manifest dry-run")
 
     monkeypatch.setattr(dr.subprocess, "run", fail_run)
+    monkeypatch.setattr(dr, "ARTIFACTS_DIR", str(tmp_path / "empty-artifacts"))
 
     dr.update_manifest(
         tag="v1.0.0-beta.1",
@@ -506,3 +509,587 @@ def test_main_sign_only_skips_resolve_releases_dir(tmp_path, monkeypatch):
 
     dr.main()
     assert seen["slug_args"] == (None, None)
+
+
+# --- Helpers for committed git repos and staged binaries ---
+
+
+def _init_committed_git_repo(repo_path, origin_url=None):
+    """Initialize a temp git repo with an initial commit so HEAD and tags exist."""
+    _init_git_repo(repo_path, origin_url=origin_url)
+    subprocess.run(
+        ["git", "config", "user.email", "test@example.com"],
+        cwd=repo_path, check=True, capture_output=True,
+    )
+    subprocess.run(
+        ["git", "config", "user.name", "Test Runner"],
+        cwd=repo_path, check=True, capture_output=True,
+    )
+    (repo_path / "README.txt").write_text("seed\n", encoding="utf-8")
+    subprocess.run(["git", "add", "README.txt"], cwd=repo_path, check=True, capture_output=True)
+    subprocess.run(
+        ["git", "commit", "-q", "-m", "init"],
+        cwd=repo_path, check=True, capture_output=True,
+    )
+    return repo_path
+
+
+def _stage_binaries(artifacts_dir, boards, payload_map=None):
+    """Create dummy firmware-{board}.bin files and return {board: (size, sha256)}."""
+    artifacts_dir.mkdir(parents=True, exist_ok=True)
+    expected = {}
+    for idx, board in enumerate(boards):
+        data = (
+            payload_map[board]
+            if payload_map and board in payload_map
+            else f"firmware-payload-{board}-{idx}".encode("utf-8")
+        )
+        bin_path = artifacts_dir / f"firmware-{board}.bin"
+        bin_path.write_bytes(data)
+        expected[board] = (len(data), hashlib.sha256(data).hexdigest())
+    return expected
+
+
+# --- Board selection & platformio.ini auto-detection ---
+
+
+def test_detect_boards_from_platformio_comma_and_multiline_with_comments(tmp_path):
+    ini = tmp_path / "platformio.ini"
+    ini.write_text(
+        "[platformio]\n"
+        "; commented_env = bogus\n"
+        "default_envs =\n"
+        "    ex3-waveshare-nano ; primary target\n"
+        "    esp32dev, custom-s3 # inline comment\n"
+        "    ; ignored-board\n"
+        "    # another-ignored\n",
+        encoding="utf-8",
+    )
+    assert gm.detect_boards_from_platformio(str(ini)) == [
+        "ex3-waveshare-nano",
+        "esp32dev",
+        "custom-s3",
+    ]
+
+
+def test_detect_boards_from_platformio_fallbacks(tmp_path):
+    assert gm.detect_boards_from_platformio(str(tmp_path / "missing.ini")) == dr.DEFAULT_BOARDS
+
+    empty_ini = tmp_path / "empty.ini"
+    empty_ini.write_text("[env:custom]\nboard = esp32dev\n", encoding="utf-8")
+    assert gm.detect_boards_from_platformio(str(empty_ini)) == dr.DEFAULT_BOARDS
+
+    blank_envs = tmp_path / "blank.ini"
+    blank_envs.write_text("[platformio]\ndefault_envs =   ; none\n", encoding="utf-8")
+    assert gm.detect_boards_from_platformio(str(blank_envs)) == dr.DEFAULT_BOARDS
+
+
+def test_resolve_boards_override_auto_and_empty_rejection(tmp_path, capsys):
+    ini = tmp_path / "platformio.ini"
+    ini.write_text("[platformio]\ndefault_envs = ex3-waveshare-nano\n", encoding="utf-8")
+
+    assert dr.resolve_boards(None, str(ini)) == ["ex3-waveshare-nano"]
+    assert dr.resolve_boards("board-a, board-b , board-c", str(ini)) == [
+        "board-a",
+        "board-b",
+        "board-c",
+    ]
+
+    with pytest.raises(SystemExit) as exc_info:
+        dr.resolve_boards(" ,  ", str(ini))
+    assert exc_info.value.code == 1
+    assert "ERROR:" in capsys.readouterr().err
+
+
+# --- Security version auto-extraction & --security-version ---
+
+
+def test_detect_security_version_from_platformio(tmp_path):
+    ini = tmp_path / "platformio.ini"
+    ini.write_text(
+        "[env:base]\n"
+        "build_flags =\n"
+        "    ; -DSECURITY_VERSION=99\n"
+        "    # -DSECURITY_VERSION=88\n"
+        "    -DMY_SECURITY_VERSION=77\n"
+        "    -DSECURITY_VERSION=2 ; -DSECURITY_VERSION=66\n"
+        "[env:board_b]\n"
+        "build_flags =\n"
+        "    ${env:base.build_flags}\n"
+        "    -D SECURITY_VERSION=4 # bumped\n",
+        encoding="utf-8",
+    )
+    assert gm.detect_security_version_from_platformio(str(ini)) == 4
+
+
+def test_detect_security_version_fallbacks(tmp_path):
+    assert gm.detect_security_version_from_platformio(str(tmp_path / "missing.ini")) == 0
+
+    no_flag = tmp_path / "no_flag.ini"
+    no_flag.write_text("[env:base]\nbuild_flags = -DCORE_DEBUG_LEVEL=3\n", encoding="utf-8")
+    assert gm.detect_security_version_from_platformio(str(no_flag)) == 0
+
+    commented = tmp_path / "commented.ini"
+    commented.write_text("[env:base]\nbuild_flags =\n    ; -DSECURITY_VERSION=5\n", encoding="utf-8")
+    assert gm.detect_security_version_from_platformio(str(commented)) == 0
+
+
+def test_resolve_security_version_validation_and_auto(tmp_path, capsys):
+    ini = tmp_path / "platformio.ini"
+    ini.write_text("[env:base]\nbuild_flags = -DSECURITY_VERSION=3\n", encoding="utf-8")
+
+    assert dr.resolve_security_version(None, str(ini)) == 3
+    assert dr.resolve_security_version(0, str(ini)) == 0
+    assert dr.resolve_security_version(7, str(ini)) == 7
+
+    with pytest.raises(SystemExit) as exc_info:
+        dr.resolve_security_version(-1, str(ini))
+    assert exc_info.value.code == 1
+    assert "ERROR:" in capsys.readouterr().err
+
+
+# --- generate_hashes() using Python hashlib.sha256 ---
+
+
+def test_generate_hashes_uses_hashlib_without_subprocess(tmp_path, monkeypatch):
+    artifacts_dir = tmp_path / "release"
+    boards = ["ex3-waveshare-nano", "esp32dev"]
+    expected = _stage_binaries(artifacts_dir, boards)
+
+    def fail_subprocess(*args, **kwargs):
+        raise AssertionError("subprocess.run must NOT be called by generate_hashes()")
+
+    monkeypatch.setattr(dr.subprocess, "run", fail_subprocess)
+
+    dr.generate_hashes(dry_run=False, boards=boards, artifacts_dir=str(artifacts_dir))
+
+    for board in boards:
+        _, digest = expected[board]
+        sha_path = artifacts_dir / f"firmware-{board}.bin.sha256"
+        assert sha_path.is_file()
+        assert sha_path.read_text(encoding="utf-8") == f"{digest}  firmware-{board}.bin\n"
+
+
+def test_generate_hashes_fails_closed_when_binary_missing(tmp_path, capsys):
+    artifacts_dir = tmp_path / "release"
+    artifacts_dir.mkdir()
+    with pytest.raises(SystemExit) as exc_info:
+        dr.generate_hashes(dry_run=False, boards=["ex3-waveshare-nano"], artifacts_dir=str(artifacts_dir))
+    assert exc_info.value.code == 1
+    assert "ERROR:" in capsys.readouterr().err
+
+
+# --- update_manifest() size, sha256, securityVersion, dry-run & live ---
+
+
+def test_update_manifest_dry_run_includes_size_and_sha256_when_binaries_staged(
+    tmp_path, monkeypatch, capsys
+):
+    artifacts_dir = tmp_path / "release"
+    releases_dir = tmp_path / "releases"
+    releases_dir.mkdir()
+    boards = ["ex3-waveshare-nano"]
+    expected = _stage_binaries(artifacts_dir, boards)
+
+    def fail_run(*args, **kwargs):
+        raise AssertionError("subprocess.run must not be called during update_manifest dry-run")
+
+    monkeypatch.setattr(dr.subprocess, "run", fail_run)
+
+    dr.update_manifest(
+        tag="v2.0.0-beta.1",
+        repo_slug=RELEASES_SLUG,
+        private_key="unused.pem",
+        releases_dir=str(releases_dir),
+        dry_run=True,
+        boards=boards,
+        security_version=5,
+        artifacts_dir=str(artifacts_dir),
+    )
+
+    stdout = capsys.readouterr().out
+    marker = "  Manifest preview:\n"
+    preview_json = stdout.split(marker, 1)[1].split("\n  Signing manifest...", 1)[0]
+    preview = json.loads(preview_json)
+
+    beta = preview["channels"]["beta"]
+    assert beta["securityVersion"] == 5
+    assert len(beta["assets"]) == 1
+    asset = beta["assets"][0]
+    size, digest = expected["ex3-waveshare-nano"]
+    assert asset["board"] == "ex3-waveshare-nano"
+    assert asset["size"] == size
+    assert asset["sha256"] == digest
+    assert len(asset["sha256"]) == 64
+
+
+def test_update_manifest_live_writes_size_sha256_security_version_and_promotes_floor(
+    tmp_path, monkeypatch
+):
+    artifacts_dir = tmp_path / "release"
+    releases_dir = tmp_path / "releases"
+    releases_dir.mkdir()
+    boards = ["ex3-waveshare-nano", "esp32s3nano"]
+    expected = _stage_binaries(artifacts_dir, boards)
+
+    # Seed an older dev channel to verify risk-floor promotion preserves securityVersion & assets
+    seed = {
+        "manifestVersion": 1,
+        "channels": {
+            "dev": {
+                "version": "v1.0.0-dev.1",
+                "securityVersion": 1,
+                "assets": _make_assets(RELEASES_SLUG, "v1.0.0-dev.1", boards=boards),
+            }
+        },
+    }
+    (releases_dir / "manifest.json").write_text(json.dumps(seed), encoding="utf-8")
+
+    recorded_cmds = []
+
+    def fake_run(cmd, *args, **kwargs):
+        recorded_cmds.append(cmd)
+        if cmd[0] == "openssl":
+            out_idx = cmd.index("-out") + 1
+            with open(cmd[out_idx], "wb") as f:
+                f.write(b"fake-signature")
+        return subprocess.CompletedProcess(cmd, 0, stdout="deadbeef123456\n", stderr="")
+
+    monkeypatch.setattr(dr.subprocess, "run", fake_run)
+
+    dr.update_manifest(
+        tag="v1.1.0-beta.2",
+        repo_slug=RELEASES_SLUG,
+        private_key=str(tmp_path / "key.pem"),
+        releases_dir=str(releases_dir),
+        dry_run=False,
+        boards=boards,
+        security_version=4,
+        artifacts_dir=str(artifacts_dir),
+    )
+
+    written = json.loads((releases_dir / "manifest.json").read_text(encoding="utf-8"))
+    assert written["manifestVersion"] == 1
+    assert written["manifestUrl"] == f"https://raw.githubusercontent.com/{RELEASES_SLUG}/main/manifest.json"
+    for ch in ("beta", "dev"):
+        entry = written["channels"][ch]
+        assert entry["version"] == "v1.1.0-beta.2"
+        assert entry["securityVersion"] == 4
+        assert len(entry["assets"]) == 2
+        for asset in entry["assets"]:
+            size, digest = expected[asset["board"]]
+            assert asset["size"] == size
+            assert asset["sha256"] == digest
+    assert (releases_dir / "manifest.json.sig").is_file()
+    assert any(cmd[:3] == ["git", "-C", str(releases_dir)] and "commit" in cmd for cmd in recorded_cmds)
+
+
+def test_update_manifest_live_fails_closed_on_missing_binary(tmp_path, monkeypatch, capsys):
+    artifacts_dir = tmp_path / "release"
+    artifacts_dir.mkdir()
+    releases_dir = tmp_path / "releases"
+    releases_dir.mkdir()
+
+    monkeypatch.setattr(
+        dr.subprocess,
+        "run",
+        lambda cmd, *a, **kw: subprocess.CompletedProcess(cmd, 0, stdout="", stderr=""),
+    )
+
+    with pytest.raises(SystemExit) as exc_info:
+        dr.update_manifest(
+            tag="v1.1.0",
+            repo_slug=RELEASES_SLUG,
+            private_key="key.pem",
+            releases_dir=str(releases_dir),
+            dry_run=False,
+            boards=["missing-board"],
+            security_version=1,
+            artifacts_dir=str(artifacts_dir),
+        )
+    assert exc_info.value.code == 1
+    assert "ERROR:" in capsys.readouterr().err
+
+
+# --- resolve_tag() and preflight_gates() multi-tag HEAD handling ---
+
+
+def test_resolve_tag_and_preflight_gates_multi_tag_head(tmp_path, monkeypatch, capsys):
+    repo = _init_committed_git_repo(tmp_path / "repo")
+    monkeypatch.chdir(repo)
+
+    for tag_name in ("non-semver-marker", "v1.0.0-beta.5", "v1.0.0-rc.1", "v1.0.0"):
+        subprocess.run(["git", "tag", tag_name], cwd=repo, check=True, capture_output=True)
+
+    # Highest SemVer tag wins deterministically
+    assert dr.resolve_tag(None) == "v1.0.0"
+
+    # Any tag pointing at HEAD passes Gate 2
+    dr.preflight_gates("v1.0.0-beta.5", dry_run=False, check_clean=True, check_tag=True)
+    dr.preflight_gates("v1.0.0-rc.1", dry_run=False, check_clean=False, check_tag=True)
+    dr.preflight_gates("v1.0.0", dry_run=False, check_clean=False, check_tag=True)
+
+    # Absent tag fails closed in live mode and warns in dry-run mode
+    with pytest.raises(SystemExit) as exc_info:
+        dr.preflight_gates("v9.9.9", dry_run=False, check_clean=False, check_tag=True)
+    assert exc_info.value.code == 1
+    assert "do not include 'v9.9.9'" in capsys.readouterr().err
+
+    dr.preflight_gates("v9.9.9", dry_run=True, check_clean=False, check_tag=True)
+    assert "WARNING:" in capsys.readouterr().out
+
+
+def test_resolve_tag_deterministic_tiebreak_and_prerelease_order(tmp_path, monkeypatch):
+    repo = _init_committed_git_repo(tmp_path / "repo")
+    monkeypatch.chdir(repo)
+
+    for tag_name in ("v1.0.0-dev.9", "v1.0.0-beta.1", "v1.0.0-rc.2"):
+        subprocess.run(["git", "tag", tag_name], cwd=repo, check=True, capture_output=True)
+
+    assert dr.resolve_tag(None) == "v1.0.0-rc.2"
+
+
+def test_preflight_gates_dirty_tree_and_split_flags(tmp_path, monkeypatch, capsys):
+    repo = _init_committed_git_repo(tmp_path / "repo")
+    monkeypatch.chdir(repo)
+
+    # Untagged clean repo passes check_clean=True, check_tag=False
+    dr.preflight_gates("v1.0.0", dry_run=False, check_clean=True, check_tag=False)
+
+    # Untagged clean repo fails check_clean=False, check_tag=True in live mode
+    with pytest.raises(SystemExit) as exc_info:
+        dr.preflight_gates("v1.0.0", dry_run=False, check_clean=False, check_tag=True)
+    assert exc_info.value.code == 1
+    assert "HEAD has no tag" in capsys.readouterr().err
+
+    # Dirty tree aborts check_clean=True in live mode, warns in dry-run
+    (repo / "dirty.txt").write_text("untracked\n", encoding="utf-8")
+    with pytest.raises(SystemExit) as exc_info:
+        dr.preflight_gates("v1.0.0", dry_run=False, check_clean=True, check_tag=False)
+    assert exc_info.value.code == 1
+    assert "Working tree is dirty" in capsys.readouterr().err
+
+    dr.preflight_gates("v1.0.0", dry_run=True, check_clean=True, check_tag=False)
+    assert "WARNING: Working tree is dirty" in capsys.readouterr().out
+
+
+# --- main() execution ordering & --boards / --security-version flow ---
+
+
+def test_main_execution_order_and_consumer_flags_flow(tmp_path, monkeypatch):
+    source = _init_git_repo(tmp_path / "source", f"https://github.com/{SOURCE_SLUG}.git")
+    releases = _init_git_repo(source / "releases", f"https://github.com/{RELEASES_SLUG}.git")
+    key_file = tmp_path / "key.pem"
+    key_file.write_text("dummy", encoding="utf-8")
+
+    monkeypatch.chdir(source)
+    monkeypatch.setattr(dr.subprocess, "run", _block_gh_only())
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "deploy_release.py",
+            "--tag", "v2.1.0",
+            "--local", "--build",
+            "--boards", "ex3-waveshare-nano,esp32dev",
+            "--security-version", "6",
+            "--private-key", str(key_file),
+            "--dry-run",
+        ],
+    )
+
+    events = []
+    monkeypatch.setattr(
+        dr, "preflight_gates",
+        lambda tag, dry_run, check_clean=True, check_tag=True: events.append(
+            ("preflight_gates", check_clean, check_tag)
+        ),
+    )
+    monkeypatch.setattr(
+        dr, "check_prerequisites",
+        lambda private_key, need_pio: events.append(("check_prerequisites", need_pio)),
+    )
+    monkeypatch.setattr(
+        dr, "ensure_tag_on_head",
+        lambda tag, dry_run: events.append(("ensure_tag_on_head", tag)),
+    )
+    monkeypatch.setattr(
+        dr, "build_firmware",
+        lambda dry_run, boards=None: events.append(("build_firmware", boards)),
+    )
+    monkeypatch.setattr(
+        dr, "collect_local_binaries",
+        lambda dry_run, boards=None: events.append(("collect_local_binaries", boards)),
+    )
+    monkeypatch.setattr(
+        dr, "sign_firmware",
+        lambda private_key, dry_run, boards=None: events.append(("sign_firmware", boards)),
+    )
+    monkeypatch.setattr(
+        dr, "generate_hashes",
+        lambda dry_run, boards=None, artifacts_dir=None: events.append(("generate_hashes", boards)),
+    )
+    monkeypatch.setattr(
+        dr, "create_release",
+        lambda tag, dry_run, target_repo=None: events.append(("create_release", tag, target_repo)),
+    )
+    monkeypatch.setattr(
+        dr, "update_manifest",
+        lambda **kw: events.append(("update_manifest", kw["boards"], kw["security_version"])),
+    )
+
+    dr.main()
+
+    expected_boards = ["ex3-waveshare-nano", "esp32dev"]
+    assert events == [
+        ("preflight_gates", True, False),
+        ("check_prerequisites", True),
+        ("ensure_tag_on_head", "v2.1.0"),
+        ("preflight_gates", False, True),
+        ("build_firmware", expected_boards),
+        ("collect_local_binaries", expected_boards),
+        ("sign_firmware", expected_boards),
+        ("generate_hashes", expected_boards),
+        ("create_release", "v2.1.0", RELEASES_SLUG),
+        ("update_manifest", expected_boards, 6),
+    ]
+    assert events[0][0] == "preflight_gates"
+    assert releases.exists()
+
+
+def test_main_auto_detects_boards_and_security_version_from_platformio(tmp_path, monkeypatch):
+    source = _init_git_repo(tmp_path / "source", f"https://github.com/{SOURCE_SLUG}.git")
+    _init_git_repo(source / "releases", f"https://github.com/{RELEASES_SLUG}.git")
+    (source / "platformio.ini").write_text(
+        "[platformio]\n"
+        "default_envs = ex3-waveshare-nano\n"
+        "[env:ex3-waveshare-nano]\n"
+        "build_flags = -DSECURITY_VERSION=9\n",
+        encoding="utf-8",
+    )
+    key_file = tmp_path / "key.pem"
+    key_file.write_text("dummy", encoding="utf-8")
+
+    monkeypatch.chdir(source)
+    monkeypatch.setattr(dr.subprocess, "run", _block_gh_only())
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "deploy_release.py",
+            "--tag", "v2.2.0",
+            "--local",
+            "--private-key", str(key_file),
+            "--dry-run",
+        ],
+    )
+
+    captured = {}
+    monkeypatch.setattr(dr, "preflight_gates", lambda *a, **kw: None)
+    monkeypatch.setattr(dr, "check_prerequisites", lambda *a, **kw: None)
+    monkeypatch.setattr(dr, "ensure_tag_on_head", lambda *a, **kw: None)
+    monkeypatch.setattr(dr, "collect_local_binaries", lambda *a, **kw: None)
+    monkeypatch.setattr(dr, "sign_firmware", lambda *a, **kw: None)
+    monkeypatch.setattr(dr, "generate_hashes", lambda *a, **kw: None)
+    monkeypatch.setattr(dr, "create_release", lambda *a, **kw: None)
+    monkeypatch.setattr(dr, "update_manifest", lambda **kw: captured.update(kw))
+
+    dr.main()
+    assert captured["boards"] == ["ex3-waveshare-nano"]
+    assert captured["security_version"] == 9
+
+
+# --- generate_manifest.py CLI smoke tests ---
+
+
+def test_generate_manifest_cli_single_channel_autodetects_from_platformio(tmp_path, monkeypatch):
+    (tmp_path / "platformio.ini").write_text(
+        "[platformio]\n"
+        "default_envs = ex3-waveshare-nano, custom-dev\n"
+        "[env:base]\n"
+        "build_flags = -DSECURITY_VERSION=3\n",
+        encoding="utf-8",
+    )
+    fw_dir = tmp_path / "fw"
+    expected = _stage_binaries(fw_dir, ["ex3-waveshare-nano", "custom-dev"])
+    out_file = tmp_path / "manifest.json"
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "generate_manifest.py",
+            "--channel", "beta",
+            "--version", "v1.2.0-beta.1",
+            "--firmware-dir", str(fw_dir),
+            "--base-url", "https://github.com/acme/repo/releases/download/v1.2.0-beta.1",
+            "--manifest-url", "https://raw.githubusercontent.com/acme/repo/main/manifest.json",
+            "--output", str(out_file),
+        ],
+    )
+
+    gm.main()
+
+    manifest = json.loads(out_file.read_text(encoding="utf-8"))
+    assert manifest["manifestVersion"] == 1
+    beta = manifest["channels"]["beta"]
+    assert beta["version"] == "v1.2.0-beta.1"
+    assert beta["securityVersion"] == 3
+    assert [a["board"] for a in beta["assets"]] == ["ex3-waveshare-nano", "custom-dev"]
+    for asset in beta["assets"]:
+        size, digest = expected[asset["board"]]
+        assert asset["size"] == size
+        assert asset["sha256"] == digest
+
+
+def test_generate_manifest_cli_multi_channel_autodetects_boards_and_rejects_empty_boards(
+    tmp_path, monkeypatch, capsys
+):
+    (tmp_path / "platformio.ini").write_text(
+        "[platformio]\ndefault_envs = ex3-waveshare-nano\n",
+        encoding="utf-8",
+    )
+    out_file = tmp_path / "manifest.json"
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "generate_manifest.py",
+            "--channels", "stable,dev",
+            "--versions", "v1.0.0,v1.1.0-dev.1",
+            "--security-versions", "2,2",
+            "--base-urls", "https://example.com/v1.0.0,https://example.com/v1.1.0-dev.1",
+            "--manifest-url", "https://example.com/manifest.json",
+            "--output", str(out_file),
+        ],
+    )
+    gm.main()
+    manifest = json.loads(out_file.read_text(encoding="utf-8"))
+    assert manifest["manifestVersion"] == 1
+    assert manifest["channels"]["stable"]["assets"][0]["board"] == "ex3-waveshare-nano"
+    assert manifest["channels"]["dev"]["assets"][0]["board"] == "ex3-waveshare-nano"
+
+    # Explicit empty --boards must still fail closed in both modes
+    for mode_args in (
+        ["--channel", "stable", "--version", "v1.0.0", "--base-url", "https://example.com/v1.0.0", "--boards", ""],
+        [
+            "--channels", "stable",
+            "--versions", "v1.0.0",
+            "--security-versions", "1",
+            "--base-urls", "https://example.com/v1.0.0",
+            "--boards", "",
+        ],
+    ):
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            ["generate_manifest.py", "--manifest-url", "https://example.com/manifest.json", *mode_args],
+        )
+        with pytest.raises(SystemExit) as exc_info:
+            gm.main()
+        assert exc_info.value.code == 1
+        assert "ERROR: --boards must specify at least one board" in capsys.readouterr().err
+

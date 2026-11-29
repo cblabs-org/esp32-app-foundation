@@ -37,9 +37,9 @@ work_orders:
   title: Consumer-ready deploy_release.py, generate_manifest.py, and hermetic pytest
     suite
   complexity: architect
-  status: PENDING
-  attempts: 0
-  commit_sha: null
+  status: COMPLETED
+  attempts: 3
+  commit_sha: 8aca45c835feed74fe3889e9e76812b8a7cb804f
 - id: WO-335.2
   slug: wo2-hardware-ota-test-suite
   title: Align hardware OTA test suite and validate on esp32s3nano

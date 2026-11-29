@@ -5,7 +5,7 @@ pr_id: PR-335
 title: Consumer-ready deploy_release.py, generate_manifest.py, and hermetic pytest
   suite
 complexity: architect
-status: PENDING
+status: COMPLETED
 allowed_files:
 - scripts/deploy_release.py
 - scripts/generate_manifest.py
@@ -28,7 +28,22 @@ verification_command: python3 scripts/check_newlib_printf.py && pytest scripts/t
 max_attempts: 5
 max_structural_failures: 2
 spec_hash: a15059df434036e059fad5e3aaaf2cb593610a9717e9a3cab0f093110381bbcd
-completion: null
+completion:
+  status: COMPLETED
+  attempt_num: 3
+  receipt_id: rcpt_9f574185eabd
+  commit_sha: 8aca45c835feed74fe3889e9e76812b8a7cb804f
+  files_modified:
+  - scripts/deploy_release.py
+  - scripts/generate_manifest.py
+  - scripts/tests/test_deploy_release.py
+  verification_summary: 'python3 scripts/check_newlib_printf.py && pytest scripts/tests/
+    && python3 scripts/doc_lint.py && python3 scripts/check_doc_cpp_samples.py &&
+    python3 scripts/run_web_tests.py: [web-tests] All web tests passed (103 passed)'
+  out_of_scope_findings: []
+  escalation_request: null
+  decisions_made: []
+  dead_ends: []
 ---
 
 # WO-335.1 — Consumer-ready deploy_release.py, generate_manifest.py, and hermetic pytest suite
