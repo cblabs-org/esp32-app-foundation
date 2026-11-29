@@ -144,6 +144,14 @@ executes the following pipeline:
 | No update available | 2 (manifest + manifest signature) |
 | Update available | 4 (manifest + manifest sig + firmware + firmware sig) |
 
+### 3.2.1 Two-Step Check → Confirm → Install Flow
+
+For interactive updates (Web Portal and MCP), the framework supports a non-flashing check before downloading or flashing:
+
+1. **Check (`checkForUpdate()`):** Fetches and verifies `manifest.json` + `manifest.json.sig`, checks anti-rollback `securityVersion`, compares SemVer (plus implicit channel changes), and verifies a `BOARD_ID` asset exists. If an update is available, it populates `AvailableUpdateInfo` (`version`, `channel`, `securityVersion`, `size`, `releaseNotesUrl`) and returns to `OTAState::Idle` without starting a download or flash.
+2. **Inspect:** Callers read `hasUpdateAvailable()` / `getAvailableUpdateInfo()`, `GET /api/ota`, `POST /api/ota` (`{"action": "status"}`), or MCP `ota_get_status` (`update_available`, `available_version`, `available_channel`, `available_security_version`, `available_size`, `available_release_notes_url`).
+3. **Confirm Install:** The portal renders `#ota-available-panel` with version, release notes link (when configured), channel, security version, size, and **Confirm Install**, which dispatches `POST /api/ota` (`{"action": "install"}`) to run `performUpdate()`. Direct one-step updates (`checkGithub` and `ota_trigger_update`) remain supported.
+
 ### 3.3 Post-Reboot Self-Test
 
 After reboot, the new firmware enters **pending verification** state. The
@@ -160,6 +168,26 @@ After reboot, the new firmware enters **pending verification** state. The
 
 If any step crashes or hangs before `markAppValid()`, the ESP-IDF bootloader
 automatically reverts to the previous firmware partition on reboot.
+
+### 3.4 Consumer Scheduling, Deferral Veto & Error Recovery
+
+Downstream applications can customize automatic OTA scheduling and defer automatic updates while critical operations (for example, active BLE transfers or audio/motor cycles) are in progress:
+
+- **Runtime Deferral Veto (`setDeferralCheck`):** Registers a GRAVE-05 raw function pointer + opaque context (`bool (*)(void* ctx)`, no `std::function`):
+  ```cpp
+  // no-compile: illustrative consumer setup snippet
+  otaManager.setDefaultAutoCheck(false);
+  otaManager.setDefaultCheckOnBoot(false);
+  otaManager.setDeferralCheck([](void* ctx) -> bool {
+      auto* appState = static_cast<MyAppState*>(ctx);
+      return appState->isBusy(); // true = defer automatic boot/daily OTA
+  }, &myAppState);
+  ```
+  - Consulted in `tick()` before automatic boot and daily scheduled checks, and again inside `performUpdateTask()` immediately before starting download/flash on automatic tasks.
+  - When the callback returns `true`, automatic checks defer cleanly in `OTAState::Idle` without setting `OTAState::Error` or recording a failure.
+  - **Manual Bypass:** Explicit user/agent actions (`checkForUpdate()`, `performUpdate()`, `POST /api/ota/check`, `POST /api/ota` `install`/`checkGithub`, `handleSignedUpload()`, `ota_check_now`, `ota_trigger_update`) bypass the deferral callback.
+- **Boot-Default Setters (`setDefaultAutoCheck`, `setDefaultCheckOnBoot`):** Set the consumer's factory defaults for `autoCheck` and `checkOnBoot` before `ConfigManager::beginAll()`. Honored by `applyDefaults()`, `resetConfig()`, schema v5→v6 migration, and `applyConfig()` when keys are absent, while explicit persisted JSON keys continue to take precedence.
+- **Scheduled-Check Error Recovery:** `tick()` permits automatic boot and daily checks from both `OTAState::Idle` and `OTAState::Error`, clearing `_lastOtaError` when a scheduled check fires so a transient network or download failure never permanently wedges future daily checks.
 
 ---
 
@@ -592,24 +620,38 @@ the locally-held private key before publishing the release.
 
 ---
 
-## 12. REST API Reference
+## 12. REST API & MCP Tool Reference
 
 | Method | Route | Body | Description |
 |--------|-------|------|-------------|
-| `GET` | `/api/ota` | — | Health check: `{ "status": "ready" }` (includes `release_notes_url` when `otaReleaseNotesUrl` is set) |
-| `POST` | `/api/ota` | `{ "action": "checkGithub" }` | Check for update + perform if available |
-| `POST` | `/api/ota` | `{ "action": "status" }` | Returns state, version, channel, boardId, autoCheck, checkOnBoot, updatesEnabled, checkHour, dram/stack info, progress, `release_notes_url` (when configured), and `lastError` |
+| `GET` | `/api/ota` | — | Health check: `{ "status": "ready" }`, `update_available`, `available_*` metadata (when available), and `release_notes_url` (when `otaReleaseNotesUrl` is set) |
+| `POST` | `/api/ota/check` | — | Non-flashing manifest check; returns `update_available`, `available_version`, `channel`, `security_version`, `size`, `release_notes_url` (HTTP 409 if busy, HTTP 500 on fetch/verify error) |
+| `POST` | `/api/ota` | `{ "action": "check" }` | Alias for `POST /api/ota/check` |
+| `POST` | `/api/ota` | `{ "action": "install" }` | Start download + verify + flash (`performUpdate()`) after interactive check confirmation |
+| `POST` | `/api/ota` | `{ "action": "checkGithub" }` | Legacy/one-step check + perform update if available |
+| `POST` | `/api/ota` | `{ "action": "status" }` | Returns state, version, channel, boardId, autoCheck, checkOnBoot, updatesEnabled, checkHour, dram/stack info, progress, `update_available` + `available_*`, `release_notes_url` (when configured), and `lastError` |
 | `POST` | `/api/ota` | `{ "action": "setChannel", "channel": "<ch>" }` | Change update channel (`stable`, `beta`, `rc`, `dev`; HTTP 400 otherwise) |
 | `POST` | `/api/ota` | `{ "action": "rollback", "confirm": "ROLLBACK" }` | Rollback to previous firmware |
 | `POST` | `/api/ota` | `{ "action": "markValid" }` | Bless the running firmware |
 
+### MCP Tools (`IMCPContributor`)
+
+- **`ota_get_status`** (read-only): Returns `state`, `version`, `channel`, `last_check_ms`, `auto_check`, `check_on_boot`, `updates_enabled`, `update_available`, `available_*` fields when available, and `last_error`.
+- **`ota_check_now`** (mutating): Runs `checkForUpdate()` synchronously without flashing and returns `update_available`, `latest_version`, `channel`, `security_version`, `size`, and `release_notes_url`.
+- **`ota_trigger_update`** (mutating): Clears transient `Error` state and starts the full `performUpdate()` download/flash pipeline.
+
 ### Examples
 
-**Check for updates:**
+**Check for updates (two-step non-flashing):**
+```bash
+curl -X POST http://<device-ip>/api/ota/check
+```
+
+**Confirm and install available update:**
 ```bash
 curl -X POST http://<device-ip>/api/ota \
   -H "Content-Type: application/json" \
-  -d '{"action": "checkGithub"}'
+  -d '{"action": "install"}'
 ```
 
 **Query status:**
@@ -660,8 +702,11 @@ struct OTAProgressEvent {
 
 Events are published:
 - At each major pipeline step (checking, downloading, verifying, complete, error)
-- On every progress callback from the download engine (per-chunk)
+- From a fixed publisher-side ring buffer (`_progressRing`, 8 slots for non-terminal events, plus a separate 2-slot `_terminalProgressRing` reserved exclusively for `complete == true` events so rapid progress bursts can never overwrite a queued terminal payload before asynchronous `esp_event` delivery)
+- With non-terminal progress throttling: non-terminal `ota.progress` events publish when progress changes by **≥ 2%** (`0.02f`) **or** **≥ 250 ms** have elapsed since the previous publish; initial `0%` events, status string transitions, and terminal `complete == true` events always publish immediately without throttling
 - With `complete=true` on both success and failure
+
+> **Subscriber Lifetime Note:** Payloads passed into `EventCallback` are only valid for the duration of the callback invocation. Subscribers that defer work to `tick()` or another task must copy the fields before returning (see [Event Bus §2](event-bus.md#2-payload-lifetime-rule)).
 
 ---
 

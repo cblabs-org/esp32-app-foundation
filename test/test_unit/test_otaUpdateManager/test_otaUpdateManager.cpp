@@ -17,13 +17,20 @@
 #include "Application.hpp"
 
 #include "OTAUpdateManager.hpp"
+#include "MCPToolRegistry.hpp"
 #include "interfaces/IPreconditionRegistry.hpp"
 #include "../test_helpers/MockTabRegistry.hpp"
 #include <ArduinoJson.h>
+#include <HTTPClient.h>
 #include <Preferences.h>
 #include <esp_ota_ops.h>
+#include <atomic>
+#include <cstdio>
 #include <cstring>
+#include <ctime>
+#include <set>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "WebServer.hpp"
@@ -35,11 +42,19 @@ protected:
     void SetUp() override {
         Preferences::resetMockStorage();
         _mockOtaOpsState() = MockOtaOpsState{};
+        HTTPClient::resetMocks();
+        setMockMillis(0);
+        std::remove("test/tmp/mod/ota.json");
+        std::remove("test/tmp/config_manifest.json");
     }
 
     void TearDown() override {
         Preferences::resetMockStorage();
         _mockOtaOpsState() = MockOtaOpsState{};
+        HTTPClient::resetMocks();
+        setMockMillis(0);
+        std::remove("test/tmp/mod/ota.json");
+        std::remove("test/tmp/config_manifest.json");
     }
 };
 
@@ -665,6 +680,781 @@ TEST_F(OtaUpdateManagerTest, ApiOta_ReleaseNotesUrl_OmittedWhenNullAndPresentWhe
         ASSERT_EQ(deserializeJson(statusDoc, std::get<2>(statusRes.sentResponses[0])), DeserializationError::Ok);
         EXPECT_STREQ(statusDoc["release_notes_url"] | "", "https://example.com/releases/tag/{version}");
     }
+}
+
+// ---------------------------------------------------------------------------
+// PR-333 Tests: #227 ring buffer & throttling, thread safety, two-step check,
+//               and #226 Part 2 deferral veto, defaults, error recovery
+// ---------------------------------------------------------------------------
+
+namespace {
+
+std::string buildTestManifestJson(const char* version,
+                                  uint32_t securityVersion = 1,
+                                  uint32_t assetSize = 654321,
+                                  const char* board = BOARD_ID,
+                                  const char* channel = "stable",
+                                  const char* manifestUrl = "https://example.com/manifest.json") {
+    JsonDocument doc;
+    doc["manifestVersion"] = 1;
+    doc["manifestUrl"] = manifestUrl;
+    JsonObject chObj = doc["channels"][channel].to<JsonObject>();
+    chObj["version"] = version;
+    chObj["securityVersion"] = securityVersion;
+    JsonArray assets = chObj["assets"].to<JsonArray>();
+    JsonObject asset = assets.add<JsonObject>();
+    asset["board"] = board;
+    asset["firmwareUrl"] = "https://example.com/firmware.bin";
+    asset["signatureUrl"] = "https://example.com/firmware.bin.sig";
+    asset["size"] = assetSize;
+    asset["sha256"] = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    std::string out;
+    serializeJson(doc, out);
+    return out;
+}
+
+void enqueueSignedManifest(const std::string& manifestJson,
+                           const std::string& manifestUrl = "https://example.com/manifest.json") {
+    HTTPClient::enqueueMockResponse(manifestUrl, {200, manifestJson, "", -1, true});
+    HTTPClient::enqueueMockResponse(manifestUrl + ".sig", {200, std::string(256, '\xAA'), "", -1, true});
+}
+
+} // namespace
+
+TEST_F(OtaUpdateManagerTest, ProgressRingBuffer_PreservesEightNonTerminalAndTerminalSlots) {
+    Application app;
+    FrameworkConfig cfg;
+    cfg.otaPublicKey = kTestPemKey;
+    ASSERT_TRUE(app.begin(cfg));
+    manager.begin(app);
+
+    std::vector<const OTAProgressEvent*> receivedPtrs;
+    app.getEventBus().subscribe(ApplicationEvents::OTA_PROGRESS,
+        [](const char* /*topic*/, const void* payload, void* ctx) {
+            auto* ptrs = static_cast<std::vector<const OTAProgressEvent*>*>(ctx);
+            ptrs->push_back(static_cast<const OTAProgressEvent*>(payload));
+        }, &receivedPtrs);
+
+    // 4194304 = 64 * 65536; 131072-byte chunks advance by 2/64 = 0.03125 (>= 0.02 threshold).
+    constexpr size_t kTotalBytes = 64u * 65536u;
+    constexpr size_t kChunkBytes = 2u * 65536u;
+    MockOtaHttpRequest req("/api/ota/upload", HTTP_POST, "", kTotalBytes);
+
+    // First upload intentionally omits .sig so finalisation transitions to OTAState::Error
+    // with a terminal (complete=true, success=false) event, allowing a retry upload next.
+    std::vector<uint8_t> chunk(kChunkBytes, 0x55);
+    for (int i = 0; i < 10; ++i) {
+        chunk[0] = (i == 0) ? 0xE9 : 0x55;
+        EXPECT_EQ(manager.handleSignedUpload(&req, String("firmware.bin"),
+                                             static_cast<uint64_t>(i) * kChunkBytes,
+                                             chunk.data(), chunk.size(), i == 9),
+                  ESP_OK);
+    }
+
+    // 1 initial 0% event + 10 chunk events = 11 non-terminal publishes
+    ASSERT_EQ(receivedPtrs.size(), 11u);
+    std::set<const OTAProgressEvent*> lastEightRingPtrs;
+    float prevProgress = -1.0f;
+    for (size_t i = 3; i < 11; ++i) {
+        lastEightRingPtrs.insert(receivedPtrs[i]);
+        EXPECT_FALSE(receivedPtrs[i]->complete);
+        EXPECT_GT(receivedPtrs[i]->progress, prevProgress);
+        prevProgress = receivedPtrs[i]->progress;
+    }
+    EXPECT_EQ(lastEightRingPtrs.size(), 8u);
+
+    PsychicResponse resp;
+    EXPECT_EQ(manager.finaliseSignedUpload(&resp), ESP_FAIL);
+    ASSERT_EQ(resp.sentResponses.size(), 1u);
+    EXPECT_EQ(std::get<0>(resp.sentResponses[0]), 400);
+    ASSERT_EQ(manager.getState(), OTAState::Error);
+
+    ASSERT_EQ(receivedPtrs.size(), 12u);
+    const OTAProgressEvent* terminalPtr = receivedPtrs.back();
+    EXPECT_TRUE(terminalPtr->complete);
+    EXPECT_FALSE(terminalPtr->success);
+    EXPECT_FLOAT_EQ(terminalPtr->progress, 0.0f);
+    EXPECT_EQ(lastEightRingPtrs.count(terminalPtr), 0u);
+
+    // Start a retry upload (now with .sig) and wrap the 8-slot non-terminal ring buffer completely.
+    // The reserved terminal slot pointer must remain uncorrupted.
+    uint8_t sig[256];
+    std::memset(sig, 0xCC, sizeof(sig));
+    EXPECT_EQ(manager.handleSignedUpload(&req, String("firmware.sig"), 0, sig, sizeof(sig), true), ESP_OK);
+    for (int i = 0; i < 10; ++i) {
+        chunk[0] = (i == 0) ? 0xE9 : 0x55;
+        EXPECT_EQ(manager.handleSignedUpload(&req, String("firmware.bin"),
+                                             static_cast<uint64_t>(i) * kChunkBytes,
+                                             chunk.data(), chunk.size(), i == 9),
+                  ESP_OK);
+    }
+    ASSERT_EQ(receivedPtrs.size(), 23u);
+    EXPECT_TRUE(terminalPtr->complete);
+    EXPECT_FALSE(terminalPtr->success);
+    EXPECT_FLOAT_EQ(terminalPtr->progress, 0.0f);
+
+    PsychicResponse resp2;
+    EXPECT_EQ(manager.finaliseSignedUpload(&resp2), ESP_OK);
+    ASSERT_EQ(resp2.sentResponses.size(), 1u);
+    EXPECT_EQ(std::get<0>(resp2.sentResponses[0]), 200);
+    ASSERT_EQ(receivedPtrs.size(), 24u);
+    EXPECT_TRUE(receivedPtrs.back()->complete);
+    EXPECT_TRUE(receivedPtrs.back()->success);
+    EXPECT_FLOAT_EQ(receivedPtrs.back()->progress, 1.0f);
+}
+
+TEST_F(OtaUpdateManagerTest, ProgressThrottling_SuppressesSmallFastDeltasAndPublishesThresholds) {
+    Application app;
+    FrameworkConfig cfg;
+    cfg.otaPublicKey = kTestPemKey;
+    ASSERT_TRUE(app.begin(cfg));
+    manager.begin(app);
+
+    std::vector<RecordedProgress> events;
+    app.getEventBus().subscribe(ApplicationEvents::OTA_PROGRESS,
+        [](const char* /*topic*/, const void* payload, void* ctx) {
+            auto* list = static_cast<std::vector<RecordedProgress>*>(ctx);
+            const auto* ev = static_cast<const OTAProgressEvent*>(payload);
+            list->push_back({ev->progress, ev->status ? ev->status : "", ev->complete, ev->success});
+        }, &events);
+
+    // 16777216 = 256 * 65536, so each 64 KB chunk is 1/256 = 0.00390625 (< 2% threshold).
+    constexpr size_t kTotalBytes = 256u * 65536u;
+    MockOtaHttpRequest req("/api/ota/upload", HTTP_POST, "", kTotalBytes);
+
+    // First cycle omits .sig so finalisation ends in OTAState::Error (allowing req2 retry)
+    std::vector<uint8_t> oneChunk(65536u, 0x44);
+    setMockMillis(1000);
+
+    // Chunk 0 (t=1000): initial 0% publishes (1); chunk progress 1/256 (<2%, dt=0) is suppressed.
+    oneChunk[0] = 0xE9;
+    EXPECT_EQ(manager.handleSignedUpload(&req, String("firmware.bin"), 0, oneChunk.data(), oneChunk.size(), false), ESP_OK);
+    ASSERT_EQ(events.size(), 1u);
+    EXPECT_FLOAT_EQ(events[0].progress, 0.0f);
+    EXPECT_FALSE(events[0].complete);
+
+    // Chunk 1 (t=1249, dt=249 ms < 250 ms, p=2/256=0.0078125 < 2%): suppressed.
+    oneChunk[0] = 0x44;
+    setMockMillis(1249);
+    EXPECT_EQ(manager.handleSignedUpload(&req, String("firmware.bin"), 65536u, oneChunk.data(), oneChunk.size(), false), ESP_OK);
+    EXPECT_EQ(events.size(), 1u);
+
+    // Chunk 2 (t=1250, dt=250 ms >= 250 ms, p=3/256=0.01171875 < 2%): publishes via time threshold.
+    setMockMillis(1250);
+    EXPECT_EQ(manager.handleSignedUpload(&req, String("firmware.bin"), 2u * 65536u, oneChunk.data(), oneChunk.size(), false), ESP_OK);
+    ASSERT_EQ(events.size(), 2u);
+    EXPECT_NEAR(events[1].progress, 3.0f / 256.0f, 1e-5f);
+    EXPECT_FALSE(events[1].complete);
+
+    // Chunk 3 (t=1250, dt=0, dp=1/256 < 2%): suppressed.
+    EXPECT_EQ(manager.handleSignedUpload(&req, String("firmware.bin"), 3u * 65536u, oneChunk.data(), oneChunk.size(), false), ESP_OK);
+    EXPECT_EQ(events.size(), 2u);
+
+    // Chunk 4 (6 * 64 KB at t=1250, dt=0, dp=7/256=0.02734375 >= 2%): publishes via delta threshold.
+    std::vector<uint8_t> sixChunks(6u * 65536u, 0x44);
+    EXPECT_EQ(manager.handleSignedUpload(&req, String("firmware.bin"), 4u * 65536u, sixChunks.data(), sixChunks.size(), true), ESP_OK);
+    ASSERT_EQ(events.size(), 3u);
+    EXPECT_NEAR(events[2].progress, 10.0f / 256.0f, 1e-5f);
+    EXPECT_FALSE(events[2].complete);
+
+    // Terminal event at t=1250 (dt=0) always publishes.
+    PsychicResponse resp;
+    EXPECT_EQ(manager.finaliseSignedUpload(&resp), ESP_FAIL);
+    ASSERT_EQ(events.size(), 4u);
+    EXPECT_TRUE(events[3].complete);
+    EXPECT_FALSE(events[3].success);
+
+    // Terminal publish resets _hasPublishedProgress so the next cycle's initial 0% publishes at dt=0.
+    uint8_t sig[256];
+    std::memset(sig, 0xDD, sizeof(sig));
+    MockOtaHttpRequest req2("/api/ota/upload", HTTP_POST, "", kTotalBytes);
+    EXPECT_EQ(manager.handleSignedUpload(&req2, String("firmware.sig"), 0, sig, sizeof(sig), true), ESP_OK);
+    oneChunk[0] = 0xE9;
+    EXPECT_EQ(manager.handleSignedUpload(&req2, String("firmware.bin"), 0, oneChunk.data(), oneChunk.size(), true), ESP_OK);
+    ASSERT_EQ(events.size(), 5u);
+    EXPECT_FLOAT_EQ(events[4].progress, 0.0f);
+    EXPECT_FALSE(events[4].complete);
+
+    PsychicResponse resp2;
+    EXPECT_EQ(manager.finaliseSignedUpload(&resp2), ESP_OK);
+    ASSERT_EQ(events.size(), 6u);
+    EXPECT_TRUE(events[5].complete);
+    EXPECT_TRUE(events[5].success);
+    EXPECT_FLOAT_EQ(events[5].progress, 1.0f);
+}
+
+TEST_F(OtaUpdateManagerTest, Concurrency_ThreadSafeStateAndStatusReadsDuringUpload) {
+    Application app;
+    FrameworkConfig cfg;
+    cfg.otaPublicKey = kTestPemKey;
+    ASSERT_TRUE(app.begin(cfg));
+    manager.begin(app);
+
+    PsychicHttpServer server(80);
+    manager.registerRoutes(server);
+    const auto* getRoute = findRoute(server, "/api/ota", HTTP_GET);
+    const auto* postRoute = findRoute(server, "/api/ota", HTTP_POST);
+    ASSERT_NE(getRoute, nullptr);
+    ASSERT_NE(postRoute, nullptr);
+
+    MCPToolRegistry mcpRegistry;
+    manager.registerMCPTools(mcpRegistry);
+    const MCPToolEntry* statusTool = mcpRegistry.findTool("ota_get_status");
+    ASSERT_NE(statusTool, nullptr);
+
+    // Put OTAUpdateManager into Checking state via performUpdate() so concurrent
+    // handleSignedUpload() conflict checks must reject cleanly with HTTP 409.
+    manager.performUpdate();
+    ASSERT_EQ(manager.getState(), OTAState::Checking);
+
+    std::atomic<bool> ok{true};
+    constexpr int kIterations = 120;
+
+    std::thread tState([&]() {
+        for (int i = 0; i < kIterations; ++i) {
+            OTAState st = manager.getState();
+            const char* err = manager.getLastOtaError();
+            (void)err;
+            (void)manager.hasUpdateAvailable();
+            AvailableUpdateInfo avail{};
+            (void)manager.getAvailableUpdateInfo(avail);
+            if (st != OTAState::Checking) {
+                ok.store(false);
+            }
+        }
+    });
+
+    std::thread tGetApi([&]() {
+        for (int i = 0; i < kIterations; ++i) {
+            MockOtaHttpRequest req("/api/ota", HTTP_GET);
+            PsychicResponse res;
+            if (getRoute->handler(&req, &res) != ESP_OK || res.sentResponses.size() != 1u) {
+                ok.store(false);
+                continue;
+            }
+            JsonDocument doc;
+            if (deserializeJson(doc, std::get<2>(res.sentResponses[0])) != DeserializationError::Ok ||
+                std::string(doc["status"] | "") != "ready") {
+                ok.store(false);
+            }
+        }
+    });
+
+    std::thread tPostStatus([&]() {
+        for (int i = 0; i < kIterations; ++i) {
+            MockOtaHttpRequest req("/api/ota", HTTP_POST, "{\"action\":\"status\"}");
+            PsychicResponse res;
+            if (postRoute->handler(&req, &res) != ESP_OK || res.sentResponses.size() != 1u) {
+                ok.store(false);
+                continue;
+            }
+            JsonDocument doc;
+            if (deserializeJson(doc, std::get<2>(res.sentResponses[0])) != DeserializationError::Ok ||
+                std::string(doc["state"] | "") != "checking") {
+                ok.store(false);
+            }
+        }
+    });
+
+    std::thread tMcpAndConflict([&]() {
+        for (int i = 0; i < kIterations; ++i) {
+            JsonDocument pDoc, rDoc;
+            JsonObject pObj = pDoc.to<JsonObject>();
+            JsonObject rObj = rDoc.to<JsonObject>();
+            statusTool->handler(statusTool->context, pObj, rObj);
+            if (std::string(rObj["state"] | "") != "Checking") {
+                ok.store(false);
+            }
+
+            MockOtaHttpRequest conflictReq("/api/ota/upload", HTTP_POST, "", 64);
+            uint8_t bad[16] = {0xE9, 0x01};
+            manager.handleSignedUpload(&conflictReq, String("other.bin"), 0, bad, sizeof(bad), true);
+            PsychicResponse conflictRes;
+            if (manager.finaliseSignedUpload(&conflictRes) != ESP_OK ||
+                conflictRes.sentResponses.size() != 1u ||
+                std::get<0>(conflictRes.sentResponses[0]) != 409) {
+                ok.store(false);
+            }
+        }
+    });
+
+    tState.join();
+    tGetApi.join();
+    tPostStatus.join();
+    tMcpAndConflict.join();
+
+    EXPECT_TRUE(ok.load());
+    EXPECT_EQ(manager.getState(), OTAState::Checking);
+}
+
+TEST_F(OtaUpdateManagerTest, TwoStepCheck_UpToDate_Available_And_AntiRollback) {
+    Application app;
+    FrameworkConfig cfg;
+    cfg.otaManifestUrl = "https://example.com/manifest.json";
+    cfg.otaPublicKey = kTestPemKey;
+    cfg.otaReleaseNotesUrl = "https://example.com/releases/tag/{version}";
+    ASSERT_TRUE(app.begin(cfg));
+    manager.begin(app);
+
+    // 1. Up-to-date manifest (0.0.0 matches native 0.0.0-native)
+    enqueueSignedManifest(buildTestManifestJson("v0.0.0", 1, 500000));
+    EXPECT_FALSE(manager.checkForUpdate());
+    EXPECT_FALSE(manager.hasUpdateAvailable());
+    EXPECT_EQ(manager.getState(), OTAState::Idle);
+    EXPECT_EQ(manager.getLastOtaError(), nullptr);
+
+    // 2. Newer manifest -> checkForUpdate() returns true, stays Idle, populates metadata
+    enqueueSignedManifest(buildTestManifestJson("v1.2.0", 2, 654321));
+    EXPECT_TRUE(manager.checkForUpdate());
+    EXPECT_EQ(manager.getState(), OTAState::Idle);
+    EXPECT_TRUE(manager.hasUpdateAvailable());
+    EXPECT_EQ(manager.getLastOtaError(), nullptr);
+
+    AvailableUpdateInfo info{};
+    EXPECT_TRUE(manager.getAvailableUpdateInfo(info));
+    EXPECT_TRUE(info.updateAvailable);
+    EXPECT_STREQ(info.version, "v1.2.0");
+    EXPECT_STREQ(info.channel, "stable");
+    EXPECT_EQ(info.securityVersion, 2u);
+    EXPECT_EQ(info.size, 654321u);
+    EXPECT_STREQ(info.releaseNotesUrl, "https://example.com/releases/tag/v1.2.0");
+
+    // 3. Anti-rollback rejection (manifest securityVersion < stored NVS securityVersion)
+    Preferences prefs;
+    ASSERT_TRUE(prefs.begin("ota_security", false));
+    prefs.putUInt("sec_ver", 5u);
+    prefs.end();
+
+    enqueueSignedManifest(buildTestManifestJson("v1.3.0", 2, 700000));
+    EXPECT_FALSE(manager.checkForUpdate());
+    EXPECT_FALSE(manager.hasUpdateAvailable());
+    EXPECT_EQ(manager.getState(), OTAState::Error);
+    EXPECT_STREQ(manager.getLastOtaError(), "Security version rollback rejected");
+}
+
+TEST_F(OtaUpdateManagerTest, TwoStepCheck_RestAndMcpEndpointsExposeMetadataAndInstall) {
+    Application app;
+    FrameworkConfig cfg;
+    cfg.otaManifestUrl = "https://example.com/manifest.json";
+    cfg.otaPublicKey = kTestPemKey;
+    cfg.otaReleaseNotesUrl = "https://example.com/releases/tag/{version}";
+    ASSERT_TRUE(app.begin(cfg));
+    manager.begin(app);
+
+    PsychicHttpServer server(80);
+    manager.registerRoutes(server);
+    const auto* getRoute = findRoute(server, "/api/ota", HTTP_GET);
+    const auto* checkRoute = findRoute(server, "/api/ota/check", HTTP_POST);
+    const auto* postRoute = findRoute(server, "/api/ota", HTTP_POST);
+    ASSERT_NE(getRoute, nullptr);
+    ASSERT_NE(checkRoute, nullptr);
+    ASSERT_NE(postRoute, nullptr);
+
+    MCPToolRegistry mcpRegistry;
+    manager.registerMCPTools(mcpRegistry);
+    const MCPToolEntry* statusTool = mcpRegistry.findTool("ota_get_status");
+    const MCPToolEntry* checkTool = mcpRegistry.findTool("ota_check_now");
+    ASSERT_NE(statusTool, nullptr);
+    ASSERT_NE(checkTool, nullptr);
+
+    // 1. POST /api/ota/check discovers v1.2.0 without starting install
+    enqueueSignedManifest(buildTestManifestJson("v1.2.0", 2, 654321));
+    {
+        MockOtaHttpRequest req("/api/ota/check", HTTP_POST);
+        PsychicResponse res;
+        EXPECT_EQ(checkRoute->handler(&req, &res), ESP_OK);
+        ASSERT_EQ(res.sentResponses.size(), 1u);
+        EXPECT_EQ(std::get<0>(res.sentResponses[0]), 200);
+        JsonDocument doc;
+        ASSERT_EQ(deserializeJson(doc, std::get<2>(res.sentResponses[0])), DeserializationError::Ok);
+        EXPECT_STREQ(doc["status"] | "", "ok");
+        EXPECT_TRUE(doc["update_available"].as<bool>());
+        EXPECT_STREQ(doc["available_version"] | "", "v1.2.0");
+        EXPECT_STREQ(doc["channel"] | "", "stable");
+        EXPECT_EQ(doc["security_version"].as<uint32_t>(), 2u);
+        EXPECT_EQ(doc["size"].as<uint32_t>(), 654321u);
+        EXPECT_STREQ(doc["release_notes_url"] | "", "https://example.com/releases/tag/v1.2.0");
+        EXPECT_EQ(manager.getState(), OTAState::Idle);
+    }
+
+    // 2. GET /api/ota exposes available_* fields
+    {
+        MockOtaHttpRequest req("/api/ota", HTTP_GET);
+        PsychicResponse res;
+        EXPECT_EQ(getRoute->handler(&req, &res), ESP_OK);
+        JsonDocument doc;
+        ASSERT_EQ(deserializeJson(doc, std::get<2>(res.sentResponses[0])), DeserializationError::Ok);
+        EXPECT_TRUE(doc["update_available"].as<bool>());
+        EXPECT_STREQ(doc["available_version"] | "", "v1.2.0");
+        EXPECT_STREQ(doc["available_channel"] | "", "stable");
+        EXPECT_EQ(doc["available_security_version"].as<uint32_t>(), 2u);
+        EXPECT_EQ(doc["available_size"].as<uint32_t>(), 654321u);
+        EXPECT_STREQ(doc["available_release_notes_url"] | "", "https://example.com/releases/tag/v1.2.0");
+    }
+
+    // 3. POST /api/ota {action:"status"} exposes available_* fields
+    {
+        MockOtaHttpRequest req("/api/ota", HTTP_POST, "{\"action\":\"status\"}");
+        PsychicResponse res;
+        EXPECT_EQ(postRoute->handler(&req, &res), ESP_OK);
+        JsonDocument doc;
+        ASSERT_EQ(deserializeJson(doc, std::get<2>(res.sentResponses[0])), DeserializationError::Ok);
+        EXPECT_STREQ(doc["state"] | "", "idle");
+        EXPECT_TRUE(doc["update_available"].as<bool>());
+        EXPECT_STREQ(doc["available_version"] | "", "v1.2.0");
+        EXPECT_STREQ(doc["available_channel"] | "", "stable");
+        EXPECT_EQ(doc["available_security_version"].as<uint32_t>(), 2u);
+        EXPECT_EQ(doc["available_size"].as<uint32_t>(), 654321u);
+        EXPECT_STREQ(doc["available_release_notes_url"] | "", "https://example.com/releases/tag/v1.2.0");
+    }
+
+    // 4. MCP ota_get_status exposes available_* fields
+    {
+        JsonDocument pDoc, rDoc;
+        JsonObject pObj = pDoc.to<JsonObject>();
+        JsonObject rObj = rDoc.to<JsonObject>();
+        statusTool->handler(statusTool->context, pObj, rObj);
+        EXPECT_TRUE(rObj["update_available"].as<bool>());
+        EXPECT_STREQ(rObj["available_version"] | "", "v1.2.0");
+        EXPECT_STREQ(rObj["available_channel"] | "", "stable");
+        EXPECT_EQ(rObj["available_security_version"].as<uint32_t>(), 2u);
+        EXPECT_EQ(rObj["available_size"].as<uint32_t>(), 654321u);
+        EXPECT_STREQ(rObj["available_release_notes_url"] | "", "https://example.com/releases/tag/v1.2.0");
+    }
+
+    // 5. MCP ota_check_now executes non-flashing check and returns metadata
+    enqueueSignedManifest(buildTestManifestJson("v1.4.0", 3, 777777));
+    {
+        JsonDocument pDoc, rDoc;
+        JsonObject pObj = pDoc.to<JsonObject>();
+        JsonObject rObj = rDoc.to<JsonObject>();
+        checkTool->handler(checkTool->context, pObj, rObj);
+        EXPECT_TRUE(rObj["update_available"].as<bool>());
+        EXPECT_STREQ(rObj["latest_version"] | "", "v1.4.0");
+        EXPECT_STREQ(rObj["channel"] | "", "stable");
+        EXPECT_EQ(rObj["security_version"].as<uint32_t>(), 3u);
+        EXPECT_EQ(rObj["size"].as<uint32_t>(), 777777u);
+        EXPECT_STREQ(rObj["release_notes_url"] | "", "https://example.com/releases/tag/v1.4.0");
+        EXPECT_EQ(manager.getState(), OTAState::Idle);
+    }
+
+    // 6. POST /api/ota {action:"check"} handles up-to-date response cleanly
+    enqueueSignedManifest(buildTestManifestJson("v0.0.0", 1, 500000));
+    {
+        MockOtaHttpRequest req("/api/ota", HTTP_POST, "{\"action\":\"check\"}");
+        PsychicResponse res;
+        EXPECT_EQ(postRoute->handler(&req, &res), ESP_OK);
+        ASSERT_EQ(res.sentResponses.size(), 1u);
+        EXPECT_EQ(std::get<0>(res.sentResponses[0]), 200);
+        JsonDocument doc;
+        ASSERT_EQ(deserializeJson(doc, std::get<2>(res.sentResponses[0])), DeserializationError::Ok);
+        EXPECT_FALSE(doc["update_available"].as<bool>());
+    }
+
+    // 7. POST /api/ota/check returns 500 when manifest fetch fails
+    HTTPClient::enqueueMockResponse("https://example.com/manifest.json", {500, "", "", -1, true});
+    {
+        MockOtaHttpRequest req("/api/ota/check", HTTP_POST);
+        PsychicResponse res;
+        EXPECT_EQ(checkRoute->handler(&req, &res), ESP_OK);
+        ASSERT_EQ(res.sentResponses.size(), 1u);
+        EXPECT_EQ(std::get<0>(res.sentResponses[0]), 500);
+        JsonDocument doc;
+        ASSERT_EQ(deserializeJson(doc, std::get<2>(res.sentResponses[0])), DeserializationError::Ok);
+        EXPECT_STREQ(doc["status"] | "", "error");
+        EXPECT_FALSE(doc["update_available"].as<bool>());
+    }
+
+    // 8. POST /api/ota {action:"install"} starts pipeline; busy check returns 409
+    {
+        MockOtaHttpRequest req("/api/ota", HTTP_POST, "{\"action\":\"install\"}");
+        PsychicResponse res;
+        EXPECT_EQ(postRoute->handler(&req, &res), ESP_OK);
+        ASSERT_EQ(res.sentResponses.size(), 1u);
+        EXPECT_EQ(std::get<0>(res.sentResponses[0]), 200);
+        EXPECT_EQ(manager.getState(), OTAState::Checking);
+
+        MockOtaHttpRequest busyReq("/api/ota/check", HTTP_POST);
+        PsychicResponse busyRes;
+        EXPECT_EQ(checkRoute->handler(&busyReq, &busyRes), ESP_OK);
+        ASSERT_EQ(busyRes.sentResponses.size(), 1u);
+        EXPECT_EQ(std::get<0>(busyRes.sentResponses[0]), 409);
+    }
+}
+
+TEST_F(OtaUpdateManagerTest, DeferralCheck_BootAndDailyDefersThenProceedsAndManualBypasses) {
+    struct DeferCtx {
+        bool shouldDefer = true;
+        int calls = 0;
+        void* lastCtx = nullptr;
+    };
+    auto deferCb = [](void* rawCtx) -> bool {
+        auto* c = static_cast<DeferCtx*>(rawCtx);
+        c->calls++;
+        c->lastCtx = rawCtx;
+        return c->shouldDefer;
+    };
+
+    Application app;
+    FrameworkConfig cfg;
+    cfg.otaManifestUrl = "https://example.com/manifest.json";
+    cfg.otaPublicKey = kTestPemKey;
+    ASSERT_TRUE(app.begin(cfg));
+
+    // 1. Boot check defers cleanly when callback returns true, then proceeds once false
+    {
+        OTAUpdateManager bootMgr;
+        bootMgr.begin(app);
+        DeferCtx ctx;
+        bootMgr.setDeferralCheck(deferCb, &ctx);
+
+        bootMgr.tick(10);
+        EXPECT_EQ(ctx.calls, 1);
+        EXPECT_EQ(ctx.lastCtx, &ctx);
+        EXPECT_EQ(bootMgr.getState(), OTAState::Idle);
+        EXPECT_EQ(bootMgr.getLastOtaError(), nullptr);
+
+        ctx.shouldDefer = false;
+        bootMgr.tick(20);
+        EXPECT_EQ(ctx.calls, 2);
+        EXPECT_EQ(bootMgr.getState(), OTAState::Checking);
+    }
+
+    // 2. Daily scheduled check at _checkHour defers cleanly then proceeds once false
+    {
+        time_t now = time(nullptr);
+        struct tm localTm{};
+        localtime_r(&now, &localTm);
+
+        OTAUpdateManager dailyMgr;
+        dailyMgr.begin(app);
+        JsonDocument cfgDoc;
+        cfgDoc["checkOnBoot"] = false;
+        cfgDoc["checkHour"] = localTm.tm_hour;
+        dailyMgr.applyConfig(cfgDoc.as<JsonObject>());
+
+        DeferCtx ctx;
+        dailyMgr.setDeferralCheck(deferCb, &ctx);
+
+        dailyMgr.tick(10);
+        EXPECT_EQ(ctx.calls, 1);
+        EXPECT_EQ(dailyMgr.getState(), OTAState::Idle);
+        EXPECT_EQ(dailyMgr.getLastOtaError(), nullptr);
+
+        ctx.shouldDefer = false;
+        dailyMgr.tick(20);
+        EXPECT_EQ(ctx.calls, 2);
+        EXPECT_EQ(dailyMgr.getState(), OTAState::Checking);
+    }
+
+    // 3. Manual triggers bypass deferral callback even when it returns true
+    {
+        OTAUpdateManager manualMgr;
+        manualMgr.begin(app);
+        PsychicHttpServer server(80);
+        manualMgr.registerRoutes(server);
+        const auto* checkRoute = findRoute(server, "/api/ota/check", HTTP_POST);
+        const auto* postRoute = findRoute(server, "/api/ota", HTTP_POST);
+        ASSERT_NE(checkRoute, nullptr);
+        ASSERT_NE(postRoute, nullptr);
+
+        MCPToolRegistry mcp;
+        manualMgr.registerMCPTools(mcp);
+        const MCPToolEntry* checkTool = mcp.findTool("ota_check_now");
+        const MCPToolEntry* triggerTool = mcp.findTool("ota_trigger_update");
+        ASSERT_NE(checkTool, nullptr);
+        ASSERT_NE(triggerTool, nullptr);
+
+        DeferCtx ctx;
+        ctx.shouldDefer = true;
+        manualMgr.setDeferralCheck(deferCb, &ctx);
+
+        enqueueSignedManifest(buildTestManifestJson("v1.2.0"));
+        EXPECT_TRUE(manualMgr.checkForUpdate());
+        EXPECT_EQ(ctx.calls, 0);
+
+        enqueueSignedManifest(buildTestManifestJson("v1.2.0"));
+        MockOtaHttpRequest checkReq("/api/ota/check", HTTP_POST);
+        PsychicResponse checkRes;
+        EXPECT_EQ(checkRoute->handler(&checkReq, &checkRes), ESP_OK);
+        EXPECT_EQ(std::get<0>(checkRes.sentResponses[0]), 200);
+        EXPECT_EQ(ctx.calls, 0);
+
+        enqueueSignedManifest(buildTestManifestJson("v1.2.0"));
+        JsonDocument pDoc, rDoc;
+        JsonObject pObj = pDoc.to<JsonObject>();
+        JsonObject rObj = rDoc.to<JsonObject>();
+        checkTool->handler(checkTool->context, pObj, rObj);
+        EXPECT_TRUE(rObj["update_available"].as<bool>());
+        EXPECT_EQ(ctx.calls, 0);
+
+        // Manual signed upload bypasses deferral
+        MockOtaHttpRequest upReq("/api/ota/upload", HTTP_POST, "", 64);
+        uint8_t sig[256];
+        std::memset(sig, 0xEE, sizeof(sig));
+        uint8_t bin[16] = {0xE9, 0x01, 0x02};
+        EXPECT_EQ(manualMgr.handleSignedUpload(&upReq, String("f.sig"), 0, sig, sizeof(sig), true), ESP_OK);
+        EXPECT_EQ(manualMgr.handleSignedUpload(&upReq, String("f.bin"), 0, bin, sizeof(bin), true), ESP_OK);
+        PsychicResponse upRes;
+        EXPECT_EQ(manualMgr.finaliseSignedUpload(&upRes), ESP_OK);
+        EXPECT_EQ(std::get<0>(upRes.sentResponses[0]), 200);
+        EXPECT_EQ(ctx.calls, 0);
+
+        // performUpdate(), POST checkGithub, POST install, and MCP ota_trigger_update all bypass deferral
+        OTAUpdateManager mPerform;
+        mPerform.begin(app);
+        mPerform.setDeferralCheck(deferCb, &ctx);
+        mPerform.performUpdate();
+        EXPECT_EQ(mPerform.getState(), OTAState::Checking);
+        EXPECT_EQ(ctx.calls, 0);
+
+        OTAUpdateManager mCheckGithub;
+        mCheckGithub.begin(app);
+        mCheckGithub.setDeferralCheck(deferCb, &ctx);
+        PsychicHttpServer srv2(80);
+        mCheckGithub.registerRoutes(srv2);
+        const auto* post2 = findRoute(srv2, "/api/ota", HTTP_POST);
+        MockOtaHttpRequest cgReq("/api/ota", HTTP_POST, "{\"action\":\"checkGithub\"}");
+        PsychicResponse cgRes;
+        EXPECT_EQ(post2->handler(&cgReq, &cgRes), ESP_OK);
+        EXPECT_EQ(mCheckGithub.getState(), OTAState::Checking);
+        EXPECT_EQ(ctx.calls, 0);
+
+        OTAUpdateManager mInstall;
+        mInstall.begin(app);
+        mInstall.setDeferralCheck(deferCb, &ctx);
+        PsychicHttpServer srv3(80);
+        mInstall.registerRoutes(srv3);
+        const auto* post3 = findRoute(srv3, "/api/ota", HTTP_POST);
+        MockOtaHttpRequest instReq("/api/ota", HTTP_POST, "{\"action\":\"install\"}");
+        PsychicResponse instRes;
+        EXPECT_EQ(post3->handler(&instReq, &instRes), ESP_OK);
+        EXPECT_EQ(mInstall.getState(), OTAState::Checking);
+        EXPECT_EQ(ctx.calls, 0);
+
+        OTAUpdateManager mTrigger;
+        mTrigger.begin(app);
+        mTrigger.setDeferralCheck(deferCb, &ctx);
+        MCPToolRegistry mcp2;
+        mTrigger.registerMCPTools(mcp2);
+        const MCPToolEntry* trig2 = mcp2.findTool("ota_trigger_update");
+        JsonDocument tpDoc, trDoc;
+        JsonObject tpObj = tpDoc.to<JsonObject>();
+        JsonObject trObj = trDoc.to<JsonObject>();
+        trig2->handler(trig2->context, tpObj, trObj);
+        EXPECT_EQ(mTrigger.getState(), OTAState::Checking);
+        EXPECT_EQ(ctx.calls, 0);
+    }
+}
+
+TEST_F(OtaUpdateManagerTest, ConsumerDefaults_SetDefaultAutoCheckAndCheckOnBootHonoredAcrossLifecycle) {
+    manager.setDefaultAutoCheck(false);
+    manager.setDefaultCheckOnBoot(false);
+
+    // Before applyConfig(), serializeConfig reflects consumer defaults immediately
+    {
+        JsonDocument outDoc;
+        JsonObject out = outDoc.to<JsonObject>();
+        manager.serializeConfig(out);
+        EXPECT_FALSE(out["autoCheck"].as<bool>());
+        EXPECT_FALSE(out["checkOnBoot"].as<bool>());
+    }
+
+    // applyDefaults() honors consumer defaults
+    manager.applyDefaults();
+    {
+        JsonDocument outDoc;
+        JsonObject out = outDoc.to<JsonObject>();
+        manager.serializeConfig(out);
+        EXPECT_FALSE(out["autoCheck"].as<bool>());
+        EXPECT_FALSE(out["checkOnBoot"].as<bool>());
+    }
+
+    // applyConfig() with missing keys falls back to consumer defaults
+    {
+        JsonDocument inDoc;
+        inDoc["channel"] = "beta";
+        manager.applyConfig(inDoc.as<JsonObject>());
+
+        JsonDocument outDoc;
+        JsonObject out = outDoc.to<JsonObject>();
+        manager.serializeConfig(out);
+        EXPECT_STREQ(out["channel"] | "", "beta");
+        EXPECT_FALSE(out["autoCheck"].as<bool>());
+        EXPECT_FALSE(out["checkOnBoot"].as<bool>());
+    }
+
+    // Explicit JSON keys override consumer defaults
+    {
+        JsonDocument inDoc;
+        inDoc["autoCheck"] = true;
+        inDoc["checkOnBoot"] = true;
+        manager.applyConfig(inDoc.as<JsonObject>());
+
+        JsonDocument outDoc;
+        JsonObject out = outDoc.to<JsonObject>();
+        manager.serializeConfig(out);
+        EXPECT_TRUE(out["autoCheck"].as<bool>());
+        EXPECT_TRUE(out["checkOnBoot"].as<bool>());
+    }
+
+    // resetConfig() restores consumer defaults (not hardcoded true)
+    manager.resetConfig();
+    {
+        JsonDocument outDoc;
+        JsonObject out = outDoc.to<JsonObject>();
+        manager.serializeConfig(out);
+        EXPECT_STREQ(out["channel"] | "", "stable");
+        EXPECT_FALSE(out["autoCheck"].as<bool>());
+        EXPECT_FALSE(out["checkOnBoot"].as<bool>());
+    }
+}
+
+TEST_F(OtaUpdateManagerTest, ScheduledCheck_RecoversFromErrorAtScheduledHour) {
+    Application app;
+    FrameworkConfig cfg;
+    cfg.otaManifestUrl = "https://example.com/manifest.json";
+    cfg.otaPublicKey = kTestPemKey;
+    ASSERT_TRUE(app.begin(cfg));
+    manager.begin(app);
+
+    time_t now = time(nullptr);
+    struct tm localTm{};
+    localtime_r(&now, &localTm);
+    int otherHour = (localTm.tm_hour + 1) % 24;
+
+    JsonDocument cfgDoc;
+    cfgDoc["autoCheck"] = true;
+    cfgDoc["checkOnBoot"] = false;
+    cfgDoc["checkHour"] = otherHour;
+    manager.applyConfig(cfgDoc.as<JsonObject>());
+
+    // Force OTAState::Error with non-null _lastOtaError via failed checkForUpdate()
+    HTTPClient::enqueueMockResponse("https://example.com/manifest.json", {500, "", "", -1, true});
+    EXPECT_FALSE(manager.checkForUpdate());
+    ASSERT_EQ(manager.getState(), OTAState::Error);
+    ASSERT_NE(manager.getLastOtaError(), nullptr);
+
+    // Not at scheduled hour -> error state and error string are preserved
+    manager.tick(100);
+    EXPECT_EQ(manager.getState(), OTAState::Error);
+    EXPECT_NE(manager.getLastOtaError(), nullptr);
+
+    // Advance/configure scheduled hour to current hour via API (does not clear error itself)
+    PsychicHttpServer server(80);
+    manager.registerRoutes(server);
+    const auto* postRoute = findRoute(server, "/api/ota", HTTP_POST);
+    ASSERT_NE(postRoute, nullptr);
+    std::string body = std::string("{\"action\":\"setCheckHour\",\"checkHour\":") + std::to_string(localTm.tm_hour) + "}";
+    MockOtaHttpRequest req("/api/ota", HTTP_POST, body.c_str());
+    PsychicResponse res;
+    EXPECT_EQ(postRoute->handler(&req, &res), ESP_OK);
+    ASSERT_EQ(manager.getState(), OTAState::Error);
+
+    // At scheduled check hour, tick() recovers from Error, clears _lastOtaError, and starts Checking
+    manager.tick(200);
+    EXPECT_EQ(manager.getState(), OTAState::Checking);
+    EXPECT_EQ(manager.getLastOtaError(), nullptr);
 }
 
 #endif // WITH_OTA

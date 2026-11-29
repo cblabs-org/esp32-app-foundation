@@ -174,13 +174,13 @@ void OTAUpdateManager::applyConfig(const JsonObject& section) {
  */
 void OTAUpdateManager::serializeConfig(JsonObject& section) const {
     std::lock_guard<std::recursive_mutex> lock(_stateMutex);
-    section["channel"]            = _channel;
+    section["channel"]            = static_cast<const char*>(_channel);
     section["autoCheck"]          = _autoCheck.load();
     section["checkOnBoot"]        = _checkOnBoot.load();
     section["updatesEnabled"]     = _updatesEnabled.load();
-    section["lastCheckedChannel"] = _lastCheckedChannel;
+    section["lastCheckedChannel"] = static_cast<const char*>(_lastCheckedChannel);
     section["checkHour"]          = _checkHour.load();
-    section["learnedManifestUrl"] = _learnedManifestUrl;
+    section["learnedManifestUrl"] = static_cast<const char*>(_learnedManifestUrl);
 }
 
 /**
@@ -2253,12 +2253,12 @@ esp_err_t OTAUpdateManager::handleCheckRequest_(PsychicResponse* response) {
     resp["status"]            = "ok";
     resp["update_available"]  = avail.updateAvailable;
     resp["version"]           = BUILD_VERSION;
-    resp["available_version"] = avail.updateAvailable ? avail.version : "";
-    resp["channel"]           = avail.updateAvailable ? avail.channel : channelCopy;
+    resp["available_version"] = avail.updateAvailable ? static_cast<const char*>(avail.version) : "";
+    resp["channel"]           = avail.updateAvailable ? static_cast<const char*>(avail.channel) : static_cast<const char*>(channelCopy);
     resp["security_version"]  = avail.securityVersion;
     resp["size"]              = avail.size;
     if (avail.releaseNotesUrl[0] != '\0') {
-        resp["release_notes_url"] = avail.releaseNotesUrl;
+        resp["release_notes_url"] = static_cast<const char*>(avail.releaseNotesUrl);
     } else if (_config != nullptr &&
                _config->otaReleaseNotesUrl != nullptr &&
                _config->otaReleaseNotesUrl[0] != '\0') {
@@ -2276,12 +2276,12 @@ esp_err_t OTAUpdateManager::handleCheckRequest_(PsychicResponse* response) {
 static void populateAvailableUpdateJson_(JsonObject& doc, const AvailableUpdateInfo& avail) {
     doc["update_available"] = avail.updateAvailable;
     if (avail.updateAvailable) {
-        doc["available_version"]          = avail.version;
-        doc["available_channel"]          = avail.channel;
+        doc["available_version"]          = static_cast<const char*>(avail.version);
+        doc["available_channel"]          = static_cast<const char*>(avail.channel);
         doc["available_security_version"] = avail.securityVersion;
         doc["available_size"]             = avail.size;
         if (avail.releaseNotesUrl[0] != '\0') {
-            doc["available_release_notes_url"] = avail.releaseNotesUrl;
+            doc["available_release_notes_url"] = static_cast<const char*>(avail.releaseNotesUrl);
         }
     }
 }
@@ -2466,7 +2466,7 @@ void OTAUpdateManager::registerRoutes(PsychicHttpServer& server) {
                     }
                     resp["state"]          = stateStr;
                     resp["version"]        = BUILD_VERSION;
-                    resp["channel"]        = channelBuf;
+                    resp["channel"]        = static_cast<const char*>(channelBuf);
                     resp["boardId"]        = BOARD_ID;
                     resp["autoCheck"]      = this->_autoCheck.load();
                     resp["checkOnBoot"]    = this->_checkOnBoot.load();
@@ -2595,7 +2595,7 @@ void OTAUpdateManager::registerMCPTools(MCPToolRegistry& registry) {
             }
             result["state"]           = otaStateToString(self->_state.load());
             result["version"]         = BUILD_VERSION;
-            result["channel"]         = channelBuf;
+            result["channel"]         = static_cast<const char*>(channelBuf);
             result["last_check_ms"]   = (self->_lastCheckTimer.getLastFire() > 0)
                                         ? static_cast<long>(millis() - self->_lastCheckTimer.getLastFire())
                                         : -1;
@@ -2638,12 +2638,12 @@ void OTAUpdateManager::registerMCPTools(MCPToolRegistry& registry) {
                 strlcpy(channelBuf, self->_channel, sizeof(channelBuf));
             }
             result["update_available"] = available;
-            result["latest_version"]   = available ? avail.version : BUILD_VERSION;
-            result["channel"]          = available ? avail.channel : channelBuf;
+            result["latest_version"]   = available ? static_cast<const char*>(avail.version) : BUILD_VERSION;
+            result["channel"]          = available ? static_cast<const char*>(avail.channel) : static_cast<const char*>(channelBuf);
             result["security_version"] = avail.securityVersion;
             result["size"]             = avail.size;
             if (avail.releaseNotesUrl[0] != '\0') {
-                result["release_notes_url"] = avail.releaseNotesUrl;
+                result["release_notes_url"] = static_cast<const char*>(avail.releaseNotesUrl);
             }
             const char* err = self->getLastOtaError();
             if (err != nullptr) {

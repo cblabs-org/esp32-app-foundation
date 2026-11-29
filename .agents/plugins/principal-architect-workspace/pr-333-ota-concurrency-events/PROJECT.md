@@ -61,9 +61,9 @@ work_orders:
   slug: wo3-tests-and-docs
   title: Comprehensive unit tests, Playwright E2E tests, and developer docs for PR-333
   complexity: standard
-  status: PENDING
-  attempts: 0
-  commit_sha: null
+  status: COMPLETED
+  attempts: 3
+  commit_sha: 5cdff5cdbab2311cd89a5c50aa009225b08cbb87
 ---
 
 # PR-333 — fix(ota,events,ble,data): EventBus ring buffers (#227), cross-task safety, two-step check, and deferral veto (#226)

@@ -11,9 +11,12 @@
 
 #include <gtest/gtest.h>
 #include "DataManager.hpp"
+#include "EventBus.hpp"
 #include <string>
 #include <memory>
 #include <algorithm>
+#include <set>
+#include <vector>
 
 class MockDataSource : public IDataSource {
 public:
@@ -1385,6 +1388,92 @@ TEST_F(DataManagerTest, Backoff_RateLimitedRespectsTierCapAndNeverQuarantines) {
         EXPECT_EQ(h.currentBackoffMs, 60000u);
         EXPECT_EQ(h.state, SourceHealthState::Degraded);
         EXPECT_EQ(h.consecutiveFailures, 0u);
+    }
+}
+
+TEST_F(DataManagerTest, HealthPayloadRing_PublishesDistinctNonOverlappingPayloads) {
+    EventBus bus;
+    bus.begin();
+    dm.setEventBus(&bus);
+
+    std::vector<const DataSourceHealthPayload*> receivedPtrs;
+    bus.subscribe("data.source.health",
+        [](const char* /*topic*/, const void* payload, void* ctx) {
+            auto* list = static_cast<std::vector<const DataSourceHealthPayload*>*>(ctx);
+            list->push_back(static_cast<const DataSourceHealthPayload*>(payload));
+        }, &receivedPtrs);
+
+    ScriptedSource srcA("srcA", 1000, PriorityTier::High);
+    ScriptedSource srcB("srcB", 1000, PriorityTier::Normal);
+    ScriptedSource srcC("srcC", 1000, PriorityTier::Low);
+    ScriptedSource srcD("srcD", 1000, PriorityTier::Low);
+    srcA.next = UpdateStatus::Success;
+    srcB.next = UpdateStatus::FetchError;
+    srcC.next = UpdateStatus::AuthError;
+    srcD.next = UpdateStatus::RateLimited;
+
+    dm.registerSource(&srcA);
+    dm.registerSource(&srcB);
+    dm.registerSource(&srcC);
+    dm.registerSource(&srcD);
+
+    // Trigger 4 distinct health state transitions before reading any stored pointers
+    dm.processNext();
+    dm.processNext();
+    dm.processNext();
+    dm.processNext();
+
+    ASSERT_EQ(receivedPtrs.size(), 4u);
+    std::set<const DataSourceHealthPayload*> uniquePtrs(receivedPtrs.begin(), receivedPtrs.end());
+    EXPECT_EQ(uniquePtrs.size(), 4u);
+
+    EXPECT_STREQ(receivedPtrs[0]->name, "srcA");
+    EXPECT_EQ(receivedPtrs[0]->state, SourceHealthState::Healthy);
+
+    EXPECT_STREQ(receivedPtrs[1]->name, "srcB");
+    EXPECT_EQ(receivedPtrs[1]->state, SourceHealthState::Degraded);
+
+    EXPECT_STREQ(receivedPtrs[2]->name, "srcC");
+    EXPECT_EQ(receivedPtrs[2]->state, SourceHealthState::Suspended);
+
+    EXPECT_STREQ(receivedPtrs[3]->name, "srcD");
+    EXPECT_EQ(receivedPtrs[3]->state, SourceHealthState::Degraded);
+}
+
+TEST_F(DataManagerTest, HealthPayloadRing_PreservesFull16SlotRingDepth) {
+    EventBus bus;
+    bus.begin();
+    dm.setEventBus(&bus);
+
+    std::vector<const DataSourceHealthPayload*> receivedPtrs;
+    bus.subscribe("data.source.health",
+        [](const char* /*topic*/, const void* payload, void* ctx) {
+            auto* list = static_cast<std::vector<const DataSourceHealthPayload*>*>(ctx);
+            list->push_back(static_cast<const DataSourceHealthPayload*>(payload));
+        }, &receivedPtrs);
+
+    std::vector<std::unique_ptr<ScriptedSource>> sources;
+    std::vector<std::string> names;
+    for (int i = 0; i < 16; ++i) {
+        names.push_back("ring_src_" + std::to_string(i));
+        auto src = std::make_unique<ScriptedSource>(names.back(), 60000, PriorityTier::Normal);
+        src->next = (i % 2 == 0) ? UpdateStatus::Success : UpdateStatus::FetchError;
+        dm.registerSource(src.get());
+        sources.push_back(std::move(src));
+    }
+
+    for (int i = 0; i < 16; ++i) {
+        dm.processNext();
+    }
+
+    ASSERT_EQ(receivedPtrs.size(), 16u);
+    std::set<const DataSourceHealthPayload*> uniquePtrs(receivedPtrs.begin(), receivedPtrs.end());
+    EXPECT_EQ(uniquePtrs.size(), 16u);
+
+    for (int i = 0; i < 16; ++i) {
+        EXPECT_STREQ(receivedPtrs[i]->name, names[i].c_str());
+        EXPECT_EQ(receivedPtrs[i]->state,
+                  (i % 2 == 0) ? SourceHealthState::Healthy : SourceHealthState::Degraded);
     }
 }
 
