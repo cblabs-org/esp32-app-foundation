@@ -139,6 +139,20 @@ prs:
   - pio-antigravity
   status: GRADUATED
   github_pr: null
+- id: PR-336
+  slug: pr-336-devicecrypto-test-isolation
+  title: 'test(deviceCrypto): isolate NVS Preferences mock across simulated devices'
+  branch: feat/pr-336-devicecrypto-test-isolation
+  base_branch: feat/pr-335-ota-release-tooling
+  depends_on:
+  - PR-335
+  allowed_modules:
+  - test/test_unit/test_deviceCrypto/test_deviceCrypto.cpp
+  required_skills:
+  - embedded-systems
+  - pio-antigravity
+  status: PLANNED
+  github_pr: null
 ---
 
 # OTA Subsystem Stabilisation & Consumer Readiness
