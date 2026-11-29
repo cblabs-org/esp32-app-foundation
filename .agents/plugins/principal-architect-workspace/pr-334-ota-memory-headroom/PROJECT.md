@@ -45,7 +45,7 @@ charter:
     && python3 scripts/check_doc_cpp_samples.py && python3 scripts/run_web_tests.py
   charter_locked: true
   charter_hash: a0807f62ddc9d44249d08e2a691eeb96b7ef07b00aff96d595ce772824d12891
-status: AUDIT_APPROVED
+status: GRADUATED
 approved_at: '2026-11-29T01:27:45.201150Z'
 github_pr: null
 work_orders:
@@ -118,3 +118,17 @@ PR-334 is decomposed into 3 sequential, single-writer Work Orders:
    - Comprehensive native GoogleTests in `test_otaUpdateManager`, `test_dataManager`, and `test_bleManager`, plus developer docs updates in `docs/developer/performance-guide.md` and `docs/developer/ota-update-system.md`.
 
 ## 4. Outcome & Session Log
+
+<!-- pa:graduation-summary start -->
+### Graduation Summary (`PR-334` / `pr-334-ota-memory-headroom` — `GRADUATED`)
+
+- **Completed Date:** 2026-11-29
+- **Graduation Mode:** `builtin`
+- **Latest Audit:** Round 1 — `APPROVED` (`b08c0242a26d`)
+
+| WO-ID | Status | Attempts | Commit SHA |
+|---|---|---|---|
+| WO-334.1 | COMPLETED | 2 | `36aa9cf062d8` |
+| WO-334.2 | COMPLETED | 2 | `c4d8f4b852c1` |
+| WO-334.3 | COMPLETED | 1 | `11cdb8696ad6` |
+<!-- pa:graduation-summary end -->

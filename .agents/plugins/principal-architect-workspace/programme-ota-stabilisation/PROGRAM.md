@@ -114,7 +114,7 @@ prs:
   - embedded-systems
   - framework-expert
   - pio-antigravity
-  status: PLANNED
+  status: GRADUATED
   github_pr: null
 - id: PR-335
   slug: pr-335-ota-release-tooling
