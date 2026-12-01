@@ -559,6 +559,47 @@ def preflight_gates(
                 print(f"  ✓ git tag confirms '{tag}' on HEAD (tags: {tags})")
 
 
+def validate_board_ids(
+    boards: list[str],
+    dry_run: bool,
+    platformio_ini_path: str = "platformio.ini",
+) -> None:
+    """Verify board names fit OTAManifest limits and match compiled -DBOARD_ID."""
+    for board in boards:
+        if len(board) > gm.MAX_BOARD_ID_LEN:
+            if dry_run:
+                print(
+                    f"  ⚠ WARNING: Board ID '{board}' is {len(board)} chars "
+                    f"(max {gm.MAX_BOARD_ID_LEN} to fit OTAManifest kMaxBoardIdLen=24; "
+                    f"would abort in live mode)"
+                )
+            else:
+                print(
+                    f"ERROR: Board ID '{board}' is {len(board)} chars "
+                    f"(max {gm.MAX_BOARD_ID_LEN} to fit OTAManifest kMaxBoardIdLen=24).",
+                    file=sys.stderr,
+                )
+                sys.exit(1)
+
+        compiled_id = gm.detect_board_id_from_platformio(board, platformio_ini_path)
+        if compiled_id is not None and compiled_id != board:
+            if dry_run:
+                print(
+                    f"  ⚠ WARNING: PlatformIO env '{board}' compiles with "
+                    f'-DBOARD_ID="{compiled_id}" (manifest board key is \'{board}\'; '
+                    f"would abort in live mode)"
+                )
+            else:
+                print(
+                    f"ERROR: PlatformIO env '{board}' compiles with "
+                    f'-DBOARD_ID="{compiled_id}", which does not match manifest '
+                    f"board key '{board}'. Running firmware will reject the manifest "
+                    f"asset; align -DBOARD_ID in platformio.ini.",
+                    file=sys.stderr,
+                )
+                sys.exit(1)
+
+
 def resolve_releases_dir(explicit_dir: str = None) -> str:
     """Resolve the local git checkout directory for the manifest.
 
@@ -981,6 +1022,7 @@ def main() -> None:
 
     # 1. Clean working tree check first, before mutating any git tags
     preflight_gates(args.tag, args.dry_run, check_clean=True, check_tag=False)
+    validate_board_ids(boards, args.dry_run)
 
     # 2. Prerequisites check
     check_prerequisites(args.private_key, need_pio=args.build)

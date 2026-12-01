@@ -889,3 +889,5 @@ Before deploying to production, verify the OTA security posture:
 
 > For the full security audit checklist (private key handling, bootloader rollback,
 > TWDT panic, NVS encryption), see [Security § Security Audit Checklist](security.md#10-security-audit-checklist).
+>
+> For on-device bench and production validation procedures, see [OTA End-to-End Test Plan](ota-e2e-test-plan.md).

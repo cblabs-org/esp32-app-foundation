@@ -67,9 +67,14 @@ import sys
 
 
 DEFAULT_BOARDS = ["esp32dev", "esp32s3nano"]
+MAX_BOARD_ID_LEN = 23  # Matches OTAManifest kMaxBoardIdLen - 1 (char board[24])
 _SECURITY_VERSION_RE = re.compile(
     r"(?:^|\s)-D\s*SECURITY_VERSION\s*=\s*(\d+)(?=\s|$)"
 )
+_BOARD_ID_RE = re.compile(
+    r'(?:^|\s)-D\s*BOARD_ID\s*=\s*(?:\\?"([^"\\\s]+)\\?"|([^\s"\']+))'
+)
+_PIO_INTERP_RE = re.compile(r"\$\{([^.}]+)\.([^}]+)\}")
 
 
 def sha256_file(path: str) -> str:
@@ -218,6 +223,63 @@ def detect_security_version_from_platformio(
             for match in _SECURITY_VERSION_RE.finditer(value):
                 versions.append(int(match.group(1)))
     return max(versions) if versions else 0
+
+
+def _resolve_platformio_option(
+    cp: configparser.ConfigParser,
+    section: str,
+    option: str,
+    active: frozenset[str] = frozenset(),
+) -> str:
+    """Resolve a PlatformIO option with ``${section.option}`` and ``extends`` expansion."""
+    if section in active or not cp.has_section(section):
+        return ""
+    next_active = active | {section}
+
+    if cp.has_option(section, option):
+        raw_val = cp.get(section, option, raw=True)
+        return _PIO_INTERP_RE.sub(
+            lambda m: _resolve_platformio_option(cp, m.group(1), m.group(2), next_active),
+            raw_val,
+        )
+
+    if cp.has_option(section, "extends"):
+        parents = [
+            p.strip()
+            for p in re.split(r"[,\s]+", cp.get(section, "extends", raw=True).strip())
+            if p.strip()
+        ]
+        return " ".join(
+            _resolve_platformio_option(cp, parent, option, next_active)
+            for parent in parents
+        )
+
+    return ""
+
+
+def detect_board_id_from_platformio(
+    env_name: str,
+    platformio_ini_path: str = "platformio.ini",
+) -> str | None:
+    """Extract the effective ``-DBOARD_ID=...`` for ``[env:<env_name>]``.
+
+    Returns the last matched ``BOARD_ID`` value after expanding ``${section.option}``
+    and ``extends`` chains, or ``None`` if the file, env, or flag is absent.
+    """
+    cp = _read_platformio_ini(platformio_ini_path)
+    if cp is None:
+        return None
+    section = f"env:{env_name}"
+    if not cp.has_section(section):
+        return None
+    combined = " ".join([
+        _resolve_platformio_option(cp, section, "build_flags"),
+        _resolve_platformio_option(cp, section, "build_src_flags"),
+    ])
+    board_id: str | None = None
+    for match in _BOARD_ID_RE.finditer(combined):
+        board_id = match.group(1) or match.group(2)
+    return board_id
 
 
 def parse_args() -> argparse.Namespace:

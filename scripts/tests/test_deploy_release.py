@@ -10,6 +10,7 @@ Description: Hermetic pytest suite for scripts/deploy_release.py.
 import hashlib
 import json
 import os
+from pathlib import Path
 import subprocess
 import sys
 
@@ -1092,4 +1093,90 @@ def test_generate_manifest_cli_multi_channel_autodetects_boards_and_rejects_empt
             gm.main()
         assert exc_info.value.code == 1
         assert "ERROR: --boards must specify at least one board" in capsys.readouterr().err
+
+
+# --- BOARD_ID parity and length pre-flight validation tests ---
+
+
+def test_detect_board_id_from_platformio_handles_interpolation_extends_overrides_and_cycles(
+    tmp_path,
+):
+    ini = tmp_path / "platformio.ini"
+    ini.write_text(
+        "[env:base]\n"
+        "build_flags = -DBOARD_ID=\\\"base-board\\\"\n"
+        "[common]\n"
+        "build_flags = -DFOO=1\n"
+        "[env:direct]\n"
+        "build_flags = -DBOARD_ID=\\\"esp32s3nano\\\"\n"
+        "[env:interp]\n"
+        "build_flags =\n"
+        "    ${common.build_flags}\n"
+        "    -DBOARD_ID=\\\"interp-board\\\"\n"
+        "[env:inherited]\n"
+        "extends = env:base\n"
+        "[env:overridden]\n"
+        "build_flags =\n"
+        "    ${env:base.build_flags}\n"
+        "    -DBOARD_ID=\\\"final-board\\\"\n"
+        "[env:cyclic_a]\n"
+        "build_flags = ${env:cyclic_b.build_flags} -DBOARD_ID=unquoted_id\n"
+        "[env:cyclic_b]\n"
+        "build_flags = ${env:cyclic_a.build_flags}\n",
+        encoding="utf-8",
+    )
+
+    assert gm.detect_board_id_from_platformio("direct", str(ini)) == "esp32s3nano"
+    assert gm.detect_board_id_from_platformio("interp", str(ini)) == "interp-board"
+    assert gm.detect_board_id_from_platformio("inherited", str(ini)) == "base-board"
+    assert gm.detect_board_id_from_platformio("overridden", str(ini)) == "final-board"
+    assert gm.detect_board_id_from_platformio("cyclic_a", str(ini)) == "unquoted_id"
+    assert gm.detect_board_id_from_platformio("missing-env", str(ini)) is None
+    assert gm.detect_board_id_from_platformio("direct", str(tmp_path / "absent.ini")) is None
+
+
+def test_validate_board_ids_enforces_parity_and_max_length(tmp_path, capsys):
+    ini = tmp_path / "platformio.ini"
+    ini.write_text(
+        "[env:good-board]\n"
+        "build_flags = -DBOARD_ID=\\\"good-board\\\"\n"
+        "[env:mismatched-env]\n"
+        "build_flags = -DBOARD_ID=\\\"other-board\\\"\n",
+        encoding="utf-8",
+    )
+
+    # Matching board passes
+    dr.validate_board_ids(["good-board"], dry_run=False, platformio_ini_path=str(ini))
+
+    # Missing platformio.ini passes cleanly
+    dr.validate_board_ids(
+        ["good-board"], dry_run=False, platformio_ini_path=str(tmp_path / "missing.ini")
+    )
+
+    # Mismatched board aborts in live mode
+    with pytest.raises(SystemExit) as exc_info:
+        dr.validate_board_ids(["mismatched-env"], dry_run=False, platformio_ini_path=str(ini))
+    assert exc_info.value.code == 1
+    assert 'compiles with -DBOARD_ID="other-board"' in capsys.readouterr().err
+
+    # Mismatched board warns without exiting in dry-run mode
+    dr.validate_board_ids(["mismatched-env"], dry_run=True, platformio_ini_path=str(ini))
+    assert "would abort in live mode" in capsys.readouterr().out
+
+    # Over-length board ID (> 23 chars) aborts in live mode and warns in dry-run mode
+    long_board = "a" * 24
+    with pytest.raises(SystemExit) as exc_info:
+        dr.validate_board_ids([long_board], dry_run=False, platformio_ini_path=str(ini))
+    assert exc_info.value.code == 1
+    assert "max 23" in capsys.readouterr().err
+
+    dr.validate_board_ids([long_board], dry_run=True, platformio_ini_path=str(ini))
+    assert "would abort in live mode" in capsys.readouterr().out
+
+
+def test_repo_platformio_board_ids_match_env_names():
+    repo_root = Path(__file__).resolve().parents[2]
+    repo_ini = str(repo_root / "platformio.ini")
+    for env_name in ("esp32dev", "esp32s3nano", "esp32s3nano_ble_ota", "crowpanel-128-rotary"):
+        assert gm.detect_board_id_from_platformio(env_name, repo_ini) == env_name
 
