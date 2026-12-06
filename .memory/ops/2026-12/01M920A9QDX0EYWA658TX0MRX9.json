@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "ops": [
+    {
+      "type": "amend",
+      "entry_id": "docseed-562ba476",
+      "dossier_scope": "hardware",
+      "timestamp": "2026-12-05T02:25:18.061773Z",
+      "source": "doc-seed",
+      "fields": {
+        "stale_suspect": true
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-827eb7ef",
+      "dossier_scope": "template-app",
+      "timestamp": "2026-12-05T02:25:18.061773Z",
+      "source": "doc-seed",
+      "fields": {
+        "stale_suspect": true
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-a034cf08",
+      "dossier_scope": "sample-app",
+      "timestamp": "2026-12-05T02:25:18.061773Z",
+      "source": "doc-seed",
+      "fields": {
+        "stale_suspect": true
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-ab346536",
+      "dossier_scope": "sample-app",
+      "timestamp": "2026-12-05T02:25:18.061773Z",
+      "source": "doc-seed",
+      "fields": {
+        "stale_suspect": true
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-b078b2bc",
+      "dossier_scope": "include",
+      "timestamp": "2026-12-05T02:25:18.061773Z",
+      "source": "doc-seed",
+      "fields": {
+        "stale_suspect": true
+      }
+    }
+  ],
+  "created_at": "2026-12-05T02:25:18.061773Z",
+  "batch_id": "01M920A9QDX0EYWA658TX0MRX9"
+}

@@ -735,7 +735,11 @@ void HomeAssistantModule::registerMCPTools(MCPToolRegistry& registry) {
             result["discoveryIndex"] = self->_discoveryIndex;
         }, this, false);
 
+    static constexpr char kHaGetStateSchema[] =
+        R"json({"type":"object","properties":{"entity_id":{"type":"string","description":"Home Assistant entity object ID"}},"required":["entity_id"]})json";
+
     registry.addTool("ha_get_state", "Get the current state of a Home Assistant entity",
+        kHaGetStateSchema,
         [](void* context, JsonObject& args, JsonObject& result) {
             auto* self = static_cast<HomeAssistantModule*>(context);
             std::string entityId = args["entity_id"].as<std::string>();
@@ -748,7 +752,11 @@ void HomeAssistantModule::registerMCPTools(MCPToolRegistry& registry) {
             result["error"] = "Entity not found";
         }, this, false);
 
+    static constexpr char kHaCallServiceSchema[] =
+        R"json({"type":"object","properties":{"entity_id":{"type":"string","description":"Home Assistant entity object ID"},"payload":{"type":"string","description":"Command payload to send to the entity"}},"required":["entity_id","payload"]})json";
+
     registry.addTool("ha_call_service", "Send a command payload to a Home Assistant entity",
+        kHaCallServiceSchema,
         [](void* context, JsonObject& args, JsonObject& result) {
             auto* self = static_cast<HomeAssistantModule*>(context);
             std::string entityId = args["entity_id"].as<std::string>();

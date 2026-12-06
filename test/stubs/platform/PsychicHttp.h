@@ -1,6 +1,7 @@
 #pragma once
 #include <cstdint>
 #include <string>
+#include <tuple>
 #include <vector>
 #include <functional>
 #include "Arduino.h"
@@ -23,17 +24,43 @@ typedef int esp_err_t;
 
 class PsychicResponse {
 public:
-    virtual esp_err_t send(int code, const char* contentType, const char* content) { return ESP_OK; }
-    virtual esp_err_t send(int code, const char* contentType, const uint8_t* content, size_t len) { (void)code; (void)contentType; (void)content; (void)len; return ESP_OK; }
-    virtual esp_err_t send(int code, const char* contentType, const char* content, size_t len) { (void)code; (void)contentType; (void)content; (void)len; return ESP_OK; }
-    virtual esp_err_t send(const char* content) { return ESP_OK; }
-    virtual esp_err_t send(const String& content) { return ESP_OK; }
-    virtual esp_err_t send() { return ESP_OK; }
-    virtual void setContent(const uint8_t* content, size_t len) {}
-    virtual void setContentType(const char* type) {}
+    std::vector<std::tuple<int, std::string, std::string>> sentResponses;
+
+    virtual esp_err_t send(int code, const char* contentType, const char* content) {
+        sentResponses.emplace_back(code, contentType ? contentType : "", content ? content : "");
+        return ESP_OK;
+    }
+    virtual esp_err_t send(int code, const char* contentType, const uint8_t* content, size_t len) {
+        sentResponses.emplace_back(
+            code,
+            contentType ? contentType : "",
+            (content && len > 0) ? std::string(reinterpret_cast<const char*>(content), len) : "");
+        return ESP_OK;
+    }
+    virtual esp_err_t send(int code, const char* contentType, const char* content, size_t len) {
+        sentResponses.emplace_back(
+            code,
+            contentType ? contentType : "",
+            (content && len > 0) ? std::string(content, len) : "");
+        return ESP_OK;
+    }
+    virtual esp_err_t send(const char* content) {
+        sentResponses.emplace_back(200, "text/plain", content ? content : "");
+        return ESP_OK;
+    }
+    virtual esp_err_t send(const String& content) {
+        sentResponses.emplace_back(200, "text/plain", content.c_str());
+        return ESP_OK;
+    }
+    virtual esp_err_t send() {
+        sentResponses.emplace_back(200, "", "");
+        return ESP_OK;
+    }
+    virtual void setContent(const uint8_t* content, size_t len) { (void)content; (void)len; }
+    virtual void setContentType(const char* type) { (void)type; }
     virtual void setCode(int code) { (void)code; }
-    virtual void addHeader(const char* name, const char* value) {}
-    virtual esp_err_t redirect(const char* url) { return ESP_OK; }
+    virtual void addHeader(const char* name, const char* value) { (void)name; (void)value; }
+    virtual esp_err_t redirect(const char* url) { (void)url; return ESP_OK; }
 };
 
 class PsychicWebParameter {
@@ -76,16 +103,21 @@ public:
         PsychicHttpRequestCallback handler;
     };
     std::vector<Route> routes;
+    std::vector<PsychicMiddlewareCallback> middlewares;
+    unsigned long maxUploadSize = 2048 * 1024;
 
     PsychicEndpoint* on(const char* uri, int method, PsychicHttpRequestCallback handler) {
         routes.push_back({uri, method, handler});
         return nullptr;
     }
     PsychicEndpoint* on(const char* uri, int method, PsychicHandler* handler) {
+        (void)uri; (void)method; (void)handler;
         return nullptr;
     }
-    void onNotFound(PsychicHttpRequestCallback handler) {} // Stub for captive portal
-    void addMiddleware(PsychicMiddlewareCallback fn) {}    // Stub for global auth middleware
+    void onNotFound(PsychicHttpRequestCallback handler) { (void)handler; } // Stub for captive portal
+    void addMiddleware(PsychicMiddlewareCallback fn) {
+        middlewares.push_back(fn);
+    }
     static void setMaxRequestBodySize(uint32_t size) {
         lastMaxBodySize = size;
     }

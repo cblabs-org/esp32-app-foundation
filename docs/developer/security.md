@@ -261,7 +261,7 @@ PATs are stored encrypted via [`KeyManager`](#4-credential-storage-keymanager) u
 
 ### Certificate Bundle Configuration
 
-The framework defaults to `CERTIFICATE_BUNDLE_DEFAULT_NONE` (no built-in Mozilla CA bundle). For GitHub API calls, `GithubClient` uses explicit CA pinning via `setCACert()`. If your downstream app needs to connect to arbitrary HTTPS servers, re-enable the bundle in your board-specific `sdkconfig.defaults.*` file — see [TLS Memory Optimization](#tls-memory-optimization) in the Performance Guide.
+The framework keeps `CONFIG_MBEDTLS_CERTIFICATE_BUNDLE=y` while defaulting to `CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_DEFAULT_NONE=y` (no full Mozilla CA bundle compiled in unless enabled). OTA manifest and signature downloads use `FrameworkSecureClient` with pinned root CAs (`setCACert(OTA_CA_BUNDLE)` from `lib/OTACerts/OTACerts.h`, falling back to `useDefaultCertBundle()` on TLS certificate errors), while OTA firmware binary downloads and `DataManager` / `IDataSource` external HTTPS calls use `FrameworkSecureClient::useDefaultCertBundle()` (the ESP-IDF root CA bundle). If your downstream app needs the common or full Mozilla CA bundle enabled globally by default, override the mode in your board-specific `sdkconfig.defaults.*` file — see [TLS Memory Optimization](performance-guide.md#tls-memory-optimization) in the Performance Guide.
 
 ---
 
@@ -295,42 +295,58 @@ Verification uses streaming hash accumulation with O(1) memory. The firmware bin
 3. verify(sig, sigLen)   — finalize and validate
 ```
 
+#### Pre-Flash Header, Size & SHA-256 Verification (Gate 3)
+
+Alongside RSA-2048 signature verification, `OTADownloadEngine` enforces three fail-closed binary checks before committing a flashed image:
+
+- **Gate 3 (`PROJECT_VER` & `esp_app_desc_t.version`):** At build time, `scripts/inject_version.py` writes `.pio/ota_project_ver.cmake` (`set(PROJECT_VER "<version>")`), which `CMakeLists.txt` includes before `project.cmake` so ESP-IDF embeds `BUILD_VERSION` in `esp_app_desc_t.version`. During download, `OTADownloadEngine::validateAppDescVersion()` buffers at least `288` bytes before any flash write, verifies the `0xE9` magic byte and `ESP_APP_DESC_MAGIC_WORD`, and rejects mismatches with `OTAError::BinaryVersionMismatch` (`-16`) or truncated headers with `OTAError::BinaryHeaderInvalid` (`-9`).
+- **Expected size check:** When the signed manifest asset provides `size`, `OTADownloadEngine::setExpectedSize()` rejects mismatched `Content-Length` pre-flash and mismatched total bytes post-download with `OTAError::SizeMismatch` (`-17`).
+- **Streaming SHA-256 check:** When the signed manifest asset provides `sha256`, `OTADownloadEngine::setExpectedSha256()` computes a streaming SHA-256 digest over the downloaded binary and validates it via `OTADownloadEngine::compareSha256Hex()` before `Update.end()`, rejecting mismatches or malformed hex with `OTAError::Sha256Mismatch` (`-18`).
+
 ### Anti-Rollback Protection
 
-The framework implements a software-based anti-rollback counter using NVS:
+The framework enforces a software-based anti-rollback counter using NVS (`"ota_security"` namespace, `"sec_ver"` key):
 
 - `SECURITY_VERSION` is a compile-time macro injected by the build system.
-- On boot, `OTAUpdateManager::markAppValid()` calls `checkSecurityVersion()`, which compares the compiled `SECURITY_VERSION` against the value stored in NVS under the `"ota_security"` namespace, key `"sec_ver"`.
-- If the compiled version is **higher** than the stored version, NVS is updated to the new value.
-- If the compiled version is **lower**, the stored value is NOT decreased — the counter is monotonically increasing.
+- **Release manifest propagation:** `scripts/deploy_release.py --security-version` (auto-extracted from `-DSECURITY_VERSION=N` in `platformio.ini`, falling back to `0`) writes `securityVersion` into each deployed manifest channel so Gate 1 / pre-flash checks enforce the floor before downloading firmware.
+- **Pre-flash check:** Before downloading a firmware image, `OTAUpdateManager::performUpdateTask()` compares the manifest channel's `securityVersion` against `getStoredSecurityVersion()` and aborts if `channel->securityVersion < stored`.
+- **Post-boot check:** On boot, `OTAUpdateManager::markAppValid()` calls `checkSecurityVersion()`, which compares the compiled `SECURITY_VERSION` against the stored NVS value:
+  - If compiled `SECURITY_VERSION < stored`, `checkSecurityVersion()` logs an `AUDIT_SYNC` rollback event and returns `false` (fail-closed); `markAppValid()` refuses to bless the image and triggers `rollbackFirmware()`.
+  - If compiled `SECURITY_VERSION > stored`, NVS is updated monotonically to the new value.
 
 ```cpp
-void OTAUpdateManager::checkSecurityVersion() {
+// snippet
+bool OTAUpdateManager::checkSecurityVersion() {
     Preferences prefs;
-    prefs.begin("ota_security", false);
+    if (!prefs.begin("ota_security", false)) return false;
     uint32_t stored = prefs.getUInt("sec_ver", 0);
-    if (SECURITY_VERSION > stored) {
+    if (static_cast<uint32_t>(SECURITY_VERSION) < stored) {
+        prefs.end();
+        return false; // Fail closed — markAppValid() triggers rollbackFirmware()
+    }
+    if (static_cast<uint32_t>(SECURITY_VERSION) > stored) {
         prefs.putUInt("sec_ver", SECURITY_VERSION);
     }
     prefs.end();
+    return true;
 }
 ```
 
-> **Note:** This counter prevents downgrade but does NOT by itself reject OTA writes — the current implementation updates the counter on boot after blessing the firmware. A future enhancement could add pre-flash rejection.
-
 ### Upload Security (Web Portal)
 
-The Web Portal supports direct firmware upload via `POST /api/ota/upload` (multipart form: `firmware` + `signature` fields).
+The Web Portal supports direct firmware upload via `POST /api/ota/upload` (multipart form: `firmware` + `signature` fields). `OTAUpdateManager` overrides `IWebContributor::getUploadPath()` (`"/api/ota/upload"`) and `IWebContributor::getMaxUploadSize()` (`0` = server dynamic partition-aware limit `min(ESP.getFreeSketchSpace() + 4096, 4 MiB)`, fallback `2 MiB`), exempting streaming binary uploads from the 4 KB `getMaxPostBody()` cap enforced on sibling `/api/ota` JSON routes while bounding uploads to the OTA slot size.
 
 The upload handler implements:
 
-1. **Signature field collection** — The `.sig` bytes from the multipart upload are buffered into a 512-byte buffer.
-2. **Verifier initialisation** — On the first firmware chunk, a `MbedTLSSignatureVerifier` is heap-allocated and initialized with the public key from `FrameworkConfig`.
-3. **Binary magic validation** — The first byte must be `0xE9` (ESP32 binary header magic). Invalid headers are rejected immediately with a 400 response.
-4. **Streaming hash** — Each firmware chunk is fed to `update()` for SHA-256 accumulation while simultaneously being written to the flash partition via `Update.write()`.
-5. **Final verification** — On the last chunk, `verify()` is called with the collected signature bytes. If verification fails, the update is aborted.
+1. **Fail-closed key check** — Unless `OTA_ALLOW_UNSIGNED` is explicitly defined at build time, uploads are rejected with HTTP `400` when `FrameworkConfig::otaPublicKey == nullptr`. Similarly, the `ota_signature` precondition reports `Cause::NotConfigured` (`met = false`) when `otaPublicKey == nullptr` (or `Cause::FallbackEngaged` when `OTA_ALLOW_UNSIGNED` is defined), and `Cause::Met` (`met = true`) when configured.
+2. **Signature field collection** — The `.sig` bytes from the multipart upload are buffered into a 512-byte buffer (`_uploadSigLen` is cleared to `0` on completion and on error/abort).
+3. **Verifier initialisation** — On the first firmware chunk, a `MbedTLSSignatureVerifier` is heap-allocated and initialized with the public key from `FrameworkConfig`.
+4. **Binary magic validation** — The first byte must be `0xE9` (ESP32 binary header magic). Invalid headers are rejected immediately with a `400` response.
+5. **Streaming hash** — Each firmware chunk is fed to `update()` for SHA-256 accumulation while simultaneously being written to the flash partition via `Update.write()`.
+6. **Final verification** — After all fields arrive, `finaliseSignedUpload()` calls `verify()` with the collected signature bytes. If verification fails, `Update.abort()` is called and HTTP `403` is returned.
+7. **Clean retry reset** — At `index == 0` of a new upload, `handleSignedUpload()` resets `_uploadAborted`, `_uploadLastReportedBytes`, and any prior `OTAState::Error` / stale `Update` session before checking `_uploadAborted`, ensuring a rejected upload does not permanently block subsequent retries.
 
-If no public key is configured (`cfg.otaPublicKey == nullptr`), the verifier is not created and uploads proceed without signature checks — this is the default for development environments.
+Only when `OTA_ALLOW_UNSIGNED` is defined and `cfg.otaPublicKey == nullptr` do uploads proceed without signature checks — this is strictly for development environments.
 
 ### OTA Transport Security
 
@@ -351,9 +367,10 @@ The public key for OTA signature verification is provided at boot time via [`Fra
 
 ```cpp
 struct FrameworkConfig {
-    const char* otaPublicKey   = nullptr;  // PEM-encoded RSA public key (nullptr = skip verification)
-    const char* otaManifestUrl = nullptr;  // Manifest URL — unkillable fallback for manifest-first OTA
-    const char* otaToken       = nullptr;  // Optional bearer token for authenticated downloads
+    const char* otaPublicKey       = nullptr;  // PEM-encoded RSA public key (nullptr = unconfigured)
+    const char* otaManifestUrl     = nullptr;  // Manifest URL — unkillable fallback for manifest-first OTA
+    const char* otaToken           = nullptr;  // Optional bearer token for authenticated downloads
+    const char* otaReleaseNotesUrl = nullptr;  // Optional release notes URL template (".../tag/{version}")
 };
 ```
 
@@ -371,15 +388,23 @@ Key rotation requires a **two-step transitional release** because of an inherent
 
 **Step 1 — Generate the new key pair**
 
+`scripts/generate_keys.sh` generates the encrypted private key, extracts `public_key.pem`, and emits `include/publicKey.hpp` as a `const` null-terminated (`0x00`) array in `.rodata` (`const unsigned char public_key_pem[]` + `public_key_pem_len`):
+
 ```bash
 rm private_key.pem public_key.pem          # remove old keys
-./scripts/generate_keys.sh                  # generate new pair (new passphrase)
+./scripts/generate_keys.sh                  # generate new pair + include/publicKey.hpp
 ```
 
-**Step 2 — Embed the new public key in firmware**
+**Step 2 — Verify the embedded public key header (`include/publicKey.hpp`)**
 
-```bash
-xxd -i public_key.pem > include/publicKey.hpp
+Ensure `include/publicKey.hpp` declares `const unsigned char public_key_pem[]` in flash `.rodata` with a trailing `0x00` null terminator so `MbedTLSSignatureVerifier::begin()` never reads past the PEM buffer:
+
+```cpp
+// include/publicKey.hpp (generated by scripts/generate_keys.sh)
+const unsigned char public_key_pem[] = {
+  0x2d, 0x2d, 0x2d, 0x2d, 0x2d, 0x42, 0x45, 0x47, /* ... */ 0x0a, 0x00
+};
+const unsigned int public_key_pem_len = sizeof(public_key_pem);
 ```
 
 **Step 3 — Build the transitional release**

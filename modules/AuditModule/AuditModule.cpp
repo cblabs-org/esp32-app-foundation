@@ -608,26 +608,13 @@ void AuditModule::registerMCPTools(MCPToolRegistry& registry) {
     // -----------------------------------------------------------------
     // Tool: get_audit_log (read-only, mutatesState = false)
     // -----------------------------------------------------------------
-    JsonDocument getAuditSchema;
-    getAuditSchema["type"] = "object";
-    JsonObject props = getAuditSchema["properties"].to<JsonObject>();
-
-    JsonObject linesProp = props["lines"].to<JsonObject>();
-    linesProp["type"] = "integer";
-    linesProp["description"] = "Number of records to retrieve (default 50, max 200)";
-
-    JsonObject offsetProp = props["offset"].to<JsonObject>();
-    offsetProp["type"] = "integer";
-    offsetProp["description"] = "Byte offset to start reading from (default 0)";
-
-    JsonObject fileProp = props["file"].to<JsonObject>();
-    fileProp["type"] = "integer";
-    fileProp["description"] = "Audit file index: 0 or 1 (default: active file)";
+    static constexpr char kGetAuditLogSchema[] =
+        R"json({"type":"object","properties":{"lines":{"type":"integer","description":"Number of records to retrieve (default 50, max 200)"},"offset":{"type":"integer","description":"Byte offset to start reading from (default 0)"},"file":{"type":"integer","description":"Audit file index: 0 or 1 (default: active file)"}}})json";
 
     registry.addTool(
         "get_audit_log",
         "Retrieve flash-persisted structured audit log records",
-        getAuditSchema,
+        kGetAuditLogSchema,
         [](void* context, JsonObject& params, JsonObject& result) {
             auto* self = static_cast<AuditModule*>(context);
             if (!self) return;

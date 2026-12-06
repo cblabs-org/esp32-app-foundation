@@ -109,14 +109,13 @@ void DisplayServiceHelper::populateCommonStatus(JsonDocument& doc) {
 }
 
 void DisplayServiceHelper::registerCaptureTool(MCPToolRegistry& registry) {
-    JsonDocument captureSchema;
-    captureSchema["type"] = "object";
-    captureSchema["properties"].to<JsonObject>();
+    static constexpr char kCaptureDisplaySchema[] =
+        R"({"type":"object","properties":{}})";
 
     registry.addTool(
         "capture_display",
         "Capture current display buffer as a base64-encoded PNG image",
-        captureSchema,
+        kCaptureDisplaySchema,
         [](void* ctx, JsonObject& params, JsonObject& result) {
             auto* self = static_cast<DisplayServiceHelper*>(ctx);
             (void)params;

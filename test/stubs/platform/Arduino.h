@@ -58,7 +58,13 @@ class __FlashStringHelper;
 #define STRING_STUB_DEFINED
 class String {
 public:
-    bool endsWith(const char* suffix) const { return false; }
+    bool endsWith(const char* suffix) const {
+        if (!suffix) return false;
+        size_t suffixLen = strlen(suffix);
+        if (suffixLen > _str.size()) return false;
+        return _str.compare(_str.size() - suffixLen, suffixLen, suffix) == 0;
+    }
+    bool endsWith(const String& suffix) const { return endsWith(suffix.c_str()); }
 public:
     String() {}
     String(const char* s) : _str(s ? s : "") {}
@@ -193,8 +199,33 @@ public:
         _output += static_cast<char>(c);
         return 1;
     }
-    int available() { return 0; }
-    int read() { return -1; }
+    void feedInput(const std::string& data) {
+        if (_inputPos >= _input.size()) {
+            _input.clear();
+            _inputPos = 0;
+        }
+        _input.append(data);
+    }
+    int available() {
+        return static_cast<int>(_input.size() - _inputPos);
+    }
+    int read() {
+        if (_inputPos >= _input.size()) {
+            _input.clear();
+            _inputPos = 0;
+            return -1;
+        }
+        int ch = static_cast<unsigned char>(_input[_inputPos++]);
+        if (_inputPos >= _input.size()) {
+            _input.clear();
+            _inputPos = 0;
+        }
+        return ch;
+    }
+    void clearInput() {
+        _input.clear();
+        _inputPos = 0;
+    }
     void begin(unsigned long) {}
 
     std::string flush() {
@@ -206,6 +237,8 @@ public:
 
 private:
     std::string _output;
+    std::string _input;
+    size_t _inputPos = 0;
 };
 inline MockSerial Serial;
 

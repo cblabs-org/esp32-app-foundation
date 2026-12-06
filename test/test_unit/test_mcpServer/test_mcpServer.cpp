@@ -1071,6 +1071,311 @@ TEST(McpServerTest, BeginRegistersTwoCustomToolsOnTopOfBuiltins) {
 }
 
 // =============================================================================
+// Test Group 7: PROGMEM / Flash-Resident Schemas, Streaming tools/list,
+//               and Serial Overflow Handling (#320)
+// =============================================================================
+
+/** const char* addTool overload stores raw pointer with empty legacySchemaJson and emits exact schema in tools/list. */
+TEST(McpSchemaAndStreamingTest, RawSchemaOverloadZeroHeapAndEmitsExactSchema) {
+    static constexpr char kSchema[] =
+        R"({"type":"object","properties":{"mode":{"type":"string","enum":["fast","safe"]},"count":{"type":"integer"}},"required":["mode"]})";
+
+    class RawSchemaContributor : public IMCPContributor {
+    public:
+        void registerMCPTools(MCPToolRegistry& registry) override {
+            registry.addTool(
+                "raw_schema_tool",
+                "Tool with flash-resident schema",
+                kSchema,
+                [](void* /*ctx*/, JsonObject& /*params*/, JsonObject& result) {
+                    result["ok"] = true;
+                }
+            );
+            registry.addTool(
+                "null_schema_tool",
+                "Tool with null schema pointer",
+                static_cast<const char*>(nullptr),
+                [](void* /*ctx*/, JsonObject& /*params*/, JsonObject& result) {
+                    result["ok"] = true;
+                }
+            );
+            registry.addTool(
+                "empty_arg_tool",
+                "Tool using 5-arg overload",
+                [](void* /*ctx*/, JsonObject& /*params*/, JsonObject& result) {
+                    result["ok"] = true;
+                }
+            );
+        }
+    };
+
+    RawSchemaContributor contributor;
+    std::vector<IMCPContributor*> contributors = { &contributor };
+    MCPServer server;
+    server.begin(contributors, nullptr);
+
+    const MCPToolEntry* rawEntry = server.getRegistry().findTool("raw_schema_tool");
+    ASSERT_NE(rawEntry, nullptr);
+    EXPECT_EQ(rawEntry->rawSchemaJson, kSchema);
+    EXPECT_TRUE(rawEntry->legacySchemaJson.empty());
+    EXPECT_STREQ(rawEntry->getSchemaJson(), kSchema);
+
+    const MCPToolEntry* nullEntry = server.getRegistry().findTool("null_schema_tool");
+    ASSERT_NE(nullEntry, nullptr);
+    EXPECT_NE(nullEntry->rawSchemaJson, nullptr);
+    EXPECT_TRUE(nullEntry->legacySchemaJson.empty());
+    EXPECT_STREQ(nullEntry->getSchemaJson(), MCPToolEntry::kDefaultEmptySchemaJson);
+
+    const MCPToolEntry* fiveArgEntry = server.getRegistry().findTool("empty_arg_tool");
+    ASSERT_NE(fiveArgEntry, nullptr);
+    EXPECT_NE(fiveArgEntry->rawSchemaJson, nullptr);
+    EXPECT_TRUE(fiveArgEntry->legacySchemaJson.empty());
+    EXPECT_STREQ(fiveArgEntry->getSchemaJson(), MCPToolEntry::kDefaultEmptySchemaJson);
+
+    // Verify tools/list emits the exact parsed schema
+    std::string response = processAndCapture(server,
+        R"({"jsonrpc":"2.0","id":77,"method":"tools/list"})");
+    JsonDocument doc;
+    ASSERT_FALSE(deserializeJson(doc, response));
+    JsonArray tools = doc["result"]["tools"].as<JsonArray>();
+
+    bool foundRaw = false;
+    bool foundEmpty = false;
+    for (JsonObject tool : tools) {
+        const char* name = tool["name"].as<const char*>();
+        if (strcmp(name, "raw_schema_tool") == 0) {
+            foundRaw = true;
+            EXPECT_STREQ(tool["inputSchema"]["type"].as<const char*>(), "object");
+            EXPECT_STREQ(tool["inputSchema"]["properties"]["mode"]["type"].as<const char*>(), "string");
+            EXPECT_STREQ(tool["inputSchema"]["properties"]["mode"]["enum"][0].as<const char*>(), "fast");
+            EXPECT_STREQ(tool["inputSchema"]["properties"]["mode"]["enum"][1].as<const char*>(), "safe");
+            EXPECT_STREQ(tool["inputSchema"]["properties"]["count"]["type"].as<const char*>(), "integer");
+            EXPECT_STREQ(tool["inputSchema"]["required"][0].as<const char*>(), "mode");
+        } else if (strcmp(name, "empty_arg_tool") == 0) {
+            foundEmpty = true;
+            EXPECT_STREQ(tool["inputSchema"]["type"].as<const char*>(), "object");
+            EXPECT_TRUE(tool["inputSchema"]["properties"].is<JsonObject>());
+            EXPECT_EQ(tool["inputSchema"]["properties"].as<JsonObject>().size(), 0u);
+        }
+    }
+    EXPECT_TRUE(foundRaw);
+    EXPECT_TRUE(foundEmpty);
+}
+
+/** Legacy const JsonDocument& addTool overload remains backwards compatible and emits exact schema in tools/list. */
+TEST(McpSchemaAndStreamingTest, LegacyJsonDocumentOverloadBackwardsCompatible) {
+    class LegacyContributor : public IMCPContributor {
+    public:
+        void registerMCPTools(MCPToolRegistry& registry) override {
+            JsonDocument legacySchema;
+            legacySchema["type"] = "object";
+            JsonObject props = legacySchema["properties"].to<JsonObject>();
+            props["brightness"]["type"] = "integer";
+            props["brightness"]["minimum"] = 0;
+            props["brightness"]["maximum"] = 255;
+            JsonArray req = legacySchema["required"].to<JsonArray>();
+            req.add("brightness");
+
+            registry.addTool(
+                "legacy_schema_tool",
+                "Legacy JsonDocument schema tool",
+                legacySchema,
+                [](void* /*ctx*/, JsonObject& /*params*/, JsonObject& result) {
+                    result["legacy"] = true;
+                },
+                nullptr,
+                true
+            );
+        }
+    };
+
+    LegacyContributor contributor;
+    std::vector<IMCPContributor*> contributors = { &contributor };
+    MCPServer server;
+    server.begin(contributors, nullptr);
+
+    const MCPToolEntry* entry = server.getRegistry().findTool("legacy_schema_tool");
+    ASSERT_NE(entry, nullptr);
+    EXPECT_EQ(entry->rawSchemaJson, nullptr);
+    EXPECT_FALSE(entry->legacySchemaJson.empty());
+    EXPECT_TRUE(entry->mutatesState);
+
+    std::string response = processAndCapture(server,
+        R"({"jsonrpc":"2.0","id":88,"method":"tools/list"})");
+    JsonDocument doc;
+    ASSERT_FALSE(deserializeJson(doc, response));
+    JsonArray tools = doc["result"]["tools"].as<JsonArray>();
+
+    bool found = false;
+    for (JsonObject tool : tools) {
+        if (strcmp(tool["name"].as<const char*>(), "legacy_schema_tool") == 0) {
+            found = true;
+            EXPECT_TRUE(tool["mutatesState"].as<bool>());
+            EXPECT_STREQ(tool["inputSchema"]["type"].as<const char*>(), "object");
+            EXPECT_STREQ(tool["inputSchema"]["properties"]["brightness"]["type"].as<const char*>(), "integer");
+            EXPECT_EQ(tool["inputSchema"]["properties"]["brightness"]["minimum"].as<int>(), 0);
+            EXPECT_EQ(tool["inputSchema"]["properties"]["brightness"]["maximum"].as<int>(), 255);
+            EXPECT_STREQ(tool["inputSchema"]["required"][0].as<const char*>(), "brightness");
+            break;
+        }
+    }
+    EXPECT_TRUE(found);
+}
+
+/** Streaming tools/list produces valid JSON-RPC envelopes for integer, string, and null IDs,
+ *  and all built-in + KeyManager schemas parse with expected properties and required fields. */
+TEST(McpSchemaAndStreamingTest, StreamingToolsListValidAcrossIdTypesAndBuiltinPlusKeyManagerSchemas) {
+    unlink(KEY_MANAGER_PATH);
+    KeyManager keyManager;
+    KeyManagerMockDeviceCrypto mockCrypto;
+    keyManager.begin(&mockCrypto);
+
+    std::vector<IMCPContributor*> contributors = { &keyManager };
+    MCPServer server;
+    server.begin(contributors, nullptr);
+
+    // 1. Integer id
+    {
+        std::string resp = processAndCapture(server,
+            R"({"jsonrpc":"2.0","id":123,"method":"tools/list"})");
+        JsonDocument doc;
+        ASSERT_FALSE(deserializeJson(doc, resp)) << "Integer id parse failed: " << resp;
+        EXPECT_STREQ(doc["jsonrpc"].as<const char*>(), "2.0");
+        EXPECT_EQ(doc["id"].as<int>(), 123);
+        ASSERT_TRUE(doc["result"]["tools"].is<JsonArray>());
+        EXPECT_GE(doc["result"]["tools"].as<JsonArray>().size(), 12u);
+    }
+
+    // 2. String id
+    {
+        std::string resp = processAndCapture(server,
+            R"({"jsonrpc":"2.0","id":"req-alpha-9","method":"tools/list"})");
+        JsonDocument doc;
+        ASSERT_FALSE(deserializeJson(doc, resp)) << "String id parse failed: " << resp;
+        EXPECT_STREQ(doc["id"].as<const char*>(), "req-alpha-9");
+        ASSERT_TRUE(doc["result"]["tools"].is<JsonArray>());
+    }
+
+    // 3. Null id — verify every built-in + KeyManager tool schema structure
+    {
+        std::string resp = processAndCapture(server,
+            R"({"jsonrpc":"2.0","id":null,"method":"tools/list"})");
+        JsonDocument doc;
+        ASSERT_FALSE(deserializeJson(doc, resp)) << "Null id parse failed: " << resp;
+        EXPECT_TRUE(doc["id"].isNull());
+
+        JsonArray tools = doc["result"]["tools"].as<JsonArray>();
+        auto findInList = [&](const char* name) -> JsonObject {
+            for (JsonObject t : tools) {
+                if (strcmp(t["name"].as<const char*>(), name) == 0) {
+                    return t;
+                }
+            }
+            return JsonObject();
+        };
+
+        // Every tool must have a valid object inputSchema with properties
+        for (JsonObject t : tools) {
+            ASSERT_TRUE(t["inputSchema"].is<JsonObject>()) << "Missing object inputSchema for " << t["name"].as<const char*>();
+            EXPECT_STREQ(t["inputSchema"]["type"].as<const char*>(), "object");
+            EXPECT_TRUE(t["inputSchema"]["properties"].is<JsonObject>());
+        }
+
+        JsonObject getCfg = findInList("get_config");
+        ASSERT_FALSE(getCfg.isNull());
+        EXPECT_STREQ(getCfg["inputSchema"]["properties"]["namespace"]["type"].as<const char*>(), "string");
+
+        JsonObject setCfg = findInList("set_config");
+        ASSERT_FALSE(setCfg.isNull());
+        EXPECT_STREQ(setCfg["inputSchema"]["properties"]["config"]["type"].as<const char*>(), "object");
+
+        JsonObject patchCfg = findInList("patch_config");
+        ASSERT_FALSE(patchCfg.isNull());
+        EXPECT_STREQ(patchCfg["inputSchema"]["properties"]["namespace"]["type"].as<const char*>(), "string");
+        EXPECT_STREQ(patchCfg["inputSchema"]["properties"]["ops"]["type"].as<const char*>(), "array");
+        EXPECT_STREQ(patchCfg["inputSchema"]["properties"]["ops"]["items"]["type"].as<const char*>(), "object");
+        ASSERT_EQ(patchCfg["inputSchema"]["required"].as<JsonArray>().size(), 2u);
+        EXPECT_STREQ(patchCfg["inputSchema"]["required"][0].as<const char*>(), "namespace");
+        EXPECT_STREQ(patchCfg["inputSchema"]["required"][1].as<const char*>(), "ops");
+
+        JsonObject dbgLogs = findInList("get_debug_logs");
+        ASSERT_FALSE(dbgLogs.isNull());
+        EXPECT_STREQ(dbgLogs["inputSchema"]["properties"]["count"]["type"].as<const char*>(), "integer");
+
+        JsonObject keyGet = findInList("key_get");
+        ASSERT_FALSE(keyGet.isNull());
+        EXPECT_STREQ(keyGet["inputSchema"]["properties"]["id"]["type"].as<const char*>(), "string");
+        EXPECT_STREQ(keyGet["inputSchema"]["required"][0].as<const char*>(), "id");
+
+        JsonObject keyAdd = findInList("key_add");
+        ASSERT_FALSE(keyAdd.isNull());
+        EXPECT_STREQ(keyAdd["inputSchema"]["properties"]["id"]["type"].as<const char*>(), "string");
+        EXPECT_STREQ(keyAdd["inputSchema"]["properties"]["value"]["type"].as<const char*>(), "string");
+        EXPECT_STREQ(keyAdd["inputSchema"]["properties"]["managedBy"]["type"].as<const char*>(), "string");
+        EXPECT_STREQ(keyAdd["inputSchema"]["properties"]["exclusive"]["type"].as<const char*>(), "boolean");
+        ASSERT_EQ(keyAdd["inputSchema"]["required"].as<JsonArray>().size(), 2u);
+
+        JsonObject keyDel = findInList("key_delete");
+        ASSERT_FALSE(keyDel.isNull());
+        EXPECT_STREQ(keyDel["inputSchema"]["properties"]["id"]["type"].as<const char*>(), "string");
+        EXPECT_STREQ(keyDel["inputSchema"]["properties"]["managedBy"]["type"].as<const char*>(), "string");
+        EXPECT_STREQ(keyDel["inputSchema"]["required"][0].as<const char*>(), "id");
+    }
+
+    unlink(KEY_MANAGER_PATH);
+}
+
+/** MCPServer::tick() emits JSON-RPC -32600 on Serial input overflow (> 8192 bytes) and recovers cleanly. */
+TEST(McpSchemaAndStreamingTest, SerialInputOverflowEmitsJsonRpcErrorAndRecovers) {
+    MCPServer server;
+    std::vector<IMCPContributor*> contributors;
+    server.begin(contributors, nullptr);
+
+    Serial.clearInput();
+    Serial.flush();
+
+    // Feed an oversized line (> 8192 chars) followed by '\n', then a valid ping line
+    std::string oversized(8300, 'x');
+    oversized += '\n';
+    oversized += R"({"jsonrpc":"2.0","id":99,"method":"ping"})";
+    oversized += '\n';
+
+    Serial.feedInput(oversized);
+
+    // Pump tick() until all buffered input is consumed (kMaxBytesPerTick = 2048)
+    int guard = 0;
+    while (Serial.available() > 0 && guard++ < 20) {
+        server.tick(0);
+    }
+    EXPECT_EQ(Serial.available(), 0);
+
+    std::string out = Serial.flush();
+    Serial.clearInput();
+
+    // Split output into two lines: line 1 = overflow error, line 2 = ping response
+    size_t nl1 = out.find('\n');
+    ASSERT_NE(nl1, std::string::npos) << "Expected newline after overflow error: " << out;
+    std::string line1 = out.substr(0, nl1);
+
+    size_t nl2 = out.find('\n', nl1 + 1);
+    ASSERT_NE(nl2, std::string::npos) << "Expected newline after recovery ping: " << out;
+    std::string line2 = out.substr(nl1 + 1, nl2 - (nl1 + 1));
+
+    JsonDocument errDoc;
+    ASSERT_FALSE(deserializeJson(errDoc, line1)) << "Overflow error JSON parse failed: " << line1;
+    EXPECT_STREQ(errDoc["jsonrpc"].as<const char*>(), "2.0");
+    EXPECT_TRUE(errDoc["id"].isNull());
+    EXPECT_EQ(errDoc["error"]["code"].as<int>(), -32600);
+    ASSERT_TRUE(errDoc["error"]["message"].is<const char*>());
+    EXPECT_NE(strstr(errDoc["error"]["message"].as<const char*>(), "overflow"), nullptr);
+
+    JsonDocument pingDoc;
+    ASSERT_FALSE(deserializeJson(pingDoc, line2)) << "Recovery ping JSON parse failed: " << line2;
+    EXPECT_EQ(pingDoc["id"].as<int>(), 99);
+    EXPECT_TRUE(pingDoc["result"].is<JsonObject>());
+}
+
+// =============================================================================
 // GoogleTest main entry point
 // =============================================================================
 

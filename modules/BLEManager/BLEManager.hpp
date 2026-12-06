@@ -120,6 +120,8 @@ public:
         std::vector<uint32_t> reconnectFastScheduleS      = { 2, 4, 8, 16, 32 };
         uint32_t              slowRetryMs                 = 60000;
         bool                  otaDisconnectPeers          = true;
+        BLEOtaMode            otaMode                     = BLEOtaMode::Pause;
+        uint32_t              otaTeardownThresholdBytes   = 81920; ///< 80 KB DRAM threshold; 0 = always teardown in FullTeardown mode
     };
 
     BLEManager();
@@ -257,13 +259,20 @@ public:
     ScanInhibit inhibitScanning(const char* reason);
     /** @brief Rebuild and restart advertising (e.g. after provider list changes). */
     void        refreshAdvertising();
-    /**
-     * @brief Pause the BLE stack (stops advertising and scanning).
-     * @param reason Human-readable reason for the pause (e.g. "OTA download").
-     */
+    /** @brief Pause the BLE stack (stops advertising and scanning).
+     *  @param reason Human-readable reason for the pause (e.g. "OTA download"). */
     void        pause(const char* reason);
     /** @brief Resume the BLE stack after a pause. */
     void        resume();
+
+    /** @brief Configure BLE behaviour during OTA (Pause vs FullTeardown). */
+    void        setOtaMode(BLEOtaMode mode);
+    /** @brief Configure internal DRAM threshold (bytes) below which FullTeardown triggers (0 = always). */
+    void        setOtaTeardownThresholdBytes(uint32_t bytes);
+    /** @brief Returns true if BT controller DRAM was permanently released for OTA. */
+    bool        isOtaBtMemReleased() const { return _otaBtMemReleased; }
+    /** @brief Returns true if safe recovery reboot was triggered after OTA abort post-BT-release. */
+    bool        wasOtaRecoveryRebootTriggered() const { return _otaRecoveryRebootTriggered; }
 
     // --- Testing helpers ---
     /** @brief Lock provider registration (prevents further registerServiceProvider/registerClientProvider calls). */
@@ -286,6 +295,11 @@ public:
      * @param success  True if OTA succeeded.
      */
     void handleOtaProgressForTesting(bool complete, bool success);
+    /**
+     * @brief Simulate OTA preparing event for unit testing.
+     * @param preparing True when OTA confirmed/preparing; false when aborted/failed.
+     */
+    void handleOtaPreparingForTesting(bool preparing);
     /** @brief Returns the effective AppState (test override or real). */
     AppState getEffectiveAppState() const;
     /**
@@ -407,16 +421,24 @@ private:
 
 #ifdef WITH_OTA
     static void _onOtaProgress(const char* topic, const void* payload, void* ctx);
+    static void _onOtaPreparing(const char* topic, const void* payload, void* ctx);
 #endif
     void handleOtaProgress(bool complete, bool success);
+    void handleOtaPreparing(bool preparing);
+    void performOtaFullTeardown_();
+    void triggerOtaRecoveryReboot_();
 
-    // FALLBACK(#227): Atomic flags for OTA coupling.
-    // BLEManager reacts only to the first ota.progress event (pause) and to complete && !success (resume).
-    // No progress-percentage tracking. Mark all fallback code with // FALLBACK(#227).
+    // Atomic esp_event -> tick() handoff for ring-buffered ota.progress / ota.preparing delivery.
+    // BLEManager pauses or tears down on prepare/progress and resumes (or reboots if BT mem released) on abort.
     std::atomic<bool>                  _pendingOtaEvent{false};
     std::atomic<bool>                  _otaComplete{false};
     std::atomic<bool>                  _otaSuccess{false};
+    std::atomic<bool>                  _pendingOtaPreparing{false};
+    std::atomic<bool>                  _otaPreparingFlag{false};
     bool                               _otaPaused = false;
+    bool                               _otaBtMemReleased = false;
+    bool                               _otaRecoveryRebootTriggered = false;
+    std::atomic<bool>                  _workerExited{false};
 
 
     // Central state

@@ -37,6 +37,7 @@
 
 #include <cstdint>
 #include <cstring>
+#include <mutex>
 
 /// Maximum number of module namespaces the manifest can track.
 static constexpr size_t kMaxModules = 16;
@@ -164,6 +165,7 @@ public:
     void snapshotActiveToGolden();
 
 private:
+    mutable std::recursive_mutex _mutex;
     ModuleSlot _slots[kMaxModules] = {};   ///< Fixed-size array of module slots
     uint8_t _slotCount = 0;                ///< Number of active slots
 

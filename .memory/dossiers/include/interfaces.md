@@ -99,7 +99,7 @@
 `invariant · kind: semantic · anchors: include/interfaces/ITickable.hpp · source_doc: docs/developer/embedded-safety.md · evidence: doc:docs/developer/embedded-safety.md`
 
 ### [docseed-a00be9a6] **Audit & Sanitization**: Sensitive parameters (tokens, passwords) are registered with `Redactor` or sanitized via `ISanitizer` before emission via `AUDIT()` or `AUDIT_SYNC()`.
-`invariant · kind: semantic · anchors: include/interfaces/ISanitizer.hpp · source_doc: docs/design_specification.md · evidence: doc:docs/design_specification.md`
+`invariant · kind: semantic · anchors: include/interfaces/ISanitizer.hpp, include/AUDIT.h · source_doc: docs/design_specification.md · evidence: doc:docs/design_specification.md`
 
 ### [docseed-a2f80e78] **Refine `IStatusReporter`** with one early hook rather than adding a second orthogonal interface (fast bring-up and status reporting are inseparable for this use case):
 `contract · kind: semantic · anchors: include/interfaces/IStatusReporter.hpp · source_doc: docs/archive/microkernel-architecture-design.md · evidence: doc:docs/archive/microkernel-architecture-design.md`

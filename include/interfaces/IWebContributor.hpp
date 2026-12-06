@@ -21,8 +21,10 @@
  * - IWebContributor: Abstract base for modules exposing REST endpoints
  *   - registerRoutes():  Register all routes with the provided PsychicHttpServer
  *   - registerTabs():    Register navigation tabs via ITabRegistry (pure virtual)
- *   - getApiPrefix():    Return the API path prefix for body-size middleware matching (or nullptr)
- *   - getMaxPostBody():  Return the max POST/PUT body size in bytes (default: 4096, ADR-15)
+ *   - getApiPrefix():     Return the API path prefix for body-size middleware matching (or nullptr)
+ *   - getMaxPostBody():   Return the max POST/PUT body size in bytes (default: 4096, ADR-15)
+ *   - getUploadPath():    Return the exact route path for streaming binary uploads (or nullptr)
+ *   - getMaxUploadSize(): Return the max streaming upload size in bytes (0 = server dynamic size)
  */
 
 #pragma once
@@ -107,4 +109,29 @@ public:
      * @return Maximum body size in bytes. Default: 4096 (ADR-15).
      */
     virtual size_t getMaxPostBody() const { return 4096; }
+
+    /**
+     * @brief Return the exact route path for a streaming binary upload endpoint.
+     *
+     * Used by the global body-size middleware to exempt streaming multipart
+     * upload endpoints (such as "/api/ota/upload") from the small JSON
+     * getMaxPostBody() cap while keeping sibling JSON endpoints under the
+     * contributor's getApiPrefix() capped at getMaxPostBody().
+     *
+     * The returned string must have static storage duration (compile-time
+     * string literal) or nullptr if the contributor has no upload endpoint.
+     *
+     * @return Exact upload route path (e.g. "/api/ota/upload"), or nullptr.
+     */
+    virtual const char* getUploadPath() const { return nullptr; }
+
+    /**
+     * @brief Maximum streaming upload size this contributor accepts at getUploadPath().
+     *
+     * Returning 0 (default) defers to the WebServerManager's dynamically
+     * computed partition-aware maxUploadSize.
+     *
+     * @return Maximum upload size in bytes, or 0 to use server dynamic size.
+     */
+    virtual size_t getMaxUploadSize() const { return 0; }
 };

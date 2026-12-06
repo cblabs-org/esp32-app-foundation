@@ -139,6 +139,12 @@ DataManager::DataManager() : _registryMutex(nullptr), _workerTask(nullptr) {
 }
 
 DataManager::~DataManager() {
+#ifdef WITH_OTA
+    if (_eventBus != nullptr && _otaPreparingSubscribed) {
+        _eventBus->unsubscribe(ApplicationEvents::OTA_PREPARING, _onOtaPreparing, this);
+        _otaPreparingSubscribed = false;
+    }
+#endif
     // Stop worker task first — it may be inside drainJobs()/executeLoop()
     if (_workerTask) {
         vTaskDelete(_workerTask);
@@ -169,8 +175,66 @@ DataManager::~DataManager() {
 }
 
 void DataManager::setEventBus(EventBus* bus) {
+#ifdef WITH_OTA
+    if (_eventBus != nullptr && _otaPreparingSubscribed) {
+        _eventBus->unsubscribe(ApplicationEvents::OTA_PREPARING, _onOtaPreparing, this);
+        _otaPreparingSubscribed = false;
+    }
+#endif
     _eventBus = bus;
+#ifdef WITH_OTA
+    if (_eventBus != nullptr) {
+        _otaPreparingSubscribed = _eventBus->subscribe(
+            ApplicationEvents::OTA_PREPARING, _onOtaPreparing, this);
+    }
+#endif
 }
+
+#ifdef WITH_OTA
+void DataManager::_onOtaPreparing(const char* /*topic*/, const void* payload, void* ctx) {
+    auto* self = static_cast<DataManager*>(ctx);
+    if (!self || !payload) return;
+    const auto* p = static_cast<const ApplicationEvents::OtaPreparingPayload*>(payload);
+    self->_otaPaused.store(p->preparing);
+    if (self->_workerTask) {
+        xTaskNotifyGive(self->_workerTask);
+    }
+    ESP_LOGI(TAG, "OTA preparing=%d — background fetches %s",
+             p->preparing ? 1 : 0, p->preparing ? "paused" : "resumed");
+}
+#endif
+
+#ifdef ESP_PLATFORM
+void DataManager::releaseIdleClients_() {
+    if (_secureClient) {
+        _secureClient->stop();
+        delete _secureClient;
+        _secureClient = nullptr;
+        ESP_LOGI(TAG, "Released idle FrameworkSecureClient for OTA headroom");
+    }
+    if (_plainClient) {
+        _plainClient->stop();
+    }
+}
+
+void DataManager::ensureClients_() {
+    if (!_secureClient) {
+        _secureClient = new (std::nothrow) FrameworkSecureClient();
+        if (_secureClient) {
+            _secureClient->useDefaultCertBundle();
+            ESP_LOGI(TAG, "Recreated FrameworkSecureClient after OTA resume");
+        } else {
+            ESP_LOGE(TAG, "Failed to recreate FrameworkSecureClient after OTA resume");
+        }
+    }
+    if (!_plainClient) {
+        _plainClient = new (std::nothrow) WiFiClient();
+        if (!_plainClient) {
+            ESP_LOGE(TAG, "Failed to recreate WiFiClient after OTA resume");
+        }
+    }
+}
+#endif
 
 void DataManager::begin() {
     _jobQueue = xQueueCreate(JOB_QUEUE_DEPTH, sizeof(DataJobEntry*));
@@ -250,6 +314,12 @@ size_t DataManager::getQueuedJobCount() const {
 }
 
 void DataManager::drainJobs(bool urgentOnly) {
+    if (_otaPaused.load()) {
+#ifdef ESP_PLATFORM
+        releaseIdleClients_();
+#endif
+        return;
+    }
     if (!_jobQueue) return;
 
     // Snapshot current queue depth to bound this drain pass (F8).
@@ -281,6 +351,9 @@ void DataManager::drainJobs(bool urgentOnly) {
                             this);
         FetchContext ctx{token};
 #ifdef ESP_PLATFORM
+        if (entry->options.requiresTls) {
+            ensureClients_();
+        }
         FetchGuard fg(nullptr, ctx,
                       entry->options.requiresTls ? _secureClient : nullptr,
                       entry->options.requiresTls ? nullptr : _plainClient);
@@ -616,6 +689,13 @@ void DataManager::workerTaskLoop(void* param) {
 }
 
 void DataManager::executeLoop() {
+    if (_otaPaused.load()) {
+#ifdef ESP_PLATFORM
+        releaseIdleClients_();
+#endif
+        return;
+    }
+
     // NOTE: _appRunning is deliberately NOT a blanket early return.
     //
     // It used to be, and that silently voided two guarantees. A source that backs
@@ -712,6 +792,9 @@ void DataManager::executeLoop() {
                             this);
         FetchContext ctx{token};
 #ifdef ESP_PLATFORM
+        if (fetchTarget->requiresTls()) {
+            ensureClients_();
+        }
         FetchGuard fg(fetchTarget, ctx, _secureClient, _plainClient);
 #endif
 
@@ -733,7 +816,7 @@ void DataManager::executeLoop() {
         // Re-acquire mutex to update state
         if (_registryMutex) xSemaphoreTake(_registryMutex, portMAX_DELAY);
 
-        bool publishHealth = false;
+        const DataSourceHealthPayload* publishPayload = nullptr;
 
         // Ensure source is still registered before updating tracking data.
         // A source can be unregistered while its fetch is in flight, in which
@@ -748,8 +831,9 @@ void DataManager::executeLoop() {
                 recordFetchOutcome(r2, result, completedAt);
                 
                 if (r2._hasPendingHealthTransition) {
-                    publishHealth = true;
-                    _publishPayload = r2._healthPayload;
+                    _healthPayloadRing[_healthPayloadRingHead] = r2._healthPayload;
+                    publishPayload = &_healthPayloadRing[_healthPayloadRingHead];
+                    _healthPayloadRingHead = (_healthPayloadRingHead + 1) % HEALTH_PAYLOAD_RING_SIZE;
                     r2._hasPendingHealthTransition = false;
                 }
                 break;
@@ -759,8 +843,8 @@ void DataManager::executeLoop() {
         // Temporarily release lock to publish event safely
         if (_registryMutex) xSemaphoreGive(_registryMutex);
 
-        if (publishHealth && _eventBus) {
-            _eventBus->publish(ApplicationEvents::DATA_SOURCE_HEALTH, &_publishPayload);
+        if (publishPayload != nullptr && _eventBus) {
+            _eventBus->publish(ApplicationEvents::DATA_SOURCE_HEALTH, publishPayload);
         }
 
         // Re-acquire lock to maintain MutexLock destructor balance

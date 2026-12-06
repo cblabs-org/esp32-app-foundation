@@ -28,6 +28,10 @@
 #include <gtest/gtest.h>
 #include "OTADownloadEngine.hpp"
 #include "OTAError.hpp"
+#include <esp_app_format.h>
+#include <esp_app_desc.h>
+#include <cstring>
+#include <vector>
 
 // =============================================================================
 // Mock verifier — lightweight IOTAVerifier for injection testing
@@ -138,6 +142,9 @@ TEST_F(OtaDownloadEngineTest, OtaErrorToString_AllCodes_ReturnNonNull) {
         OTAError::UpdateWriteFailed,
         OTAError::UpdateEndFailed,
         OTAError::StreamReadTimeout,
+        OTAError::BinaryVersionMismatch,
+        OTAError::SizeMismatch,
+        OTAError::Sha256Mismatch,
     };
 
     for (OTAError err : allErrors) {
@@ -209,6 +216,94 @@ TEST_F(OtaDownloadEngineTest, SetDeviceIdentity_FormattedUserAgent) {
     // Null or empty resets to default
     engine.setDeviceIdentity(nullptr, nullptr);
     EXPECT_STREQ(engine.getUserAgent(), "ESP32-http-Update");
+}
+
+TEST_F(OtaDownloadEngineTest, SetExpectedSizeAndSha256_SafeInputs) {
+    engine.setExpectedSize(0);
+    engine.setExpectedSize(1048576u);
+    engine.setExpectedSha256("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef");
+    engine.setExpectedSha256("");
+    engine.setExpectedSha256(nullptr);
+    SUCCEED();
+}
+
+TEST_F(OtaDownloadEngineTest, IsTimeoutElapsed_HandlesUint32Rollover) {
+    // Non-rollover boundary checks
+    EXPECT_FALSE(OTADownloadEngine::isTimeoutElapsed(1000u, 1499u, 500u));
+    EXPECT_TRUE(OTADownloadEngine::isTimeoutElapsed(1000u, 1500u, 500u));
+    EXPECT_TRUE(OTADownloadEngine::isTimeoutElapsed(1000u, 2000u, 500u));
+
+    // Rollover across UINT32_MAX: 0xFFFFFF00 -> 0x00000100 = 512 ms elapsed
+    EXPECT_FALSE(OTADownloadEngine::isTimeoutElapsed(0xFFFFFF00u, 0x00000100u, 8000u));
+    EXPECT_TRUE(OTADownloadEngine::isTimeoutElapsed(0xFFFFFF00u, 0x00000100u, 256u));
+    EXPECT_TRUE(OTADownloadEngine::isTimeoutElapsed(0xFFFFFF00u, 0x00000100u, 512u));
+    EXPECT_FALSE(OTADownloadEngine::isTimeoutElapsed(0xFFFFFF00u, 0x00000100u, 513u));
+}
+
+TEST_F(OtaDownloadEngineTest, ValidateAppDescVersion_FailClosedAndVersionChecks) {
+    constexpr size_t kAppDescOffset = sizeof(esp_image_header_t) + sizeof(esp_image_segment_header_t);
+    constexpr size_t kMinBytes = kAppDescOffset + sizeof(esp_app_desc_t);
+    static_assert(kMinBytes == 288, "Expected 288-byte header");
+
+    // 1. Short buffer (< 288 B) with expectedVersion -> fail closed (NOT skipped)
+    std::vector<uint8_t> shortBuf(128, 0x00);
+    shortBuf[0] = 0xE9;
+    OTAError err = OTAError::None;
+    EXPECT_FALSE(OTADownloadEngine::validateAppDescVersion(shortBuf.data(), shortBuf.size(), "0.1.0", err));
+    EXPECT_EQ(err, OTAError::BinaryHeaderInvalid);
+
+    // 2. Invalid binary magic byte (0x00 instead of 0xE9)
+    std::vector<uint8_t> badMagic(kMinBytes, 0x00);
+    err = OTAError::None;
+    EXPECT_FALSE(OTADownloadEngine::validateAppDescVersion(badMagic.data(), badMagic.size(), "0.1.0", err));
+    EXPECT_EQ(err, OTAError::BinaryHeaderInvalid);
+
+    // 3. Valid 0xE9, invalid ESP_APP_DESC_MAGIC_WORD -> fail closed
+    std::vector<uint8_t> badDescMagic(kMinBytes, 0x00);
+    badDescMagic[0] = 0xE9;
+    esp_app_desc_t desc{};
+    desc.magic_word = 0x12345678u;
+    std::strncpy(desc.version, "0.1.0", sizeof(desc.version) - 1);
+    std::memcpy(badDescMagic.data() + kAppDescOffset, &desc, sizeof(desc));
+    err = OTAError::None;
+    EXPECT_FALSE(OTADownloadEngine::validateAppDescVersion(badDescMagic.data(), badDescMagic.size(), "0.1.0", err));
+    EXPECT_EQ(err, OTAError::BinaryHeaderInvalid);
+
+    // 4. Valid 0xE9 + valid magic_word + matching version (with & without 'v')
+    std::vector<uint8_t> validBuf(kMinBytes, 0x00);
+    validBuf[0] = 0xE9;
+    desc.magic_word = ESP_APP_DESC_MAGIC_WORD;
+    std::memset(desc.version, 0, sizeof(desc.version));
+    std::strncpy(desc.version, "0.1.0", sizeof(desc.version) - 1);
+    std::memcpy(validBuf.data() + kAppDescOffset, &desc, sizeof(desc));
+
+    EXPECT_TRUE(OTADownloadEngine::validateAppDescVersion(validBuf.data(), validBuf.size(), "0.1.0", err));
+    EXPECT_EQ(err, OTAError::None);
+    EXPECT_TRUE(OTADownloadEngine::validateAppDescVersion(validBuf.data(), validBuf.size(), "v0.1.0", err));
+    EXPECT_EQ(err, OTAError::None);
+
+    // 5. Mismatched version -> BinaryVersionMismatch
+    err = OTAError::None;
+    EXPECT_FALSE(OTADownloadEngine::validateAppDescVersion(validBuf.data(), validBuf.size(), "v0.2.0", err));
+    EXPECT_EQ(err, OTAError::BinaryVersionMismatch);
+}
+
+TEST_F(OtaDownloadEngineTest, CompareSha256Hex_CaseInsensitiveAndMalformedGuards) {
+    uint8_t digest[32];
+    for (uint8_t i = 0; i < 32; ++i) {
+        digest[i] = static_cast<uint8_t>(i * 7u + 0x10u);
+    }
+    const char* lowerHex = "10171e252c333a41484f565d646b727980878e959ca3aab1b8bfc6cdd4dbe2e9";
+    const char* upperHex = "10171E252C333A41484F565D646B727980878E959CA3AAB1B8BFC6CDD4DBE2E9";
+    const char* wrongHex = "10171e252c333a41484f565d646b727980878e959ca3aab1b8bfc6cdd4dbe2ea";
+
+    EXPECT_TRUE(OTADownloadEngine::compareSha256Hex(digest, lowerHex));
+    EXPECT_TRUE(OTADownloadEngine::compareSha256Hex(digest, upperHex));
+    EXPECT_FALSE(OTADownloadEngine::compareSha256Hex(digest, wrongHex));
+    EXPECT_FALSE(OTADownloadEngine::compareSha256Hex(digest, "1017"));
+    EXPECT_FALSE(OTADownloadEngine::compareSha256Hex(digest, ""));
+    EXPECT_FALSE(OTADownloadEngine::compareSha256Hex(digest, nullptr));
+    EXPECT_FALSE(OTADownloadEngine::compareSha256Hex(nullptr, lowerHex));
 }
 
 int main(int argc, char** argv) {

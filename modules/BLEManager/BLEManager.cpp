@@ -26,11 +26,12 @@
 
 #include "framework_version.h"
 #include <esp_mac.h>
+#include <esp_bt.h>
+#include <esp_heap_caps.h>
+#include <esp_system.h>
 
 #if defined(ESP_PLATFORM)
 #include <Arduino.h>
-#else
-#include <esp_system.h>
 #endif
 
 #ifndef BUILD_VERSION
@@ -61,6 +62,11 @@ namespace ApplicationEvents {
         const char* status;
         bool complete;
         bool success;
+    };
+
+    constexpr const char* OTA_PREPARING = "ota.preparing";
+    struct OtaPreparingPayload {
+        bool preparing;
     };
 }
 #endif
@@ -187,6 +193,7 @@ void BLEManager::centralWorkerTask(void* arg) {
                     mgr->_stack.stopDiscovery();
                     break;
                 case BLEManager::WorkerCommand::Type::Shutdown:
+                    mgr->_workerExited.store(true, std::memory_order_release);
                     vTaskDelete(nullptr);
                     return;
             }
@@ -275,6 +282,7 @@ void BLEManager::begin(Application& app) {
     // Y6: Worker task needs RTOS scheduler — create here, not in constructor
 #if defined(ESP_PLATFORM)
     if (_workerQueue && !_workerTask) {
+        _workerExited.store(false, std::memory_order_release);
         // Y6: 6 KB stack — NimBLE connect + service discovery + onClientReadyWorker need headroom
         xTaskCreate(centralWorkerTask, "ble_worker", 6144, this, 5, reinterpret_cast<TaskHandle_t*>(&_workerTask));
     }
@@ -303,6 +311,7 @@ void BLEManager::begin(Application& app) {
 #ifdef WITH_OTA
     if (_eventBus) {
         _eventBus->subscribe(ApplicationEvents::OTA_PROGRESS, _onOtaProgress, this);
+        _eventBus->subscribe(ApplicationEvents::OTA_PREPARING, _onOtaPreparing, this);
     }
 #endif
 }
@@ -312,18 +321,25 @@ void BLEManager::_onOtaProgress(const char* /*topic*/, const void* payload, void
     auto* self = static_cast<BLEManager*>(ctx);
     if (!payload || !self) return;
 
-    // FALLBACK(#227): Single-slot payload may be mutated/overwritten by publisher.
-    // Copy complete and success immediately out of the payload.
-    // BLEManager reacts only to the first ota.progress event (pause) and to complete && !success (resume).
-    // No progress-percentage tracking. Mark all fallback code with // FALLBACK(#227).
+    // Ring-buffered ota.progress payload is stable across async esp_event dispatch;
+    // hand off completion flags to atomics immediately for tick() processing.
     const auto* ota = static_cast<const ApplicationEvents::OtaProgressPayload*>(payload);
     self->handleOtaProgress(ota->complete, ota->success);
+}
+
+void BLEManager::_onOtaPreparing(const char* /*topic*/, const void* payload, void* ctx) {
+    auto* self = static_cast<BLEManager*>(ctx);
+    if (!payload || !self) return;
+
+    // Ring-buffered ota.preparing payload is stable across async esp_event dispatch;
+    // hand off preparing flag to atomics immediately for tick() processing.
+    const auto* prep = static_cast<const ApplicationEvents::OtaPreparingPayload*>(payload);
+    self->handleOtaPreparing(prep->preparing);
 }
 #endif
 
 void BLEManager::handleOtaProgress(bool complete, bool success) {
-    // FALLBACK(#227): Copy fields into atomics immediately from event callback context.
-    // The callback runs on the esp_event task. No BLE calls happen here.
+    // Atomic esp_event -> tick() handoff; no BLE calls happen in event callback context.
     _otaComplete.store(complete, std::memory_order_relaxed);
     _otaSuccess.store(success, std::memory_order_relaxed);
     _pendingOtaEvent.store(true, std::memory_order_release);
@@ -331,6 +347,26 @@ void BLEManager::handleOtaProgress(bool complete, bool success) {
 
 void BLEManager::handleOtaProgressForTesting(bool complete, bool success) {
     handleOtaProgress(complete, success);
+}
+
+void BLEManager::handleOtaPreparing(bool preparing) {
+    // Atomic esp_event -> tick() handoff; no BLE calls happen in event callback context.
+    _otaPreparingFlag.store(preparing, std::memory_order_relaxed);
+    _pendingOtaPreparing.store(true, std::memory_order_release);
+}
+
+void BLEManager::handleOtaPreparingForTesting(bool preparing) {
+    handleOtaPreparing(preparing);
+}
+
+void BLEManager::setOtaMode(BLEOtaMode mode) {
+    auto guard = lockState();
+    _config.otaMode = mode;
+}
+
+void BLEManager::setOtaTeardownThresholdBytes(uint32_t bytes) {
+    auto guard = lockState();
+    _config.otaTeardownThresholdBytes = bytes;
 }
 
 
@@ -685,6 +721,10 @@ void BLEManager::pause(const char* reason) {
 }
 
 void BLEManager::resume() {
+    if (_otaBtMemReleased) {
+        ESP_LOGW(TAG, "Cannot resume BLE after permanent BT controller memory release");
+        return;
+    }
     if (_state == State::Paused) {
         _state = State::Active;
         _pauseReason.clear();
@@ -714,6 +754,53 @@ void BLEManager::resume() {
 }
 
 
+void BLEManager::performOtaFullTeardown_() {
+    ESP_LOGW(TAG, "Performing full BLE teardown for OTA DRAM headroom (mode=FullTeardown)");
+    if (_state == State::Active) {
+        pause("ota");
+    }
+
+#if defined(ESP_PLATFORM)
+    if (_workerTask != nullptr && _workerQueue != nullptr) {
+        WorkerCommand cmd{};
+        cmd.type = WorkerCommand::Type::Shutdown;
+        if (xQueueSend(static_cast<QueueHandle_t>(_workerQueue), &cmd, 0) == pdTRUE) {
+            uint32_t waitedMs = 0;
+            while (!_workerExited.load(std::memory_order_acquire) && waitedMs < 500) {
+                delay(10);
+                waitedMs += 10;
+            }
+            if (!_workerExited.load(std::memory_order_acquire)) {
+                ESP_LOGW(TAG, "BLE worker task did not exit within 500ms; forcing delete");
+                vTaskDelete(static_cast<TaskHandle_t>(_workerTask));
+            }
+        } else {
+            ESP_LOGW(TAG, "Failed to enqueue Shutdown to BLE worker task; forcing delete");
+            vTaskDelete(static_cast<TaskHandle_t>(_workerTask));
+        }
+        _workerTask = nullptr;
+    }
+#endif
+
+    _stack.deinit();
+    esp_bt_mem_release(ESP_BT_MODE_BTDM);
+
+    _otaBtMemReleased = true;
+    _otaPaused = true;
+    _state = State::Disabled;
+    publishState(_state, "ota_teardown");
+    ESP_LOGW(TAG, "Full BLE teardown complete — BT controller DRAM released");
+}
+
+void BLEManager::triggerOtaRecoveryReboot_() {
+    ESP_LOGE(TAG, "OTA aborted after permanent BT controller memory release — triggering safe recovery reboot");
+    _otaRecoveryRebootTriggered = true;
+#if defined(ESP_PLATFORM)
+    delay(100);
+#endif
+    esp_restart();
+}
+
 // -----------------------------------------------------------------------------
 // Periodic Update Hook (ITickable)
 // -----------------------------------------------------------------------------
@@ -733,30 +820,67 @@ void BLEManager::tick(uint32_t /*currentMillis*/) {
     // 1. Drain incoming messages from FreeRTOS queue (host -> main loop)
     dispatchQueueEvents();
 
-    // 1.5 Process pending OTA event (RFC #225 rev 2 §6.1, PROJECT.md D8)
+    // 1.5 Process pending OTA preparing / progress events (RFC #225 rev 2 §6.1, PROJECT.md D8, #230)
+    if (_pendingOtaPreparing.exchange(false, std::memory_order_acq_rel)) {
+        bool preparing = _otaPreparingFlag.load(std::memory_order_relaxed);
+        if (preparing) {
+            if (!_otaBtMemReleased) {
+                size_t freeDram = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
+                if (_config.otaMode == BLEOtaMode::FullTeardown &&
+                    (_config.otaTeardownThresholdBytes == 0 || freeDram < _config.otaTeardownThresholdBytes)) {
+                    performOtaFullTeardown_();
+                } else if (!_otaPaused && _state == State::Active) {
+                    _otaPaused = true;
+                    pause("ota");
+                }
+            }
+        } else {
+            if (_otaBtMemReleased) {
+                if (!_otaRecoveryRebootTriggered) {
+                    triggerOtaRecoveryReboot_();
+                }
+            } else if (_otaPaused) {
+                _otaPaused = false;
+                resume();
+            }
+        }
+    }
+
     if (_pendingOtaEvent.exchange(false, std::memory_order_acq_rel)) {
-        // FALLBACK(#227): BLEManager reacts only to the first ota.progress event (pause)
-        // and to complete && !success (resume), copying fields immediately.
-        // No progress-percentage tracking. Mark all fallback code with // FALLBACK(#227).
+        // Consumes atomic flags handed off from ring-buffered ota.progress delivery
+        // on the esp_event task. Only pauses when Active and only resumes pauses
+        // initiated by OTA (_otaPaused == true).
         bool complete = _otaComplete.load(std::memory_order_relaxed);
         bool success = _otaSuccess.load(std::memory_order_relaxed);
 
         if (!complete) {
-            if (!_otaPaused) {
-                _otaPaused = true;
-                pause("ota");
+            if (!_otaPaused && !_otaBtMemReleased) {
+                size_t freeDram = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
+                if (_config.otaMode == BLEOtaMode::FullTeardown &&
+                    (_config.otaTeardownThresholdBytes == 0 || freeDram < _config.otaTeardownThresholdBytes)) {
+                    performOtaFullTeardown_();
+                } else if (_state == State::Active) {
+                    _otaPaused = true;
+                    pause("ota");
+                }
             }
         } else {
-            _otaPaused = false;
             if (!success) {
-                resume();
+                if (_otaBtMemReleased) {
+                    if (!_otaRecoveryRebootTriggered) {
+                        triggerOtaRecoveryReboot_();
+                    }
+                } else if (_otaPaused) {
+                    _otaPaused = false;
+                    resume();
+                }
             }
             // on complete && success, do nothing (the device reboots)
         }
     }
 
     // 2. Lifecycle state machine progression (RFC §6.1, PROJECT.md D7)
-    if (_state == State::Idle && (_app != nullptr || _hasAppStateForTesting)) {
+    if (_state == State::Idle && !_otaBtMemReleased && (_app != nullptr || _hasAppStateForTesting)) {
         AppState appState = getEffectiveAppState();
         bool startNow = (appState == AppState::Running) ||
                         (appState == AppState::Configuring && _config.advertiseInConfiguring);
@@ -1311,8 +1435,22 @@ void BLEManager::applyConfig(const JsonObject& root) {
         }
     }
 
-    _config.slowRetryMs        = root["slowRetryMs"] | _config.slowRetryMs;
-    _config.otaDisconnectPeers = root["otaDisconnectPeers"] | _config.otaDisconnectPeers;
+    _config.slowRetryMs                = root["slowRetryMs"] | _config.slowRetryMs;
+    _config.otaDisconnectPeers         = root["otaDisconnectPeers"] | _config.otaDisconnectPeers;
+    if (root["otaMode"].is<const char*>()) {
+        const char* modeStr = root["otaMode"].as<const char*>();
+        if (modeStr != nullptr) {
+            if (strcmp(modeStr, "FullTeardown") == 0 ||
+                strcmp(modeStr, "full_teardown") == 0 ||
+                strcmp(modeStr, "fullTeardown") == 0) {
+                _config.otaMode = BLEOtaMode::FullTeardown;
+            } else if (strcmp(modeStr, "Pause") == 0 ||
+                       strcmp(modeStr, "pause") == 0) {
+                _config.otaMode = BLEOtaMode::Pause;
+            }
+        }
+    }
+    _config.otaTeardownThresholdBytes  = root["otaTeardownThresholdBytes"] | _config.otaTeardownThresholdBytes;
 
     // O5: Apply reconnect schedule to all active policies
     for (auto& kv : _reconnectPolicies) {
@@ -1360,8 +1498,10 @@ void BLEManager::serializeConfig(JsonObject& root) const {
         sched.add(s);
     }
 
-    root["slowRetryMs"]        = _config.slowRetryMs;
-    root["otaDisconnectPeers"] = _config.otaDisconnectPeers;
+    root["slowRetryMs"]                = _config.slowRetryMs;
+    root["otaDisconnectPeers"]         = _config.otaDisconnectPeers;
+    root["otaMode"]                    = (_config.otaMode == BLEOtaMode::FullTeardown) ? "full_teardown" : "pause";
+    root["otaTeardownThresholdBytes"]  = _config.otaTeardownThresholdBytes;
 
     JsonObject devs = root["devices"].to<JsonObject>();
     _deviceRegistry.serialize(devs);
@@ -1557,20 +1697,13 @@ void BLEManager::registerMCPTools(MCPToolRegistry& registry) {
     );
 
     // 2. ble_scan (Mutating, mutatesState = true)
-    JsonDocument scanSchema;
-    scanSchema["type"] = "object";
-    JsonObject scanProps = scanSchema["properties"].to<JsonObject>();
-    scanProps["providerId"]["type"] = "string";
-    scanProps["providerId"]["description"] = "Client provider identifier (e.g. 'hrm')";
-    scanProps["durationMs"]["type"] = "integer";
-    scanProps["durationMs"]["description"] = "Scan duration in milliseconds (max 30000, default 30000)";
-    JsonArray scanReq = scanSchema["required"].to<JsonArray>();
-    scanReq.add("providerId");
+    static constexpr char kBleScanSchema[] =
+        R"json({"type":"object","properties":{"providerId":{"type":"string","description":"Client provider identifier (e.g. 'hrm')"},"durationMs":{"type":"integer","description":"Scan duration in milliseconds (max 30000, default 30000)"}},"required":["providerId"]})json";
 
     registry.addTool(
         "ble_scan",
         "Start user-initiated BLE discovery scan for a central client provider",
-        scanSchema,
+        kBleScanSchema,
         [](void* ctx, JsonObject& params, JsonObject& result) {
             auto* mgr = static_cast<BLEManager*>(ctx);
             auto guard = mgr->lockState();  // O2: serialize with tick()
@@ -1627,31 +1760,13 @@ void BLEManager::registerMCPTools(MCPToolRegistry& registry) {
     );
 
     // 3. ble_pair (Mutating, mutatesState = true)
-    JsonDocument pairSchema;
-    pairSchema["type"] = "object";
-    JsonObject pairProps = pairSchema["properties"].to<JsonObject>();
-    pairProps["providerId"]["type"] = "string";
-    pairProps["providerId"]["description"] = "Client provider identifier";
-    pairProps["address"]["type"] = "string";
-    pairProps["address"]["description"] = "6-byte MAC address (AA:BB:CC:DD:EE:FF)";
-    pairProps["addressType"]["type"] = "string";
-    JsonArray enumArr = pairProps["addressType"]["enum"].to<JsonArray>();
-    enumArr.add("Public");
-    enumArr.add("RandomStatic");
-    enumArr.add("RandomResolvable");
-    enumArr.add("RandomNonResolvable");
-    pairProps["addressType"]["description"] = "Bluetooth address type classification";
-    pairProps["name"]["type"] = "string";
-    pairProps["name"]["description"] = "Optional device name (defaults to discovery name if known)";
-    JsonArray pairReq = pairSchema["required"].to<JsonArray>();
-    pairReq.add("providerId");
-    pairReq.add("address");
-    pairReq.add("addressType");
+    static constexpr char kBlePairSchema[] =
+        R"json({"type":"object","properties":{"providerId":{"type":"string","description":"Client provider identifier"},"address":{"type":"string","description":"6-byte MAC address (AA:BB:CC:DD:EE:FF)"},"addressType":{"type":"string","enum":["Public","RandomStatic","RandomResolvable","RandomNonResolvable"],"description":"Bluetooth address type classification"},"name":{"type":"string","description":"Optional device name (defaults to discovery name if known)"}},"required":["providerId","address","addressType"]})json";
 
     registry.addTool(
         "ble_pair",
         "Pair and store a remote BLE device for a central client provider",
-        pairSchema,
+        kBlePairSchema,
         [](void* ctx, JsonObject& params, JsonObject& result) {
             auto* mgr = static_cast<BLEManager*>(ctx);
             auto guard = mgr->lockState();  // O2: serialize with tick()
@@ -1701,18 +1816,13 @@ void BLEManager::registerMCPTools(MCPToolRegistry& registry) {
     );
 
     // 4. ble_forget (Mutating, mutatesState = true)
-    JsonDocument forgetSchema;
-    forgetSchema["type"] = "object";
-    JsonObject forgetProps = forgetSchema["properties"].to<JsonObject>();
-    forgetProps["providerId"]["type"] = "string";
-    forgetProps["providerId"]["description"] = "Client provider identifier";
-    JsonArray forgetReq = forgetSchema["required"].to<JsonArray>();
-    forgetReq.add("providerId");
+    static constexpr char kBleForgetSchema[] =
+        R"({"type":"object","properties":{"providerId":{"type":"string","description":"Client provider identifier"}},"required":["providerId"]})";
 
     registry.addTool(
         "ble_forget",
         "Forget stored device identity and remove bond for a central client provider",
-        forgetSchema,
+        kBleForgetSchema,
         [](void* ctx, JsonObject& params, JsonObject& result) {
             auto* mgr = static_cast<BLEManager*>(ctx);
             auto guard = mgr->lockState();  // O2: serialize with tick()

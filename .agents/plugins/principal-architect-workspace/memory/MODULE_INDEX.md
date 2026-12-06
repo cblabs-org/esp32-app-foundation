@@ -185,6 +185,7 @@
 | Project | Scope | Context |
 |---|---|---|
 | [pr-320-dhcp-ntp-timezone](../pr-320-dhcp-ntp-timezone/PROJECT.md) | feat(time): DHCP NTP (RFC 2132 opt 42) and DHCP Timezone (RFC 4833 opts 100/101) | [PROJECT.md](../pr-320-dhcp-ntp-timezone/PROJECT.md) |
+| [pr-332-ota-core-safety](../pr-332-ota-core-safety/PROJECT.md) | fix(ota): core correctness, manual upload lifecycle, PROJECT_VER injection, and security hardening | [PROJECT.md](../pr-332-ota-core-safety/PROJECT.md) |
 
 ## platformio.ini
 
@@ -192,6 +193,7 @@
 |---|---|---|
 | [pr-320-dhcp-ntp-timezone](../pr-320-dhcp-ntp-timezone/PROJECT.md) | feat(time): DHCP NTP (RFC 2132 opt 42) and DHCP Timezone (RFC 4833 opts 100/101) | [PROJECT.md](../pr-320-dhcp-ntp-timezone/PROJECT.md) |
 | [pr-144-ci-workflows](../pr-144-ci-workflows/PROJECT.md) | ci: GitHub Actions quality gates and fail-closed web test runner (Resolves #144) | [PROJECT.md](../pr-144-ci-workflows/PROJECT.md) |
+| [pr-338-ble-ota-hardware-tests](../pr-338-ble-ota-hardware-tests/PROJECT.md) | test(ble,ota): hardware BLE+OTA coexistence, PSRAM flash-safety, and FullTeardown suite | [PROJECT.md](../pr-338-ble-ota-hardware-tests/PROJECT.md) |
 
 ## sdkconfig.defaults
 
@@ -216,6 +218,7 @@
 | Project | Scope | Context |
 |---|---|---|
 | [pr-320-dhcp-ntp-timezone](../pr-320-dhcp-ntp-timezone/PROJECT.md) | feat(time): DHCP NTP (RFC 2132 opt 42) and DHCP Timezone (RFC 4833 opts 100/101) | [PROJECT.md](../pr-320-dhcp-ntp-timezone/PROJECT.md) |
+| [pr-332-ota-core-safety](../pr-332-ota-core-safety/PROJECT.md) | fix(ota): core correctness, manual upload lifecycle, PROJECT_VER injection, and security hardening | [PROJECT.md](../pr-332-ota-core-safety/PROJECT.md) |
 
 ## sample-app/sdkconfig.defaults
 
@@ -234,6 +237,7 @@
 | Project | Scope | Context |
 |---|---|---|
 | [pr-320-dhcp-ntp-timezone](../pr-320-dhcp-ntp-timezone/PROJECT.md) | feat(time): DHCP NTP (RFC 2132 opt 42) and DHCP Timezone (RFC 4833 opts 100/101) | [PROJECT.md](../pr-320-dhcp-ntp-timezone/PROJECT.md) |
+| [pr-332-ota-core-safety](../pr-332-ota-core-safety/PROJECT.md) | fix(ota): core correctness, manual upload lifecycle, PROJECT_VER injection, and security hardening | [PROJECT.md](../pr-332-ota-core-safety/PROJECT.md) |
 
 ## template-app/sdkconfig.defaults
 
@@ -258,12 +262,16 @@
 | Project | Scope | Context |
 |---|---|---|
 | [pr-320-dhcp-ntp-timezone](../pr-320-dhcp-ntp-timezone/PROJECT.md) | feat(time): DHCP NTP (RFC 2132 opt 42) and DHCP Timezone (RFC 4833 opts 100/101) | [PROJECT.md](../pr-320-dhcp-ntp-timezone/PROJECT.md) |
+| [pr-334-ota-memory-headroom](../pr-334-ota-memory-headroom/PROJECT.md) | perf(mcp,ota,s3): PROGMEM MCP schemas (#320), ESP32-S3 PSRAM TLS/lwIP offload (#321), and OTA unload/prep (#230) | [PROJECT.md](../pr-334-ota-memory-headroom/PROJECT.md) |
 
 ## test/stubs/**
 
 | Project | Scope | Context |
 |---|---|---|
 | [pr-320-dhcp-ntp-timezone](../pr-320-dhcp-ntp-timezone/PROJECT.md) | feat(time): DHCP NTP (RFC 2132 opt 42) and DHCP Timezone (RFC 4833 opts 100/101) | [PROJECT.md](../pr-320-dhcp-ntp-timezone/PROJECT.md) |
+| [pr-332-ota-core-safety](../pr-332-ota-core-safety/PROJECT.md) | fix(ota): core correctness, manual upload lifecycle, PROJECT_VER injection, and security hardening | [PROJECT.md](../pr-332-ota-core-safety/PROJECT.md) |
+| [pr-333-ota-concurrency-events](../pr-333-ota-concurrency-events/PROJECT.md) | fix(ota,events,ble,data): EventBus ring buffers (#227), cross-task safety, two-step check, and deferral veto (#226) | [PROJECT.md](../pr-333-ota-concurrency-events/PROJECT.md) |
+| [pr-334-ota-memory-headroom](../pr-334-ota-memory-headroom/PROJECT.md) | perf(mcp,ota,s3): PROGMEM MCP schemas (#320), ESP32-S3 PSRAM TLS/lwIP offload (#321), and OTA unload/prep (#230) | [PROJECT.md](../pr-334-ota-memory-headroom/PROJECT.md) |
 
 ## test/test_unit/test_timeManager/**
 
@@ -276,6 +284,7 @@
 | Project | Scope | Context |
 |---|---|---|
 | [pr-320-dhcp-ntp-timezone](../pr-320-dhcp-ntp-timezone/PROJECT.md) | feat(time): DHCP NTP (RFC 2132 opt 42) and DHCP Timezone (RFC 4833 opts 100/101) | [PROJECT.md](../pr-320-dhcp-ntp-timezone/PROJECT.md) |
+| [pr-334-ota-memory-headroom](../pr-334-ota-memory-headroom/PROJECT.md) | perf(mcp,ota,s3): PROGMEM MCP schemas (#320), ESP32-S3 PSRAM TLS/lwIP offload (#321), and OTA unload/prep (#230) | [PROJECT.md](../pr-334-ota-memory-headroom/PROJECT.md) |
 
 ## test/web/**
 
@@ -338,6 +347,8 @@
 | Project | Scope | Context |
 |---|---|---|
 | [pr-144-ci-workflows](../pr-144-ci-workflows/PROJECT.md) | ci: GitHub Actions quality gates and fail-closed web test runner (Resolves #144) | [PROJECT.md](../pr-144-ci-workflows/PROJECT.md) |
+| [pr-332-ota-core-safety](../pr-332-ota-core-safety/PROJECT.md) | fix(ota): core correctness, manual upload lifecycle, PROJECT_VER injection, and security hardening | [PROJECT.md](../pr-332-ota-core-safety/PROJECT.md) |
+| [pr-335-ota-release-tooling](../pr-335-ota-release-tooling/PROJECT.md) | feat(release,ota): consumer-ready deploy_release.py, hardware OTA test suite, and documentation sync | [PROJECT.md](../pr-335-ota-release-tooling/PROJECT.md) |
 
 ## test/web/playwright.config.ts
 
@@ -422,6 +433,10 @@
 | Project | Scope | Context |
 |---|---|---|
 | [pr-327-release-audit](../pr-327-release-audit/PROJECT.md) | chore(release): v1.0.0-beta.1 release audit, PKCS#7 padding fix, and esp32s3nano alignment | [PROJECT.md](../pr-327-release-audit/PROJECT.md) |
+| [pr-332-ota-core-safety](../pr-332-ota-core-safety/PROJECT.md) | fix(ota): core correctness, manual upload lifecycle, PROJECT_VER injection, and security hardening | [PROJECT.md](../pr-332-ota-core-safety/PROJECT.md) |
+| [pr-333-ota-concurrency-events](../pr-333-ota-concurrency-events/PROJECT.md) | fix(ota,events,ble,data): EventBus ring buffers (#227), cross-task safety, two-step check, and deferral veto (#226) | [PROJECT.md](../pr-333-ota-concurrency-events/PROJECT.md) |
+| [pr-334-ota-memory-headroom](../pr-334-ota-memory-headroom/PROJECT.md) | perf(mcp,ota,s3): PROGMEM MCP schemas (#320), ESP32-S3 PSRAM TLS/lwIP offload (#321), and OTA unload/prep (#230) | [PROJECT.md](../pr-334-ota-memory-headroom/PROJECT.md) |
+| [pr-338-ble-ota-hardware-tests](../pr-338-ble-ota-hardware-tests/PROJECT.md) | test(ble,ota): hardware BLE+OTA coexistence, PSRAM flash-safety, and FullTeardown suite | [PROJECT.md](../pr-338-ble-ota-hardware-tests/PROJECT.md) |
 
 ## modules/OTAUpdateManager/web/ota.js
 
@@ -434,6 +449,11 @@
 | Project | Scope | Context |
 |---|---|---|
 | [pr-327-release-audit](../pr-327-release-audit/PROJECT.md) | chore(release): v1.0.0-beta.1 release audit, PKCS#7 padding fix, and esp32s3nano alignment | [PROJECT.md](../pr-327-release-audit/PROJECT.md) |
+| [pr-332-ota-core-safety](../pr-332-ota-core-safety/PROJECT.md) | fix(ota): core correctness, manual upload lifecycle, PROJECT_VER injection, and security hardening | [PROJECT.md](../pr-332-ota-core-safety/PROJECT.md) |
+| [pr-333-ota-concurrency-events](../pr-333-ota-concurrency-events/PROJECT.md) | fix(ota,events,ble,data): EventBus ring buffers (#227), cross-task safety, two-step check, and deferral veto (#226) | [PROJECT.md](../pr-333-ota-concurrency-events/PROJECT.md) |
+| [pr-334-ota-memory-headroom](../pr-334-ota-memory-headroom/PROJECT.md) | perf(mcp,ota,s3): PROGMEM MCP schemas (#320), ESP32-S3 PSRAM TLS/lwIP offload (#321), and OTA unload/prep (#230) | [PROJECT.md](../pr-334-ota-memory-headroom/PROJECT.md) |
+| [pr-335-ota-release-tooling](../pr-335-ota-release-tooling/PROJECT.md) | feat(release,ota): consumer-ready deploy_release.py, hardware OTA test suite, and documentation sync | [PROJECT.md](../pr-335-ota-release-tooling/PROJECT.md) |
+| [pr-338-ble-ota-hardware-tests](../pr-338-ble-ota-hardware-tests/PROJECT.md) | test(ble,ota): hardware BLE+OTA coexistence, PSRAM flash-safety, and FullTeardown suite | [PROJECT.md](../pr-338-ble-ota-hardware-tests/PROJECT.md) |
 
 ## docs/codemender_findings.json
 
@@ -452,6 +472,7 @@
 | Project | Scope | Context |
 |---|---|---|
 | [pr-327-release-audit](../pr-327-release-audit/PROJECT.md) | chore(release): v1.0.0-beta.1 release audit, PKCS#7 padding fix, and esp32s3nano alignment | [PROJECT.md](../pr-327-release-audit/PROJECT.md) |
+| [pr-335-ota-release-tooling](../pr-335-ota-release-tooling/PROJECT.md) | feat(release,ota): consumer-ready deploy_release.py, hardware OTA test suite, and documentation sync | [PROJECT.md](../pr-335-ota-release-tooling/PROJECT.md) |
 
 ## test/stubs/platform/mbedtls/aes.h
 
@@ -470,12 +491,14 @@
 | Project | Scope | Context |
 |---|---|---|
 | [pr-327-release-audit](../pr-327-release-audit/PROJECT.md) | chore(release): v1.0.0-beta.1 release audit, PKCS#7 padding fix, and esp32s3nano alignment | [PROJECT.md](../pr-327-release-audit/PROJECT.md) |
+| [pr-336-devicecrypto-test-isolation](../pr-336-devicecrypto-test-isolation/PROJECT.md) | test(deviceCrypto): isolate NVS Preferences mock across simulated devices | [PROJECT.md](../pr-336-devicecrypto-test-isolation/PROJECT.md) |
 
 ## scripts/deploy_release.py
 
 | Project | Scope | Context |
 |---|---|---|
 | [pr-328-release-pipeline](../pr-328-release-pipeline/PROJECT.md) | fix(release): infer split-repo slug from releases_dir and prune sub-floor manifest channels | [PROJECT.md](../pr-328-release-pipeline/PROJECT.md) |
+| [pr-335-ota-release-tooling](../pr-335-ota-release-tooling/PROJECT.md) | feat(release,ota): consumer-ready deploy_release.py, hardware OTA test suite, and documentation sync | [PROJECT.md](../pr-335-ota-release-tooling/PROJECT.md) |
 
 ## scripts/test_ota_pagination.py
 
@@ -560,18 +583,24 @@
 | Project | Scope | Context |
 |---|---|---|
 | [pr-329-portal-mcp-newlib](../pr-329-portal-mcp-newlib/PROJECT.md) | fix(portal,core): slugify non-alnum tab IDs and eliminate Newlib-nano %zu format bugs | [PROJECT.md](../pr-329-portal-mcp-newlib/PROJECT.md) |
+| [pr-333-ota-concurrency-events](../pr-333-ota-concurrency-events/PROJECT.md) | fix(ota,events,ble,data): EventBus ring buffers (#227), cross-task safety, two-step check, and deferral veto (#226) | [PROJECT.md](../pr-333-ota-concurrency-events/PROJECT.md) |
+| [pr-334-ota-memory-headroom](../pr-334-ota-memory-headroom/PROJECT.md) | perf(mcp,ota,s3): PROGMEM MCP schemas (#320), ESP32-S3 PSRAM TLS/lwIP offload (#321), and OTA unload/prep (#230) | [PROJECT.md](../pr-334-ota-memory-headroom/PROJECT.md) |
+| [pr-338-ble-ota-hardware-tests](../pr-338-ble-ota-hardware-tests/PROJECT.md) | test(ble,ota): hardware BLE+OTA coexistence, PSRAM flash-safety, and FullTeardown suite | [PROJECT.md](../pr-338-ble-ota-hardware-tests/PROJECT.md) |
 
 ## modules/WebServer/WebServer.cpp
 
 | Project | Scope | Context |
 |---|---|---|
 | [pr-329-portal-mcp-newlib](../pr-329-portal-mcp-newlib/PROJECT.md) | fix(portal,core): slugify non-alnum tab IDs and eliminate Newlib-nano %zu format bugs | [PROJECT.md](../pr-329-portal-mcp-newlib/PROJECT.md) |
+| [pr-332-ota-core-safety](../pr-332-ota-core-safety/PROJECT.md) | fix(ota): core correctness, manual upload lifecycle, PROJECT_VER injection, and security hardening | [PROJECT.md](../pr-332-ota-core-safety/PROJECT.md) |
+| [pr-338-ble-ota-hardware-tests](../pr-338-ble-ota-hardware-tests/PROJECT.md) | test(ble,ota): hardware BLE+OTA coexistence, PSRAM flash-safety, and FullTeardown suite | [PROJECT.md](../pr-338-ble-ota-hardware-tests/PROJECT.md) |
 
 ## modules/EncoderModule/EncoderModule.cpp
 
 | Project | Scope | Context |
 |---|---|---|
 | [pr-329-portal-mcp-newlib](../pr-329-portal-mcp-newlib/PROJECT.md) | fix(portal,core): slugify non-alnum tab IDs and eliminate Newlib-nano %zu format bugs | [PROJECT.md](../pr-329-portal-mcp-newlib/PROJECT.md) |
+| [pr-334-ota-memory-headroom](../pr-334-ota-memory-headroom/PROJECT.md) | perf(mcp,ota,s3): PROGMEM MCP schemas (#320), ESP32-S3 PSRAM TLS/lwIP offload (#321), and OTA unload/prep (#230) | [PROJECT.md](../pr-334-ota-memory-headroom/PROJECT.md) |
 
 ## lib/MD5Utils/MD5Utils.cpp
 
@@ -608,3 +637,267 @@
 | Project | Scope | Context |
 |---|---|---|
 | [pr-329-portal-mcp-newlib](../pr-329-portal-mcp-newlib/PROJECT.md) | fix(portal,core): slugify non-alnum tab IDs and eliminate Newlib-nano %zu format bugs | [PROJECT.md](../pr-329-portal-mcp-newlib/PROJECT.md) |
+
+## include/publicKey.hpp
+
+| Project | Scope | Context |
+|---|---|---|
+| [pr-332-ota-core-safety](../pr-332-ota-core-safety/PROJECT.md) | fix(ota): core correctness, manual upload lifecycle, PROJECT_VER injection, and security hardening | [PROJECT.md](../pr-332-ota-core-safety/PROJECT.md) |
+
+## include/types/FrameworkConfig.hpp
+
+| Project | Scope | Context |
+|---|---|---|
+| [pr-332-ota-core-safety](../pr-332-ota-core-safety/PROJECT.md) | fix(ota): core correctness, manual upload lifecycle, PROJECT_VER injection, and security hardening | [PROJECT.md](../pr-332-ota-core-safety/PROJECT.md) |
+| [pr-333-ota-concurrency-events](../pr-333-ota-concurrency-events/PROJECT.md) | fix(ota,events,ble,data): EventBus ring buffers (#227), cross-task safety, two-step check, and deferral veto (#226) | [PROJECT.md](../pr-333-ota-concurrency-events/PROJECT.md) |
+
+## include/interfaces/IWebContributor.hpp
+
+| Project | Scope | Context |
+|---|---|---|
+| [pr-332-ota-core-safety](../pr-332-ota-core-safety/PROJECT.md) | fix(ota): core correctness, manual upload lifecycle, PROJECT_VER injection, and security hardening | [PROJECT.md](../pr-332-ota-core-safety/PROJECT.md) |
+
+## lib/OTADownloadEngine/
+
+| Project | Scope | Context |
+|---|---|---|
+| [pr-332-ota-core-safety](../pr-332-ota-core-safety/PROJECT.md) | fix(ota): core correctness, manual upload lifecycle, PROJECT_VER injection, and security hardening | [PROJECT.md](../pr-332-ota-core-safety/PROJECT.md) |
+| [pr-338-ble-ota-hardware-tests](../pr-338-ble-ota-hardware-tests/PROJECT.md) | test(ble,ota): hardware BLE+OTA coexistence, PSRAM flash-safety, and FullTeardown suite | [PROJECT.md](../pr-338-ble-ota-hardware-tests/PROJECT.md) |
+
+## lib/OTAManifest/
+
+| Project | Scope | Context |
+|---|---|---|
+| [pr-332-ota-core-safety](../pr-332-ota-core-safety/PROJECT.md) | fix(ota): core correctness, manual upload lifecycle, PROJECT_VER injection, and security hardening | [PROJECT.md](../pr-332-ota-core-safety/PROJECT.md) |
+| [pr-338-ble-ota-hardware-tests](../pr-338-ble-ota-hardware-tests/PROJECT.md) | test(ble,ota): hardware BLE+OTA coexistence, PSRAM flash-safety, and FullTeardown suite | [PROJECT.md](../pr-338-ble-ota-hardware-tests/PROJECT.md) |
+
+## modules/Application/Application.cpp
+
+| Project | Scope | Context |
+|---|---|---|
+| [pr-332-ota-core-safety](../pr-332-ota-core-safety/PROJECT.md) | fix(ota): core correctness, manual upload lifecycle, PROJECT_VER injection, and security hardening | [PROJECT.md](../pr-332-ota-core-safety/PROJECT.md) |
+| [pr-333-ota-concurrency-events](../pr-333-ota-concurrency-events/PROJECT.md) | fix(ota,events,ble,data): EventBus ring buffers (#227), cross-task safety, two-step check, and deferral veto (#226) | [PROJECT.md](../pr-333-ota-concurrency-events/PROJECT.md) |
+| [pr-334-ota-memory-headroom](../pr-334-ota-memory-headroom/PROJECT.md) | perf(mcp,ota,s3): PROGMEM MCP schemas (#320), ESP32-S3 PSRAM TLS/lwIP offload (#321), and OTA unload/prep (#230) | [PROJECT.md](../pr-334-ota-memory-headroom/PROJECT.md) |
+| [pr-338-ble-ota-hardware-tests](../pr-338-ble-ota-hardware-tests/PROJECT.md) | test(ble,ota): hardware BLE+OTA coexistence, PSRAM flash-safety, and FullTeardown suite | [PROJECT.md](../pr-338-ble-ota-hardware-tests/PROJECT.md) |
+
+## scripts/inject_version.py
+
+| Project | Scope | Context |
+|---|---|---|
+| [pr-332-ota-core-safety](../pr-332-ota-core-safety/PROJECT.md) | fix(ota): core correctness, manual upload lifecycle, PROJECT_VER injection, and security hardening | [PROJECT.md](../pr-332-ota-core-safety/PROJECT.md) |
+
+## scripts/generate_keys.sh
+
+| Project | Scope | Context |
+|---|---|---|
+| [pr-332-ota-core-safety](../pr-332-ota-core-safety/PROJECT.md) | fix(ota): core correctness, manual upload lifecycle, PROJECT_VER injection, and security hardening | [PROJECT.md](../pr-332-ota-core-safety/PROJECT.md) |
+
+## test/test_unit/test_otaUpdateManager/
+
+| Project | Scope | Context |
+|---|---|---|
+| [pr-332-ota-core-safety](../pr-332-ota-core-safety/PROJECT.md) | fix(ota): core correctness, manual upload lifecycle, PROJECT_VER injection, and security hardening | [PROJECT.md](../pr-332-ota-core-safety/PROJECT.md) |
+| [pr-333-ota-concurrency-events](../pr-333-ota-concurrency-events/PROJECT.md) | fix(ota,events,ble,data): EventBus ring buffers (#227), cross-task safety, two-step check, and deferral veto (#226) | [PROJECT.md](../pr-333-ota-concurrency-events/PROJECT.md) |
+| [pr-334-ota-memory-headroom](../pr-334-ota-memory-headroom/PROJECT.md) | perf(mcp,ota,s3): PROGMEM MCP schemas (#320), ESP32-S3 PSRAM TLS/lwIP offload (#321), and OTA unload/prep (#230) | [PROJECT.md](../pr-334-ota-memory-headroom/PROJECT.md) |
+
+## test/test_unit/test_ota_fail_closed/
+
+| Project | Scope | Context |
+|---|---|---|
+| [pr-332-ota-core-safety](../pr-332-ota-core-safety/PROJECT.md) | fix(ota): core correctness, manual upload lifecycle, PROJECT_VER injection, and security hardening | [PROJECT.md](../pr-332-ota-core-safety/PROJECT.md) |
+
+## test/test_unit/test_ota_download_engine/
+
+| Project | Scope | Context |
+|---|---|---|
+| [pr-332-ota-core-safety](../pr-332-ota-core-safety/PROJECT.md) | fix(ota): core correctness, manual upload lifecycle, PROJECT_VER injection, and security hardening | [PROJECT.md](../pr-332-ota-core-safety/PROJECT.md) |
+
+## test/test_unit/test_ota_manifest/
+
+| Project | Scope | Context |
+|---|---|---|
+| [pr-332-ota-core-safety](../pr-332-ota-core-safety/PROJECT.md) | fix(ota): core correctness, manual upload lifecycle, PROJECT_VER injection, and security hardening | [PROJECT.md](../pr-332-ota-core-safety/PROJECT.md) |
+
+## test/test_unit/test_webServer/
+
+| Project | Scope | Context |
+|---|---|---|
+| [pr-332-ota-core-safety](../pr-332-ota-core-safety/PROJECT.md) | fix(ota): core correctness, manual upload lifecycle, PROJECT_VER injection, and security hardening | [PROJECT.md](../pr-332-ota-core-safety/PROJECT.md) |
+
+## test/web/tests/ota.spec.ts
+
+| Project | Scope | Context |
+|---|---|---|
+| [pr-332-ota-core-safety](../pr-332-ota-core-safety/PROJECT.md) | fix(ota): core correctness, manual upload lifecycle, PROJECT_VER injection, and security hardening | [PROJECT.md](../pr-332-ota-core-safety/PROJECT.md) |
+| [pr-333-ota-concurrency-events](../pr-333-ota-concurrency-events/PROJECT.md) | fix(ota,events,ble,data): EventBus ring buffers (#227), cross-task safety, two-step check, and deferral veto (#226) | [PROJECT.md](../pr-333-ota-concurrency-events/PROJECT.md) |
+
+## test/web/mocks/
+
+| Project | Scope | Context |
+|---|---|---|
+| [pr-332-ota-core-safety](../pr-332-ota-core-safety/PROJECT.md) | fix(ota): core correctness, manual upload lifecycle, PROJECT_VER injection, and security hardening | [PROJECT.md](../pr-332-ota-core-safety/PROJECT.md) |
+| [pr-333-ota-concurrency-events](../pr-333-ota-concurrency-events/PROJECT.md) | fix(ota,events,ble,data): EventBus ring buffers (#227), cross-task safety, two-step check, and deferral veto (#226) | [PROJECT.md](../pr-333-ota-concurrency-events/PROJECT.md) |
+
+## docs/developer/security.md
+
+| Project | Scope | Context |
+|---|---|---|
+| [pr-332-ota-core-safety](../pr-332-ota-core-safety/PROJECT.md) | fix(ota): core correctness, manual upload lifecycle, PROJECT_VER injection, and security hardening | [PROJECT.md](../pr-332-ota-core-safety/PROJECT.md) |
+| [pr-335-ota-release-tooling](../pr-335-ota-release-tooling/PROJECT.md) | feat(release,ota): consumer-ready deploy_release.py, hardware OTA test suite, and documentation sync | [PROJECT.md](../pr-335-ota-release-tooling/PROJECT.md) |
+
+## include/interfaces/IOTAVerifier.hpp
+
+| Project | Scope | Context |
+|---|---|---|
+| [pr-333-ota-concurrency-events](../pr-333-ota-concurrency-events/PROJECT.md) | fix(ota,events,ble,data): EventBus ring buffers (#227), cross-task safety, two-step check, and deferral veto (#226) | [PROJECT.md](../pr-333-ota-concurrency-events/PROJECT.md) |
+
+## lib/ConfigManifest/
+
+| Project | Scope | Context |
+|---|---|---|
+| [pr-333-ota-concurrency-events](../pr-333-ota-concurrency-events/PROJECT.md) | fix(ota,events,ble,data): EventBus ring buffers (#227), cross-task safety, two-step check, and deferral veto (#226) | [PROJECT.md](../pr-333-ota-concurrency-events/PROJECT.md) |
+
+## modules/DataManager/
+
+| Project | Scope | Context |
+|---|---|---|
+| [pr-333-ota-concurrency-events](../pr-333-ota-concurrency-events/PROJECT.md) | fix(ota,events,ble,data): EventBus ring buffers (#227), cross-task safety, two-step check, and deferral veto (#226) | [PROJECT.md](../pr-333-ota-concurrency-events/PROJECT.md) |
+| [pr-334-ota-memory-headroom](../pr-334-ota-memory-headroom/PROJECT.md) | perf(mcp,ota,s3): PROGMEM MCP schemas (#320), ESP32-S3 PSRAM TLS/lwIP offload (#321), and OTA unload/prep (#230) | [PROJECT.md](../pr-334-ota-memory-headroom/PROJECT.md) |
+| [pr-338-ble-ota-hardware-tests](../pr-338-ble-ota-hardware-tests/PROJECT.md) | test(ble,ota): hardware BLE+OTA coexistence, PSRAM flash-safety, and FullTeardown suite | [PROJECT.md](../pr-338-ble-ota-hardware-tests/PROJECT.md) |
+
+## modules/Application/Application.hpp
+
+| Project | Scope | Context |
+|---|---|---|
+| [pr-333-ota-concurrency-events](../pr-333-ota-concurrency-events/PROJECT.md) | fix(ota,events,ble,data): EventBus ring buffers (#227), cross-task safety, two-step check, and deferral veto (#226) | [PROJECT.md](../pr-333-ota-concurrency-events/PROJECT.md) |
+| [pr-334-ota-memory-headroom](../pr-334-ota-memory-headroom/PROJECT.md) | perf(mcp,ota,s3): PROGMEM MCP schemas (#320), ESP32-S3 PSRAM TLS/lwIP offload (#321), and OTA unload/prep (#230) | [PROJECT.md](../pr-334-ota-memory-headroom/PROJECT.md) |
+
+## test/test_unit/test_bleManager/
+
+| Project | Scope | Context |
+|---|---|---|
+| [pr-333-ota-concurrency-events](../pr-333-ota-concurrency-events/PROJECT.md) | fix(ota,events,ble,data): EventBus ring buffers (#227), cross-task safety, two-step check, and deferral veto (#226) | [PROJECT.md](../pr-333-ota-concurrency-events/PROJECT.md) |
+| [pr-334-ota-memory-headroom](../pr-334-ota-memory-headroom/PROJECT.md) | perf(mcp,ota,s3): PROGMEM MCP schemas (#320), ESP32-S3 PSRAM TLS/lwIP offload (#321), and OTA unload/prep (#230) | [PROJECT.md](../pr-334-ota-memory-headroom/PROJECT.md) |
+
+## test/test_unit/test_dataManager/
+
+| Project | Scope | Context |
+|---|---|---|
+| [pr-333-ota-concurrency-events](../pr-333-ota-concurrency-events/PROJECT.md) | fix(ota,events,ble,data): EventBus ring buffers (#227), cross-task safety, two-step check, and deferral veto (#226) | [PROJECT.md](../pr-333-ota-concurrency-events/PROJECT.md) |
+| [pr-334-ota-memory-headroom](../pr-334-ota-memory-headroom/PROJECT.md) | perf(mcp,ota,s3): PROGMEM MCP schemas (#320), ESP32-S3 PSRAM TLS/lwIP offload (#321), and OTA unload/prep (#230) | [PROJECT.md](../pr-334-ota-memory-headroom/PROJECT.md) |
+
+## test/test_unit/test_configManager/
+
+| Project | Scope | Context |
+|---|---|---|
+| [pr-333-ota-concurrency-events](../pr-333-ota-concurrency-events/PROJECT.md) | fix(ota,events,ble,data): EventBus ring buffers (#227), cross-task safety, two-step check, and deferral veto (#226) | [PROJECT.md](../pr-333-ota-concurrency-events/PROJECT.md) |
+
+## test/test_unit/test_eventBus/
+
+| Project | Scope | Context |
+|---|---|---|
+| [pr-333-ota-concurrency-events](../pr-333-ota-concurrency-events/PROJECT.md) | fix(ota,events,ble,data): EventBus ring buffers (#227), cross-task safety, two-step check, and deferral veto (#226) | [PROJECT.md](../pr-333-ota-concurrency-events/PROJECT.md) |
+
+## docs/developer/event-bus.md
+
+| Project | Scope | Context |
+|---|---|---|
+| [pr-333-ota-concurrency-events](../pr-333-ota-concurrency-events/PROJECT.md) | fix(ota,events,ble,data): EventBus ring buffers (#227), cross-task safety, two-step check, and deferral veto (#226) | [PROJECT.md](../pr-333-ota-concurrency-events/PROJECT.md) |
+
+## hardware/esp32s3nano/sdkconfig.defaults
+
+| Project | Scope | Context |
+|---|---|---|
+| [pr-334-ota-memory-headroom](../pr-334-ota-memory-headroom/PROJECT.md) | perf(mcp,ota,s3): PROGMEM MCP schemas (#320), ESP32-S3 PSRAM TLS/lwIP offload (#321), and OTA unload/prep (#230) | [PROJECT.md](../pr-334-ota-memory-headroom/PROJECT.md) |
+
+## hardware/crowpanel-128-rotary/sdkconfig.defaults
+
+| Project | Scope | Context |
+|---|---|---|
+| [pr-334-ota-memory-headroom](../pr-334-ota-memory-headroom/PROJECT.md) | perf(mcp,ota,s3): PROGMEM MCP schemas (#320), ESP32-S3 PSRAM TLS/lwIP offload (#321), and OTA unload/prep (#230) | [PROJECT.md](../pr-334-ota-memory-headroom/PROJECT.md) |
+
+## include/interfaces/IMCPContributor.hpp
+
+| Project | Scope | Context |
+|---|---|---|
+| [pr-334-ota-memory-headroom](../pr-334-ota-memory-headroom/PROJECT.md) | perf(mcp,ota,s3): PROGMEM MCP schemas (#320), ESP32-S3 PSRAM TLS/lwIP offload (#321), and OTA unload/prep (#230) | [PROJECT.md](../pr-334-ota-memory-headroom/PROJECT.md) |
+
+## lib/DisplayServiceHelper/DisplayServiceHelper.cpp
+
+| Project | Scope | Context |
+|---|---|---|
+| [pr-334-ota-memory-headroom](../pr-334-ota-memory-headroom/PROJECT.md) | perf(mcp,ota,s3): PROGMEM MCP schemas (#320), ESP32-S3 PSRAM TLS/lwIP offload (#321), and OTA unload/prep (#230) | [PROJECT.md](../pr-334-ota-memory-headroom/PROJECT.md) |
+
+## modules/WifiManager/WifiManager.cpp
+
+| Project | Scope | Context |
+|---|---|---|
+| [pr-334-ota-memory-headroom](../pr-334-ota-memory-headroom/PROJECT.md) | perf(mcp,ota,s3): PROGMEM MCP schemas (#320), ESP32-S3 PSRAM TLS/lwIP offload (#321), and OTA unload/prep (#230) | [PROJECT.md](../pr-334-ota-memory-headroom/PROJECT.md) |
+
+## modules/ConfigManager/ConfigManager.cpp
+
+| Project | Scope | Context |
+|---|---|---|
+| [pr-334-ota-memory-headroom](../pr-334-ota-memory-headroom/PROJECT.md) | perf(mcp,ota,s3): PROGMEM MCP schemas (#320), ESP32-S3 PSRAM TLS/lwIP offload (#321), and OTA unload/prep (#230) | [PROJECT.md](../pr-334-ota-memory-headroom/PROJECT.md) |
+
+## modules/KeyManager/KeyManager.cpp
+
+| Project | Scope | Context |
+|---|---|---|
+| [pr-334-ota-memory-headroom](../pr-334-ota-memory-headroom/PROJECT.md) | perf(mcp,ota,s3): PROGMEM MCP schemas (#320), ESP32-S3 PSRAM TLS/lwIP offload (#321), and OTA unload/prep (#230) | [PROJECT.md](../pr-334-ota-memory-headroom/PROJECT.md) |
+
+## modules/HomeAssistant/HomeAssistant.cpp
+
+| Project | Scope | Context |
+|---|---|---|
+| [pr-334-ota-memory-headroom](../pr-334-ota-memory-headroom/PROJECT.md) | perf(mcp,ota,s3): PROGMEM MCP schemas (#320), ESP32-S3 PSRAM TLS/lwIP offload (#321), and OTA unload/prep (#230) | [PROJECT.md](../pr-334-ota-memory-headroom/PROJECT.md) |
+
+## modules/AuditModule/AuditModule.cpp
+
+| Project | Scope | Context |
+|---|---|---|
+| [pr-334-ota-memory-headroom](../pr-334-ota-memory-headroom/PROJECT.md) | perf(mcp,ota,s3): PROGMEM MCP schemas (#320), ESP32-S3 PSRAM TLS/lwIP offload (#321), and OTA unload/prep (#230) | [PROJECT.md](../pr-334-ota-memory-headroom/PROJECT.md) |
+
+## modules/LVGLDisplay/LVGLDisplay.cpp
+
+| Project | Scope | Context |
+|---|---|---|
+| [pr-334-ota-memory-headroom](../pr-334-ota-memory-headroom/PROJECT.md) | perf(mcp,ota,s3): PROGMEM MCP schemas (#320), ESP32-S3 PSRAM TLS/lwIP offload (#321), and OTA unload/prep (#230) | [PROJECT.md](../pr-334-ota-memory-headroom/PROJECT.md) |
+
+## modules/ButtonModule/ButtonModule.cpp
+
+| Project | Scope | Context |
+|---|---|---|
+| [pr-334-ota-memory-headroom](../pr-334-ota-memory-headroom/PROJECT.md) | perf(mcp,ota,s3): PROGMEM MCP schemas (#320), ESP32-S3 PSRAM TLS/lwIP offload (#321), and OTA unload/prep (#230) | [PROJECT.md](../pr-334-ota-memory-headroom/PROJECT.md) |
+
+## docs/developer/performance-guide.md
+
+| Project | Scope | Context |
+|---|---|---|
+| [pr-334-ota-memory-headroom](../pr-334-ota-memory-headroom/PROJECT.md) | perf(mcp,ota,s3): PROGMEM MCP schemas (#320), ESP32-S3 PSRAM TLS/lwIP offload (#321), and OTA unload/prep (#230) | [PROJECT.md](../pr-334-ota-memory-headroom/PROJECT.md) |
+| [pr-335-ota-release-tooling](../pr-335-ota-release-tooling/PROJECT.md) | feat(release,ota): consumer-ready deploy_release.py, hardware OTA test suite, and documentation sync | [PROJECT.md](../pr-335-ota-release-tooling/PROJECT.md) |
+
+## scripts/generate_manifest.py
+
+| Project | Scope | Context |
+|---|---|---|
+| [pr-335-ota-release-tooling](../pr-335-ota-release-tooling/PROJECT.md) | feat(release,ota): consumer-ready deploy_release.py, hardware OTA test suite, and documentation sync | [PROJECT.md](../pr-335-ota-release-tooling/PROJECT.md) |
+
+## test/test_hardware/test_ota/
+
+| Project | Scope | Context |
+|---|---|---|
+| [pr-335-ota-release-tooling](../pr-335-ota-release-tooling/PROJECT.md) | feat(release,ota): consumer-ready deploy_release.py, hardware OTA test suite, and documentation sync | [PROJECT.md](../pr-335-ota-release-tooling/PROJECT.md) |
+| [pr-338-ble-ota-hardware-tests](../pr-338-ble-ota-hardware-tests/PROJECT.md) | test(ble,ota): hardware BLE+OTA coexistence, PSRAM flash-safety, and FullTeardown suite | [PROJECT.md](../pr-338-ble-ota-hardware-tests/PROJECT.md) |
+
+## test/test_unit/test_otaUpdateManager/test_otaUpdateManager.cpp
+
+| Project | Scope | Context |
+|---|---|---|
+| [pr-337-ota-test-clock-determinism](../pr-337-ota-test-clock-determinism/PROJECT.md) | test(ota): decouple Tick_SkipsBootCheck test from host 03:00 checkHour | [PROJECT.md](../pr-337-ota-test-clock-determinism/PROJECT.md) |
+
+## test/test_hardware/test_ble_ota/
+
+| Project | Scope | Context |
+|---|---|---|
+| [pr-338-ble-ota-hardware-tests](../pr-338-ble-ota-hardware-tests/PROJECT.md) | test(ble,ota): hardware BLE+OTA coexistence, PSRAM flash-safety, and FullTeardown suite | [PROJECT.md](../pr-338-ble-ota-hardware-tests/PROJECT.md) |

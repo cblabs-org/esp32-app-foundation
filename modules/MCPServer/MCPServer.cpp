@@ -97,15 +97,33 @@ void MCPServer::tick(uint32_t /*currentMillis*/) {
     static constexpr size_t kMaxInputLen = 8192;
     int bytesRead = 0;
     while (Serial.available() && bytesRead < kMaxBytesPerTick) {
-        char c = Serial.read();
+        char c = static_cast<char>(Serial.read());
         bytesRead++;
-        if (c == '\n') {
-            _processLine(_inputBuffer.c_str());
-            _inputBuffer.clear();
-        } else if (_inputBuffer.size() < kMaxInputLen) {
-            _inputBuffer += c;
+        if (c == '\r') {
+            continue;
         }
-        // else: silently drop characters beyond kMaxInputLen
+        if (c == '\n') {
+            if (_inputOverflowed) {
+                _inputOverflowed = false;
+                _inputBuffer.clear();
+                ESP_LOGW(TAG, "Serial input overflow (>%u bytes) — returning JSON-RPC error",
+                         static_cast<unsigned>(kMaxInputLen));
+                JsonDocument nullDoc;
+                nullDoc["id"] = nullptr;
+                _sendError(-32600, "Invalid Request: input buffer overflow", nullDoc["id"], Serial);
+                Serial.println();
+            } else {
+                _processLine(_inputBuffer.c_str());
+                _inputBuffer.clear();
+            }
+        } else if (!_inputOverflowed) {
+            if (_inputBuffer.size() < kMaxInputLen) {
+                _inputBuffer += c;
+            } else {
+                _inputOverflowed = true;
+                _inputBuffer.clear();
+            }
+        }
     }
 }
 
@@ -255,27 +273,36 @@ void MCPServer::_handleInitialize(const JsonDocument& req, Print& out) {
 }
 
 /**
- * @brief Enumerate all registered tools as a JSON-RPC response.
+ * @brief Stream all registered tools as a JSON-RPC response one tool at a time.
  *
- * Each tool entry includes its name, description, and inputSchema.
+ * Avoids allocating a monolithic JsonDocument holding every tool and schema.
+ * Each tool entry includes its name, description, pre-serialized inputSchema,
+ * and mutatesState flag.
  */
 void MCPServer::_handleToolsList(const JsonDocument& req, Print& out) {
-    JsonDocument resp;
-    resp["jsonrpc"] = "2.0";
-    resp["id"]      = req["id"];
+    out.print(R"({"jsonrpc":"2.0","id":)");
+    if (req["id"].isNull()) {
+        out.print("null");
+    } else {
+        serializeJson(req["id"], out);
+    }
+    out.print(R"(,"result":{"tools":[)");
 
-    JsonObject result   = resp["result"].to<JsonObject>();
-    JsonArray toolsArr  = result["tools"].to<JsonArray>();
-
-    for (const auto& tool : _registry.getTools()) {
-        JsonObject toolObj       = toolsArr.add<JsonObject>();
-        toolObj["name"]          = tool.name;
-        toolObj["description"]   = tool.description;
-        toolObj["inputSchema"]   = tool.inputSchema;
-        toolObj["mutatesState"]  = tool.mutatesState;
+    const auto& tools = _registry.getTools();
+    for (size_t i = 0; i < tools.size(); ++i) {
+        if (i > 0) {
+            out.print(",");
+        }
+        const auto& tool = tools[i];
+        JsonDocument toolDoc;
+        toolDoc["name"]         = tool.name;
+        toolDoc["description"]  = tool.description;
+        toolDoc["inputSchema"]  = ArduinoJson::serialized(tool.getSchemaJson());
+        toolDoc["mutatesState"] = tool.mutatesState;
+        serializeJson(toolDoc, out);
     }
 
-    serializeJson(resp, out);
+    out.print("]}}");
 }
 
 /**

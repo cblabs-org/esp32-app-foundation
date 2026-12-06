@@ -28,6 +28,13 @@ class MCPToolRegistry;
  * to install their tool handlers. The MCPServer passes its MCPToolRegistry
  * reference during the begin() phase, before the server starts processing
  * JSON-RPC requests.
+ *
+ * Preferred schema registration pattern: define a static flash-resident
+ * JSON Schema string literal (`static constexpr char kMyToolSchema[] = R"({...})";`)
+ * and pass it to the `const char* inputSchemaJson` overload of
+ * `MCPToolRegistry::addTool()` (or omit the schema argument to use the default
+ * empty object schema with zero heap allocation). The legacy
+ * `const JsonDocument&` overload remains supported for backwards compatibility.
  */
 class IMCPContributor {
 public:

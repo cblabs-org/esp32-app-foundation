@@ -236,6 +236,19 @@ void WebServerManager::begin(const std::vector<IWebContributor*>& contributors,
         }
     }
 
+    // Configure partition-aware maxUploadSize on HTTP and HTTPS servers so
+    // firmware uploads up to the OTA partition size (capped at 4 MiB) succeed.
+    int freeSketch = ESP.getFreeSketchSpace();
+    size_t dynamicUploadSize = (freeSketch > 0)
+        ? std::min(static_cast<size_t>(freeSketch) + 4096u, static_cast<size_t>(4u * 1024u * 1024u))
+        : static_cast<size_t>(2048u * 1024u);
+    _httpServer.maxUploadSize = dynamicUploadSize;
+    if (_httpsServer != nullptr) {
+        _httpsServer->maxUploadSize = dynamicUploadSize;
+    }
+    ESP_LOGI(TAG, "Dynamic maxUploadSize=%u bytes (freeSketch=%d)",
+             static_cast<unsigned>(dynamicUploadSize), freeSketch);
+
     // Build body-limit lookup from contributor-declared limits.
     // Static so the middleware lambda can capture a pointer to it.
     struct BodyLimitEntry {
@@ -243,12 +256,33 @@ void WebServerManager::begin(const std::vector<IWebContributor*>& contributors,
         size_t      maxBody;
     };
     static std::vector<BodyLimitEntry> s_bodyLimits;
+    static std::vector<BodyLimitEntry> s_uploadLimits;
     s_bodyLimits.clear();
+    s_uploadLimits.clear();
     for (auto* contributor : contributors) {
         if (contributor == nullptr) continue;
         const char* prefix = contributor->getApiPrefix();
         if (prefix != nullptr) {
             s_bodyLimits.push_back({prefix, contributor->getMaxPostBody()});
+        }
+        const char* uploadPath = contributor->getUploadPath();
+        if (uploadPath != nullptr) {
+            size_t uploadLimit = contributor->getMaxUploadSize();
+            if (uploadLimit == 0) {
+                uploadLimit = dynamicUploadSize;
+            }
+            s_uploadLimits.push_back({uploadPath, uploadLimit});
+        }
+    }
+    // Deduplicate exact upload paths — take smallest limit (fail-safe)
+    for (size_t i = 0; i < s_uploadLimits.size(); ++i) {
+        for (size_t j = i + 1; j < s_uploadLimits.size(); ) {
+            if (strcmp(s_uploadLimits[i].prefix, s_uploadLimits[j].prefix) == 0) {
+                s_uploadLimits[i].maxBody = std::min(s_uploadLimits[i].maxBody, s_uploadLimits[j].maxBody);
+                s_uploadLimits.erase(s_uploadLimits.begin() + j);
+            } else {
+                ++j;
+            }
         }
     }
     // Detect duplicate prefixes — take smallest limit (fail-safe) and warn
@@ -285,7 +319,8 @@ void WebServerManager::begin(const std::vector<IWebContributor*>& contributors,
     // -----------------------------------------------------------------------
     // GET /api/system — Enhanced system information (20+ fields)
     // -----------------------------------------------------------------------
-    activeServer->on("/api/system", HTTP_GET, [](PsychicRequest* request, PsychicResponse* response) {
+    const char* releaseNotesUrl = _releaseNotesUrl;
+    activeServer->on("/api/system", HTTP_GET, [releaseNotesUrl](PsychicRequest* request, PsychicResponse* response) {
         // --- Heap guard for this large response ---
         int current = activeHighMemRequests.load();
         if (current >= MAX_CONCURRENT_HIGH_MEM ||
@@ -372,6 +407,10 @@ void WebServerManager::begin(const std::vector<IWebContributor*>& contributors,
             doc["ota_running_partition"] = running->label;
         }
 #endif
+
+        if (releaseNotesUrl != nullptr && releaseNotesUrl[0] != '\0') {
+            doc["release_notes_url"] = releaseNotesUrl;
+        }
 
         doc["status"] = "ok";
 
@@ -578,12 +617,25 @@ void WebServerManager::begin(const std::vector<IWebContributor*>& contributors,
         if (request->method() == HTTP_POST || request->method() == HTTP_PUT) {
             String path = request->uri();
             size_t limit = DEFAULT_MAX_POST_BODY;
+            bool matchedUpload = false;
 
-            // Longest-prefix-first lookup
-            for (const auto& entry : s_bodyLimits) {
-                if (path.startsWith(entry.prefix)) {
+            // Exact-match streaming upload routes (e.g. /api/ota/upload) first,
+            // so sibling JSON endpoints under the same prefix keep the small cap.
+            for (const auto& entry : s_uploadLimits) {
+                if (path == entry.prefix) {
                     limit = entry.maxBody;
+                    matchedUpload = true;
                     break;
+                }
+            }
+
+            if (!matchedUpload) {
+                // Longest-prefix-first lookup
+                for (const auto& entry : s_bodyLimits) {
+                    if (path.startsWith(entry.prefix)) {
+                        limit = entry.maxBody;
+                        break;
+                    }
                 }
             }
 

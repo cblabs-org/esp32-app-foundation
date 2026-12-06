@@ -2,6 +2,9 @@
 
 ## Invariants & contracts
 
+### [docseed-0b5838b1] **Override audit (`🟠 TRACED`):** Verified clean layering across `sdkconfig.defaults` -> board fragment (`hardware/esp32s3nano/sdkconfig.defaults` / `hardware/crowpanel-128-rotary/sdkconfig.defaults`) -> optional BLE fragment (`hardware/_common/sdkconfig.ble.defaults`). `[env:esp32s3nano]` flags and `flash_extra_images` suppression match identically across `platformio.ini`, `sample-app/platfo...
+`invariant · kind: semantic · anchors: sdkconfig.defaults, hardware/esp32s3nano/sdkconfig.defaults, hardware/crowpanel-128-rotary/sdkconfig.defaults, hardware/_common/sdkconfig.ble.defaults, platformio.ini · source_doc: docs/release-audits/v1.0.0-beta.1.md · evidence: doc:docs/release-audits/v1.0.0-beta.1.md`
+
 ### [docseed-1c973724] **Framework stays clean**: Consumer projects that don't use LVGL, or that use a different display panel, carry no CrowPanel-specific code in the library they pull.
 `invariant · kind: semantic · anchors: include/interfaces, modules/LVGLDisplay, adapters/lvgl, hardware/crowpanel-128-rotary/board.h · source_doc: docs/developer/adr/adr-adapters-placement.md · evidence: doc:docs/developer/adr/adr-adapters-placement.md`
 

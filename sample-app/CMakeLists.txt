@@ -1,4 +1,7 @@
 cmake_minimum_required(VERSION 3.16.0)
+if(EXISTS "${CMAKE_CURRENT_LIST_DIR}/.pio/ota_project_ver.cmake")
+    include("${CMAKE_CURRENT_LIST_DIR}/.pio/ota_project_ver.cmake")
+endif()
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 project(weather-station)
 

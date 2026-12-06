@@ -44,6 +44,8 @@ const char* otaErrorToString(OTAError err) {
         case OTAError::UpdateEndFailed:         return "Update.end() failed";
         case OTAError::StreamReadTimeout:       return "Stream read timeout or disconnect";
         case OTAError::BinaryVersionMismatch:   return "Binary version mismatch — expected version not found in firmware";
+        case OTAError::SizeMismatch:            return "Downloaded firmware size mismatch";
+        case OTAError::Sha256Mismatch:          return "Firmware SHA-256 checksum mismatch";
     }
     return "Unknown OTA error";
 }

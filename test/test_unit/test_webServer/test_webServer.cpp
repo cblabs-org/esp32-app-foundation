@@ -6,7 +6,9 @@
  */
 
 #include <gtest/gtest.h>
+#include "Application.hpp"
 #include "WebServer.hpp"
+#include "OTAUpdateManager.hpp"
 #include "interfaces/IWebContributor.hpp"
 #include "../test_helpers/MockTabRegistry.hpp"
 
@@ -232,6 +234,173 @@ TEST(WebServerManagerTest, AddTab_BareGeometryIcon) {
     EXPECT_EQ(nullptr, strstr(registry.entries[0].icon.c_str(), "stroke="));
     EXPECT_EQ(nullptr, strstr(registry.entries[0].icon.c_str(), "stroke-width="));
     EXPECT_EQ(nullptr, strstr(registry.entries[0].icon.c_str(), "fill="));
+}
+
+namespace {
+
+class MockBodyLimitRequest : public PsychicRequest {
+public:
+    MockBodyLimitRequest(const char* uri, int method, size_t contentLen)
+        : _uri(uri), _method(method), _contentLen(contentLen) {}
+    String uri() override { return String(_uri); }
+    int method() override { return _method; }
+    size_t contentLength() override { return _contentLen; }
+private:
+    const char* _uri;
+    int _method;
+    size_t _contentLen;
+};
+
+class MockOtaLikeContributor : public IWebContributor {
+public:
+    void registerRoutes(PsychicHttpServer& /*server*/) override {}
+    void registerTabs(ITabRegistry& /*registry*/) override {}
+    const char* getApiPrefix() const override { return "/api/ota"; }
+    size_t getMaxPostBody() const override { return 4096; }
+    const char* getUploadPath() const override { return "/api/ota/upload"; }
+};
+
+class MockCustomUploadContributor : public IWebContributor {
+public:
+    void registerRoutes(PsychicHttpServer& /*server*/) override {}
+    void registerTabs(ITabRegistry& /*registry*/) override {}
+    const char* getApiPrefix() const override { return "/api/custom"; }
+    size_t getMaxPostBody() const override { return 1024; }
+    const char* getUploadPath() const override { return "/api/custom/upload"; }
+    size_t getMaxUploadSize() const override { return 8192; }
+};
+
+esp_err_t runMiddlewareChain(PsychicHttpServer& server,
+                             PsychicRequest* req,
+                             PsychicResponse* res,
+                             bool& reachedEndpoint) {
+    reachedEndpoint = false;
+    auto& mws = server.middlewares;
+    std::function<esp_err_t(size_t)> invoke = [&](size_t idx) -> esp_err_t {
+        if (idx >= mws.size()) {
+            reachedEndpoint = true;
+            return ESP_OK;
+        }
+        return mws[idx](req, res, [&]() -> esp_err_t {
+            return invoke(idx + 1);
+        });
+    };
+    return invoke(0);
+}
+
+} // namespace
+
+TEST(WebServerManagerTest, BeginSetsDynamicMaxUploadSizeFromFreeSketchSpace) {
+    WebServerManager manager;
+    manager.begin({});
+
+    const size_t freeSketch = static_cast<size_t>(ESP.getFreeSketchSpace());
+    const size_t expected = (freeSketch > 0)
+        ? std::min(freeSketch + 4096u, static_cast<size_t>(4u * 1024u * 1024u))
+        : static_cast<size_t>(2048u * 1024u);
+
+    EXPECT_EQ(manager.getServer().maxUploadSize, expected);
+    EXPECT_EQ(manager.getServer().maxUploadSize, 1004096ul);
+    EXPECT_LE(manager.getServer().maxUploadSize, 4u * 1024u * 1024u);
+}
+
+TEST(WebServerManagerTest, ContributorUploadPathAndMaxSizeDefaults) {
+    MockContributor defaultContrib;
+    EXPECT_EQ(defaultContrib.getUploadPath(), nullptr);
+    EXPECT_EQ(defaultContrib.getMaxUploadSize(), 0u);
+    EXPECT_EQ(defaultContrib.getApiPrefix(), nullptr);
+    EXPECT_EQ(defaultContrib.getMaxPostBody(), 4096u);
+
+#ifdef WITH_OTA
+    Application app;
+    FrameworkConfig cfg;
+    ASSERT_TRUE(app.begin(cfg));
+    OTAUpdateManager ota;
+    ota.begin(app);
+    EXPECT_STREQ(ota.getApiPrefix(), "/api/ota");
+    EXPECT_STREQ(ota.getUploadPath(), "/api/ota/upload");
+    EXPECT_EQ(ota.getMaxUploadSize(), 0u);
+    EXPECT_EQ(ota.getMaxPostBody(), 4096u);
+#endif
+}
+
+TEST(WebServerManagerTest, BodySizeMiddlewareExemptsOtaUploadButCapsOtaJsonEndpoints) {
+    WebServerManager manager;
+    MockOtaLikeContributor otaLike;
+    MockCustomUploadContributor customUpload;
+    manager.begin({&otaLike, &customUpload});
+
+    // /api/ota/upload is exempted from the 4096 B JSON cap up to dynamicUploadSize (1004096 B)
+    {
+        MockBodyLimitRequest req("/api/ota/upload", HTTP_POST, 150000);
+        PsychicResponse res;
+        bool reached = false;
+        runMiddlewareChain(manager.getServer(), &req, &res, reached);
+        EXPECT_TRUE(reached);
+        EXPECT_TRUE(res.sentResponses.empty());
+    }
+
+    // /api/ota/upload exceeding dynamicUploadSize is rejected with 413
+    {
+        MockBodyLimitRequest req("/api/ota/upload", HTTP_POST, 1004097);
+        PsychicResponse res;
+        bool reached = false;
+        runMiddlewareChain(manager.getServer(), &req, &res, reached);
+        EXPECT_FALSE(reached);
+        ASSERT_EQ(res.sentResponses.size(), 1u);
+        EXPECT_EQ(std::get<0>(res.sentResponses[0]), 413);
+    }
+
+    // Sibling JSON endpoints under /api/ota must retain the 4096 B cap
+    const char* cappedPaths[] = {
+        "/api/ota",
+        "/api/ota/check",
+        "/api/ota/rollback",
+        "/api/ota/upload/sig",
+    };
+    for (const char* path : cappedPaths) {
+        MockBodyLimitRequest okReq(path, HTTP_POST, 4096);
+        PsychicResponse okRes;
+        bool okReached = false;
+        runMiddlewareChain(manager.getServer(), &okReq, &okRes, okReached);
+        EXPECT_TRUE(okReached) << "Expected <= 4096 B to pass for " << path;
+        EXPECT_TRUE(okRes.sentResponses.empty());
+
+        MockBodyLimitRequest overReq(path, HTTP_POST, 4097);
+        PsychicResponse overRes;
+        bool overReached = false;
+        runMiddlewareChain(manager.getServer(), &overReq, &overRes, overReached);
+        EXPECT_FALSE(overReached) << "Expected > 4096 B to be rejected for " << path;
+        ASSERT_EQ(overRes.sentResponses.size(), 1u);
+        EXPECT_EQ(std::get<0>(overRes.sentResponses[0]), 413);
+        EXPECT_NE(std::get<2>(overRes.sentResponses[0]).find("\"max\":4096"), std::string::npos);
+    }
+
+    // Custom contributor getMaxUploadSize() overrides dynamicUploadSize on getUploadPath()
+    {
+        MockBodyLimitRequest okReq("/api/custom/upload", HTTP_POST, 8192);
+        PsychicResponse okRes;
+        bool okReached = false;
+        runMiddlewareChain(manager.getServer(), &okReq, &okRes, okReached);
+        EXPECT_TRUE(okReached);
+
+        MockBodyLimitRequest overReq("/api/custom/upload", HTTP_POST, 8193);
+        PsychicResponse overRes;
+        bool overReached = false;
+        runMiddlewareChain(manager.getServer(), &overReq, &overRes, overReached);
+        EXPECT_FALSE(overReached);
+        ASSERT_EQ(overRes.sentResponses.size(), 1u);
+        EXPECT_EQ(std::get<0>(overRes.sentResponses[0]), 413);
+        EXPECT_NE(std::get<2>(overRes.sentResponses[0]).find("\"max\":8192"), std::string::npos);
+
+        MockBodyLimitRequest jsonOverReq("/api/custom/settings", HTTP_POST, 1025);
+        PsychicResponse jsonOverRes;
+        bool jsonOverReached = false;
+        runMiddlewareChain(manager.getServer(), &jsonOverReq, &jsonOverRes, jsonOverReached);
+        EXPECT_FALSE(jsonOverReached);
+        ASSERT_EQ(jsonOverRes.sentResponses.size(), 1u);
+        EXPECT_EQ(std::get<0>(jsonOverRes.sentResponses[0]), 413);
+    }
 }
 
 int main(int argc, char** argv) {

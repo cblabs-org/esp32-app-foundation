@@ -25,6 +25,9 @@
 #include <cstdio>
 #include <string>
 #include <filesystem>
+#include <thread>
+#include <atomic>
+#include <vector>
 
 // =============================================================================
 // Mock IConfigurable Implementations
@@ -982,6 +985,87 @@ TEST_F(WriteOrderingTest, StaleSkip_OlderVersionDoesNotOverwrite) {
     // Invalid index → should NOT skip (fail open)
     EXPECT_FALSE(configManager.shouldSkipWrite(-1, 1));
     EXPECT_FALSE(configManager.shouldSkipWrite(99, 1));
+}
+
+// =============================================================================
+// Test Group 7: ConfigManifest Multi-Threaded Concurrency (PR-333)
+// =============================================================================
+
+TEST_F(ConfigManagerTest, ConfigManifest_ConcurrentReadWriteSnapshotSaveLoad) {
+    ConfigManifest manifest;
+    manifest.updateActive("ota", 1);
+    manifest.updateActive("wifi", 2);
+    ASSERT_TRUE(manifest.save());
+
+    constexpr int kIterations = 80;
+    std::atomic<bool> ok{true};
+
+    // Thread 1: updates active versions and saves
+    std::thread tUpdater([&]() {
+        for (int i = 1; i <= kIterations; ++i) {
+            manifest.updateActive("ota", i);
+            manifest.updateActive("wifi", i + 10);
+            if (!manifest.save()) {
+                ok.store(false);
+            }
+        }
+    });
+
+    // Thread 2: snapshots Active -> Previous / Golden and saves
+    std::thread tSnapshots([&]() {
+        for (int i = 0; i < kIterations; ++i) {
+            if (i % 2 == 0) {
+                manifest.snapshotActiveToPrevious();
+            } else {
+                manifest.snapshotActiveToGolden();
+            }
+            if (!manifest.save()) {
+                ok.store(false);
+            }
+        }
+    });
+
+    // Thread 3: repeatedly loads from disk (verifies save/load serialization never sees torn JSON)
+    std::thread tLoader([&]() {
+        for (int i = 0; i < kIterations; ++i) {
+            if (!manifest.load()) {
+                ok.store(false);
+            }
+        }
+    });
+
+    // Thread 4: queries Active / Previous / Golden versions concurrently
+    std::thread tReader([&]() {
+        for (int i = 0; i < kIterations * 2; ++i) {
+            int a = manifest.getActiveVersion("ota");
+            int p = manifest.getPreviousVersion("ota");
+            int g = manifest.getGoldenVersion("ota");
+            int w = manifest.getActiveVersion("wifi");
+            auto validVer = [kIterations](int v) { return v == -1 || (v >= 0 && v <= kIterations + 10); };
+            if (!validVer(a) || !validVer(p) || !validVer(g) || !validVer(w)) {
+                ok.store(false);
+            }
+        }
+    });
+
+    tUpdater.join();
+    tSnapshots.join();
+    tLoader.join();
+    tReader.join();
+
+    EXPECT_TRUE(ok.load());
+
+    // Final deterministic round-trip verification after all threads finish
+    manifest.updateActive("ota", 99);
+    manifest.snapshotActiveToPrevious();
+    manifest.snapshotActiveToGolden();
+    ASSERT_TRUE(manifest.save());
+
+    ConfigManifest reloaded;
+    ASSERT_TRUE(reloaded.load());
+    EXPECT_EQ(reloaded.getActiveVersion("ota"), 99);
+    EXPECT_EQ(reloaded.getPreviousVersion("ota"), 99);
+    EXPECT_EQ(reloaded.getGoldenVersion("ota"), 99);
 }
 
 // =============================================================================

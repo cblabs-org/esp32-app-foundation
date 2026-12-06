@@ -57,9 +57,10 @@ esptool/OTA upload command, stop and verify:
 | Promote `dev` → `beta` (new series) | ❌ No (`--new-series` only after approval) | Yes                     |
 | Create `rc` / `stable` tag          | ❌ No                               | Yes                           |
 | Increment `PATCH`/`MINOR`/`MAJOR`   | ❌ No                               | Yes                           |
-| Run `deploy_release.py` (sign/publish, any) | ❌ No*                      | Yes (User runs CLI)           |
+| Run `deploy_release.py` (sign/publish, `dev`/`beta`) | ⚠️ Only via `key-manager` (`--passphrase-env`) after explicit user setup | Yes |
+| Run `deploy_release.py` (sign/publish, `rc`/`stable`) | ❌ No* | Yes (User runs CLI) |
 
-* **Agents MUST NEVER execute `deploy_release.py` directly.** The private key requires an interactive passphrase, which causes background agent tasks to hang indefinitely on `openssl`. Always output the exact CLI command and ask the user to run it in their terminal.
+* **Never run `deploy_release.py` interactively** when `openssl` would prompt for a passphrase (background agent tasks hang indefinitely on stdin). Non-interactive `dev`/`beta` deploys are permitted only when invoked through `key-manager` (`run_with_credential` injecting the env var passed to `--passphrase-env`). Otherwise always output the exact CLI command and ask the user to run it in their terminal.
 
 > [!NOTE]
 > **Deploy is a separate decision from build+flash.** The user builds, flashes,

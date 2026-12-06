@@ -114,6 +114,27 @@ public:
     void setExpectedVersion(const char* version);
 
     /**
+     * @brief Set the expected firmware binary size in bytes.
+     *
+     * When > 0, downloadAndFlash() rejects mismatched Content-Length pre-flash
+     * and mismatched written byte count post-download with OTAError::SizeMismatch.
+     *
+     * @param expectedSize Expected size in bytes (0 = disabled).
+     */
+    void setExpectedSize(uint32_t expectedSize);
+
+    /**
+     * @brief Set the expected SHA-256 hex digest (64 hex chars).
+     *
+     * When non-empty, downloadAndFlash() computes a streaming SHA-256 over the
+     * downloaded firmware and rejects mismatches (or malformed expected hex)
+     * with OTAError::Sha256Mismatch before Update.end().
+     *
+     * @param sha256Hex Null-terminated 64-char hex string, or nullptr/empty to disable.
+     */
+    void setExpectedSha256(const char* sha256Hex);
+
+    /**
      * @brief Set the device identity for HTTP User-Agent header in download requests.
      *
      * Format generated: "<sanitised-name>/<version> (ESP32-http-Update)"
@@ -183,6 +204,42 @@ public:
      */
     static String extractHost(const std::string& urlStr);
 
+    /**
+     * @brief Rollover-safe elapsed-timeout check using unsigned 32-bit arithmetic.
+     * @param startMs   Start timestamp in milliseconds.
+     * @param nowMs     Current timestamp in milliseconds.
+     * @param timeoutMs Timeout duration in milliseconds.
+     * @return true if (nowMs - startMs) >= timeoutMs.
+     */
+    static bool isTimeoutElapsed(uint32_t startMs, uint32_t nowMs, uint32_t timeoutMs);
+
+    /**
+     * @brief Validate ESP32 binary magic byte (0xE9) and optional esp_app_desc_t version.
+     *
+     * Fail-closed: if expectedVersion is non-empty, requires len >= 288 bytes,
+     * valid ESP_APP_DESC_MAGIC_WORD, and matching version (with optional leading 'v'/'V'
+     * stripped from both).
+     *
+     * @param buf             Pointer to initial binary bytes.
+     * @param len             Number of valid bytes in buf.
+     * @param expectedVersion Expected version string, or nullptr/empty to skip version check.
+     * @param outErr          [out] Specific OTAError on failure, OTAError::None on success.
+     * @return true if valid, false otherwise.
+     */
+    static bool validateAppDescVersion(const uint8_t* buf, size_t len,
+                                       const char* expectedVersion, OTAError& outErr);
+
+    /**
+     * @brief Compare a 32-byte SHA-256 digest against a 64-character hex string (case-insensitive).
+     *
+     * Rejects nullptr inputs and malformed non-64-character or non-hex strings.
+     *
+     * @param digest      32-byte binary SHA-256 digest.
+     * @param expectedHex 64-character hexadecimal string.
+     * @return true if digest matches expectedHex, false otherwise.
+     */
+    static bool compareSha256Hex(const uint8_t digest[32], const char* expectedHex);
+
 private:
     IOTAVerifier*        _verifier        = nullptr;  // Optional verifier (not owned)
     OTAProgressCallback  _progressCb      = nullptr;  // Progress notification callback
@@ -190,6 +247,8 @@ private:
     int                  _httpTimeout     = 8000;     // HTTP client timeout in ms
     OTAError             _lastError       = OTAError::None; // Most recent error
     char                 _expectedVersion[32] = {};   // Expected version for pre-flash validation
+    uint32_t             _expectedSize    = 0;        // Expected firmware binary size (0 = skip)
+    char                 _expectedSha256[65] = {};    // Expected 64-char SHA-256 hex (empty = skip)
     char                 _userAgent[96]   = "ESP32-http-Update"; // HTTP User-Agent header string
 
     static constexpr int kMaxRedirects = 5;       // Maximum redirect hops before failure ///< Maximum kmaxredirects

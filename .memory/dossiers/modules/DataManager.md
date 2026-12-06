@@ -26,6 +26,9 @@
 ### [docseed-14f2d43b] **Return Accurate `UpdateStatus`**: Return the exact status reflecting the outcome:
 `invariant · kind: semantic · anchors: include/interfaces/IDataSource.hpp, modules/DataManager/DataManager.hpp · source_doc: docs/developer/fetch-context-contract.md · evidence: doc:docs/developer/fetch-context-contract.md`
 
+### [docseed-1874ef91] **All Flash-Writing Task Stacks Must Remain Internal DRAM**: Alongside `httpd`, the `ota_worker` task (`OTA_TASK_STACK_BYTES = 16384`), `DataManager` worker task (`DEFAULT_WORKER_STACK_SIZE = 12288`), `Audit` worker task (`AuditModule`), and `loopTask` (`CONFIG_ESP_MAIN_TASK_STACK_SIZE`) MUST allocate their stacks in internal DRAM (`MALLOC_CAP_INTERNAL`).
+`invariant · kind: semantic · anchors: modules/DataManager/DataManager.hpp, include/Audit.h, modules/AuditModule/AuditModule.hpp · source_doc: docs/developer/performance-guide.md · evidence: doc:docs/developer/performance-guide.md`
+
 ### [docseed-1aec8689] **Policy Constants**: `FETCH_TOTAL_TIMEOUT_MS = 15000` (15s total budget), `CONNECT_TIMEOUT_MS = 5000`.
 `contract · kind: semantic · anchors: include/types/FetchContext.hpp, modules/DataManager/DataManager.hpp, include/interfaces/IDataSource.hpp · source_doc: .agents/skills/framework-expert/SKILL.md · evidence: doc:.agents/skills/framework-expert/SKILL.md`
 
@@ -68,6 +71,9 @@
 ### [docseed-505689a6] **Strings & Structs**: Protect complex state with a FreeRTOS mutex (`xSemaphoreCreateMutex()`).
 `invariant · kind: semantic · anchors: include/interfaces/IDataSource.hpp, modules/DataManager/DataManager.hpp, include/types/FetchContext.hpp · source_doc: docs/developer/scheduling-data-fetches.md · evidence: doc:docs/developer/scheduling-data-fetches.md`
 
+### [docseed-5350bf8e] `DataManager::setEventBus()` subscribes to `ApplicationEvents::OTA_PREPARING` (and unsubscribes cleanly when replaced or cleared to `nullptr`).
+`invariant · kind: semantic · anchors: modules/DataManager/DataManager.hpp · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
+
 ### [docseed-54c5f10b] `vTaskDelay()` — yields to other FreeRTOS tasks (never use `delay()` in a task context)
 `invariant · kind: semantic · anchors: include/interfaces/IDataSource.hpp, modules/DataManager/DataManager.hpp, include/interfaces/ITickable.hpp · source_doc: docs/developer/sample-app-walkthrough.md · evidence: doc:docs/developer/sample-app-walkthrough.md`
 
@@ -82,6 +88,12 @@
 
 ### [docseed-5da0a76b] `UpdateStatus::NoChange`: Server returned 304 or payload unchanged.
 `invariant · kind: semantic · anchors: include/interfaces/IDataSource.hpp, modules/DataManager/DataManager.hpp · source_doc: docs/developer/fetch-context-contract.md · evidence: doc:docs/developer/fetch-context-contract.md`
+
+### [docseed-605b710d] **NOT acceptable:** When transmitting credentials or tokens, or when the server's identity matters. Use the `FetchContext`-provided client instead.
+`invariant · kind: semantic · anchors: include/types/FetchContext.hpp, modules/DataManager/DataManager.hpp · source_doc: docs/developer/security.md · evidence: doc:docs/developer/security.md`
+
+### [docseed-6378022b] **Keep Flash-Writing Task Stacks in Internal DRAM:** Enabling `CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP=y` and `CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=y` must never be combined with moving `httpd`, `ota_worker`, `DataManager`, `Audit`, or `loopTask` stacks into PSRAM. Any task that performs `LittleFS` or `esp_ota_write` calls while its stack resides in PSRAM will trigger a fatal SPI XIP-cache fault.
+`invariant · kind: semantic · anchors: modules/DataManager/DataManager.hpp, include/Audit.h · source_doc: docs/developer/performance-guide.md · evidence: doc:docs/developer/performance-guide.md`
 
 ### [docseed-644c1e09] **MUST NOT build custom scheduling backoff**: Do not store retry counters, custom delays, or sleep timers to delay calling APIs across multiple fetch cycles. The framework owns scheduling backoff. Dual backoff layers multiply delays exponentially and prevent timely self-healing.
 `invariant · kind: semantic · anchors: include/interfaces/IDataSource.hpp, modules/DataManager/DataManager.hpp · source_doc: docs/developer/fetch-context-contract.md · evidence: doc:docs/developer/fetch-context-contract.md`
@@ -110,6 +122,12 @@
 ### [docseed-7517b14e] **EventBus**: Publishes `ApplicationEvents::DATA_SOURCE_HEALTH` (`"data.source.health"`) with payload `const DataSourceHealthPayload*`.
 `invariant · kind: semantic · anchors: modules/DataManager/DataManager.hpp, include/interfaces/IDataSource.hpp · source_doc: .agents/skills/framework-expert/SKILL.md · evidence: doc:.agents/skills/framework-expert/SKILL.md`
 
+### [docseed-780031b0] **Approve scope & evidence boundaries:** Confirm acceptance of the `🟡 MECHANICAL`-only build coverage on `crowpanel-128-rotary` and `esp32dev` (or run a live bench soak on CrowPanel / `esp32dev` prior to deploying those board binaries), plus the intentional `DataManager.hpp:324` GRAVE-05 exemption, `8` minor `#fff` literal cleanup candidates, and deferred NVS encryption (`PR-28 H-05`).
+`invariant · kind: semantic · anchors: modules/DataManager/DataManager.hpp · source_doc: docs/release-audits/v1.0.0-beta.1.md · evidence: doc:docs/release-audits/v1.0.0-beta.1.md`
+
+### [docseed-78197e3d] While `isOtaPaused()` is `true`, `DataManager` skips scheduled `IDataSource::fetchUpdate()` passes (`executeLoop()`) and queued background jobs (`drainJobs()`), and releases its idle `FrameworkSecureClient` (`releaseIdleClients_()`) to free TLS DRAM. When `preparing = false` arrives, `DataManager` clears the pause flag and recreates TLS clients on demand.
+`invariant · kind: semantic · anchors: modules/DataManager/DataManager.hpp, include/interfaces/IDataSource.hpp, include/types/FrameworkSecureClient.hpp · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
+
 ### [docseed-781ac44d] [Embedded Safety](embedded-safety.md) — Thread safety rules, memory allocation constraints, power management, and the design graveyard (10 rejected approaches with full rationale).
 `invariant · kind: semantic · anchors: include/interfaces, include/interfaces/IDataSource.hpp, modules/DataManager/DataManager.hpp, include/interfaces/IMCPContributor.hpp · source_doc: docs/developer/README.md · evidence: doc:docs/developer/README.md`
 
@@ -125,11 +143,17 @@
 ### [docseed-80456172] [Scheduling Data Fetches](scheduling-data-fetches.md) — Background data workers via `IDataSource` and `DataManager`, including thread safety patterns.
 `invariant · kind: semantic · anchors: include/interfaces/IDataSource.hpp, modules/DataManager/DataManager.hpp · source_doc: docs/developer/README.md · evidence: doc:docs/developer/README.md`
 
+### [docseed-818d9f36] `OTA preparing=1` → BLE pauses (`State::Paused`), `DataManager` pauses and releases buffers.
+`invariant · kind: semantic · anchors: modules/DataManager/DataManager.hpp · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`
+
 ### [docseed-85c949e2] `GET /api/data/sources`: Returns JSON array of all registered data sources, their current health states, consecutive failure counts, and active backoff times.
 `invariant · kind: semantic · anchors: include/types/FetchContext.hpp, modules/DataManager/DataManager.hpp · source_doc: docs/developer/fetch-context-contract.md · evidence: doc:docs/developer/fetch-context-contract.md`
 
 ### [docseed-8a1a5668] `Unknown` (0): Registered but unattempted.
 `invariant · kind: semantic · anchors: include/interfaces/IDataSource.hpp, modules/DataManager/DataManager.hpp · source_doc: docs/design_specification.md · evidence: doc:docs/design_specification.md`
+
+### [docseed-911a321a] `OTA preparing=1` → BLE enters `Paused`, `DataManager` pauses.
+`invariant · kind: semantic · anchors: modules/DataManager/DataManager.hpp · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`
 
 ### [docseed-91b13dee] [Event Bus](event-bus.md) — Implement decoupled, event-driven cross-module communication.
 `invariant · kind: semantic · anchors: include/interfaces, include/interfaces/IDataSource.hpp, modules/DataManager/DataManager.hpp, include/interfaces/IMCPContributor.hpp · source_doc: docs/developer/README.md · evidence: doc:docs/developer/README.md`
@@ -160,6 +184,9 @@
 
 ### [docseed-9dc834b7] **Static Scope Rule (ADR-16):** All module instances MUST be declared at global or static scope. The ESP32 has no MMU — stack-allocated modules will corrupt memory.
 `invariant · kind: semantic · anchors: include/interfaces, include/interfaces/IDataSource.hpp, modules/DataManager/DataManager.hpp, include/interfaces/IMCPContributor.hpp · source_doc: docs/developer/README.md · evidence: doc:docs/developer/README.md`
+
+### [docseed-a54b1665] **Mechanical checks (`🟡 MECHANICAL`):** `stored_application_ptr` (`0`), `application_hpp_in_header` (`0`), `sibling_module_import` (`0`), `public_member_variables` (`0`), `extern_global_state` (`0`), `missing_nothrow` (`0`), `law_of_demeter` (`0`) all `PASS`. `std_function_member` flagged `1` hit (`modules/DataManager/DataManager.hpp:324`); `tick_heap_allocation` reported `ADVISORY` (`42` fi...
+`invariant · kind: semantic · anchors: modules/DataManager/DataManager.hpp:324 · source_doc: docs/release-audits/v1.0.0-beta.1.md · evidence: doc:docs/release-audits/v1.0.0-beta.1.md`
 
 ### [docseed-a626ba29] **Resilience**: Failures degrade the source with automatic exponential backoff (30s base, 15m cap) rather than causing watchdog resets.
 `invariant · kind: semantic · anchors: include/interfaces/IDataSource.hpp, modules/DataManager/DataManager.hpp · source_doc: docs/developer/migration-guide-fetchupdate.md · evidence: doc:docs/developer/migration-guide-fetchupdate.md`
@@ -212,6 +239,9 @@
 ### [docseed-c72d6a39] **After**: `virtual UpdateStatus fetchUpdate(const FetchContext& ctx) = 0;`
 `invariant · kind: semantic · anchors: include/interfaces/IDataSource.hpp, modules/DataManager/DataManager.hpp · source_doc: docs/developer/migration-guide-fetchupdate.md · evidence: doc:docs/developer/migration-guide-fetchupdate.md`
 
+### [docseed-cad36437] `DataManager.hpp:299-328` documents the GRAVE-05 exemption for `DataJobEntry::job`: captures are `<=8 B` (within 16 B SBO), `JOB_QUEUE_DEPTH = 8` bounds max simultaneous allocations (`~512 B`), and `DataManager::queueDataJob()` (`DataManager.cpp:221-235`) uses `new (std::nothrow)` and drops entries if the FreeRTOS queue is full.
+`invariant · kind: semantic · anchors: modules/DataManager/DataManager.hpp · source_doc: docs/release-audits/v1.0.0-beta.1.md · evidence: doc:docs/release-audits/v1.0.0-beta.1.md`
+
 ### [docseed-d23b3bfd] **Check `ctx.deadline.isExpired()`**: In any loop reading from a stream (e.g. `WiFiClient* stream = http.getStreamPtr()`) or chunked JSON parser, check `ctx.deadline.isExpired()` on each iteration and abort if true.
 `invariant · kind: semantic · anchors: include/interfaces/IDataSource.hpp, modules/DataManager/DataManager.hpp · source_doc: docs/developer/fetch-context-contract.md · evidence: doc:docs/developer/fetch-context-contract.md`
 
@@ -220,6 +250,9 @@
 
 ### [docseed-d2b6be32] **Escalation via `shutdown(fd)` / Detection**: If the deadline expires while a network call is still blocking, a hardware timer (`esp_timer`) fires. If the framework-owned client has an active socket (`fd() >= 0`), `shutdown(fd)` violently unblocks the stalled `recv()`/`select()`. If `fd() < 0`, no framework socket is in flight — the source is not using `ctx.client` and the timer logs an `ESP...
 `invariant · kind: semantic · anchors: modules/DataManager/DataManager.hpp · source_doc: docs/developer/fetch-context-contract.md · evidence: doc:docs/developer/fetch-context-contract.md`
+
+### [docseed-d50c0b68] [AI-Native Development](ai-native-development.md) — How the repository is built with AI agents: rules, skills, planning records, repository memory, and using agents on your own app.
+`invariant · kind: semantic · anchors: include/interfaces, include/interfaces/IDataSource.hpp, modules/DataManager/DataManager.hpp, include/interfaces/IMCPContributor.hpp · source_doc: docs/developer/README.md · evidence: doc:docs/developer/README.md`
 
 ### [docseed-d51cc648] `ctx.deadline.isExpired()`: Checked periodically during socket reads and JSON parsing. Total budget is `FETCH_TOTAL_TIMEOUT_MS` (15s), with `CONNECT_TIMEOUT_MS` (5s) for TCP/TLS connection.
 `invariant · kind: semantic · anchors: include/interfaces/IDataSource.hpp, modules/DataManager/DataManager.hpp · source_doc: docs/design_specification.md · evidence: doc:docs/design_specification.md`
@@ -275,6 +308,9 @@
 ### [docseed-f16bf1bb] **MUST NOT construct local `WiFiClientSecure` objects**: Do not instantiate raw `WiFiClientSecure` instances on the stack or as class members.
 `invariant · kind: semantic · anchors: include/interfaces/IDataSource.hpp, modules/DataManager/DataManager.hpp · source_doc: docs/developer/fetch-context-contract.md · evidence: doc:docs/developer/fetch-context-contract.md`
 
+### [docseed-f6314f33] **Memory preparation** — publish `ApplicationEvents::OTA_PREPARING` (`preparing = true`) so `DataManager` pauses fetches/releases idle TLS buffers and `BLEManager` pauses or tears down BLE (see [§13.3](#133-ota-memory-preparation-events-otapreparing-230))
+`invariant · kind: semantic · anchors: modules/DataManager/DataManager.hpp, modules/BLEManager/BLEManager.hpp · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
+
 ### [docseed-f9552ee1] `DataManager::queueDataJob()` (`DataManager.hpp` — public consumer API for job submission)
 `invariant · kind: semantic · anchors: modules/DataManager/DataManager.hpp · source_doc: docs/developer/coding-patterns.md · evidence: doc:docs/developer/coding-patterns.md`
 
@@ -291,6 +327,9 @@
 
 ### [docseed-162b8534] **10ms execution budget** — `tick()` MUST return within 10ms. The Task Watchdog Timer (TWDT) will panic and reboot the ESP32 if the main loop blocks for more than 5 seconds. For slow operations, use `IDataSource` instead.
 `failure-signature · kind: procedural · anchors: include/interfaces/IDataSource.hpp, modules/DataManager/DataManager.hpp · source_doc: docs/developer/sample-app-walkthrough.md · evidence: doc:docs/developer/sample-app-walkthrough.md`
+
+### [docseed-242a3456] Prior `v1.0.0-dev.3` 273s extended soak (`monitor-2026-11-15T15-51-51-824Z-f88a75f7.log`): `DataManager` worker stack HWM **`10,732 B free (of 12,288)` = `87.3%` headroom** flat from `66s..246s` (vs `20%` guidance), `dram = 146,171 B`, `dram_min = 107,716 B` flat `150s..270s`, screensaver dim at `157.6s`, zero panics/resets.
+`failure-signature · kind: procedural · anchors: modules/DataManager/DataManager.hpp · source_doc: docs/release-audits/v1.0.0-beta.1.md · evidence: doc:docs/release-audits/v1.0.0-beta.1.md`
 
 ### [docseed-2997f7f4] `UpdateStatus::ParseError`: Response payload received, but JSON/CBOR parsing failed.
 `failure-signature · kind: procedural · anchors: include/interfaces/IDataSource.hpp, modules/DataManager/DataManager.hpp · source_doc: docs/developer/fetch-context-contract.md · evidence: doc:docs/developer/fetch-context-contract.md`
@@ -318,6 +357,9 @@
 
 ### [docseed-e2dee290] `UpdateStatus::FetchError`: Network drop, DNS failure, TLS handshake error, or deadline expired.
 `failure-signature · kind: procedural · anchors: include/interfaces/IDataSource.hpp, modules/DataManager/DataManager.hpp · source_doc: docs/developer/fetch-context-contract.md · evidence: doc:docs/developer/fetch-context-contract.md`
+
+### [docseed-26d65355] **Example (`DataManager`, `data.source.health`):** Copies each source's `DataSourceHealthPayload` into a 16-slot `_healthPayloadRing` under `_registryMutex`, advances `_healthPayloadRingHead`, releases `_registryMutex`, and publishes the captured slot pointer.
+`gotcha · kind: semantic · anchors: modules/DataManager/DataManager.hpp, include/events/DataSourceHealthPayload.hpp · source_doc: docs/developer/event-bus.md · evidence: doc:docs/developer/event-bus.md`
 
 ## Procedures / Recipes
 

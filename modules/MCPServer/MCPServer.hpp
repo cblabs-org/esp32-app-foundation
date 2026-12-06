@@ -94,9 +94,9 @@ public:
     /**
      * @brief Poll Serial for incoming data and dispatch complete lines.
      *
-     * On hardware: reads available characters, accumulates a line buffer,
-     * and dispatches on newline. In native builds: no-op (tests call
-     * _processLine directly via the test harness).
+     * Reads available characters up to a per-tick cap, accumulates a line
+     * buffer, and dispatches on newline. Emits a JSON-RPC -32600 error if
+     * the incoming line exceeds the maximum buffer length.
      */
     void tick(uint32_t currentMillis) override;
 
@@ -201,6 +201,7 @@ private:
     MCPToolRegistry _registry;                    ///< Registered tool collection
     MCPToolRegistry* _registryPtr = nullptr;      ///< Pointer for list_tools lambda capture
     std::string     _inputBuffer;                 ///< Accumulator for incoming Serial bytes
+    bool            _inputOverflowed = false;     ///< Draining oversized Serial line until '\n'
     bool            _initialized = false;         ///< Guard: begin() must be called first
     bool            _mcpEnabled  = true;          ///< Master on/off switch — false disables all processing
     bool            _mcpReadOnly = true;          ///< Guard: if true, mutating tools return error (defence-in-depth: safe before config load)

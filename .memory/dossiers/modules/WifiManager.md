@@ -15,7 +15,7 @@
 `invariant · kind: semantic · anchors: modules/BLEManager/BLEManager.hpp, modules/WifiManager/WifiManager.hpp · source_doc: docs/developer/bluetooth.md · evidence: doc:docs/developer/bluetooth.md`
 
 ### [docseed-bd86abbd] T1 has **3.75× more test code** than T2 and covers **100% of modules** vs T2's **42%**. T2's gap is particularly concerning for safety-critical modules like `WifiManager`, `OtaUpdateManager`, and `DataManager` — all untested.
-`invariant · kind: semantic · anchors: modules/WifiManager/WifiManager.hpp, modules/DataManager/DataManager.hpp · source_doc: docs/archive/comparative_analysis_report.md · evidence: doc:docs/archive/comparative_analysis_report.md`
+`invariant · kind: semantic · anchors: modules/WifiManager/WifiManager.hpp, modules/OtaUpdateManager/OtaUpdateManager.hpp, modules/DataManager/DataManager.hpp · source_doc: docs/archive/comparative_analysis_report.md · evidence: doc:docs/archive/comparative_analysis_report.md`
 
 ### [docseed-c2f4a122] **Resilience**: A failed attempt never falls back to AP-only mode when credentials are stored. After 3 minutes of continuous STA downtime, a **fallback AP** starts in `WIFI_AP_STA` mode so the portal remains reachable while STA keeps retrying. The fallback AP is torn down when STA reconnects. See `WifiManager.cpp` and issue #236.
 `invariant · kind: semantic · anchors: modules/WifiManager/WifiManager.hpp · source_doc: docs/developer/bluetooth.md · evidence: doc:docs/developer/bluetooth.md`

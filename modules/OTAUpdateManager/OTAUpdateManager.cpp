@@ -63,11 +63,15 @@ static constexpr const char* TAG = "OTAUpdateManager";
 #include <ArduinoJson.h>
 #include <Update.h>
 #include <esp_ota_ops.h>
+#include <esp_app_desc.h>
 #include <WiFiClientSecure.h>
 #include <HTTPClient.h>
 #include <Preferences.h>
 #include "esp_task_wdt.h"
+#include <cmath>
+#include <cstddef>
 #include <inttypes.h>
+#include <optional>
 #include <freertos/idf_additions.h>
 #include "Application.hpp"
 
@@ -82,6 +86,11 @@ static constexpr const char* TAG = "OTAUpdateManager";
 #include "SemVer.hpp"
 #include "portal_assets/ota_js.hpp"
 #include "types/FrameworkSecureClient.hpp"
+
+static_assert(sizeof(OTAPreparingEvent) == sizeof(ApplicationEvents::OtaPreparingPayload),
+              "OTAPreparingEvent size must match ApplicationEvents::OtaPreparingPayload");
+static_assert(offsetof(OTAPreparingEvent, preparing) == offsetof(ApplicationEvents::OtaPreparingPayload, preparing),
+              "OTAPreparingEvent layout must match ApplicationEvents::OtaPreparingPayload");
 
 // ---------------------------------------------------------------------------
 // Global instance — REMOVED (Application now owns _otaManager)
@@ -143,19 +152,22 @@ int OTAUpdateManager::getSchemaVersion() const {
  * @param section Read-only reference to the JSON object containing config keys.
  */
 void OTAUpdateManager::applyConfig(const JsonObject& section) {
+    std::lock_guard<std::recursive_mutex> lock(_stateMutex);
+    _hasAppliedConfig = true;
     const char* ch = section["channel"] | "stable";
     strlcpy(_channel, ch, sizeof(_channel));
-    _autoCheck      = section["autoCheck"]      | true;
-    _checkOnBoot    = section["checkOnBoot"]    | true;
-    _updatesEnabled = section["updatesEnabled"] | true;
+    _autoCheck.store(section["autoCheck"] | _defaultAutoCheck);
+    _checkOnBoot.store(section["checkOnBoot"] | _defaultCheckOnBoot);
+    _updatesEnabled.store(section["updatesEnabled"] | true);
     const char* lcc = section["lastCheckedChannel"] | "";
     strlcpy(_lastCheckedChannel, lcc, sizeof(_lastCheckedChannel));
-    _checkHour = section["checkHour"] | (uint8_t)3;
-    if (_checkHour > 23) _checkHour = 3; // Clamp invalid values
+    uint8_t checkHour = section["checkHour"] | static_cast<uint8_t>(3);
+    if (checkHour > 23) checkHour = 3; // Clamp invalid values
+    _checkHour.store(checkHour);
     const char* lmu = section["learnedManifestUrl"] | "";
     strlcpy(_learnedManifestUrl, lmu, sizeof(_learnedManifestUrl));
-    ESP_LOGI(TAG, "Config applied — channel='%s' autoCheck=%d updatesEnabled=%d checkHour=%u lastCheckedChannel='%s' learnedManifestUrl='%s'",
-             _channel, (int)_autoCheck, (int)_updatesEnabled, (unsigned)_checkHour, _lastCheckedChannel, _learnedManifestUrl);
+    ESP_LOGI(TAG, "Config applied — channel='%s' autoCheck=%d checkOnBoot=%d updatesEnabled=%d checkHour=%u lastCheckedChannel='%s' learnedManifestUrl='%s'",
+             _channel, (int)_autoCheck.load(), (int)_checkOnBoot.load(), (int)_updatesEnabled.load(), (unsigned)_checkHour.load(), _lastCheckedChannel, _learnedManifestUrl);
 }
 
 /**
@@ -168,13 +180,14 @@ void OTAUpdateManager::applyConfig(const JsonObject& section) {
  * @param section Mutable reference to the target JSON object.
  */
 void OTAUpdateManager::serializeConfig(JsonObject& section) const {
-    section["channel"]            = _channel;
-    section["autoCheck"]          = _autoCheck;
-    section["checkOnBoot"]        = _checkOnBoot;
-    section["updatesEnabled"]     = _updatesEnabled;
-    section["lastCheckedChannel"] = _lastCheckedChannel;
-    section["checkHour"]          = _checkHour;
-    section["learnedManifestUrl"] = _learnedManifestUrl;
+    std::lock_guard<std::recursive_mutex> lock(_stateMutex);
+    section["channel"]            = static_cast<const char*>(_channel);
+    section["autoCheck"]          = _autoCheck.load();
+    section["checkOnBoot"]        = _checkOnBoot.load();
+    section["updatesEnabled"]     = _updatesEnabled.load();
+    section["lastCheckedChannel"] = static_cast<const char*>(_lastCheckedChannel);
+    section["checkHour"]          = _checkHour.load();
+    section["learnedManifestUrl"] = static_cast<const char*>(_learnedManifestUrl);
 }
 
 /**
@@ -204,28 +217,52 @@ bool OTAUpdateManager::migrateConfig(JsonObject& section, int fromVersion) {
         ESP_LOGI(TAG, "Migrated OTA config v%d → v5: added learnedManifestUrl", fromVersion);
     }
     if (fromVersion < 6) {
-        section["checkOnBoot"] = true;
-        ESP_LOGI(TAG, "Migrated OTA config v%d → v6: added checkOnBoot", fromVersion);
+        std::lock_guard<std::recursive_mutex> lock(_stateMutex);
+        section["checkOnBoot"] = _defaultCheckOnBoot;
+        ESP_LOGI(TAG, "Migrated OTA config v%d → v6: added checkOnBoot=%d",
+                 fromVersion, (int)_defaultCheckOnBoot);
     }
     return true;
+}
+
+void OTAUpdateManager::setDefaultAutoCheck(bool enabled) {
+    std::lock_guard<std::recursive_mutex> lock(_stateMutex);
+    _defaultAutoCheck = enabled;
+    if (!_hasAppliedConfig) {
+        _autoCheck.store(enabled);
+    }
+}
+
+void OTAUpdateManager::setDefaultCheckOnBoot(bool enabled) {
+    std::lock_guard<std::recursive_mutex> lock(_stateMutex);
+    _defaultCheckOnBoot = enabled;
+    if (!_hasAppliedConfig) {
+        _checkOnBoot.store(enabled);
+    }
+}
+
+void OTAUpdateManager::applyDefaults() {
+    std::lock_guard<std::recursive_mutex> lock(_stateMutex);
+    strlcpy(_channel, "stable", sizeof(_channel));
+    _autoCheck.store(_defaultAutoCheck);
+    _checkOnBoot.store(_defaultCheckOnBoot);
+    _updatesEnabled.store(true);
+    _lastCheckedChannel[0] = '\0';
+    _checkHour.store(3);
+    _learnedManifestUrl[0] = '\0';
+    ESP_LOGI(TAG, "Defaults applied — channel='stable' autoCheck=%d checkOnBoot=%d updatesEnabled=true checkHour=3 learnedManifestUrl=''",
+             (int)_defaultAutoCheck, (int)_defaultCheckOnBoot);
 }
 
 /**
  * @brief Reset OTA configuration to factory defaults.
  *
- * Sets channel to "stable", autoCheck to true, updatesEnabled to true, and
- * clears lastCheckedChannel. ConfigManager calls saveModuleConfig() afterwards
- * to persist the reset state.
+ * Sets channel to "stable", autoCheck and checkOnBoot to consumer defaults,
+ * updatesEnabled to true, and clears lastCheckedChannel. ConfigManager calls
+ * saveModuleConfig() afterwards to persist the reset state.
  */
 void OTAUpdateManager::resetConfig() {
-    strlcpy(_channel, "stable", sizeof(_channel));
-    _autoCheck      = true;
-    _checkOnBoot    = true;
-    _updatesEnabled = true;
-    _lastCheckedChannel[0] = '\0';
-    _checkHour = 3;
-    _learnedManifestUrl[0] = '\0';
-    ESP_LOGI(TAG, "Config reset to defaults — channel='stable' autoCheck=true checkOnBoot=true updatesEnabled=true checkHour=3 learnedManifestUrl=''");
+    applyDefaults();
 }
 
 
@@ -241,8 +278,11 @@ void OTAUpdateManager::begin(Application& app) {
     _configManager = &app.getConfigManager();
     _eventBus      = &app.getEventBus();
 
-    String sanitised = Application::sanitiseHostname(app.getAppName());
-    strlcpy(_deviceAppName, sanitised.c_str(), sizeof(_deviceAppName));
+    {
+        std::lock_guard<std::recursive_mutex> lock(_stateMutex);
+        String sanitised = Application::sanitiseHostname(app.getAppName());
+        strlcpy(_deviceAppName, sanitised.c_str(), sizeof(_deviceAppName));
+    }
 
 #ifdef OTA_ALLOW_UNSIGNED
     if (_config->otaPublicKey == nullptr) {
@@ -296,7 +336,46 @@ void OTAUpdateManager::begin(Application& app) {
  *   (time() > 1 000 000) and an active Wi-Fi connection.
  */
 void OTAUpdateManager::tick(uint32_t currentMillis) {
-    if (!_autoCheck || _state != OTAState::Idle) return;
+    // --- Guard against stalled manual uploads (30s without chunks) ---
+    // Fast-path atomic check without locking so tick() on loopTask never contends
+    // on _stateMutex during normal operation.
+    if (_uploadInProgress.load() && (currentMillis - _uploadLastChunkMs.load()) >= 30000u) {
+        bool timedOut = false;
+        bool abortUpdate = false;
+        MbedTLSSignatureVerifier* verifierToDelete = nullptr;
+        {
+            std::lock_guard<std::recursive_mutex> lock(_stateMutex);
+            if (_uploadInProgress.load() && (currentMillis - _uploadLastChunkMs.load()) >= 30000u) {
+                timedOut = true;
+                abortUpdate = _uploadUpdateStarted;
+                _uploadUpdateStarted = false;
+                verifierToDelete = _uploadVerifier;
+                _uploadVerifier = nullptr;
+                _uploadSigLen = 0;
+                memset(_uploadSigBuf, 0, sizeof(_uploadSigBuf));
+                _uploadInProgress.store(false);
+                _uploadAborted = false;
+                _state.store(OTAState::Error);
+                _lastOtaError.store("Upload timed out");
+            }
+        }
+        if (timedOut) {
+            ESP_LOGE(TAG, "Upload timed out after 30s without chunks — aborting");
+            if (abortUpdate) {
+                Update.abort();
+            }
+            delete verifierToDelete;
+            publishPreparing_(false);
+            publishProgress(0.0f, "Upload timed out", true, false);
+            AUDIT("ota", "manual_upload_failed", nullptr, "Upload timed out");
+            return;
+        }
+    }
+
+    if (!_autoCheck.load() || _uploadInProgress.load()) return;
+
+    OTAState curState = _state.load();
+    if (curState != OTAState::Idle && curState != OTAState::Error) return;
 
     // Gate: do not attempt any network operation until Wi-Fi is confirmed up.
     // This prevents the boot check from racing the TLS/DNS stack during the
@@ -304,15 +383,40 @@ void OTAUpdateManager::tick(uint32_t currentMillis) {
     // firing during a temporary network outage.
     if (WiFi.status() != WL_CONNECTED) return;
 
+    auto isDeferred = [this](const char* contextLabel) -> bool {
+        DeferralCheckFn cb = nullptr;
+        void* ctx = nullptr;
+        {
+            std::lock_guard<std::recursive_mutex> lock(_stateMutex);
+            cb  = _deferralCheck;
+            ctx = _deferralCheckCtx;
+        }
+        if (cb != nullptr && cb(ctx)) {
+            if (!_deferralLogged) {
+                ESP_LOGI(TAG, "Auto-check: %s deferred by consumer veto", contextLabel);
+                _deferralLogged = true;
+            }
+            return true;
+        }
+        _deferralLogged = false;
+        return false;
+    };
+
     // --- Boot check: fire once, after Wi-Fi is confirmed connected ---
     if (!_hasBootChecked) {
-        _hasBootChecked = true;
-        if (_checkOnBoot) {
-            _silentCheck = true;  // Boot checks never show error modals
+        if (_checkOnBoot.load()) {
+            if (isDeferred("boot trigger")) {
+                return;
+            }
+            _hasBootChecked = true;
+            _lastOtaError.store(nullptr);
+            _silentCheck.store(true);  // Boot checks never show error modals
+            _automaticUpdate.store(true);
             ESP_LOGI(TAG, "Auto-check: boot trigger (Wi-Fi confirmed connected)");
             performUpdate();
             return;
         } else {
+            _hasBootChecked = true;
             ESP_LOGI(TAG, "Auto-check: boot trigger skipped (checkOnBoot=false)");
         }
     }
@@ -325,23 +429,57 @@ void OTAUpdateManager::tick(uint32_t currentMillis) {
     localtime_r(&now, &t);
     uint32_t today = static_cast<uint32_t>(now / 86400);
 
-    if (static_cast<uint8_t>(t.tm_hour) == _checkHour && today > _lastCheckDay) {
+    uint8_t checkHour = _checkHour.load();
+    if (static_cast<uint8_t>(t.tm_hour) == checkHour && today > _lastCheckDay) {
+        if (isDeferred("daily trigger")) {
+            return;
+        }
         _lastCheckDay = today;
-        _silentCheck = true;  // Scheduled checks never show error modals
-        ESP_LOGI(TAG, "Auto-check: daily trigger at hour %u", (unsigned)_checkHour);
+        _lastOtaError.store(nullptr);
+        _silentCheck.store(true);  // Scheduled checks never show error modals
+        _automaticUpdate.store(true);
+        ESP_LOGI(TAG, "Auto-check: daily trigger at hour %u", (unsigned)checkHour);
         performUpdate();
     }
 }
 
+static void buildReleaseNotesUrl_(const char* baseTemplate, const char* version,
+                                  char* out, size_t outSize) {
+    if (out == nullptr || outSize == 0) return;
+    out[0] = '\0';
+    if (baseTemplate == nullptr || baseTemplate[0] == '\0' ||
+        version == nullptr || version[0] == '\0') {
+        return;
+    }
+    const char* placeholder = strstr(baseTemplate, "{version}");
+    if (placeholder != nullptr) {
+        size_t prefixLen = static_cast<size_t>(placeholder - baseTemplate);
+        const char* suffix = placeholder + 9; // strlen("{version}")
+        snprintf(out, outSize, "%.*s%s%s",
+                 static_cast<int>(prefixLen), baseTemplate, version, suffix);
+    } else {
+        size_t baseLen = strlen(baseTemplate);
+        while (baseLen > 0 && baseTemplate[baseLen - 1] == '/') {
+            --baseLen;
+        }
+        snprintf(out, outSize, "%.*s/%s",
+                 static_cast<int>(baseLen), baseTemplate, version);
+    }
+}
+
+bool OTAUpdateManager::getAvailableUpdateInfo(AvailableUpdateInfo& out) const {
+    std::lock_guard<std::recursive_mutex> lock(_stateMutex);
+    out = _availableUpdate;
+    return out.updateAvailable;
+}
+
+bool OTAUpdateManager::hasUpdateAvailable() const {
+    std::lock_guard<std::recursive_mutex> lock(_stateMutex);
+    return _availableUpdate.updateAvailable;
+}
+
 /**
- * @brief Check for a newer firmware version.
- *
- * Guards: must be in Idle state and have a configured otaManifestUrl.
- * On native: always returns false.
- *
- * The full manifest-first check is performed by performUpdateTask().
- * This standalone method is retained for the MCP ota_check_now tool
- * and returns false until a lightweight manifest-only check is wired.
+ * @brief Check for a newer firmware version via manifest without downloading or flashing.
  */
 bool OTAUpdateManager::checkForUpdate() {
     // Guard: must be initialized
@@ -350,27 +488,143 @@ bool OTAUpdateManager::checkForUpdate() {
         return false;
     }
 
-    // Guard: must be in Idle state
-    if (_state != OTAState::Idle) {
-        ESP_LOGW(TAG, "checkForUpdate() called while state != Idle — returning false");
-        return false;
+    char channelBuf[sizeof(_channel)];
+    char lastCheckedChannelBuf[sizeof(_lastCheckedChannel)];
+    bool hasLearnedUrl = false;
+    {
+        std::lock_guard<std::recursive_mutex> lock(_stateMutex);
+        OTAState curState = _state.load();
+        if (_uploadInProgress.load() ||
+            (curState != OTAState::Idle && curState != OTAState::Error)) {
+            ESP_LOGW(TAG, "checkForUpdate() called while busy (state=%u) — returning false", (unsigned)curState);
+            return false;
+        }
+        strlcpy(channelBuf, _channel, sizeof(channelBuf));
+        strlcpy(lastCheckedChannelBuf, _lastCheckedChannel, sizeof(lastCheckedChannelBuf));
+        hasLearnedUrl = (_learnedManifestUrl[0] != '\0');
+
+        bool hasConfiguredUrl = (_config->otaManifestUrl != nullptr && _config->otaManifestUrl[0] != '\0');
+        if (!hasConfiguredUrl && !hasLearnedUrl) {
+            ESP_LOGW(TAG, "checkForUpdate() — no manifest URL configured (compiled-in or learned) — returning false");
+            if (curState == OTAState::Error) {
+                _state.store(OTAState::Idle);
+                _lastOtaError.store(nullptr);
+            }
+            return false;
+        }
+
+        if (curState == OTAState::Error) {
+            _lastOtaError.store(nullptr);
+        }
+        _state.store(OTAState::Checking);
     }
 
-    // Guard: must have at least one manifest URL source (compiled-in or learned)
-    if (_config->otaManifestUrl == nullptr && _learnedManifestUrl[0] == '\0') {
-        ESP_LOGW(TAG, "checkForUpdate() — no manifest URL configured (compiled-in or learned) — returning false");
-        return false;
-    }
-
-    _state = OTAState::Checking;
     _lastCheckTimer.reset(millis());
-    ESP_LOGI(TAG, "Checking for updates — local: %s, channel: '%s'", BUILD_VERSION, _channel);
+    ESP_LOGI(TAG, "Checking for updates — local: %s, channel: '%s'", BUILD_VERSION, channelBuf);
 
-    // Manifest-first check is performed by performUpdateTask(). This method
-    // returns false until a lightweight manifest-only version check is wired.
-    ESP_LOGW(TAG, "checkForUpdate() — use performUpdate() for manifest-first check");
-    _state = OTAState::Idle;
-    return false;
+    std::unique_ptr<OTAManifest> manifest(new (std::nothrow) OTAManifest{});
+    if (!manifest) {
+        ESP_LOGE(TAG, "checkForUpdate(): failed to allocate OTAManifest on heap");
+        {
+            std::lock_guard<std::recursive_mutex> lock(_stateMutex);
+            _availableUpdate = AvailableUpdateInfo{};
+        }
+        _state.store(OTAState::Error);
+        _lastOtaError.store("Manifest allocation failed");
+        return false;
+    }
+
+    if (!fetchAndVerifyManifest_(*manifest)) {
+        {
+            std::lock_guard<std::recursive_mutex> lock(_stateMutex);
+            _availableUpdate = AvailableUpdateInfo{};
+        }
+        _state.store(OTAState::Error);
+        return false;
+    }
+
+    const OTAChannel* channel = findChannel(*manifest, channelBuf);
+    if (channel == nullptr) {
+        ESP_LOGW(TAG, "Channel '%s' not found in manifest (channels=%d) — no update for this channel",
+                 channelBuf, manifest->channelCount);
+        {
+            std::lock_guard<std::recursive_mutex> lock(_stateMutex);
+            _availableUpdate = AvailableUpdateInfo{};
+        }
+        _state.store(OTAState::Idle);
+        return false;
+    }
+
+    uint32_t storedSecVer = getStoredSecurityVersion();
+    if (channel->securityVersion < storedSecVer) {
+        ESP_LOGE(TAG, "SECURITY ABORT: Manifest securityVersion %u < stored %u — rejecting rollback",
+                 (unsigned)channel->securityVersion, (unsigned)storedSecVer);
+        AUDIT("ota", "security_rollback_blocked", nullptr, channel->version);
+        {
+            std::lock_guard<std::recursive_mutex> lock(_stateMutex);
+            _availableUpdate = AvailableUpdateInfo{};
+        }
+        _state.store(OTAState::Error);
+        _lastOtaError.store("Security version rollback rejected");
+        return false;
+    }
+
+    FirmwareVersion local = { VERSION_MAJOR, VERSION_MINOR, VERSION_PATCH,
+                              static_cast<Channel>(VERSION_CHANNEL), VERSION_PRE_NUM };
+    FirmwareVersion remote = parseVersionTag(channel->version);
+    bool channelChanged = (strcmp(channelBuf, lastCheckedChannelBuf) != 0 &&
+                           lastCheckedChannelBuf[0] != '\0');
+    bool isNewer = (remote > local);
+
+    if (!isNewer && !channelChanged) {
+        ESP_LOGI(TAG, "No update needed — local %s is current or newer than remote %s (channel='%s')",
+                 BUILD_VERSION, channel->version, channelBuf);
+        bool saveLastChecked = false;
+        {
+            std::lock_guard<std::recursive_mutex> lock(_stateMutex);
+            _availableUpdate = AvailableUpdateInfo{};
+            if (strcmp(_lastCheckedChannel, channelBuf) != 0) {
+                strlcpy(_lastCheckedChannel, channelBuf, sizeof(_lastCheckedChannel));
+                saveLastChecked = true;
+            }
+        }
+        if (saveLastChecked && _configManager != nullptr) {
+            _configManager->saveModuleConfig(static_cast<IConfigurable*>(this));
+        }
+        _state.store(OTAState::Idle);
+        return false;
+    }
+
+    const OTAAsset* asset = findAssetForBoard(*channel, BOARD_ID);
+    if (asset == nullptr) {
+        ESP_LOGE(TAG, "No asset for board '%s' in channel '%s' (assets=%d)",
+                 BOARD_ID, channelBuf, channel->assetCount);
+        {
+            std::lock_guard<std::recursive_mutex> lock(_stateMutex);
+            _availableUpdate = AvailableUpdateInfo{};
+        }
+        _state.store(OTAState::Error);
+        _lastOtaError.store("No firmware asset for this board in manifest");
+        return false;
+    }
+
+    AvailableUpdateInfo info{};
+    info.updateAvailable = true;
+    strlcpy(info.version, channel->version, sizeof(info.version));
+    strlcpy(info.channel, channelBuf, sizeof(info.channel));
+    info.securityVersion = channel->securityVersion;
+    info.size = asset->size;
+    buildReleaseNotesUrl_(_config->otaReleaseNotesUrl, channel->version,
+                          info.releaseNotesUrl, sizeof(info.releaseNotesUrl));
+
+    {
+        std::lock_guard<std::recursive_mutex> lock(_stateMutex);
+        _availableUpdate = info;
+    }
+    _state.store(OTAState::Idle);
+    ESP_LOGI(TAG, "Update available: %s (channel='%s', secVer=%u, size=%u)",
+             info.version, info.channel, (unsigned)info.securityVersion, (unsigned)info.size);
+    return true;
 }
 
 /**
@@ -384,28 +638,47 @@ void OTAUpdateManager::performUpdate() {
     // Guard: must be initialized (begin() creates the worker task)
     if (_config == nullptr) {
         ESP_LOGE(TAG, "performUpdate() called before begin()");
-        _state = OTAState::Error;
-        _lastOtaError = "OTA manager not initialized";
+        _automaticUpdate.store(false);
+        _state.store(OTAState::Error);
+        _lastOtaError.store("OTA manager not initialized");
         return;
     }
 
-    // Guard: must be in Idle state
-    if (_state != OTAState::Idle) {
-        ESP_LOGW(TAG, "performUpdate() called while state != Idle — ignoring");
-        return;
+    bool workerMissing = false;
+    {
+        std::lock_guard<std::recursive_mutex> lock(_stateMutex);
+        OTAState curState = _state.load();
+        // Guard: must be in Idle or Error state (and no manual upload active)
+        if (_uploadInProgress.load() ||
+            (curState != OTAState::Idle && curState != OTAState::Error)) {
+            ESP_LOGW(TAG, "performUpdate() called while busy (state=%u) — ignoring", (unsigned)curState);
+            _automaticUpdate.store(false);
+            return;
+        }
+
+        // Guard: worker task must be running (begin() may have failed to create it)
+        if (_taskHandle == nullptr) {
+            ESP_LOGE(TAG, "OTA worker task unavailable — begin() not called or task creation failed");
+            _automaticUpdate.store(false);
+            _state.store(OTAState::Error);
+            _lastOtaError.store("OTA worker task unavailable");
+            workerMissing = true;
+        } else {
+            if (curState == OTAState::Error) {
+                _lastOtaError.store(nullptr);
+            }
+            // Transition state first (before notify, so the task sees Checking on wake)
+            _state.store(OTAState::Checking);
+            _lastTerminalPublished = false;
+            _lastTerminalSuccess = false;
+        }
     }
 
-    // Guard: worker task must be running (begin() may have failed to create it)
-    if (_taskHandle == nullptr) {
-        ESP_LOGE(TAG, "OTA worker task unavailable — begin() not called or task creation failed");
-        _state = OTAState::Error;
-        _lastOtaError = "OTA worker task unavailable";
+    if (workerMissing) {
         publishProgress(0.0f, "OTA worker task unavailable", true, false);
         return;
     }
 
-    // Transition state first (before notify, so the task sees Checking on wake)
-    _state = OTAState::Checking;
     ESP_LOGI(TAG, "Notifying OTA worker task to begin pipeline");
 
     // Wake the persistent worker task — zero allocation, returns immediately.
@@ -462,6 +735,11 @@ void OTAUpdateManager::clearTaskHandle_() {
  *  11. Finalize and reboot
  */
 void OTAUpdateManager::performUpdateTask() {
+    struct AutoFlagReset {
+        std::atomic<bool>& flag;
+        ~AutoFlagReset() { flag.store(false); }
+    } resetAutoFlag{_automaticUpdate};
+
     ESP_LOGI(TAG, "OTA task started (manifest-first flow)");
     AUDIT("ota", "pipeline_start");
 
@@ -474,122 +752,213 @@ void OTAUpdateManager::performUpdateTask() {
     const FrameworkConfig& cfg = *_config;
 
     // --- Guard: firmware updates must be enabled (persisted OTA config) ---
-    if (!_updatesEnabled) {
+    if (!_updatesEnabled.load()) {
         ESP_LOGW(TAG, "Firmware updates are disabled in config");
         publishProgress(0.0f, "Firmware updates disabled", true, false);
-        _state = OTAState::Error;
-        _lastOtaError = "Firmware updates disabled";
+        _state.store(OTAState::Error);
+        _lastOtaError.store("Firmware updates disabled");
         return;
+    }
+
+    // Snapshot metadata under _stateMutex before any blocking network or flash I/O.
+    char channelBuf[sizeof(_channel)];
+    char lastCheckedChannelBuf[sizeof(_lastCheckedChannel)];
+    char deviceAppNameBuf[sizeof(_deviceAppName)];
+    bool hasLearnedUrl = false;
+    {
+        std::lock_guard<std::recursive_mutex> lock(_stateMutex);
+        strlcpy(channelBuf, _channel, sizeof(channelBuf));
+        strlcpy(lastCheckedChannelBuf, _lastCheckedChannel, sizeof(lastCheckedChannelBuf));
+        strlcpy(deviceAppNameBuf, _deviceAppName, sizeof(deviceAppNameBuf));
+        hasLearnedUrl = (_learnedManifestUrl[0] != '\0');
     }
 
     // --- Guard: at least one manifest URL must be available ---
     // Check both compiled-in URL and learned URL. fetchAndVerifyManifest_
     // handles the fallback logic; we only reject if neither source exists.
-    if (cfg.otaManifestUrl == nullptr && _learnedManifestUrl[0] == '\0') {
-        if (_silentCheck) {
+    if (cfg.otaManifestUrl == nullptr && !hasLearnedUrl) {
+        if (_silentCheck.load()) {
             // Boot/scheduled checks: suppress error, return to idle
-            _state = OTAState::Idle;
-            _silentCheck = false;
+            _state.store(OTAState::Idle);
+            _silentCheck.store(false);
             return;
         }
         ESP_LOGE(TAG, "No manifest URL configured (compiled-in or learned)");
         publishProgress(0.0f, "No manifest URL configured", true, false);
-        _state = OTAState::Error;
-        _lastOtaError = "No manifest URL configured";
+        _state.store(OTAState::Error);
+        _lastOtaError.store("No manifest URL configured");
         return;
     }
 
-    // --- Step 1: Fetch, verify, and parse the manifest ---
+    // --- Step 1-4: Fetch, verify, and parse manifest in a short-lived heap scope ---
+    // OTAManifest is ~10.2 KB; keeping it out of performUpdateTask()'s 16 KB
+    // DRAM stack frame avoids stack overflow before TLS and Update.write().
+    struct ResolvedOtaAsset {
+        char     channelVersion[kMaxVersionTagLen];
+        uint32_t securityVersion;
+        char     board[kMaxBoardIdLen];
+        char     firmwareUrl[kMaxUrlLen];
+        char     signatureUrl[kMaxUrlLen];
+        uint32_t size;
+        char     sha256[kMaxSha256Len];
+    };
+
     _lastCheckTimer.reset(millis());
-    ESP_LOGI(TAG, "Fetching manifest — channel: '%s', local: %s", _channel, BUILD_VERSION);
+    ESP_LOGI(TAG, "Fetching manifest — channel: '%s', local: %s", channelBuf, BUILD_VERSION);
 
-    OTAManifest manifest{};
-    if (!fetchAndVerifyManifest_(manifest)) {
-        // fetchAndVerifyManifest_ already sets _state, _lastOtaError, and
-        // publishes a progress event on failure.
-        if (!_silentCheck) {
-            // Error state already set by fetchAndVerifyManifest_
-        } else {
-            // Silent check: suppress error modal, return to idle
-            _state = OTAState::Idle;
-            _lastOtaError = nullptr;
-        }
-        _silentCheck = false;
-        return;
-    }
-
-    // --- Step 2: Channel lookup — direct, no risk-floor scanning ---
-    // The deploy script (WO4) ensures each channel entry in the manifest
-    // already contains the best available version for that risk floor.
-    const OTAChannel* channel = findChannel(manifest, _channel);
-    if (channel == nullptr) {
-        ESP_LOGW(TAG, "Channel '%s' not found in manifest (channels=%d) — no update for this channel",
-                 _channel, manifest.channelCount);
-        // Fail-closed: if the manifest doesn't contain our channel, do not
-        // attempt any update. This is not an error — it just means no release
-        // has been published for this channel yet.
-        if (!_silentCheck) {
-            // Not an error condition — just no update available
-        }
-        _state = OTAState::Idle;
-        _silentCheck = false;
-        return;
-    }
-
-    ESP_LOGI(TAG, "Channel '%s' found — manifest version: %s, securityVersion: %u",
-             _channel, channel->version, (unsigned)channel->securityVersion);
-
-    // --- Step 3: SemVer comparison — only proceed if remote > local ---
-    FirmwareVersion local = { VERSION_MAJOR, VERSION_MINOR, VERSION_PATCH,
-                              static_cast<Channel>(VERSION_CHANNEL), VERSION_PRE_NUM };
-    FirmwareVersion remote = parseVersionTag(channel->version);
-
-    if (!(remote > local)) {
-        // Check for implicit downgrade: channel changed since last check
-        // e.g., switched from beta to stable — allow "downgrade" to the latest stable
-        if (strcmp(_channel, _lastCheckedChannel) != 0 && _lastCheckedChannel[0] != '\0') {
-            ESP_LOGI(TAG, "Channel changed ('%s' → '%s') — allowing implicit version change",
-                     _lastCheckedChannel, _channel);
-            strlcpy(_lastCheckedChannel, _channel, sizeof(_lastCheckedChannel));
-            if (_configManager != nullptr) {
-                _configManager->saveModuleConfig(static_cast<IConfigurable*>(this));
-            }
-            // Fall through to download — channel switch is an implicit update
-        } else {
-            ESP_LOGI(TAG, "No update needed — local %s is current or newer than remote %s (channel='%s')",
-                     BUILD_VERSION, channel->version, _channel);
-            strlcpy(_lastCheckedChannel, _channel, sizeof(_lastCheckedChannel));
-            _state = OTAState::Idle;
-            _silentCheck = false;
+    ResolvedOtaAsset resolved{};
+    {
+        std::unique_ptr<OTAManifest> manifest(new (std::nothrow) OTAManifest{});
+        if (!manifest) {
+            ESP_LOGE(TAG, "Failed to allocate OTAManifest on heap");
+            _state.store(OTAState::Error);
+            _lastOtaError.store("Manifest allocation failed");
+            publishProgress(0.0f, "Manifest allocation failed", true, false);
+            _silentCheck.store(false);
             return;
         }
-    } else {
-        ESP_LOGI(TAG, "Update available: %s > %s (channel='%s') — proceeding",
-                 channel->version, BUILD_VERSION, _channel);
-    }
 
-    // Update lastCheckedChannel
-    strlcpy(_lastCheckedChannel, _channel, sizeof(_lastCheckedChannel));
+        if (!fetchAndVerifyManifest_(*manifest)) {
+            // fetchAndVerifyManifest_ already sets _state, _lastOtaError, and
+            // publishes a progress event on failure.
+            if (!_silentCheck.load()) {
+                // Error state already set by fetchAndVerifyManifest_
+            } else {
+                // Silent check: suppress error modal, return to idle
+                _state.store(OTAState::Idle);
+                _lastOtaError.store(nullptr);
+            }
+            _silentCheck.store(false);
+            return;
+        }
 
-    // --- Step 4: Board asset lookup ---
-    const OTAAsset* asset = findAssetForBoard(*channel, BOARD_ID);
-    if (asset == nullptr) {
-        ESP_LOGE(TAG, "No asset for board '%s' in channel '%s' (assets=%d)",
-                 BOARD_ID, _channel, channel->assetCount);
-        publishProgress(0.0f, "No firmware for this board", true, false);
-        _state = OTAState::Error;
-        _lastOtaError = "No firmware asset for this board in manifest";
-        _silentCheck = false;
-        return;
+        // --- Step 2: Channel lookup — direct, no risk-floor scanning ---
+        // The deploy script (WO4) ensures each channel entry in the manifest
+        // already contains the best available version for that risk floor.
+        const OTAChannel* channel = findChannel(*manifest, channelBuf);
+        if (channel == nullptr) {
+            ESP_LOGW(TAG, "Channel '%s' not found in manifest (channels=%d) — no update for this channel",
+                     channelBuf, manifest->channelCount);
+            // Fail-closed: if the manifest doesn't contain our channel, do not
+            // attempt any update. This is not an error — it just means no release
+            // has been published for this channel yet.
+            if (!_silentCheck.load()) {
+                // Not an error condition — just no update available
+            }
+            _state.store(OTAState::Idle);
+            _silentCheck.store(false);
+            return;
+        }
+
+        ESP_LOGI(TAG, "Channel '%s' found — manifest version: %s, securityVersion: %u",
+                 channelBuf, channel->version, (unsigned)channel->securityVersion);
+
+        // --- Pre-flash anti-rollback security version check ---
+        uint32_t storedSecVer = getStoredSecurityVersion();
+        if (channel->securityVersion < storedSecVer) {
+            ESP_LOGE(TAG, "SECURITY ABORT: Manifest securityVersion %u < stored %u — rejecting rollback",
+                     (unsigned)channel->securityVersion, (unsigned)storedSecVer);
+            AUDIT("ota", "security_rollback_blocked", nullptr, channel->version);
+            _state.store(OTAState::Error);
+            _lastOtaError.store("Security version rollback rejected");
+            publishProgress(0.0f, "Security version rollback rejected", true, false);
+            _silentCheck.store(false);
+            return;
+        }
+
+        // --- Step 3: SemVer comparison — only proceed if remote > local ---
+        FirmwareVersion local = { VERSION_MAJOR, VERSION_MINOR, VERSION_PATCH,
+                                  static_cast<Channel>(VERSION_CHANNEL), VERSION_PRE_NUM };
+        FirmwareVersion remote = parseVersionTag(channel->version);
+
+        if (!(remote > local)) {
+            // Check for implicit downgrade: channel changed since last check
+            // e.g., switched from beta to stable — allow "downgrade" to the latest stable
+            if (strcmp(channelBuf, lastCheckedChannelBuf) != 0 && lastCheckedChannelBuf[0] != '\0') {
+                ESP_LOGI(TAG, "Channel changed ('%s' → '%s') — allowing implicit version change",
+                         lastCheckedChannelBuf, channelBuf);
+                // Do NOT persist _lastCheckedChannel before downloadAndFlash() succeeds (#104)
+            } else {
+                ESP_LOGI(TAG, "No update needed — local %s is current or newer than remote %s (channel='%s')",
+                         BUILD_VERSION, channel->version, channelBuf);
+                bool saveLastChecked = false;
+                {
+                    std::lock_guard<std::recursive_mutex> lock(_stateMutex);
+                    _availableUpdate.updateAvailable = false;
+                    if (strcmp(_lastCheckedChannel, channelBuf) != 0) {
+                        strlcpy(_lastCheckedChannel, channelBuf, sizeof(_lastCheckedChannel));
+                        saveLastChecked = true;
+                    }
+                }
+                if (saveLastChecked && _configManager != nullptr) {
+                    _configManager->saveModuleConfig(static_cast<IConfigurable*>(this));
+                }
+                _state.store(OTAState::Idle);
+                _silentCheck.store(false);
+                return;
+            }
+        } else {
+            ESP_LOGI(TAG, "Update available: %s > %s (channel='%s') — proceeding",
+                     channel->version, BUILD_VERSION, channelBuf);
+        }
+
+        // --- Step 4: Board asset lookup ---
+        const OTAAsset* asset = findAssetForBoard(*channel, BOARD_ID);
+        if (asset == nullptr) {
+            ESP_LOGE(TAG, "No asset for board '%s' in channel '%s' (assets=%d)",
+                     BOARD_ID, channelBuf, channel->assetCount);
+            publishProgress(0.0f, "No firmware for this board", true, false);
+            _state.store(OTAState::Error);
+            _lastOtaError.store("No firmware asset for this board in manifest");
+            _silentCheck.store(false);
+            return;
+        }
+
+        strlcpy(resolved.channelVersion, channel->version, sizeof(resolved.channelVersion));
+        resolved.securityVersion = channel->securityVersion;
+        strlcpy(resolved.board, asset->board, sizeof(resolved.board));
+        strlcpy(resolved.firmwareUrl, asset->firmwareUrl, sizeof(resolved.firmwareUrl));
+        strlcpy(resolved.signatureUrl, asset->signatureUrl, sizeof(resolved.signatureUrl));
+        resolved.size = asset->size;
+        strlcpy(resolved.sha256, asset->sha256, sizeof(resolved.sha256));
     }
 
     ESP_LOGI(TAG, "Asset resolved — board: '%s', firmware: %s, signature: %s, size: %u",
-             asset->board, asset->firmwareUrl, asset->signatureUrl, (unsigned)asset->size);
+             resolved.board, resolved.firmwareUrl, resolved.signatureUrl, (unsigned)resolved.size);
+
+    if (_automaticUpdate.load()) {
+        DeferralCheckFn deferralCb = nullptr;
+        void* deferralCtx = nullptr;
+        {
+            std::lock_guard<std::recursive_mutex> lock(_stateMutex);
+            deferralCb  = _deferralCheck;
+            deferralCtx = _deferralCheckCtx;
+        }
+        if (deferralCb != nullptr && deferralCb(deferralCtx)) {
+            ESP_LOGI(TAG, "Automatic OTA download/flash deferred by consumer veto — returning to Idle");
+            _state.store(OTAState::Idle);
+            _automaticUpdate.store(false);
+            _silentCheck.store(false);
+            return;
+        }
+    }
+    _automaticUpdate.store(false);
+
+    {
+        std::lock_guard<std::recursive_mutex> lock(_stateMutex);
+        _availableUpdate.updateAvailable = false;
+    }
 
     // Only now transition to Downloading — a download will actually happen
-    _state = OTAState::Downloading;
+    _state.store(OTAState::Downloading);
+    publishPreparing_(true);
+#ifdef ESP_PLATFORM
+    // Allow EventBus subscribers (DataManager, BLEManager) to release TLS/BLE buffers
+    // before FrameworkSecureClient and mbedTLS handshake allocate. Outside _stateMutex and TWDT.
+    delay(150);
+#endif
     publishProgress(0.0f, "Update found — preparing download...", false, false);
-    _silentCheck = false;
+    _silentCheck.store(false);
 
     // --- Step 5: Snapshot config manifest: Active → Previous before download ---
     _configManager->getManifest().snapshotActiveToPrevious();
@@ -601,26 +970,28 @@ void OTAUpdateManager::performUpdateTask() {
     bool verifierReady = false;
 
     if (cfg.otaPublicKey != nullptr) {
-        _state = OTAState::Verifying;
+        _state.store(OTAState::Verifying);
         if (!verifier.begin(cfg.otaPublicKey)) {
             ESP_LOGE(TAG, "Failed to initialize MbedTLS verifier with public key");
+            publishPreparing_(false);
             publishProgress(0.0f, "Verifier initialization failed", true, false);
-            _state = OTAState::Error;
-            _lastOtaError = "Verifier initialization failed";
+            _state.store(OTAState::Error);
+            _lastOtaError.store("Verifier initialization failed");
             return;
         }
         verifierReady = true;
         ESP_LOGI(TAG, "Verifier initialized with public key");
-        _state = OTAState::Downloading;
+        _state.store(OTAState::Downloading);
     }
 
     // --- Step 7: Create FrameworkSecureClient on the heap ---
     std::unique_ptr<FrameworkSecureClient> client(new (std::nothrow) FrameworkSecureClient());
     if (!client) {
         ESP_LOGE(TAG, "Failed to allocate FrameworkSecureClient on heap");
+        publishPreparing_(false);
         publishProgress(0.0f, "Memory allocation failed", true, false);
-        _state = OTAState::Error;
-        _lastOtaError = "FrameworkSecureClient heap allocation failed";
+        _state.store(OTAState::Error);
+        _lastOtaError.store("FrameworkSecureClient heap allocation failed");
         return;
     }
     // Use ESP-IDF root CA bundle for TLS certificate validation.
@@ -630,7 +1001,7 @@ void OTAUpdateManager::performUpdateTask() {
 
     // --- Step 8: Create OTADownloadEngine and configure ---
     OTADownloadEngine engine;
-    engine.setDeviceIdentity(_deviceAppName, BUILD_VERSION);
+    engine.setDeviceIdentity(deviceAppNameBuf, BUILD_VERSION);
     if (verifierReady) {
         engine.setVerifier(&verifier);
     }
@@ -656,23 +1027,25 @@ void OTAUpdateManager::performUpdateTask() {
     size_t sigLen = 0;
     std::string token = cfg.otaToken ? cfg.otaToken : "";
 
-    if (asset->signatureUrl[0] != '\0') {
-        std::string sigUrlStr(asset->signatureUrl);
+    if (resolved.signatureUrl[0] != '\0') {
+        std::string sigUrlStr(resolved.signatureUrl);
         sigLen = engine.fetchSignature(*client, sigUrlStr, token, sigBuf, sizeof(sigBuf));
         if (sigLen == 0 && cfg.otaPublicKey != nullptr) {
             ESP_LOGE(TAG, "SECURITY ABORT: Signature fetch returned 0 bytes — refusing update");
+            publishPreparing_(false);
             publishProgress(0.0f, "Signature fetch failed — update rejected", true, false);
-            _state = OTAState::Error;
-            _lastOtaError = "Signature empty — update rejected (fail-closed)";
+            _state.store(OTAState::Error);
+            _lastOtaError.store("Signature empty — update rejected (fail-closed)");
             return;
         } else if (sigLen > 0) {
             ESP_LOGI(TAG, "Fetched firmware signature: %u bytes", (unsigned)sigLen);
         }
     } else if (cfg.otaPublicKey != nullptr) {
         ESP_LOGE(TAG, "SECURITY ABORT: No signature URL in manifest but otaPublicKey is configured — refusing unsigned firmware");
+        publishPreparing_(false);
         publishProgress(0.0f, "Missing signature URL — update rejected", true, false);
-        _state = OTAState::Error;
-        _lastOtaError = "No signature URL in manifest — update rejected (fail-closed)";
+        _state.store(OTAState::Error);
+        _lastOtaError.store("No signature URL in manifest — update rejected (fail-closed)");
         return;
     }
 
@@ -680,13 +1053,15 @@ void OTAUpdateManager::performUpdateTask() {
 
     // --- Step 10: Download and flash firmware using manifest asset URL ---
     // Set expected version for pre-flash binary validation safety gate.
-    // channel->version contains the SemVer string (e.g. "v0.0.11-dev.14")
+    // resolved.channelVersion contains the SemVer string (e.g. "v0.0.11-dev.14")
     // from the signed manifest. The engine strips the leading 'v' and
     // compares against the esp_app_desc_t.version field in the first chunk
     // of the downloaded binary before any flash writes occur.
-    engine.setExpectedVersion(channel->version);
+    engine.setExpectedVersion(resolved.channelVersion);
+    engine.setExpectedSize(resolved.size);
+    engine.setExpectedSha256(resolved.sha256);
 
-    std::string binUrlStr(asset->firmwareUrl);
+    std::string binUrlStr(resolved.firmwareUrl);
 
     // Register with TWDT only for the download phase — the progress callback
     // feeds the watchdog every ~4KB. All prior phases (manifest, signature)
@@ -696,18 +1071,31 @@ void OTAUpdateManager::performUpdateTask() {
     esp_task_wdt_delete(NULL);
 
     if (result != OTAError::None) {
-        _lastOtaError = engine.getLastErrorString();
-        ESP_LOGE(TAG, "OTA download failed: %s", _lastOtaError);
-        AUDIT("ota", "pipeline_failed", nullptr, _lastOtaError);
-        publishProgress(0.0f, _lastOtaError, true, false);
-        _state = OTAState::Error;
+        const char* errStr = engine.getLastErrorString();
+        _lastOtaError.store(errStr);
+        ESP_LOGE(TAG, "OTA download failed: %s", errStr);
+        AUDIT("ota", "pipeline_failed", nullptr, errStr);
+        publishPreparing_(false);
+        publishProgress(0.0f, errStr, true, false);
+        _state.store(OTAState::Error);
         return;
     }
 
     ESP_LOGI(TAG, "Firmware downloaded and verified successfully");
 
-    // --- Step 11: Finalize ---
-    _state = OTAState::Complete;
+    // --- Step 11: Persist channel + Finalize ---
+    bool saveLastChecked = false;
+    {
+        std::lock_guard<std::recursive_mutex> lock(_stateMutex);
+        if (strcmp(_lastCheckedChannel, channelBuf) != 0) {
+            strlcpy(_lastCheckedChannel, channelBuf, sizeof(_lastCheckedChannel));
+            saveLastChecked = true;
+        }
+    }
+    if (saveLastChecked && _configManager != nullptr) {
+        _configManager->saveModuleConfig(static_cast<IConfigurable*>(this));
+    }
+    _state.store(OTAState::Complete);
     publishProgress(1.0f, "Update complete — rebooting...", true, true);
     ESP_LOGI(TAG, "OTA update complete — rebooting in 2 seconds");
     AUDIT_SYNC("ota", "pipeline_complete", nullptr, "rebooting");
@@ -736,17 +1124,85 @@ void OTAUpdateManager::performUpdateTask() {
  */
 void OTAUpdateManager::publishProgress(float progress, const char* status,
                                         bool complete, bool success) {
-    _lastProgress = progress;
-    _progressEvent.progress = progress;
-    _progressEvent.status   = status;
-    _progressEvent.complete = complete;
-    _progressEvent.success  = success;
+    _lastProgress.store(progress, std::memory_order_relaxed);
 
-    if (_eventBus != nullptr) {
-        _eventBus->publish(ApplicationEvents::OTA_PROGRESS, &_progressEvent);
+    const char* safeStatus = (status != nullptr) ? status : "";
+    uint32_t nowMs = static_cast<uint32_t>(millis());
+
+    const OTAProgressEvent* payloadPtr = nullptr;
+    EventBus* bus = nullptr;
+    {
+        std::lock_guard<std::recursive_mutex> lock(_stateMutex);
+        bool shouldPublish = complete ||
+                             !_hasPublishedProgress ||
+                             (strcmp(safeStatus, _lastPublishedStatus) != 0) ||
+                             (fabsf(progress - _lastPublishedProgress) >= 0.02f) ||
+                             ((nowMs - _lastProgressPublishMs) >= 250u);
+        if (!shouldPublish) {
+            return;
+        }
+
+        if (complete) {
+            OTAProgressEvent& slot = _terminalProgressRing[_terminalRingHead];
+            slot.progress = progress;
+            slot.status   = status;
+            slot.complete = true;
+            slot.success  = success;
+            _terminalRingHead = (_terminalRingHead + 1) % OTA_TERMINAL_RING_SIZE;
+
+            // Reset _hasPublishedProgress so the next cycle's initial 0% event always publishes.
+            _hasPublishedProgress  = false;
+            _lastTerminalPublished = true;
+            _lastTerminalSuccess   = success;
+            _lastPublishedProgress = progress;
+            _lastProgressPublishMs = nowMs;
+            strlcpy(_lastPublishedStatus, safeStatus, sizeof(_lastPublishedStatus));
+            payloadPtr = &slot;
+        } else {
+            OTAProgressEvent& slot = _progressRing[_progressRingHead];
+            slot.progress = progress;
+            slot.status   = status;
+            slot.complete = false;
+            slot.success  = false;
+            _progressRingHead = (_progressRingHead + 1) % OTA_PROGRESS_RING_SIZE;
+
+            _hasPublishedProgress  = true;
+            _lastTerminalPublished = false;
+            _lastTerminalSuccess   = false;
+            _lastPublishedProgress = progress;
+            _lastProgressPublishMs = nowMs;
+            strlcpy(_lastPublishedStatus, safeStatus, sizeof(_lastPublishedStatus));
+            payloadPtr = &slot;
+        }
+        bus = _eventBus;
+    }
+
+    if (bus != nullptr && payloadPtr != nullptr) {
+        bus->publish(ApplicationEvents::OTA_PROGRESS, payloadPtr);
     }
     ESP_LOGD(TAG, "OTA progress: %.1f%% — %s (complete=%d, success=%d)",
-             progress * 100.0f, status, complete, success);
+             progress * 100.0f, safeStatus, complete, success);
+}
+
+void OTAUpdateManager::publishPreparing_(bool preparing) {
+    const OTAPreparingEvent* payloadPtr = nullptr;
+    EventBus* bus = nullptr;
+    {
+        std::lock_guard<std::recursive_mutex> lock(_stateMutex);
+        if (preparing == _otaPreparingActive) {
+            return;
+        }
+        _otaPreparingActive = preparing;
+        OTAPreparingEvent& slot = _preparingRing[_preparingRingHead];
+        slot.preparing = preparing;
+        _preparingRingHead = (_preparingRingHead + 1) % OTA_PREPARING_RING_SIZE;
+        payloadPtr = &slot;
+        bus = _eventBus;
+    }
+    if (bus != nullptr && payloadPtr != nullptr) {
+        bus->publish(ApplicationEvents::OTA_PREPARING, payloadPtr);
+    }
+    ESP_LOGI(TAG, "OTA preparing=%d", preparing ? 1 : 0);
 }
 
 // ---------------------------------------------------------------------------
@@ -768,18 +1224,23 @@ void OTAUpdateManager::publishProgress(float progress, const char* status,
  * @param outLen  [out] Number of bytes written into buf on success.
  * @return true on success, false on any network or sizing error.
  */
-static bool downloadRawFile_(const char* url, const char* token,
+static bool downloadRawFile_(const char* url, const char* token, const char* userAgent,
                              char* buf, size_t bufSize, size_t& outLen) {
     std::string currentUrl = url;
     String initialHost = OTADownloadEngine::extractHost(url);
+    const char* ua = (userAgent != nullptr && userAgent[0] != '\0') ? userAgent : "ESP32-http-Update";
 
-    HTTPClient http;
-    http.setFollowRedirects(HTTPC_DISABLE_FOLLOW_REDIRECTS);
-
+    // Lifetime invariant: HTTPClient holds a raw non-owning NetworkClient* (_client)
+    // and calls _client->stop() in ~HTTPClient(). HTTPClient::end() does not clear
+    // _client when connected() is already false (e.g. HTTP/1.0 Connection: close or
+    // failed TLS handshake). Declare `client` before `http` and reset `http` before
+    // every `client.reset(...)` so ~HTTPClient() never dereferences a freed client.
     std::unique_ptr<FrameworkSecureClient> client;
+    std::optional<HTTPClient> http;
     int httpCode = 0;
 
     for (int hop = 0; hop < 5; hop++) {
+        http.reset();
         client.reset(new (std::nothrow) FrameworkSecureClient());
         if (!client) {
             ESP_LOGE(TAG, "downloadRawFile_: FrameworkSecureClient allocation failed");
@@ -787,18 +1248,24 @@ static bool downloadRawFile_(const char* url, const char* token,
         }
         client->setCACert(OTA_CA_BUNDLE);
 
-        if (!http.begin(*client, String(currentUrl.c_str()))) {
+        http.emplace();
+        http->setFollowRedirects(HTTPC_DISABLE_FOLLOW_REDIRECTS);
+
+        if (!http->begin(*client, String(currentUrl.c_str()))) {
             ESP_LOGE(TAG, "downloadRawFile_: HTTPClient.begin() failed");
             return false;
         }
 
-        http.addHeader("Accept", "application/octet-stream");
+        http->useHTTP10(true);
+        http->setTimeout(8000);
+        http->setUserAgent(ua);
+        http->addHeader("Accept", "application/octet-stream");
         String currentHost = OTADownloadEngine::extractHost(currentUrl);
         if (token[0] != '\0' && currentHost.length() > 0 && currentHost == initialHost) {
-            http.addHeader("Authorization", String((std::string("Bearer ") + token).c_str()));
+            http->addHeader("Authorization", String((std::string("Bearer ") + token).c_str()));
         }
 
-        httpCode = http.GET();
+        httpCode = http->GET();
 
         if (httpCode < 0) {
             char errBuf[100];
@@ -806,33 +1273,39 @@ static bool downloadRawFile_(const char* url, const char* token,
             // Check if it's a TLS certificate error (mbedtls errors <= -0x2000 are crypto/x509/ssl)
             if (tlsErr > -0x2000) {
                 ESP_LOGE(TAG, "downloadRawFile_: Transport failed (err=%d, tlsErr=-0x%04x)", httpCode, -tlsErr);
-                http.end();
+                http->end();
                 return false;
             }
 
             ESP_LOGW(TAG, "downloadRawFile_: CA-pinned fetch failed (tlsErr=-0x%04x) — retrying with CA bundle", -tlsErr);
-            http.end();
-            esp_task_wdt_reset();
+            http->end();
+            http.reset();
 
             client.reset(new (std::nothrow) FrameworkSecureClient());
             if (!client) return false;
-            
+
             client->useDefaultCertBundle();
 
-            if (!http.begin(*client, String(currentUrl.c_str()))) {
+            http.emplace();
+            http->setFollowRedirects(HTTPC_DISABLE_FOLLOW_REDIRECTS);
+
+            if (!http->begin(*client, String(currentUrl.c_str()))) {
                 return false;
             }
-            http.addHeader("Accept", "application/octet-stream");
+            http->useHTTP10(true);
+            http->setTimeout(8000);
+            http->setUserAgent(ua);
+            http->addHeader("Accept", "application/octet-stream");
             if (token[0] != '\0' && currentHost.length() > 0 && currentHost == initialHost) {
-                http.addHeader("Authorization", String((std::string("Bearer ") + token).c_str()));
+                http->addHeader("Authorization", String((std::string("Bearer ") + token).c_str()));
             }
-            httpCode = http.GET();
+            httpCode = http->GET();
         }
 
         if (httpCode == HTTP_CODE_MOVED_PERMANENTLY || httpCode == HTTP_CODE_FOUND ||
             httpCode == HTTP_CODE_TEMPORARY_REDIRECT || httpCode == HTTP_CODE_PERMANENT_REDIRECT) {
-            String newUrl = http.getLocation();
-            http.end();
+            String newUrl = http->getLocation();
+            http->end();
             if (newUrl.length() == 0) return false;
             currentUrl = newUrl.c_str();
             continue;
@@ -842,24 +1315,58 @@ static bool downloadRawFile_(const char* url, const char* token,
 
     if (httpCode != 200) {
         ESP_LOGE(TAG, "downloadRawFile_: HTTP %d — url=%s", httpCode, currentUrl.c_str());
-        http.end();
+        if (http) http->end();
         return false;
     }
 
-    int payloadLen = http.getSize();
+    int payloadLen = http->getSize();
     if (payloadLen <= 0 || static_cast<size_t>(payloadLen) >= bufSize) {
         ESP_LOGE(TAG, "downloadRawFile_: payload size invalid: %d (bufSize=%u)", payloadLen, (unsigned)bufSize);
-        http.end();
+        http->end();
         return false;
     }
 
-    WiFiClient* stream = http.getStreamPtr();
-    int bytesRead = stream->readBytes(buf, payloadLen);
-    buf[bytesRead] = '\0';
-    http.end();
+    WiFiClient* stream = http->getStreamPtr();
+    if (stream == nullptr) {
+        ESP_LOGE(TAG, "downloadRawFile_: null stream pointer");
+        http->end();
+        return false;
+    }
 
-    outLen = static_cast<size_t>(bytesRead);
-    ESP_LOGI(TAG, "downloadRawFile_: fetched %d bytes from %s", bytesRead, url);
+    size_t totalRead = 0;
+    uint32_t lastActivityMs = static_cast<uint32_t>(millis());
+    while (totalRead < static_cast<size_t>(payloadLen) &&
+           (static_cast<uint32_t>(millis()) - lastActivityMs) < 8000u) {
+        if (stream->available()) {
+            size_t remaining = static_cast<size_t>(payloadLen) - totalRead;
+            size_t avail = static_cast<size_t>(stream->available());
+            size_t toRead = (avail < remaining) ? avail : remaining;
+            size_t got = stream->readBytes(buf + totalRead, toRead);
+            if (got > 0) {
+                totalRead += got;
+                lastActivityMs = static_cast<uint32_t>(millis());
+            } else if (!http->connected()) {
+                break;
+            } else {
+                delay(1);
+            }
+        } else if (!http->connected()) {
+            break;
+        } else {
+            delay(1);
+        }
+    }
+    http->end();
+
+    if (totalRead != static_cast<size_t>(payloadLen)) {
+        ESP_LOGE(TAG, "downloadRawFile_: incomplete read (%u of %d bytes) — url=%s",
+                 static_cast<unsigned>(totalRead), payloadLen, url);
+        return false;
+    }
+
+    buf[totalRead] = '\0';
+    outLen = totalRead;
+    ESP_LOGI(TAG, "downloadRawFile_: fetched %u bytes from %s", static_cast<unsigned>(totalRead), url);
     return true;
 }
 
@@ -886,12 +1393,21 @@ bool OTAUpdateManager::fetchAndVerifyManifest_(OTAManifest& manifest) {
     const FrameworkConfig& cfg = *_config;
     const char* token = cfg.otaToken ? cfg.otaToken : "";
 
+    // Snapshot metadata under _stateMutex before blocking HTTP/TLS calls.
+    char learnedUrlBuf[sizeof(_learnedManifestUrl)];
+    char deviceAppNameBuf[sizeof(_deviceAppName)];
+    {
+        std::lock_guard<std::recursive_mutex> lock(_stateMutex);
+        strlcpy(learnedUrlBuf, _learnedManifestUrl, sizeof(learnedUrlBuf));
+        strlcpy(deviceAppNameBuf, _deviceAppName, sizeof(deviceAppNameBuf));
+    }
+
     // --- Build URL attempt list (learned first, compiled-in second) ---
     const char* urls[2] = { nullptr, nullptr };
     int urlCount = 0;
 
-    if (_learnedManifestUrl[0] != '\0') {
-        urls[urlCount++] = _learnedManifestUrl;
+    if (learnedUrlBuf[0] != '\0') {
+        urls[urlCount++] = learnedUrlBuf;
     }
     if (cfg.otaManifestUrl != nullptr && cfg.otaManifestUrl[0] != '\0') {
         // Only add compiled-in URL if it differs from the learned URL
@@ -902,8 +1418,8 @@ bool OTAUpdateManager::fetchAndVerifyManifest_(OTAManifest& manifest) {
 
     if (urlCount == 0) {
         ESP_LOGE(TAG, "fetchAndVerifyManifest_: no manifest URLs configured");
-        _state = OTAState::Error;
-        _lastOtaError = "No manifest URL configured";
+        _state.store(OTAState::Error);
+        _lastOtaError.store("No manifest URL configured");
         publishProgress(0.0f, "No manifest URL configured", true, false);
         return false;
     }
@@ -913,16 +1429,23 @@ bool OTAUpdateManager::fetchAndVerifyManifest_(OTAManifest& manifest) {
     static char manifestBuf[4096];
     uint8_t sigBuf[257];  // 256-byte RSA-2048 sig + 1 for null terminator appended by downloadRawFile_()
 
+    char userAgent[96];
+    if (deviceAppNameBuf[0] != '\0') {
+        snprintf(userAgent, sizeof(userAgent), "%s/%s (ESP32-http-Update)", deviceAppNameBuf, BUILD_VERSION);
+    } else {
+        strlcpy(userAgent, "ESP32-http-Update", sizeof(userAgent));
+    }
+
     for (int i = 0; i < urlCount; ++i) {
         const char* manifestUrl = urls[i];
-        bool isLearnedUrl = (i == 0 && _learnedManifestUrl[0] != '\0');
+        bool isLearnedUrl = (i == 0 && learnedUrlBuf[0] != '\0');
 
         ESP_LOGI(TAG, "fetchAndVerifyManifest_: attempting URL %d/%d (%s) — %s",
                  i + 1, urlCount, isLearnedUrl ? "learned" : "compiled-in", manifestUrl);
 
         // --- (a) Download manifest.json ---
         size_t manifestLen = 0;
-        if (!downloadRawFile_(manifestUrl, token, manifestBuf, sizeof(manifestBuf), manifestLen)) {
+        if (!downloadRawFile_(manifestUrl, token, userAgent, manifestBuf, sizeof(manifestBuf), manifestLen)) {
             ESP_LOGW(TAG, "fetchAndVerifyManifest_: manifest download failed for URL: %s", manifestUrl);
             continue;  // Try next URL
         }
@@ -933,7 +1456,7 @@ bool OTAUpdateManager::fetchAndVerifyManifest_(OTAManifest& manifest) {
         snprintf(sigUrl, sizeof(sigUrl), "%s.sig", manifestUrl);
 
         size_t sigLen = 0;
-        if (!downloadRawFile_(sigUrl, token, reinterpret_cast<char*>(sigBuf), sizeof(sigBuf), sigLen)) {
+        if (!downloadRawFile_(sigUrl, token, userAgent, reinterpret_cast<char*>(sigBuf), sizeof(sigBuf), sigLen)) {
             ESP_LOGW(TAG, "fetchAndVerifyManifest_: signature download failed for URL: %s", sigUrl);
             if (cfg.otaPublicKey != nullptr) {
                 // Signature is mandatory when a public key is configured
@@ -976,22 +1499,25 @@ bool OTAUpdateManager::fetchAndVerifyManifest_(OTAManifest& manifest) {
                  manifest.manifestVersion, manifest.channelCount);
 
         // --- Log fallback if learned URL failed but compiled-in succeeded ---
-        if (i > 0 && _learnedManifestUrl[0] != '\0') {
+        if (i > 0 && learnedUrlBuf[0] != '\0') {
             ESP_LOGW(TAG, "fetchAndVerifyManifest_: learned URL failed, fell back to compiled-in URL");
         }
 
         // --- Update learned URL if manifest contains a new manifestUrl ---
-        if (manifest.manifestUrl[0] != '\0' &&
-            strcmp(manifest.manifestUrl, _learnedManifestUrl) != 0) {
-            ESP_LOGI(TAG, "fetchAndVerifyManifest_: updating learned URL '%s' → '%s'",
-                     _learnedManifestUrl, manifest.manifestUrl);
-            strlcpy(_learnedManifestUrl, manifest.manifestUrl, sizeof(_learnedManifestUrl));
-
-            // Persist the updated learned URL via config save
-            if (_configManager != nullptr) {
-                _configManager->saveModuleConfig(static_cast<IConfigurable*>(this));
-                ESP_LOGI(TAG, "fetchAndVerifyManifest_: persisted updated learned manifest URL");
+        bool learnedUrlChanged = false;
+        if (manifest.manifestUrl[0] != '\0') {
+            std::lock_guard<std::recursive_mutex> lock(_stateMutex);
+            if (strcmp(manifest.manifestUrl, _learnedManifestUrl) != 0) {
+                ESP_LOGI(TAG, "fetchAndVerifyManifest_: updating learned URL '%s' → '%s'",
+                         _learnedManifestUrl, manifest.manifestUrl);
+                strlcpy(_learnedManifestUrl, manifest.manifestUrl, sizeof(_learnedManifestUrl));
+                learnedUrlChanged = true;
             }
+        }
+        if (learnedUrlChanged && _configManager != nullptr) {
+            // Persist the updated learned URL via config save (outside _stateMutex)
+            _configManager->saveModuleConfig(static_cast<IConfigurable*>(this));
+            ESP_LOGI(TAG, "fetchAndVerifyManifest_: persisted updated learned manifest URL");
         }
 
         return true;  // Success!
@@ -999,8 +1525,8 @@ bool OTAUpdateManager::fetchAndVerifyManifest_(OTAManifest& manifest) {
 
     // --- All URLs exhausted — fail-closed ---
     ESP_LOGE(TAG, "fetchAndVerifyManifest_: all manifest URL attempts exhausted — aborting");
-    _state = OTAState::Error;
-    _lastOtaError = "Manifest fetch/verify failed for all URLs";
+    _state.store(OTAState::Error);
+    _lastOtaError.store("Manifest fetch/verify failed for all URLs");
     publishProgress(0.0f, "Manifest fetch failed", true, false);
     return false;
 
@@ -1012,14 +1538,14 @@ bool OTAUpdateManager::fetchAndVerifyManifest_(OTAManifest& manifest) {
  * @brief Get the current OTA state machine state.
  */
 OTAState OTAUpdateManager::getState() const {
-    return _state;
+    return _state.load();
 }
 
 /**
  * @brief Get the last OTA error string.
  */
 const char* OTAUpdateManager::getLastOtaError() const {
-    return _lastOtaError;
+    return _lastOtaError.load();
 }
 
 // ---------------------------------------------------------------------------
@@ -1081,7 +1607,11 @@ bool OTAUpdateManager::endUpdate() {
  */
 void OTAUpdateManager::markAppValid() {
     ESP_LOGI(TAG, "Marking firmware as valid (blessing app)");
-    checkSecurityVersion();
+    if (!checkSecurityVersion()) {
+        ESP_LOGE(TAG, "Security version check failed — refusing to bless firmware, triggering rollback");
+        rollbackFirmware();
+        return;
+    }
 #ifdef CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE
     esp_ota_mark_app_valid_cancel_rollback();
 #endif
@@ -1098,39 +1628,112 @@ void OTAUpdateManager::setPreRebootHook(PreRebootHook hook, void* ctx) {
     _preRebootHookCtx = ctx;
 }
 
+void OTAUpdateManager::setDeferralCheck(DeferralCheckFn cb, void* ctx) {
+    std::lock_guard<std::recursive_mutex> lock(_stateMutex);
+    _deferralCheck    = cb;
+    _deferralCheckCtx = ctx;
+    _deferralLogged   = false;
+}
+
+uint32_t OTAUpdateManager::getStoredSecurityVersion() const {
+    Preferences prefs;
+    if (!prefs.begin("ota_security", true)) {
+        return 0;
+    }
+    uint32_t stored = prefs.getUInt("sec_ver", 0);
+    prefs.end();
+    return stored;
+}
+
+bool OTAUpdateManager::isValidChannel(const char* ch) {
+    if (ch == nullptr) return false;
+    return strcmp(ch, "stable") == 0 ||
+           strcmp(ch, "beta") == 0 ||
+           strcmp(ch, "rc") == 0 ||
+           strcmp(ch, "dev") == 0;
+}
+
 /**
  * @brief Check and update the NVS security version counter.
  *
  * Compares the compile-time SECURITY_VERSION macro against the value
  * stored in NVS under the "ota_security" namespace. If the compiled
- * version is higher, it updates the stored value. This provides anti-
- * rollback protection at the application layer.
+ * version is higher, it updates the stored value. If lower, fails closed.
  */
-void OTAUpdateManager::checkSecurityVersion() {
+bool OTAUpdateManager::checkSecurityVersion() {
     Preferences prefs;
-    prefs.begin("ota_security", false);
+    if (!prefs.begin("ota_security", false)) {
+        ESP_LOGE(TAG, "Failed to open ota_security NVS namespace");
+        return false;
+    }
     uint32_t stored = prefs.getUInt("sec_ver", 0);
 
-    if (SECURITY_VERSION > stored) {
+    if (static_cast<uint32_t>(SECURITY_VERSION) < stored) {
+        ESP_LOGE(TAG, "SECURITY ABORT: Compiled SECURITY_VERSION (%u) < stored (%u) — rolling back",
+                 static_cast<unsigned>(SECURITY_VERSION), static_cast<unsigned>(stored));
+        AUDIT_SYNC("ota", "security_version_rollback", nullptr, "rolling_back");
+        prefs.end();
+        return false;
+    }
+
+    if (static_cast<uint32_t>(SECURITY_VERSION) > stored) {
         prefs.putUInt("sec_ver", SECURITY_VERSION);
-        ESP_LOGI(TAG, "Security version updated: %u → %u", stored, (uint32_t)SECURITY_VERSION);
+        ESP_LOGI(TAG, "Security version updated: %u → %u",
+                 static_cast<unsigned>(stored), static_cast<unsigned>(SECURITY_VERSION));
     } else {
-        ESP_LOGD(TAG, "Security version OK: stored=%u compiled=%u", stored, (uint32_t)SECURITY_VERSION);
+        ESP_LOGD(TAG, "Security version OK: stored=%u compiled=%u",
+                 static_cast<unsigned>(stored), static_cast<unsigned>(SECURITY_VERSION));
     }
     prefs.end();
+    return true;
+}
+
+bool OTAUpdateManager::canRollback() const {
+    const esp_partition_t* updatePartition = esp_ota_get_next_update_partition(NULL);
+    if (updatePartition == nullptr) {
+        return false;
+    }
+    esp_app_desc_t desc{};
+    if (esp_ota_get_partition_description(updatePartition, &desc) != ESP_OK) {
+        return false;
+    }
+    return desc.magic_word == ESP_APP_DESC_MAGIC_WORD;
 }
 
 /**
  * @brief Triggers a rollback to the previous firmware partition and reboots.
  */
-void OTAUpdateManager::rollbackFirmware() {
+bool OTAUpdateManager::rollbackFirmware() {
     ESP_LOGW(TAG, "Firmware rollback triggered");
     const esp_partition_t* updatePartition = esp_ota_get_next_update_partition(NULL);
-
-    if (updatePartition) {
-        esp_ota_set_boot_partition(updatePartition);
-        ESP.restart();
+    if (updatePartition == nullptr) {
+        ESP_LOGE(TAG, "Rollback failed: no inactive OTA partition available");
+        return false;
     }
+
+    esp_app_desc_t desc{};
+    if (esp_ota_get_partition_description(updatePartition, &desc) != ESP_OK ||
+        desc.magic_word != ESP_APP_DESC_MAGIC_WORD) {
+        ESP_LOGE(TAG, "Rollback failed: target partition '%s' has no valid bootable image",
+                 updatePartition->label);
+        return false;
+    }
+
+    esp_err_t err = esp_ota_set_boot_partition(updatePartition);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "Rollback failed: esp_ota_set_boot_partition('%s') failed (%d)",
+                 updatePartition->label, static_cast<int>(err));
+        return false;
+    }
+
+    AUDIT_SYNC("ota", "rollback", nullptr, updatePartition->label);
+    if (_preRebootHook) {
+        ESP_LOGI(TAG, "Executing pre-reboot hook before rollback restart");
+        _preRebootHook(_preRebootHookCtx);
+    }
+    delay(500);
+    ESP.restart();
+    return true;
 }
 
 // ---------------------------------------------------------------------------
@@ -1184,6 +1787,38 @@ esp_err_t OTAUpdateManager::handleSignedUpload(PsychicRequest* request,
     }
     const FrameworkConfig& cfg = *_config;
 
+    // --- Concurrency guard & session initialization at start of new upload ---
+    {
+        std::lock_guard<std::recursive_mutex> lock(_stateMutex);
+        if (!_uploadInProgress.load() && !_uploadConflict.load() && index == 0) {
+            OTAState currentState = _state.load();
+            if (currentState != OTAState::Idle && currentState != OTAState::Error) {
+                ESP_LOGW(TAG, "Upload rejected: OTA already in progress (state=%u)", (unsigned)currentState);
+                _uploadConflict.store(true);
+                return ESP_OK;
+            }
+            _uploadInProgress.store(true);
+            _uploadConflict.store(false);
+            _uploadAborted           = false;
+            _uploadUpdateStarted     = false;
+            _uploadHttpError         = 500;
+            _uploadErrorMsg          = nullptr;
+            _uploadBinSize           = 0;
+            _uploadSigLen            = 0;
+            memset(_uploadSigBuf, 0, sizeof(_uploadSigBuf));
+            _uploadLastReportedBytes = 0;
+            _lastTerminalPublished   = false;
+            _lastTerminalSuccess     = false;
+            _uploadLastChunkMs.store(static_cast<uint32_t>(millis()));
+        }
+    }
+
+    if (_uploadConflict.load()) {
+        return ESP_OK; // Drain rejected request cleanly so finaliseSignedUpload returns HTTP 409
+    }
+
+    _uploadLastChunkMs.store(static_cast<uint32_t>(millis()));
+
     // --- Identify field by file extension ---
     // NOTE: PsychicHTTP's MultipartProcessor passes the actual filename from
     // Content-Disposition (e.g. "firmware-esp32dev.bin"), NOT the form field
@@ -1193,13 +1828,20 @@ esp_err_t OTAUpdateManager::handleSignedUpload(PsychicRequest* request,
 
     // ---- Signature field: collect bytes into _uploadSigBuf ----
     if (isSigField) {
+        std::lock_guard<std::recursive_mutex> lock(_stateMutex);
+        if (_uploadAborted) {
+            return ESP_OK; // Already aborted — drain silently
+        }
         if (index == 0) {
             _uploadSigLen = 0;
+            memset(_uploadSigBuf, 0, sizeof(_uploadSigBuf));
             ESP_LOGI(TAG, "Upload: receiving signature file '%s'", filename.c_str());
         }
         size_t space = sizeof(_uploadSigBuf) - _uploadSigLen;
         size_t toCopy = (len < space) ? len : space;
-        memcpy(_uploadSigBuf + _uploadSigLen, data, toCopy);
+        if (toCopy > 0 && data != nullptr) {
+            memcpy(_uploadSigBuf + _uploadSigLen, data, toCopy);
+        }
         _uploadSigLen += toCopy;
         if (final) {
             ESP_LOGI(TAG, "Upload: signature received — %u bytes", (unsigned)_uploadSigLen);
@@ -1213,24 +1855,54 @@ esp_err_t OTAUpdateManager::handleSignedUpload(PsychicRequest* request,
         return ESP_OK;
     }
 
-    if (_uploadAborted) return ESP_FAIL; // Already failed — drain remaining chunks silently
+    // CRITICAL ORDERING: reset _uploadAborted at index == 0 BEFORE checking it,
+    // so a previously failed upload does not permanently brick subsequent uploads.
+    {
+        std::lock_guard<std::recursive_mutex> lock(_stateMutex);
+        if (index == 0) {
+            _uploadAborted           = false;
+            _uploadBinSize           = 0;
+            _uploadLastReportedBytes = 0;
+        }
+        if (_uploadAborted) {
+            return ESP_OK; // Already failed — drain remaining chunks cleanly
+        }
+    }
 
-    // --- First chunk: reset state and initialise verifier ---
+    // --- First chunk: lifecycle transition, security checks, and flash begin ---
     if (index == 0) {
-        _uploadAborted  = false;
-        _uploadBinSize  = 0;
-
         ESP_LOGI(TAG, "Upload: receiving firmware '%s'", filename.c_str());
 
-        // Clean up any previous verifier
-        delete _uploadVerifier;
-        _uploadVerifier = nullptr;
+        bool needAbort = false;
+        MbedTLSSignatureVerifier* oldVerifier = nullptr;
+        {
+            std::lock_guard<std::recursive_mutex> lock(_stateMutex);
+            needAbort = _uploadUpdateStarted;
+            _uploadUpdateStarted = false;
+            oldVerifier = _uploadVerifier;
+            _uploadVerifier = nullptr;
+            _state.store(OTAState::Downloading);
+            _lastOtaError.store(nullptr);
+        }
+        if (needAbort) {
+            Update.abort();
+        }
+        delete oldVerifier;
+        publishProgress(0.0f, "Uploading firmware...", false, false);
 
 #ifndef OTA_ALLOW_UNSIGNED
         if (cfg.otaPublicKey == nullptr) {
             ESP_LOGE(TAG, "Upload SECURITY ABORT: otaPublicKey missing and unsigned OTA is disabled");
-            _uploadAborted = true;
-            return ESP_FAIL;
+            {
+                std::lock_guard<std::recursive_mutex> lock(_stateMutex);
+                _uploadAborted   = true;
+                _uploadHttpError = 400;
+                _uploadErrorMsg  = "OTA public key not configured";
+                _state.store(OTAState::Error);
+                _lastOtaError.store(_uploadErrorMsg);
+            }
+            publishProgress(0.0f, "OTA public key not configured", true, false);
+            return ESP_OK;
         }
 #else
         if (cfg.otaPublicKey == nullptr) {
@@ -1239,63 +1911,156 @@ esp_err_t OTAUpdateManager::handleSignedUpload(PsychicRequest* request,
 #endif
 
         // Initialise MbedTLS verifier if a public key is configured
+        MbedTLSSignatureVerifier* newVerifier = nullptr;
         if (cfg.otaPublicKey != nullptr) {
-            _uploadVerifier = new (std::nothrow) MbedTLSSignatureVerifier();
-            if (!_uploadVerifier || !_uploadVerifier->begin(cfg.otaPublicKey)) {
+            newVerifier = new (std::nothrow) MbedTLSSignatureVerifier();
+            if (!newVerifier || !newVerifier->begin(cfg.otaPublicKey)) {
                 ESP_LOGE(TAG, "Upload: verifier init failed");
-                delete _uploadVerifier;
-                _uploadVerifier = nullptr;
-                _uploadAborted  = true;
-                return ESP_FAIL;
+                delete newVerifier;
+                {
+                    std::lock_guard<std::recursive_mutex> lock(_stateMutex);
+                    _uploadAborted   = true;
+                    _uploadHttpError = 500;
+                    _uploadErrorMsg  = "Verifier initialization failed";
+                    _state.store(OTAState::Error);
+                    _lastOtaError.store(_uploadErrorMsg);
+                }
+                publishProgress(0.0f, "Verifier initialization failed", true, false);
+                return ESP_OK;
             }
             ESP_LOGI(TAG, "Upload: signature verifier initialized");
         }
 
         // Validate ESP32 binary magic byte
-        if (len > 0 && data[0] != 0xE9) {
+        if (len > 0 && data != nullptr && data[0] != 0xE9) {
             ESP_LOGE(TAG, "Upload: invalid binary header 0x%02X (expected 0xE9)", data[0]);
-            _uploadAborted = true;
-            return ESP_FAIL;
+            delete newVerifier;
+            {
+                std::lock_guard<std::recursive_mutex> lock(_stateMutex);
+                _uploadSigLen    = 0;
+                memset(_uploadSigBuf, 0, sizeof(_uploadSigBuf));
+                _uploadAborted   = true;
+                _uploadHttpError = 400;
+                _uploadErrorMsg  = "Invalid firmware binary header (expected 0xE9)";
+                _state.store(OTAState::Error);
+                _lastOtaError.store(_uploadErrorMsg);
+            }
+            publishProgress(0.0f, "Invalid firmware binary header (expected 0xE9)", true, false);
+            return ESP_OK;
         }
 
-        // Begin the flash update — size is unknown at this point so use OTA_SIZE_UNKNOWN
-        // Ensure no screenshots or other deep stack jobs are mid-flight.
+        {
+            std::lock_guard<std::recursive_mutex> lock(_stateMutex);
+            _uploadVerifier = newVerifier;
+        }
+
+        // Begin the flash update — size is unknown at this point so use UPDATE_SIZE_UNKNOWN
+        // Ensure no screenshots or other deep stack jobs are mid-flight (outside _stateMutex).
         DeepStackExecutor::awaitAllIdle();
+        publishPreparing_(true);
 
         if (!Update.begin(UPDATE_SIZE_UNKNOWN)) {
             ESP_LOGE(TAG, "Upload: Update.begin() failed");
-            _uploadAborted = true;
-            return ESP_FAIL;
+            MbedTLSSignatureVerifier* verifierToDelete = nullptr;
+            {
+                std::lock_guard<std::recursive_mutex> lock(_stateMutex);
+                verifierToDelete = _uploadVerifier;
+                _uploadVerifier  = nullptr;
+                _uploadSigLen    = 0;
+                memset(_uploadSigBuf, 0, sizeof(_uploadSigBuf));
+                _uploadAborted   = true;
+                _uploadHttpError = 500;
+                _uploadErrorMsg  = "Update.begin() failed";
+                _state.store(OTAState::Error);
+                _lastOtaError.store(_uploadErrorMsg);
+            }
+            delete verifierToDelete;
+            publishPreparing_(false);
+            publishProgress(0.0f, "Update.begin() failed", true, false);
+            return ESP_OK;
         }
 
+        {
+            std::lock_guard<std::recursive_mutex> lock(_stateMutex);
+            _uploadUpdateStarted = true;
+        }
         ESP_LOGI(TAG, "Upload: flash write started (OTA partition ready)");
     }
 
     // --- Accumulate firmware bytes into verifier and flash ---
-    if (_uploadVerifier != nullptr) {
-        _uploadVerifier->update(data, len);
+    if (len > 0 && data != nullptr) {
+        size_t offsetBeforeWrite = 0;
+        {
+            std::lock_guard<std::recursive_mutex> lock(_stateMutex);
+            if (_uploadAborted || !_uploadInProgress.load()) {
+                return ESP_OK;
+            }
+            offsetBeforeWrite = _uploadBinSize;
+            if (_uploadVerifier != nullptr) {
+                _uploadVerifier->update(data, len);
+            }
+        }
+
+        // Flash write executes outside _stateMutex
+        if (Update.write(data, len) != len) {
+            ESP_LOGE(TAG, "Upload: flash write failed at offset %u",
+                     (unsigned)offsetBeforeWrite);
+            Update.abort();
+            MbedTLSSignatureVerifier* verifierToDelete = nullptr;
+            {
+                std::lock_guard<std::recursive_mutex> lock(_stateMutex);
+                _uploadUpdateStarted = false;
+                verifierToDelete = _uploadVerifier;
+                _uploadVerifier  = nullptr;
+                _uploadSigLen    = 0;
+                memset(_uploadSigBuf, 0, sizeof(_uploadSigBuf));
+                _uploadAborted   = true;
+                _uploadHttpError = 500;
+                _uploadErrorMsg  = "Flash write failed";
+                _state.store(OTAState::Error);
+                _lastOtaError.store(_uploadErrorMsg);
+            }
+            delete verifierToDelete;
+            publishPreparing_(false);
+            publishProgress(0.0f, "Flash write failed", true, false);
+            return ESP_OK;
+        }
     }
 
-    if (Update.write(data, len) != len) {
-        ESP_LOGE(TAG, "Upload: flash write failed at offset %u",
-                 (unsigned)_uploadBinSize);
-        Update.abort();
-        _uploadAborted = true;
-        delete _uploadVerifier;
-        _uploadVerifier = nullptr;
-        return ESP_FAIL;
+    size_t currentBinSize = 0;
+    bool shouldPublishChunkProgress = false;
+    {
+        std::lock_guard<std::recursive_mutex> lock(_stateMutex);
+        _uploadBinSize += len;
+        currentBinSize = _uploadBinSize;
+        if ((_uploadBinSize - _uploadLastReportedBytes) >= 65536u) {
+            _uploadLastReportedBytes = _uploadBinSize;
+            shouldPublishChunkProgress = true;
+        }
     }
 
-    _uploadBinSize += len;
+    // Publish progress every >= 64 KB so UI and displays track upload progress
+    if (shouldPublishChunkProgress) {
+        float p = 0.0f;
+        if (request != nullptr) {
+            size_t total = request->contentLength();
+            if (total > 0) {
+                p = static_cast<float>(currentBinSize) / static_cast<float>(total);
+                if (p < 0.0f) p = 0.0f;
+                if (p > 0.95f) p = 0.95f;
+            }
+        }
+        publishProgress(p, "Uploading firmware...", false, false);
+    }
 
     // Log progress every 128 KB
-    if ((_uploadBinSize % (128 * 1024)) < len) {
-        ESP_LOGI(TAG, "Upload: %u KB written to flash", (unsigned)(_uploadBinSize / 1024));
+    if (len > 0 && (currentBinSize % (128 * 1024)) < len) {
+        ESP_LOGI(TAG, "Upload: %u KB written to flash", (unsigned)(currentBinSize / 1024));
     }
 
     // --- Final firmware chunk: just log, verification deferred to onRequest ---
     if (final) {
-        ESP_LOGI(TAG, "Upload: firmware transfer complete — %u bytes received", (unsigned)_uploadBinSize);
+        ESP_LOGI(TAG, "Upload: firmware transfer complete — %u bytes received", (unsigned)currentBinSize);
     }
     return ESP_OK;
 }
@@ -1312,25 +2077,106 @@ esp_err_t OTAUpdateManager::handleSignedUpload(PsychicRequest* request,
  * are available before we attempt verification.
  *
  * @param response  The PsychicResponse to send the result on.
- * @return ESP_OK on success, ESP_FAIL on any error.
+ * @return ESP_OK on success or 409 conflict flush, ESP_FAIL on upload error.
  */
 esp_err_t OTAUpdateManager::finaliseSignedUpload(PsychicResponse* response) {
-    // If the upload was already aborted during chunk processing, report it
-    if (_uploadAborted) {
+    if (_config == nullptr) {
+        ESP_LOGE(TAG, "Upload: module not initialized (begin() not called)");
+        if (response != nullptr) {
+            response->send(500, "application/json",
+                           "{\"status\":\"error\",\"msg\":\"OTA module not initialized\"}");
+        }
+        return ESP_FAIL;
+    }
+
+    if (_uploadConflict.exchange(false)) {
+        if (response != nullptr) {
+            response->send(409, "application/json",
+                           "{\"status\":\"error\",\"msg\":\"OTA update already in progress\"}");
+        }
+        return ESP_OK;
+    }
+
+    auto cleanupUpload = [this](bool abortUpdate) {
+        bool needAbort = false;
+        MbedTLSSignatureVerifier* verifierToDelete = nullptr;
+        {
+            std::lock_guard<std::recursive_mutex> lock(_stateMutex);
+            needAbort = (abortUpdate && _uploadUpdateStarted);
+            _uploadUpdateStarted = false;
+            verifierToDelete = _uploadVerifier;
+            _uploadVerifier = nullptr;
+            _uploadSigLen = 0;
+            memset(_uploadSigBuf, 0, sizeof(_uploadSigBuf));
+            _uploadInProgress.store(false);
+        }
+        if (needAbort) {
+            Update.abort();
+        }
+        delete verifierToDelete;
+    };
+
+    // Check if the upload was already aborted during chunk processing
+    bool wasAborted = false;
+    uint16_t errCode = 500;
+    const char* errMsg = "Upload failed during transfer";
+    size_t binSize = 0;
+    size_t sigLen = 0;
+    {
+        std::lock_guard<std::recursive_mutex> lock(_stateMutex);
+        wasAborted = _uploadAborted;
+        if (wasAborted) {
+            errCode = (_uploadHttpError != 0) ? _uploadHttpError : 500;
+            if (_uploadErrorMsg != nullptr) {
+                errMsg = _uploadErrorMsg;
+            }
+        }
+        binSize = _uploadBinSize;
+        sigLen = _uploadSigLen;
+    }
+
+    if (wasAborted) {
         ESP_LOGE(TAG, "Upload: finalisation skipped — upload was aborted during transfer");
-        Update.abort();
-        delete _uploadVerifier;
-        _uploadVerifier = nullptr;
-        response->send(500, "application/json",
-                      "{\"status\":\"error\",\"msg\":\"Upload failed during transfer — check serial log\"}");
+        cleanupUpload(true);
+        publishPreparing_(false);
+        bool needTerminalEvent = false;
+        const char* terminalMsg = nullptr;
+        {
+            std::lock_guard<std::recursive_mutex> lock(_stateMutex);
+            _state.store(OTAState::Error);
+            if (_lastOtaError.load() == nullptr) {
+                _lastOtaError.store(errMsg);
+            }
+            terminalMsg = _lastOtaError.load();
+            needTerminalEvent = (!_lastTerminalPublished || _lastTerminalSuccess);
+            _uploadAborted   = false;
+            _uploadHttpError = 500;
+            _uploadErrorMsg  = nullptr;
+        }
+        if (needTerminalEvent) {
+            publishProgress(0.0f, terminalMsg, true, false);
+        }
+        AUDIT("ota", "manual_upload_failed", nullptr, terminalMsg);
+        if (response != nullptr) {
+            char body[192];
+            snprintf(body, sizeof(body), "{\"status\":\"error\",\"msg\":\"%s\"}", errMsg);
+            response->send(errCode, "application/json", body);
+        }
         return ESP_FAIL;
     }
 
     // No firmware received at all
-    if (_uploadBinSize == 0) {
+    if (binSize == 0) {
         ESP_LOGE(TAG, "Upload: no firmware data received");
-        response->send(400, "application/json",
-                      "{\"status\":\"error\",\"msg\":\"No firmware binary received\"}");
+        cleanupUpload(true);
+        publishPreparing_(false);
+        _state.store(OTAState::Error);
+        _lastOtaError.store("No firmware binary received");
+        publishProgress(0.0f, "No firmware binary received", true, false);
+        if (response != nullptr) {
+            response->send(400, "application/json",
+                           "{\"status\":\"error\",\"msg\":\"No firmware binary received\"}");
+        }
         return ESP_FAIL;
     }
 
@@ -1338,27 +2184,44 @@ esp_err_t OTAUpdateManager::finaliseSignedUpload(PsychicResponse* response) {
 
     // Fail-closed: public key configured → signature is mandatory
     if (cfg.otaPublicKey != nullptr) {
-        if (_uploadSigLen == 0) {
+        if (sigLen == 0) {
             ESP_LOGE(TAG, "Upload: SECURITY ABORT — no signature provided");
-            Update.abort();
-            delete _uploadVerifier;
-            _uploadVerifier = nullptr;
-            response->send(400, "application/json",
-                          "{\"status\":\"error\",\"msg\":\"Signature file required — upload both .bin and .sig\"}");
+            cleanupUpload(true);
+            publishPreparing_(false);
+            _state.store(OTAState::Error);
+            _lastOtaError.store("Signature file required");
+            publishProgress(0.0f, "Signature file required", true, false);
+            AUDIT("ota", "manual_upload_failed", nullptr, "Signature file required");
+            if (response != nullptr) {
+                response->send(400, "application/json",
+                               "{\"status\":\"error\",\"msg\":\"Signature file required — upload both .bin and .sig\"}");
+            }
             return ESP_FAIL;
         }
 
+        _state.store(OTAState::Verifying);
         ESP_LOGI(TAG, "Upload: verifying RSA-2048 signature (%u sig bytes, %u firmware bytes)...",
-                 (unsigned)_uploadSigLen, (unsigned)_uploadBinSize);
+                 (unsigned)sigLen, (unsigned)binSize);
 
-        if (_uploadVerifier == nullptr ||
-            !_uploadVerifier->verify(_uploadSigBuf, _uploadSigLen)) {
+        bool verified = false;
+        {
+            std::lock_guard<std::recursive_mutex> lock(_stateMutex);
+            verified = (_uploadVerifier != nullptr &&
+                        _uploadVerifier->verify(_uploadSigBuf, _uploadSigLen));
+        }
+
+        if (!verified) {
             ESP_LOGE(TAG, "Upload: RSA-2048 verification FAILED — firmware rejected");
-            Update.abort();
-            delete _uploadVerifier;
-            _uploadVerifier = nullptr;
-            response->send(403, "application/json",
-                          "{\"status\":\"error\",\"msg\":\"Signature verification failed — firmware rejected\"}");
+            cleanupUpload(true);
+            publishPreparing_(false);
+            _state.store(OTAState::Error);
+            _lastOtaError.store("Signature verification failed");
+            publishProgress(0.0f, "Signature verification failed", true, false);
+            AUDIT("ota", "manual_upload_failed", nullptr, "Signature verification failed");
+            if (response != nullptr) {
+                response->send(403, "application/json",
+                               "{\"status\":\"error\",\"msg\":\"Signature verification failed — firmware rejected\"}");
+            }
             return ESP_FAIL;
         }
 
@@ -1367,21 +2230,119 @@ esp_err_t OTAUpdateManager::finaliseSignedUpload(PsychicResponse* response) {
         ESP_LOGW(TAG, "Upload: no public key configured — signature check SKIPPED");
     }
 
-    delete _uploadVerifier;
-    _uploadVerifier = nullptr;
+    if (_configManager != nullptr) {
+        _configManager->getManifest().snapshotActiveToPrevious();
+        _configManager->getManifest().save();
+    }
 
     if (!Update.end(true /* set boot partition */)) {
         ESP_LOGE(TAG, "Upload: Update.end() failed — firmware not applied");
-        response->send(500, "application/json",
-                      "{\"status\":\"error\",\"msg\":\"Update finalisation failed\"}");
+        cleanupUpload(false);
+        publishPreparing_(false);
+        _state.store(OTAState::Error);
+        _lastOtaError.store("Update finalisation failed");
+        publishProgress(0.0f, "Update finalisation failed", true, false);
+        AUDIT("ota", "manual_upload_failed", nullptr, "Update finalisation failed");
+        if (response != nullptr) {
+            response->send(500, "application/json",
+                           "{\"status\":\"error\",\"msg\":\"Update finalisation failed\"}");
+        }
         return ESP_FAIL;
     }
 
+    cleanupUpload(false);
+    {
+        std::lock_guard<std::recursive_mutex> lock(_stateMutex);
+        _availableUpdate = AvailableUpdateInfo{};
+    }
+    _state.store(OTAState::Complete);
+    publishProgress(1.0f, "Update complete — rebooting...", true, true);
     ESP_LOGI(TAG, "Upload: firmware flashed successfully — rebooting in 500ms");
-    response->send(200, "application/json", "{\"status\":\"ok\",\"msg\":\"Firmware verified and flashed — rebooting\"}");
+    AUDIT_SYNC("ota", "manual_upload_complete", nullptr, "rebooting");
+    if (_preRebootHook) {
+        _preRebootHook(_preRebootHookCtx);
+    }
+    if (response != nullptr) {
+        response->send(200, "application/json",
+                       "{\"status\":\"ok\",\"msg\":\"Firmware verified and flashed — rebooting\"}");
+    }
     delay(500);
     ESP.restart();
     return ESP_OK; // unreachable but keeps compiler happy
+}
+
+esp_err_t OTAUpdateManager::handleCheckRequest_(PsychicResponse* response) {
+    {
+        std::lock_guard<std::recursive_mutex> lock(_stateMutex);
+        OTAState st = _state.load();
+        if (_uploadInProgress.load() || (st != OTAState::Idle && st != OTAState::Error)) {
+            if (response != nullptr) {
+                response->send(409, "application/json",
+                               "{\"status\":\"error\",\"msg\":\"OTA update already in progress\"}");
+            }
+            return ESP_OK;
+        }
+    }
+
+    bool available = this->checkForUpdate();
+    AvailableUpdateInfo avail{};
+    this->getAvailableUpdateInfo(avail);
+    const char* err = this->getLastOtaError();
+
+    char channelCopy[sizeof(_channel)];
+    {
+        std::lock_guard<std::recursive_mutex> lock(_stateMutex);
+        strlcpy(channelCopy, _channel, sizeof(channelCopy));
+    }
+
+    JsonDocument resp;
+    if (!available && err != nullptr) {
+        resp["status"]           = "error";
+        resp["update_available"] = false;
+        resp["version"]          = BUILD_VERSION;
+        resp["error"]            = err;
+        std::string output;
+        serializeJson(resp, output);
+        if (response != nullptr) {
+            response->send(500, "application/json", output.c_str());
+        }
+        return ESP_OK;
+    }
+
+    resp["status"]            = "ok";
+    resp["update_available"]  = avail.updateAvailable;
+    resp["version"]           = BUILD_VERSION;
+    resp["available_version"] = avail.updateAvailable ? static_cast<const char*>(avail.version) : "";
+    resp["channel"]           = avail.updateAvailable ? static_cast<const char*>(avail.channel) : static_cast<const char*>(channelCopy);
+    resp["security_version"]  = avail.securityVersion;
+    resp["size"]              = avail.size;
+    if (avail.releaseNotesUrl[0] != '\0') {
+        resp["release_notes_url"] = static_cast<const char*>(avail.releaseNotesUrl);
+    } else if (_config != nullptr &&
+               _config->otaReleaseNotesUrl != nullptr &&
+               _config->otaReleaseNotesUrl[0] != '\0') {
+        resp["release_notes_url"] = _config->otaReleaseNotesUrl;
+    }
+
+    std::string output;
+    serializeJson(resp, output);
+    if (response != nullptr) {
+        response->send(200, "application/json", output.c_str());
+    }
+    return ESP_OK;
+}
+
+static void populateAvailableUpdateJson_(JsonObject& doc, const AvailableUpdateInfo& avail) {
+    doc["update_available"] = avail.updateAvailable;
+    if (avail.updateAvailable) {
+        doc["available_version"]          = static_cast<const char*>(avail.version);
+        doc["available_channel"]          = static_cast<const char*>(avail.channel);
+        doc["available_security_version"] = avail.securityVersion;
+        doc["available_size"]             = avail.size;
+        if (avail.releaseNotesUrl[0] != '\0') {
+            doc["available_release_notes_url"] = static_cast<const char*>(avail.releaseNotesUrl);
+        }
+    }
 }
 
 void OTAUpdateManager::registerRoutes(PsychicHttpServer& server) {
@@ -1390,13 +2351,27 @@ void OTAUpdateManager::registerRoutes(PsychicHttpServer& server) {
     });
 
     // --- GET: status endpoint ---
-    server.on("/api/ota", HTTP_GET, [](PsychicRequest* request, PsychicResponse* response) {
+    server.on("/api/ota", HTTP_GET, [this](PsychicRequest* /*request*/, PsychicResponse* response) {
         JsonDocument doc;
         doc["status"] = "ready";
+        AvailableUpdateInfo avail{};
+        this->getAvailableUpdateInfo(avail);
+        JsonObject root = doc.as<JsonObject>();
+        populateAvailableUpdateJson_(root, avail);
+        if (this->_config != nullptr &&
+            this->_config->otaReleaseNotesUrl != nullptr &&
+            this->_config->otaReleaseNotesUrl[0] != '\0') {
+            doc["release_notes_url"] = this->_config->otaReleaseNotesUrl;
+        }
         std::string output;
         serializeJson(doc, output);
         response->send(200, "application/json", output.c_str());
         return ESP_OK;
+    });
+
+    // --- POST /api/ota/check: non-flashing manifest check ---
+    server.on("/api/ota/check", HTTP_POST, [this](PsychicRequest* /*request*/, PsychicResponse* response) {
+        return this->handleCheckRequest_(response);
     });
 
     // --- POST: action dispatcher ---
@@ -1420,6 +2395,11 @@ void OTAUpdateManager::registerRoutes(PsychicHttpServer& server) {
                                       "{\"status\":\"error\",\"msg\":\"Missing or invalid confirmation token\"}");
                         return ESP_FAIL;
                     }
+                    if (!this->canRollback()) {
+                        response->send(409, "application/json",
+                                      "{\"status\":\"error\",\"msg\":\"No valid rollback partition available\"}");
+                        return ESP_OK;
+                    }
                     response->send(200, "application/json", "{\"status\":\"ok\"}");
                     this->rollbackFirmware();
                     return ESP_OK;
@@ -1427,25 +2407,44 @@ void OTAUpdateManager::registerRoutes(PsychicHttpServer& server) {
                     this->markAppValid();
                     response->send(200, "application/json", "{\"status\":\"ok\"}");
                     return ESP_OK;
-                } else if (strcmp(action, "checkGithub") == 0) {
-                    ESP_LOGI(TAG, "GitHub OTA check triggered via API");
-                    if (this->_state == OTAState::Error) {
-                        this->_state = OTAState::Idle;
-                        this->_lastOtaError = nullptr;
+                } else if (strcmp(action, "check") == 0) {
+                    return this->handleCheckRequest_(response);
+                } else if (strcmp(action, "install") == 0 || strcmp(action, "checkGithub") == 0) {
+                    const bool isInstall = (strcmp(action, "install") == 0);
+                    {
+                        std::lock_guard<std::recursive_mutex> lock(this->_stateMutex);
+                        OTAState st = this->_state.load();
+                        if (this->_uploadInProgress.load() ||
+                            (st != OTAState::Idle && st != OTAState::Error)) {
+                            response->send(409, "application/json",
+                                           "{\"status\":\"error\",\"msg\":\"OTA update already in progress\"}");
+                            return ESP_OK;
+                        }
+                        ESP_LOGI(TAG, "%s triggered via API",
+                                 isInstall ? "OTA install" : "GitHub OTA check");
+                        if (st == OTAState::Error) {
+                            this->_state.store(OTAState::Idle);
+                            this->_lastOtaError.store(nullptr);
+                        }
+                        this->_silentCheck.store(false);
+                        this->_automaticUpdate.store(false);
                     }
-                    this->_silentCheck = false;
                     this->performUpdate();
                     response->send(200, "application/json",
-                                  "{\"status\":\"ok\",\"msg\":\"OTA check started\"}");
+                                  isInstall ? "{\"status\":\"ok\",\"msg\":\"OTA update started\"}"
+                                            : "{\"status\":\"ok\",\"msg\":\"OTA check started\"}");
                     return ESP_OK;
                 } else if (strcmp(action, "setChannel") == 0) {
                     const char* ch = doc["channel"] | "";
-                    if (strlen(ch) > 0 && strlen(ch) < sizeof(this->_channel)) {
-                        strlcpy(this->_channel, ch, sizeof(this->_channel));
+                    if (isValidChannel(ch) && strlen(ch) < sizeof(this->_channel)) {
+                        {
+                            std::lock_guard<std::recursive_mutex> lock(this->_stateMutex);
+                            strlcpy(this->_channel, ch, sizeof(this->_channel));
+                        }
                         if (_configManager != nullptr) {
                             _configManager->saveModuleConfig(static_cast<IConfigurable*>(this));
                         }
-                        ESP_LOGI(TAG, "Channel changed to: %s", this->_channel);
+                        ESP_LOGI(TAG, "Channel changed to: %s", ch);
                         response->send(200, "application/json", "{\"status\":\"ok\"}");
                     } else {
                         response->send(400, "application/json", "{\"status\":\"error\",\"msg\":\"Invalid channel\"}");
@@ -1453,11 +2452,12 @@ void OTAUpdateManager::registerRoutes(PsychicHttpServer& server) {
                     return ESP_OK;
                 } else if (strcmp(action, "setAutoCheck") == 0) {
                     if (doc["autoCheck"].is<bool>()) {
-                        this->_autoCheck = doc["autoCheck"].as<bool>();
+                        bool val = doc["autoCheck"].as<bool>();
+                        this->_autoCheck.store(val);
                         if (_configManager != nullptr) {
                             _configManager->saveModuleConfig(static_cast<IConfigurable*>(this));
                         }
-                        ESP_LOGI(TAG, "Auto-check changed to: %d", (int)this->_autoCheck);
+                        ESP_LOGI(TAG, "Auto-check changed to: %d", (int)val);
                         response->send(200, "application/json", "{\"status\":\"ok\"}");
                     } else {
                         response->send(400, "application/json", "{\"status\":\"error\",\"msg\":\"Missing autoCheck boolean\"}");
@@ -1465,11 +2465,12 @@ void OTAUpdateManager::registerRoutes(PsychicHttpServer& server) {
                     return ESP_OK;
                 } else if (strcmp(action, "setCheckOnBoot") == 0) {
                     if (doc["checkOnBoot"].is<bool>()) {
-                        this->_checkOnBoot = doc["checkOnBoot"].as<bool>();
+                        bool val = doc["checkOnBoot"].as<bool>();
+                        this->_checkOnBoot.store(val);
                         if (_configManager != nullptr) {
                             _configManager->saveModuleConfig(static_cast<IConfigurable*>(this));
                         }
-                        ESP_LOGI(TAG, "Check-on-boot changed to: %d", (int)this->_checkOnBoot);
+                        ESP_LOGI(TAG, "Check-on-boot changed to: %d", (int)val);
                         response->send(200, "application/json", "{\"status\":\"ok\"}");
                     } else {
                         response->send(400, "application/json", "{\"status\":\"error\",\"msg\":\"Missing checkOnBoot boolean\"}");
@@ -1477,11 +2478,12 @@ void OTAUpdateManager::registerRoutes(PsychicHttpServer& server) {
                     return ESP_OK;
                 } else if (strcmp(action, "setUpdatesEnabled") == 0) {
                     if (doc["updatesEnabled"].is<bool>()) {
-                        this->_updatesEnabled = doc["updatesEnabled"].as<bool>();
+                        bool val = doc["updatesEnabled"].as<bool>();
+                        this->_updatesEnabled.store(val);
                         if (_configManager != nullptr) {
                             _configManager->saveModuleConfig(static_cast<IConfigurable*>(this));
                         }
-                        ESP_LOGI(TAG, "Updates-enabled changed to: %d", (int)this->_updatesEnabled);
+                        ESP_LOGI(TAG, "Updates-enabled changed to: %d", (int)val);
                         response->send(200, "application/json", "{\"status\":\"ok\"}");
                     } else {
                         response->send(400, "application/json", "{\"status\":\"error\",\"msg\":\"Missing updatesEnabled boolean\"}");
@@ -1491,11 +2493,12 @@ void OTAUpdateManager::registerRoutes(PsychicHttpServer& server) {
                     if (doc["checkHour"].is<int>()) {
                         int h = doc["checkHour"].as<int>();
                         if (h >= 0 && h <= 23) {
-                            this->_checkHour = static_cast<uint8_t>(h);
+                            uint8_t hour = static_cast<uint8_t>(h);
+                            this->_checkHour.store(hour);
                             if (_configManager != nullptr) {
                                 _configManager->saveModuleConfig(static_cast<IConfigurable*>(this));
                             }
-                            ESP_LOGI(TAG, "Check hour changed to: %u", (unsigned)this->_checkHour);
+                            ESP_LOGI(TAG, "Check hour changed to: %u", (unsigned)hour);
                             response->send(200, "application/json", "{\"status\":\"ok\"}");
                         } else {
                             response->send(400, "application/json", "{\"status\":\"error\",\"msg\":\"checkHour must be 0-23\"}");
@@ -1507,7 +2510,7 @@ void OTAUpdateManager::registerRoutes(PsychicHttpServer& server) {
                 } else if (strcmp(action, "status") == 0) {
                     JsonDocument resp;
                     const char* stateStr = "unknown";
-                    switch (this->_state) {
+                    switch (this->_state.load()) {
                         case OTAState::Idle:        stateStr = "idle"; break;
                         case OTAState::Checking:    stateStr = "checking"; break;
                         case OTAState::Downloading: stateStr = "downloading"; break;
@@ -1515,19 +2518,35 @@ void OTAUpdateManager::registerRoutes(PsychicHttpServer& server) {
                         case OTAState::Complete:    stateStr = "complete"; break;
                         case OTAState::Error:       stateStr = "error"; break;
                     }
+                    char channelBuf[sizeof(this->_channel)];
+                    {
+                        std::lock_guard<std::recursive_mutex> lock(this->_stateMutex);
+                        strlcpy(channelBuf, this->_channel, sizeof(channelBuf));
+                    }
                     resp["state"]          = stateStr;
                     resp["version"]        = BUILD_VERSION;
-                    resp["channel"]        = this->_channel;
+                    resp["channel"]        = static_cast<const char*>(channelBuf);
                     resp["boardId"]        = BOARD_ID;
-                    resp["autoCheck"]      = this->_autoCheck;
-                    resp["checkOnBoot"]    = this->_checkOnBoot;
-                    resp["updatesEnabled"] = this->_updatesEnabled;
-                    resp["checkHour"]      = this->_checkHour;
-                    resp["dram_free_bytes"]  = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
-                    resp["ota_stack_bytes"]  = OTA_TASK_STACK_BYTES;
-                    resp["progress"]         = this->_lastProgress;
-                    if (this->_lastOtaError) {
-                        resp["lastError"] = this->_lastOtaError;
+                    resp["autoCheck"]      = this->_autoCheck.load();
+                    resp["checkOnBoot"]    = this->_checkOnBoot.load();
+                    resp["updatesEnabled"] = this->_updatesEnabled.load();
+                    resp["checkHour"]      = this->_checkHour.load();
+                    resp["dram_free_bytes"]      = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
+                    resp["dram_max_alloc_bytes"] = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL);
+                    resp["ota_stack_bytes"]      = OTA_TASK_STACK_BYTES;
+                    resp["progress"]             = this->_lastProgress.load();
+                    AvailableUpdateInfo avail{};
+                    this->getAvailableUpdateInfo(avail);
+                    JsonObject respObj = resp.as<JsonObject>();
+                    populateAvailableUpdateJson_(respObj, avail);
+                    if (this->_config != nullptr &&
+                        this->_config->otaReleaseNotesUrl != nullptr &&
+                        this->_config->otaReleaseNotesUrl[0] != '\0') {
+                        resp["release_notes_url"] = this->_config->otaReleaseNotesUrl;
+                    }
+                    const char* lastErr = this->_lastOtaError.load();
+                    if (lastErr) {
+                        resp["lastError"] = lastErr;
                     }
                     std::string output;
                     serializeJson(resp, output);
@@ -1595,17 +2614,26 @@ static const char* otaStateToString(OTAState state) {
 void OTAUpdateManager::registerPreconditions(IPreconditionRegistry& registry) {
     registry.add("ota_signature", PreconditionRole::Operational,
         [](void* ctx) -> PreconditionStatus {
-#ifdef OTA_ALLOW_UNSIGNED
             auto* self = static_cast<OTAUpdateManager*>(ctx);
-            if (self->_config && self->_config->otaPublicKey == nullptr) {
-                return {false, Cause::FallbackEngaged};
+            if (self == nullptr || self->_config == nullptr) {
+                return {false, Cause::Indeterminate};
             }
+            if (self->_config->otaPublicKey == nullptr || self->_config->otaPublicKey[0] == '\0') {
+#ifdef OTA_ALLOW_UNSIGNED
+                return {false, Cause::FallbackEngaged};
+#else
+                return {false, Cause::NotConfigured};
 #endif
+            }
             return {true, Cause::Met};
         },
         [](Cause c, char* buf, size_t len, void*) {
             if (c == Cause::FallbackEngaged) {
-                snprintf(buf, len, "⚠️ OTA signature verification disabled.");
+                snprintf(buf, len, "OTA signature verification disabled (OTA_ALLOW_UNSIGNED).");
+            } else if (c == Cause::NotConfigured) {
+                snprintf(buf, len, "OTA public key not configured — signed OTA unavailable.");
+            } else if (c == Cause::Indeterminate) {
+                snprintf(buf, len, "OTA module not initialized.");
             } else {
                 snprintf(buf, len, "OTA security healthy");
             }
@@ -1619,76 +2647,103 @@ void OTAUpdateManager::registerMCPTools(MCPToolRegistry& registry) {
     registry.addTool("ota_get_status", "Get OTA update manager status, firmware version, channel, and timing",
         [](void* context, JsonObject& args, JsonObject& result) {
             OTAUpdateManager* self = static_cast<OTAUpdateManager*>(context);
-            result["state"]         = otaStateToString(self->_state);
-            result["version"]       = BUILD_VERSION;
-            result["channel"]       = self->_channel;
-            result["last_check_ms"] = (self->_lastCheckTimer.getLastFire() > 0)
-                                     ? static_cast<long>(millis() - self->_lastCheckTimer.getLastFire())
-                                     : -1;
-            result["auto_check"]     = self->_autoCheck;
-            result["check_on_boot"]  = self->_checkOnBoot;
-            result["updates_enabled"] = self->_updatesEnabled;
-            if (self->_lastOtaError) {
-                result["last_error"] = self->_lastOtaError;
+            char channelBuf[sizeof(self->_channel)];
+            {
+                std::lock_guard<std::recursive_mutex> lock(self->_stateMutex);
+                strlcpy(channelBuf, self->_channel, sizeof(channelBuf));
+            }
+            result["state"]           = otaStateToString(self->_state.load());
+            result["version"]         = BUILD_VERSION;
+            result["channel"]         = static_cast<const char*>(channelBuf);
+            result["last_check_ms"]   = (self->_lastCheckTimer.getLastFire() > 0)
+                                        ? static_cast<long>(millis() - self->_lastCheckTimer.getLastFire())
+                                        : -1;
+            result["auto_check"]      = self->_autoCheck.load();
+            result["check_on_boot"]   = self->_checkOnBoot.load();
+            result["updates_enabled"] = self->_updatesEnabled.load();
+            AvailableUpdateInfo avail{};
+            self->getAvailableUpdateInfo(avail);
+            populateAvailableUpdateJson_(result, avail);
+            const char* lastErr = self->_lastOtaError.load();
+            if (lastErr) {
+                result["last_error"] = lastErr;
             }
         }, this, false);
 
-    // --- ota_check_now: force a GitHub release check ---
+    // --- ota_check_now: force a non-flashing manifest check ---
     registry.addTool("ota_check_now", "Force an immediate OTA update check against GitHub releases",
         [](void* context, JsonObject& args, JsonObject& result) {
             OTAUpdateManager* self = static_cast<OTAUpdateManager*>(context);
+            (void)args;
 
-            // Reset error state if stuck — allows re-check after transient failure
-            if (self->_state == OTAState::Error) {
-                self->_state = OTAState::Idle;
-                self->_lastOtaError = nullptr;
-            }
-
-            if (self->_state != OTAState::Idle) {
-                result["update_available"] = false;
-                result["latest_version"]   = "";
-                result["error"]            = "OTA pipeline is busy";
-                return;
+            {
+                std::lock_guard<std::recursive_mutex> lock(self->_stateMutex);
+                OTAState curState = self->_state.load();
+                if (self->_uploadInProgress.load() ||
+                    (curState != OTAState::Idle && curState != OTAState::Error)) {
+                    result["update_available"] = false;
+                    result["latest_version"]   = "";
+                    result["error"]            = "OTA pipeline is busy";
+                    return;
+                }
             }
 
             bool available = self->checkForUpdate();
+            AvailableUpdateInfo avail{};
+            self->getAvailableUpdateInfo(avail);
+            char channelBuf[sizeof(self->_channel)];
+            {
+                std::lock_guard<std::recursive_mutex> lock(self->_stateMutex);
+                strlcpy(channelBuf, self->_channel, sizeof(channelBuf));
+            }
             result["update_available"] = available;
-            result["latest_version"]   = BUILD_VERSION;  // Local version (remote not stored)
+            result["latest_version"]   = available ? static_cast<const char*>(avail.version) : BUILD_VERSION;
+            result["channel"]          = available ? static_cast<const char*>(avail.channel) : static_cast<const char*>(channelBuf);
+            result["security_version"] = avail.securityVersion;
+            result["size"]             = avail.size;
+            if (avail.releaseNotesUrl[0] != '\0') {
+                result["release_notes_url"] = static_cast<const char*>(avail.releaseNotesUrl);
+            }
+            const char* err = self->getLastOtaError();
+            if (err != nullptr) {
+                result["error"] = err;
+            }
         }, this, true);
 
     // --- ota_trigger_update: begin the full OTA pipeline ---
-    {
-        JsonDocument schema;
-        JsonObject props = schema["properties"].to<JsonObject>();
-        props["version"]["type"] = "string";
-        props["version"]["description"] = "Optional target version string (reserved for future use)";
-        schema["type"] = "object";
+    static constexpr char kOtaTriggerUpdateSchema[] =
+        R"json({"type":"object","properties":{"version":{"type":"string","description":"Optional target version string (reserved for future use)"}}})json";
 
-        registry.addTool("ota_trigger_update",
-            "Trigger the full OTA download, verify, and flash pipeline",
-            schema,
-            [](void* context, JsonObject& args, JsonObject& result) {
-                OTAUpdateManager* self = static_cast<OTAUpdateManager*>(context);
+    registry.addTool("ota_trigger_update",
+        "Trigger the full OTA download, verify, and flash pipeline",
+        kOtaTriggerUpdateSchema,
+        [](void* context, JsonObject& args, JsonObject& result) {
+            OTAUpdateManager* self = static_cast<OTAUpdateManager*>(context);
+            (void)args;
 
-                // Reset error state if stuck
-                if (self->_state == OTAState::Error) {
-                    self->_state = OTAState::Idle;
-                    self->_lastOtaError = nullptr;
-                }
-
-                if (self->_state != OTAState::Idle) {
+            {
+                std::lock_guard<std::recursive_mutex> lock(self->_stateMutex);
+                OTAState curState = self->_state.load();
+                if (self->_uploadInProgress.load() ||
+                    (curState != OTAState::Idle && curState != OTAState::Error)) {
                     result["status"] = "OTA pipeline is busy";
                     return;
+                }
+                // Reset error state if stuck
+                if (curState == OTAState::Error) {
+                    self->_state.store(OTAState::Idle);
+                    self->_lastOtaError.store(nullptr);
                 }
 
                 // Note: 'version' param accepted but not consumed yet.
                 // The pipeline always targets the latest release for the
                 // configured channel. Version-pinned OTA is a future feature.
-                self->_silentCheck = false;
-                self->performUpdate();
-                result["status"] = "Update initiated";
-            }, this, true);
-    }
+                self->_silentCheck.store(false);
+                self->_automaticUpdate.store(false);
+            }
+            self->performUpdate();
+            result["status"] = "Update initiated";
+        }, this, true);
 }
 
 #endif // WITH_OTA

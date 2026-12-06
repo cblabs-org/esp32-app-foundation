@@ -1296,43 +1296,13 @@ void LVGLDisplayModule::registerMCPTools(MCPToolRegistry& registry) {
     );
 
     // --- Tool 2: display_control (write, mutates state) ---
-    JsonDocument controlSchema;
-    controlSchema["type"] = "object";
-    JsonObject props = controlSchema["properties"].to<JsonObject>();
-
-    props["action"]["type"]        = "string";
-    props["action"]["description"] = "Immediate action: 'wake' to reset inactivity, 'sleep' to force screensaver";
-    JsonArray actionEnum = props["action"]["enum"].to<JsonArray>();
-    actionEnum.add("wake");
-    actionEnum.add("sleep");
-
-    props["brightness"]["type"]        = "integer";
-    props["brightness"]["description"] = "Display brightness level (0-255)";
-    props["brightness"]["minimum"]     = 0;
-    props["brightness"]["maximum"]     = 255;
-
-    props["rotation"]["type"]        = "integer";
-    props["rotation"]["description"] = "Display rotation in degrees (0, 90, 180, 270)";
-
-    props["screensaverEnabled"]["type"]        = "boolean";
-    props["screensaverEnabled"]["description"] = "Enable or disable the screensaver";
-
-    props["dimTimeout"]["type"]        = "integer";
-    props["dimTimeout"]["description"] = "Milliseconds of inactivity before dimming";
-
-    props["blankTimeout"]["type"]        = "integer";
-    props["blankTimeout"]["description"] = "Milliseconds of inactivity before blanking";
-
-    props["screensaverPolicy"]["type"]        = "string";
-    props["screensaverPolicy"]["description"] = "Screensaver mode: 'DimOnly' (dim only) or 'FullSleep' (dim then blank)";
-    JsonArray policyEnum = props["screensaverPolicy"]["enum"].to<JsonArray>();
-    policyEnum.add("DimOnly");
-    policyEnum.add("FullSleep");
+    static constexpr char kDisplayControlSchema[] =
+        R"json({"type":"object","properties":{"action":{"type":"string","description":"Immediate action: 'wake' to reset inactivity, 'sleep' to force screensaver","enum":["wake","sleep"]},"brightness":{"type":"integer","description":"Display brightness level (0-255)","minimum":0,"maximum":255},"rotation":{"type":"integer","description":"Display rotation in degrees (0, 90, 180, 270)"},"screensaverEnabled":{"type":"boolean","description":"Enable or disable the screensaver"},"dimTimeout":{"type":"integer","description":"Milliseconds of inactivity before dimming"},"blankTimeout":{"type":"integer","description":"Milliseconds of inactivity before blanking"},"screensaverPolicy":{"type":"string","description":"Screensaver mode: 'DimOnly' (dim only) or 'FullSleep' (dim then blank)","enum":["DimOnly","FullSleep"]}}})json";
 
     registry.addTool(
         "display_control",
         "Control display settings: wake/sleep, enable/disable screensaver, set brightness, rotation, and timeouts",
-        controlSchema,
+        kDisplayControlSchema,
         [](void* ctx, JsonObject& params, JsonObject& result) {
             auto* self = static_cast<LVGLDisplayModule*>(ctx);
             bool needsPersist = false;

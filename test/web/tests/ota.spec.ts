@@ -54,10 +54,10 @@ const MOCK_WIFI_STATUS = {
 // Helpers
 // ---------------------------------------------------------------------------
 
-async function bootAndNavigateToOta(page: Page) {
+async function bootAndNavigateToOta(page: Page, systemOverrides: Record<string, any> = {}) {
   await page.route('**/api/app', route => route.fulfill({ json: { name: 'Foundation Test App' } }));
   await page.route('**/api/tabs', route => route.fulfill({ json: MOCK_TABS }));
-  await page.route('**/api/system', route => route.fulfill({ json: MOCK_SYSTEM }));
+  await page.route('**/api/system', route => route.fulfill({ json: { ...MOCK_SYSTEM, ...systemOverrides } }));
   await page.route('**/api/wifi/status', route => route.fulfill({ json: MOCK_WIFI_STATUS }));
   await page.route('**/api/wifi/scan', route => route.fulfill({ json: { networks: [] } }));
 
@@ -77,29 +77,199 @@ async function bootAndNavigateToOta(page: Page) {
 // ---------------------------------------------------------------------------
 
 test.describe('OTA Update Sub-pill', () => {
-  test('firmware info card renders version with release notes link and partition from /api/system', async ({ page }) => {
+  test('firmware info card renders plain version without release notes URL and falls back to sys.partition', async ({ page }) => {
+    await page.route('**/api/ota', route => {
+      const body = route.request().postDataJSON();
+      if (body && body.action === 'status') {
+        return route.fulfill({ json: { state: 'idle', version: '1.0.0-test', channel: 'stable', boardId: 'esp32s3nano' } });
+      }
+      return route.fulfill({ json: { status: 'ok' } });
+    });
+
     await bootAndNavigateToOta(page);
 
     const firmwareInfo = page.locator('#ota-firmware-info');
     await expect(firmwareInfo).toContainText('v1.0.0-test');
     await expect(firmwareInfo).toContainText('app0');
+    expect(await firmwareInfo.locator('a[href*="releases"]').count()).toBe(0);
+    await expect(firmwareInfo.locator('a')).toHaveCount(0);
+  });
 
-    const versionLink = firmwareInfo.locator('a[href*="releases/tag"]');
+  test('firmware info card renders release notes link from /api/ota and prefers ota_running_partition', async ({ page }) => {
+    await page.route('**/api/ota', route => {
+      const body = route.request().postDataJSON();
+      if (body && body.action === 'status') {
+        return route.fulfill({
+          json: {
+            state: 'idle',
+            version: '1.0.0-test',
+            release_notes_url: 'https://example.com/releases/{version}',
+          },
+        });
+      }
+      return route.fulfill({ json: { status: 'ok' } });
+    });
+
+    await bootAndNavigateToOta(page, { ota_running_partition: 'app1', partition: 'app0' });
+
+    const firmwareInfo = page.locator('#ota-firmware-info');
+    await expect(firmwareInfo).toContainText('app1');
+    await expect(firmwareInfo).not.toContainText('app0');
+
+    const versionLink = firmwareInfo.locator('a[href*="releases"]');
     await expect(versionLink).toHaveText('v1.0.0-test');
-    await expect(versionLink).toHaveAttribute('href', 'https://github.com/cblabs-org/esp32-app-foundation-releases/releases/tag/v1.0.0-test');
+    await expect(versionLink).toHaveAttribute('href', 'https://example.com/releases/v1.0.0-test');
     await expect(versionLink).toHaveAttribute('target', '_blank');
     await expect(versionLink).toHaveAttribute('rel', 'noopener noreferrer');
   });
 
-  test('check for update flow — POST checkGithub, shows status message', async ({ page }) => {
+  test('firmware info card renders release notes link from /api/system when /api/ota omits it', async ({ page }) => {
     await page.route('**/api/ota', route => {
-      const body = route.request().postData();
-      if (body && body.includes('checkGithub')) {
-        return route.fulfill({ json: { msg: 'OTA check started' } });
+      const body = route.request().postDataJSON();
+      if (body && body.action === 'status') {
+        return route.fulfill({ json: { state: 'idle', version: '1.0.0-test' } });
       }
-      if (body && body.includes('status')) {
-        // Device is already up to date — returns to idle immediately
-        return route.fulfill({ json: { state: 'idle', lastError: '' } });
+      return route.fulfill({ json: { status: 'ok' } });
+    });
+
+    await bootAndNavigateToOta(page, { release_notes_url: 'https://example.com/releases/{version}' });
+
+    const firmwareInfo = page.locator('#ota-firmware-info');
+    const versionLink = firmwareInfo.locator('a[href*="releases"]');
+    await expect(versionLink).toHaveText('v1.0.0-test');
+    await expect(versionLink).toHaveAttribute('href', 'https://example.com/releases/v1.0.0-test');
+    await expect(versionLink).toHaveAttribute('target', '_blank');
+    await expect(versionLink).toHaveAttribute('rel', 'noopener noreferrer');
+  });
+
+  test('channel selector includes rc option and posts setChannel rc', async ({ page }) => {
+    let setChannelPayload: any = null;
+    await page.route('**/api/ota', route => {
+      const body = route.request().postDataJSON();
+      if (body && body.action === 'status') {
+        return route.fulfill({ json: { state: 'idle', channel: 'stable' } });
+      }
+      if (body && body.action === 'setChannel') {
+        setChannelPayload = body;
+      }
+      return route.fulfill({ json: { status: 'ok' } });
+    });
+
+    await bootAndNavigateToOta(page);
+
+    const channelSelect = page.locator('#ota-channel');
+    await expect(channelSelect.locator('option[value="rc"]')).toHaveCount(1);
+    await channelSelect.selectOption('rc');
+
+    await expect.poll(() => setChannelPayload).toEqual({ action: 'setChannel', channel: 'rc' });
+  });
+
+  test('DRAM headroom warning shows when heap_max_alloc < ota_stack_bytes without PSRAM fallback claim', async ({ page }) => {
+    await page.route('**/api/ota', route => {
+      const body = route.request().postDataJSON();
+      if (body && body.action === 'status') {
+        return route.fulfill({
+          json: {
+            state: 'idle',
+            dram_free_bytes: 50000,
+            dram_max_alloc_bytes: 12000,
+            ota_stack_bytes: 16384,
+          },
+        });
+      }
+      return route.fulfill({ json: { status: 'ok' } });
+    });
+
+    await bootAndNavigateToOta(page, { heap_max_alloc: 12000 });
+
+    const warning = page.locator('#ota-low-memory-warning');
+    await expect(warning).toBeVisible();
+    await expect(warning).toContainText('Largest free DRAM block: 12 KB');
+    await expect(warning).not.toContainText('PSRAM fallback enabled');
+  });
+
+  test('DRAM headroom warning stays hidden when heap_max_alloc >= ota_stack_bytes', async ({ page }) => {
+    await page.route('**/api/ota', route => {
+      const body = route.request().postDataJSON();
+      if (body && body.action === 'status') {
+        return route.fulfill({
+          json: {
+            state: 'idle',
+            dram_free_bytes: 8000,
+            dram_max_alloc_bytes: 8000,
+            ota_stack_bytes: 16384,
+          },
+        });
+      }
+      return route.fulfill({ json: { status: 'ok' } });
+    });
+
+    await bootAndNavigateToOta(page, { heap_max_alloc: 24000 });
+
+    await expect(page.locator('#ota-low-memory-warning')).toBeHidden();
+  });
+
+  test('HTML-escapes ota.lastError to prevent XSS injection', async ({ page }) => {
+    const xssPayload = '<img id="xss-probe" src=x onerror="window.__xss=1">';
+    await page.route('**/api/ota', route => {
+      const body = route.request().postDataJSON();
+      if (body && body.action === 'status') {
+        return route.fulfill({
+          json: {
+            state: 'error',
+            lastError: xssPayload,
+          },
+        });
+      }
+      return route.fulfill({ json: { status: 'ok' } });
+    });
+
+    await bootAndNavigateToOta(page);
+
+    const firmwareInfo = page.locator('#ota-firmware-info');
+    await expect(firmwareInfo).toContainText(xssPayload);
+    expect(await page.locator('#xss-probe').count()).toBe(0);
+    expect(await page.evaluate(() => (window as any).__xss)).toBeUndefined();
+  });
+
+  test('two-step check -> confirm install -> download/verify/complete + reboot overlay', async ({ page }) => {
+    let installPayload: any = null;
+    let statusPollCount = 0;
+
+    await page.route('**/api/ota/check', route => {
+      return route.fulfill({
+        json: {
+          status: 'ok',
+          update_available: true,
+          version: '1.0.0-test',
+          available_version: 'v2.1.0',
+          channel: 'beta',
+          security_version: 2,
+          size: 1258291,
+          release_notes_url: 'https://example.com/releases/tag/v2.1.0',
+        },
+      });
+    });
+
+    await page.route('**/api/ota', route => {
+      const body = route.request().postDataJSON();
+      if (body && body.action === 'install') {
+        installPayload = body;
+        return route.fulfill({ json: { status: 'ok', msg: 'OTA update started' } });
+      }
+      if (body && body.action === 'status') {
+        // Initial loadStatus() occurs before installPayload is set
+        if (!installPayload) {
+          return route.fulfill({ json: { state: 'idle', version: '1.0.0-test', channel: 'beta', update_available: false } });
+        }
+        statusPollCount++;
+        if (statusPollCount === 1) {
+          return route.fulfill({ json: { state: 'downloading', progress: 0.45 } });
+        }
+        if (statusPollCount === 2) {
+          return route.fulfill({ json: { state: 'verifying', progress: 1.0 } });
+        }
+        return route.fulfill({ json: { state: 'complete', progress: 1.0 } });
       }
       return route.fulfill({ json: { status: 'ok' } });
     });
@@ -108,15 +278,129 @@ test.describe('OTA Update Sub-pill', () => {
 
     const checkBtn = page.locator('#btn-ota-check');
     const statusEl = page.locator('#ota-check-status');
+    const panel = page.locator('#ota-available-panel');
+    const installBtn = page.locator('#btn-ota-install');
 
-    // Click check for updates
+    // Step 1: Check for updates -> shows #ota-available-panel, does NOT start download
     await checkBtn.click();
-
-    // Polling detects idle → firmware is current → shows "Already up to date"
-    await expect(statusEl).toContainText('Already up to date');
-
-    // Progress bar should remain hidden (no download occurred)
+    await expect(statusEl).toContainText('Update available');
+    await expect(panel).toBeVisible();
+    await expect(panel).toContainText('v2.1.0');
+    await expect(panel.locator('a[href="https://example.com/releases/tag/v2.1.0"]')).toHaveText('v2.1.0');
+    await expect(panel).toContainText('beta');
+    await expect(panel).toContainText('2');
+    await expect(panel).toContainText('1.20 MB');
+    await expect(installBtn).toHaveText('Confirm Install');
     await expect(page.locator('#ota-progress-wrapper')).toBeHidden();
+    expect(installPayload).toBeNull();
+
+    // Step 2: Confirm Install -> POST /api/ota {action:'install'} -> polls downloading -> verifying -> complete
+    await installBtn.click();
+    await expect.poll(() => installPayload).toEqual({ action: 'install' });
+    await expect(panel).toBeHidden();
+    await expect(page.locator('#ota-progress-wrapper')).toBeVisible();
+    await expect(page.locator('#ota-progress-label')).toContainText('Downloading firmware...');
+    await expect(page.locator('#ota-progress-pct')).toHaveText('45%');
+
+    await expect(page.locator('#ota-progress-label')).toContainText('Verifying signature...', { timeout: 6000 });
+    await expect(statusEl).toContainText('Update complete! Device is rebooting.', { timeout: 8000 });
+    await expect(page.locator('#reboot-overlay')).toHaveClass(/reboot-overlay--visible/, { timeout: 8000 });
+  });
+
+  test('check for update — up-to-date hides available panel and progress bar', async ({ page }) => {
+    await page.route('**/api/ota/check', route => {
+      return route.fulfill({
+        json: {
+          status: 'ok',
+          update_available: false,
+          version: '1.0.0-test',
+          available_version: '',
+          channel: 'stable',
+        },
+      });
+    });
+
+    await page.route('**/api/ota', route => {
+      const body = route.request().postDataJSON();
+      if (body && body.action === 'status') {
+        return route.fulfill({ json: { state: 'idle', lastError: '', update_available: false } });
+      }
+      return route.fulfill({ json: { status: 'ok' } });
+    });
+
+    await bootAndNavigateToOta(page);
+
+    await page.locator('#btn-ota-check').click();
+    await expect(page.locator('#ota-check-status')).toContainText('Already up to date');
+    await expect(page.locator('#ota-available-panel')).toBeHidden();
+    await expect(page.locator('#ota-progress-wrapper')).toBeHidden();
+  });
+
+  test('loadStatus pre-populated update_available renders available panel on load', async ({ page }) => {
+    await page.route('**/api/ota', route => {
+      const body = route.request().postDataJSON();
+      if (body && body.action === 'status') {
+        return route.fulfill({
+          json: {
+            state: 'idle',
+            version: '1.0.0-test',
+            channel: 'stable',
+            update_available: true,
+            available_version: 'v1.9.0',
+            available_channel: 'stable',
+            available_security_version: 3,
+            available_size: 524288,
+            available_release_notes_url: 'https://example.com/releases/tag/v1.9.0',
+          },
+        });
+      }
+      return route.fulfill({ json: { status: 'ok' } });
+    });
+
+    await bootAndNavigateToOta(page);
+
+    const panel = page.locator('#ota-available-panel');
+    await expect(panel).toBeVisible();
+    await expect(panel.locator('a[href="https://example.com/releases/tag/v1.9.0"]')).toHaveText('v1.9.0');
+    await expect(panel).toContainText('stable');
+    await expect(panel).toContainText('3');
+    await expect(panel).toContainText('512 KB');
+    await expect(page.locator('#btn-ota-install')).toHaveText('Confirm Install');
+  });
+
+  test('HTML-escapes available_version and available_channel in available panel', async ({ page }) => {
+    const xssVer = '<img id="xss-ver" src=x onerror="window.__xssAvail=1">';
+    const xssCh = '<svg onload="window.__xssAvail=2">beta';
+    await page.route('**/api/ota/check', route => {
+      return route.fulfill({
+        json: {
+          status: 'ok',
+          update_available: true,
+          available_version: xssVer,
+          available_channel: xssCh,
+          security_version: 1,
+          size: 102400,
+        },
+      });
+    });
+
+    await page.route('**/api/ota', route => {
+      const body = route.request().postDataJSON();
+      if (body && body.action === 'status') {
+        return route.fulfill({ json: { state: 'idle', version: '1.0.0-test' } });
+      }
+      return route.fulfill({ json: { status: 'ok' } });
+    });
+
+    await bootAndNavigateToOta(page);
+    await page.locator('#btn-ota-check').click();
+
+    const panel = page.locator('#ota-available-panel');
+    await expect(panel).toBeVisible();
+    await expect(panel).toContainText(xssVer);
+    await expect(panel).toContainText(xssCh);
+    expect(await page.locator('#xss-ver').count()).toBe(0);
+    expect(await page.evaluate(() => (window as any).__xssAvail)).toBeUndefined();
   });
 
   test('manual upload — requires .bin + .sig, FormData POST to /api/ota/upload', async ({ page }) => {
@@ -198,10 +482,17 @@ test.describe('OTA Update Sub-pill', () => {
     expect(rollbackPostReceived).toBe(true);
   });
 
-  test('error state — update check fails, shows error message', async ({ page }) => {
-    // Make the OTA endpoint fail
+  test('error state — POST /api/ota/check fails, shows error and hides available panel', async ({ page }) => {
+    await page.route('**/api/ota/check', route => {
+      return route.fulfill({ status: 500, json: { status: 'error', error: 'Manifest fetch/verify failed for all URLs' } });
+    });
+
     await page.route('**/api/ota', route => {
-      return route.fulfill({ status: 500, body: 'Internal Server Error' });
+      const body = route.request().postDataJSON();
+      if (body && body.action === 'status') {
+        return route.fulfill({ json: { state: 'idle', version: '1.0.0-test' } });
+      }
+      return route.fulfill({ json: { status: 'ok' } });
     });
 
     await bootAndNavigateToOta(page);
@@ -209,7 +500,7 @@ test.describe('OTA Update Sub-pill', () => {
     const checkBtn = page.locator('#btn-ota-check');
     await checkBtn.click();
 
-    // Should show error
-    await expect(page.locator('#ota-check-status')).toContainText('Failed to check');
+    await expect(page.locator('#ota-check-status')).toContainText('Manifest fetch/verify failed for all URLs');
+    await expect(page.locator('#ota-available-panel')).toBeHidden();
   });
 });

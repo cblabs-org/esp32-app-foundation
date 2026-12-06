@@ -122,8 +122,8 @@ To manually query heap state at any point in your code:
 void logHeapStatus(const char* label) {
     size_t free_heap = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
     size_t largest_block = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL);
-    ESP_LOGI(TAG, "[%s] Free heap: %zu bytes, Largest block: %zu bytes",
-             label, free_heap, largest_block);
+    ESP_LOGI(TAG, "[%s] Free heap: %u bytes, Largest block: %u bytes",
+             label, static_cast<unsigned>(free_heap), static_cast<unsigned>(largest_block));
 }
 ```
 
@@ -239,7 +239,7 @@ The framework's `sdkconfig.defaults` includes mbedTLS tuning (introduced in PR-2
 | :--- | :--- | :--- |
 | `CONFIG_MBEDTLS_DYNAMIC_BUFFER=y` | TX/RX buffers allocated on-demand, freed when idle | ~16–20 KB per idle connection |
 | `CONFIG_MBEDTLS_SSL_KEEP_PEER_CERTIFICATE=n` | Discards peer cert after handshake verification | ~2–3 KB per connection |
-| `CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_DEFAULT_NONE=y` | Disables built-in Mozilla CA bundle (framework uses `setCACert()`) | Reduces flash footprint |
+| `CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_DEFAULT_NONE=y` | Disables built-in Mozilla CA bundle by default (`OTA_CA_BUNDLE` pins OTA manifest/sig roots; firmware & `DataManager` use `useDefaultCertBundle()`) | Reduces flash footprint |
 | `CONFIG_MBEDTLS_SSL_RENEGOTIATION=n` | Disables TLS renegotiation (security anti-pattern) | Code size reduction |
 | `CONFIG_MBEDTLS_CLIENT_SSL_SESSION_TICKETS=n` | Disables session tickets (marginal benefit for short-lived connections) | Code size reduction |
 
@@ -258,7 +258,7 @@ After a full CA-validated TLS handshake + GitHub API call, `heap_min_free` never
 
 #### Certificate Bundle Modes
 
-The framework defaults to `DEFAULT_NONE` because its own connections don't need the bundle (`GithubClient` pins its CA; OTA uses `setInsecure()` with payload verification). Downstream apps that need to connect to arbitrary HTTPS servers should re-enable the bundle:
+The framework keeps `CONFIG_MBEDTLS_CERTIFICATE_BUNDLE=y` with `DEFAULT_NONE` enabled by default so the full Mozilla CA set is not compiled into flash unless a board enables it. OTA manifest and signature fetches pin root CAs in `lib/OTACerts/OTACerts.h` via `setCACert(OTA_CA_BUNDLE)` (falling back to `useDefaultCertBundle()` on TLS certificate errors), while OTA firmware downloads and `DataManager` external HTTPS calls use `FrameworkSecureClient::useDefaultCertBundle()` (the ESP-IDF root CA bundle). Downstream apps that need the common or full Mozilla CA bundle active by default can override the mode in their board-specific `sdkconfig.defaults.*`:
 
 | Mode | CAs Included | Flash Cost |
 | :--- | :--- | :--- |
@@ -315,8 +315,9 @@ By offloading PNG compression to the `DeepStackExecutor` service, the HTTP serve
 > External PSRAM is inaccessible while the SPI flash cache is disabled during flash write operations. Any access to PSRAM during an OTA write causes a fatal CPU cache fault.
 
 1. **HTTP Task Stack Must Remain Internal DRAM**: Never place the `httpd` task stack in PSRAM (`task_caps` must remain `MALLOC_CAP_INTERNAL`), because direct-upload OTA (`Update.write`) and LittleFS config saves execute directly on the `httpd` task thread.
-2. **OTA Worker Task Uses Internal DRAM**: `OTAUpdateManager` creates its persistent background worker task with `MALLOC_CAP_INTERNAL` (`OTA_TASK_STACK_BYTES = 16384`).
-3. **Mutual-Exclusion Gate**: `DisplayServiceHelper` checks `OTAUpdateManager::getState() != Idle` and returns HTTP 503 if an OTA update is active. For direct-upload OTA this is a hard guarantee (same httpd task); for scheduled background OTA the gate prevents overlap with manifest/download phases, making concurrent PSRAM access extremely unlikely.
+2. **All Flash-Writing Task Stacks Must Remain Internal DRAM**: Alongside `httpd`, the `ota_worker` task (`OTA_TASK_STACK_BYTES = 16384`), `DataManager` worker task (`DEFAULT_WORKER_STACK_SIZE = 12288`), `Audit` worker task (`AuditModule`), and `loopTask` (`CONFIG_ESP_MAIN_TASK_STACK_SIZE`) MUST allocate their stacks in internal DRAM (`MALLOC_CAP_INTERNAL`).
+3. **NimBLE Must Remain Internal DRAM**: `hardware/_common/sdkconfig.ble.defaults` enforces `CONFIG_BT_NIMBLE_MEM_ALLOC_MODE_INTERNAL=y` so controller DMA and `s32c1i` atomics never touch PSRAM.
+4. **Mutual-Exclusion Gate**: `DisplayServiceHelper` checks `OTAUpdateManager::getState() != Idle` and returns HTTP 503 if an OTA update is active. For direct-upload OTA this is a hard guarantee (same httpd task); for scheduled background OTA the gate prevents overlap with manifest/download phases, making concurrent PSRAM access extremely unlikely.
 
 ---
 
@@ -388,9 +389,64 @@ xTaskCreateStatic(
 | PSRAM (Octal SPI, 80 MHz) | High throughput | Higher latency, bus contention |
 | PSRAM (Quad SPI, 40 MHz) | Moderate throughput | Significantly higher latency |
 
+### ESP32-S3 PSRAM TLS & lwIP Offload (#321)
+
+On ESP32-S3 boards with Octal PSRAM (`hardware/esp32s3nano/sdkconfig.defaults` and `hardware/crowpanel-128-rotary/sdkconfig.defaults`), the framework offloads large networking and TLS dynamic buffers to PSRAM to preserve internal DRAM headroom for OTA and BLE:
+
+| Setting | Effect | Safety Constraint |
+| :--- | :--- | :--- |
+| `CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP=y` | Allocates WiFi/lwIP TX/RX buffers in PSRAM first (internal DRAM fallback) | Safe — WiFi/lwIP drivers handle cache boundaries |
+| `CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=y` | Routes mbedTLS session and handshake dynamic buffers to PSRAM | Safe — TLS buffers are not touched inside SPI flash critical sections |
+| `CONFIG_BT_NIMBLE_MEM_ALLOC_MODE_INTERNAL=y` | Keeps all NimBLE host/controller allocations in internal DRAM (`sdkconfig.ble.defaults`) | Required — BLE controller DMA and Xtensa `s32c1i` atomics cannot use PSRAM |
+
+> [!CAUTION]
+> **Keep Flash-Writing Task Stacks in Internal DRAM:** Enabling `CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP=y` and `CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=y` must never be combined with moving `httpd`, `ota_worker`, `DataManager`, `Audit`, or `loopTask` stacks into PSRAM. Any task that performs `LittleFS` or `esp_ota_write` calls while its stack resides in PSRAM will trigger a fatal SPI XIP-cache fault.
+
+`Application::_reportHeap()` logs both internal DRAM (`dram_free`, `dram_max_block` via `MALLOC_CAP_INTERNAL`) and PSRAM (`psram_free` via `MALLOC_CAP_SPIRAM`) alongside total `free` and `min-free` (`MALLOC_CAP_8BIT`) so you can verify DRAM headroom after boot.
+
 ---
 
-## 6. Flash Size Budgeting
+## 7. MCP Schema & Streaming Memory Optimization (#320)
+
+Every registered MCP tool previously retained its own heap-allocated `JsonDocument` for its `inputSchema` and copied all schemas into a single large response document during `tools/list`. On DRAM-constrained boards, this consumed several kilobytes of fragmented heap per boot.
+
+### PROGMEM Pre-Serialized Schemas
+
+`MCPToolRegistry` provides a zero-heap overload that stores a `const char*` pointer to a flash-resident JSON Schema literal in `MCPToolEntry::rawSchemaJson`:
+
+```cpp
+class ExampleMcpModule : public IMCPContributor {
+public:
+    void registerMCPTools(MCPToolRegistry& registry) override {
+        static constexpr char kSetModeSchema[] =
+            R"json({"type":"object","properties":{"mode":{"type":"string"}},"required":["mode"]})json";
+
+        registry.addTool(
+            "example_set_mode",
+            "Set operating mode",
+            kSetModeSchema,
+            [](void* ctx, JsonObject& params, JsonObject& result) {
+                (void)ctx;
+                result["mode"] = params["mode"] | "auto";
+            },
+            this,
+            true
+        );
+    }
+};
+```
+
+- **Zero heap per tool:** `MCPToolEntry::rawSchemaJson` points directly into `.rodata` (flash). Calling the 5-argument `addTool(name, description, handler, context, mutatesState)` uses the shared empty object schema (`MCPToolEntry::kDefaultEmptySchemaJson`).
+- **Backwards compatibility:** Downstream modules that still pass a `const JsonDocument&` hit the legacy overload, which serializes the schema once into `MCPToolEntry::legacySchemaJson` instead of keeping a live `JsonDocument` pool. `MCPToolEntry::getSchemaJson()` resolves `rawSchemaJson`, then `legacySchemaJson`, then the empty-object fallback.
+
+### Streaming `tools/list` & Serial Overflow Protection
+
+- **Streaming `tools/list`:** `MCPServer::_handleToolsList()` writes the JSON-RPC envelope directly to `Print& out` and iterates tool-by-tool using a single short-lived `JsonDocument` per entry with `toolDoc["inputSchema"] = ArduinoJson::serialized(tool.getSchemaJson())`. Peak heap during `tools/list` is bounded by one tool entry rather than the entire registry.
+- **Serial input overflow (`-32600`):** `MCPServer::tick()` enforces a `kMaxInputLen` (`8192`-byte) line limit on `Serial`. When an incoming line exceeds `8192` bytes, the oversized buffer is discarded and, upon receiving `\n`, `MCPServer` emits a JSON-RPC `Invalid Request: input buffer overflow` error response (code `-32600`, `id: null`) instead of silently dropping the request, then resets cleanly for subsequent lines.
+
+---
+
+## 8. Flash Size Budgeting
 
 Effective flash management determines how large your firmware can grow and whether OTA (Over-The-Air) updates are possible. OTA requires **two app partitions of equal size** — so a 2 MB firmware needs at least 4 MB of flash just for code.
 
@@ -441,7 +497,7 @@ Disable unused features in `sdkconfig` to reduce binary size:
 
 ---
 
-## 7. Profiling Techniques
+## 9. Profiling Techniques
 
 You cannot optimise what you cannot measure. The ESP32 provides several built-in profiling mechanisms.
 
@@ -487,7 +543,7 @@ ESP_LOGI(TAG, "Task stack high water mark: %u words (%u bytes)",
  
  int64_t elapsed = esp_timer_get_time() - start;
  if (elapsed > 10000) {  // 10ms = 10000µs
-     ESP_LOGW(TAG, "tick() exceeded 10ms budget: %lld µs", elapsed);
+     ESP_LOGW(TAG, "tick() exceeded 10ms budget: %u µs", static_cast<unsigned>(elapsed));
  }
  ```
 

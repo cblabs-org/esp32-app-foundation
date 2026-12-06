@@ -28,14 +28,21 @@
  * Exported Classes:
  * - OTAState: Lifecycle state enum for the OTA pipeline
  * - OTAProgressEvent: EventBus payload struct for OTA progress events
+ * - AvailableUpdateInfo: Cached metadata from non-flashing checkForUpdate()
  * - OTAUpdateManager: Full OTA orchestrator service class
  *
  *   Orchestrator API:
  *   - begin():                Initialize with Application dependencies
- *   - checkForUpdate():       Check for a newer firmware version via manifest
+ *   - checkForUpdate():       Check for a newer firmware version via manifest (non-flashing)
+ *   - getAvailableUpdateInfo(): Retrieve cached available update metadata
+ *   - hasUpdateAvailable():   Query whether checkForUpdate() found an installable update
  *   - performUpdate():        Launch the full download→verify→flash pipeline in a FreeRTOS task
  *   - getState():             Query the current OTA state machine state
  *   - getLastOtaError():      Retrieve the last OTA error string
+ *   - setDeferralCheck():     Register a runtime veto callback for automatic updates
+ *   - setDefaultAutoCheck():  Set consumer default for autoCheck
+ *   - setDefaultCheckOnBoot(): Set consumer default for checkOnBoot
+ *   - applyDefaults():        Apply factory/consumer defaults without persisting
  *
  *   Legacy Direct-Upload API:
  *   - beginUpdate():          Initiate direct OTA update with size and MD5
@@ -67,6 +74,8 @@
 #include <Arduino.h>
 #include <Stream.h>
 #include <freertos/task.h>
+#include <atomic>
+#include <mutex>
 
 
 #include "interfaces/IWebContributor.hpp"
@@ -122,6 +131,23 @@ struct OTAProgressEvent {
     bool success;         // True if OTA succeeded (only valid when complete)
 };
 
+struct OTAPreparingEvent {
+    bool preparing;       // True when confirmed OTA download/upload prepares; false on abort/failure
+};
+
+// ---------------------------------------------------------------------------
+// Available Update Metadata (populated by non-flashing checkForUpdate())
+// ---------------------------------------------------------------------------
+
+struct AvailableUpdateInfo {
+    bool     updateAvailable      = false;
+    char     version[32]          = "";
+    char     channel[16]          = "";
+    uint32_t securityVersion      = 0;
+    uint32_t size                 = 0;
+    char     releaseNotesUrl[256] = "";
+};
+
 // ---------------------------------------------------------------------------
 // OTA Task Sizing Constants
 // ---------------------------------------------------------------------------
@@ -150,7 +176,7 @@ static constexpr uint32_t OTA_TASK_DRAM_HEADROOM_BYTES = 8192; ///< Ota Task Dra
  * Also retains the legacy direct-upload path for web-based OTA.
  *
  * IConfigurable fields (namespace: "ota", schema version: 5):
- *   - channel            (char[16]):  OTA release channel ("stable", "beta", "dev")
+ *   - channel            (char[16]):  OTA release channel ("stable", "beta", "rc", "dev")
  *   - autoCheck          (bool):      Whether to auto-check for updates on boot
  *   - lastCheckedChannel (char[16]):  Last channel used for an update check
  *   - updatesEnabled     (bool):      Master kill-switch for applying firmware updates
@@ -191,17 +217,28 @@ public:
     void tick(uint32_t currentMillis) override;
 
     /**
-     * @brief Check for a newer firmware version. Non-blocking.
+     * @brief Check for a newer firmware version via manifest without downloading or flashing.
      *
-     * Validates preconditions (initialized, Idle state, manifest URL) and
-     * transitions to Checking state. The full manifest-first check is
-     * performed by performUpdateTask(); this standalone method is retained
-     * for the MCP ota_check_now tool and returns false on both native and
-     * hardware until a lightweight manifest-only check is wired.
+     * Fetches and verifies the signed manifest, resolves the configured channel,
+     * validates anti-rollback securityVersion, compares SemVer (and channel changes),
+     * verifies a board asset exists, and caches the result in _availableUpdate.
      *
      * @return true if a new version is available, false otherwise.
      */
     bool checkForUpdate();
+
+    /**
+     * @brief Copy the cached available update metadata under _stateMutex.
+     * @param out [out] Destination struct receiving the cached metadata.
+     * @return true if an update is currently marked available.
+     */
+    bool getAvailableUpdateInfo(AvailableUpdateInfo& out) const;
+
+    /**
+     * @brief Thread-safe query for whether checkForUpdate() found an available update.
+     * @return true if an update is currently available.
+     */
+    bool hasUpdateAvailable() const;
 
     /**
      * @brief Start the full OTA download + verify + flash pipeline.
@@ -256,8 +293,40 @@ public:
 
     /**
      * @brief Triggers a rollback to the previous firmware partition and reboots.
+     * @return true if a valid rollback partition was found and set as boot partition, false otherwise.
      */
-    void rollbackFirmware();
+    bool rollbackFirmware();
+
+    /**
+     * @brief Check whether a valid bootable inactive OTA partition exists for rollback.
+     * @return true if an inactive OTA partition has a valid esp_app_desc_t header.
+     */
+    bool canRollback() const;
+
+    /**
+     * @brief Read the stored anti-rollback security version from NVS ("ota_security"/"sec_ver").
+     * @return Stored security version (0 if unset).
+     */
+    uint32_t getStoredSecurityVersion() const;
+
+    /**
+     * @brief Check and update the NVS security version counter.
+     *
+     * Compares the compile-time SECURITY_VERSION against the stored NVS
+     * value. Updates NVS if the compiled version is higher; fails closed
+     * (returns false) if the compiled version is lower than stored.
+     *
+     * @return true if compiled SECURITY_VERSION >= stored, false on rollback violation.
+     */
+    bool checkSecurityVersion();
+
+    /**
+     * @brief Validate whether a channel string is in the supported allowlist
+     *        ({"stable", "beta", "rc", "dev"}).
+     * @param ch Candidate channel string.
+     * @return true if ch is a valid channel name.
+     */
+    static bool isValidChannel(const char* ch);
 
     using PreRebootHook = void (*)(void* ctx);
 
@@ -268,6 +337,36 @@ public:
      * @param ctx  User context passed to the hook.
      */
     void setPreRebootHook(PreRebootHook hook, void* ctx = nullptr);
+
+    using DeferralCheckFn = bool (*)(void* ctx);
+
+    /**
+     * @brief Register a consumer deferral veto callback for automatic updates.
+     *
+     * Consulted before automatic boot/daily checks (and right before download/flash
+     * on automatic tasks). Manual updates bypass this callback.
+     *
+     * @param cb  Function returning true when automatic OTA should be deferred.
+     * @param ctx Opaque user context passed to cb.
+     */
+    void setDeferralCheck(DeferralCheckFn cb, void* ctx = nullptr);
+
+    /**
+     * @brief Set the consumer default for autoCheck (used in applyDefaults/resetConfig/missing key).
+     * @param enabled Default value for autoCheck.
+     */
+    void setDefaultAutoCheck(bool enabled);
+
+    /**
+     * @brief Set the consumer default for checkOnBoot (used in applyDefaults/resetConfig/missing key).
+     * @param enabled Default value for checkOnBoot.
+     */
+    void setDefaultCheckOnBoot(bool enabled);
+
+    /**
+     * @brief Apply factory/consumer defaults to runtime OTA configuration state.
+     */
+    void applyDefaults();
 
     // -------------------------------------------------------------------------
     // IMCPContributor Interface
@@ -315,6 +414,36 @@ public:
      * @return "/api/ota"
      */
     const char* getApiPrefix() const override { return "/api/ota"; }
+
+    /**
+     * @brief Return the exact streaming upload path for body-size middleware exemption.
+     * @return "/api/ota/upload"
+     */
+    const char* getUploadPath() const override { return "/api/ota/upload"; }
+
+    /**
+     * @brief PsychicHttp multipart upload handler for POST /api/ota/upload.
+     *
+     * Invoked per-chunk by PsychicHttp. Accumulates firmware bytes through
+     * MbedTLSSignatureVerifier::update() and collects the signature field bytes
+     * into _uploadSigBuf. Streams firmware directly into flash via Update.
+     *
+     * @param request  Incoming HTTP request context.
+     * @param filename Multipart field name ("firmware" or "signature").
+     * @param index    Byte offset of this chunk within the field.
+     * @param data     Pointer to chunk data.
+     * @param len      Number of bytes in this chunk.
+     * @param final    True when this is the last chunk for this field.
+     */
+    esp_err_t handleSignedUpload(PsychicRequest* request,
+                            const String& filename,
+                            uint64_t index, uint8_t* data, size_t len, bool final);
+
+    /**
+     * @brief Verify signature and finalise OTA after all multipart fields received.
+     * @param response  The response object to send the result on.
+     */
+    esp_err_t finaliseSignedUpload(PsychicResponse* response);
 
     // -------------------------------------------------------------------------
     // IConfigurable Interface
@@ -376,20 +505,26 @@ private:
     // -------------------------------------------------------------------------
     // IConfigurable config state
     // -------------------------------------------------------------------------
-    char    _channel[16]            = "stable";
-    bool    _autoCheck              = true;
-    bool    _checkOnBoot            = true;  ///< Whether to run auto-check on boot
-    bool    _updatesEnabled         = true;  ///< Master kill-switch for applying firmware updates
-    char    _lastCheckedChannel[16] = "";
-    uint8_t _checkHour              = 3;   ///< Hour (0-23) at which daily auto-check fires
-    char    _learnedManifestUrl[256] = ""; ///< Learned manifest URL (persisted via IConfigurable)
-    char    _deviceAppName[33] = "esp32-app-foundation"; ///< Sanitised application name for OTA User-Agent identity
+    char                  _channel[16]            = "stable";
+    std::atomic<bool>     _autoCheck{true};
+    std::atomic<bool>     _checkOnBoot{true};     ///< Whether to run auto-check on boot
+    std::atomic<bool>     _updatesEnabled{true};  ///< Master kill-switch for applying firmware updates
+    char                  _lastCheckedChannel[16] = "";
+    std::atomic<uint8_t>  _checkHour{3};          ///< Hour (0-23) at which daily auto-check fires
+    char                  _learnedManifestUrl[256] = ""; ///< Learned manifest URL (persisted via IConfigurable)
+    char                  _deviceAppName[33] = "esp32-app-foundation"; ///< Sanitised application name for OTA User-Agent identity
 
-    // Scheduling state (not persisted — reset on each boot)
-    uint32_t _lastCheckDay   = 0;     ///< Unix day of last scheduled check (seconds/86400)
-    Periodic _lastCheckTimer;        ///< Timer for last check monitoring
-    bool     _hasBootChecked = false; ///< Set true once the boot auto-check has fired
-    bool     _silentCheck    = false; ///< True for auto-checks — suppresses transient error modals
+    // Scheduling & consumer-default state
+    uint32_t          _lastCheckDay      = 0;     ///< Unix day of last scheduled check (seconds/86400)
+    Periodic          _lastCheckTimer;            ///< Timer for last check monitoring
+    bool              _hasBootChecked    = false; ///< Set true once the boot auto-check has fired
+    std::atomic<bool> _silentCheck{false};        ///< True for auto-checks — suppresses transient error modals
+    std::atomic<bool> _checkNowRequested{false};  ///< Deferred non-blocking check request flag
+    std::atomic<bool> _automaticUpdate{false};    ///< True when current update was triggered by tick()
+    bool              _defaultAutoCheck   = true; ///< Consumer-configured default for autoCheck
+    bool              _defaultCheckOnBoot = true; ///< Consumer-configured default for checkOnBoot
+    bool              _hasAppliedConfig   = false;///< Set true once applyConfig() has run
+    bool              _deferralLogged     = false;///< Rate-limits deferral log messages per episode
 
     // -------------------------------------------------------------------------
     // Legacy state
@@ -399,10 +534,17 @@ private:
     // -------------------------------------------------------------------------
     // Signed web-upload state (per-request, reset at upload start)
     // -------------------------------------------------------------------------
-    uint8_t  _uploadSigBuf[512] = {};   ///< Buffer for the .sig bytes from multipart upload
-    size_t   _uploadSigLen   = 0;        ///< Number of valid bytes in _uploadSigBuf
-    size_t   _uploadBinSize  = 0;        ///< Total firmware bytes received so far
-    bool     _uploadAborted  = false;    ///< Set true when a security check fails mid-upload
+    uint8_t               _uploadSigBuf[512] = {};    ///< Buffer for the .sig bytes from multipart upload
+    size_t                _uploadSigLen   = 0;        ///< Number of valid bytes in _uploadSigBuf
+    size_t                _uploadBinSize  = 0;        ///< Total firmware bytes received so far
+    bool                  _uploadAborted  = false;    ///< Set true when a security check fails mid-upload
+    std::atomic<bool>     _uploadInProgress{false};   ///< True while a manual upload session is active
+    std::atomic<bool>     _uploadConflict{false};     ///< True when an upload is rejected due to concurrent OTA
+    bool                  _uploadUpdateStarted = false; ///< True after Update.begin() succeeds for current upload
+    uint16_t              _uploadHttpError = 500;     ///< HTTP status code to return on aborted upload
+    const char*           _uploadErrorMsg = nullptr;  ///< Human-readable error message for aborted upload
+    std::atomic<uint32_t> _uploadLastChunkMs{0};      ///< Timestamp (millis) of most recent upload chunk
+    size_t                _uploadLastReportedBytes = 0; ///< Last _uploadBinSize at which progress was published
     MbedTLSSignatureVerifier* _uploadVerifier = nullptr; ///< Heap-allocated per upload, freed after use
 
     // -------------------------------------------------------------------------
@@ -416,14 +558,34 @@ private:
     // -------------------------------------------------------------------------
     // Orchestrator state
     // -------------------------------------------------------------------------
-    OTAState          _state        = OTAState::Idle;      // Current state machine state
-    const char*       _lastOtaError = nullptr;             // Last error string from download engine
-    float             _lastProgress = 0.0f;                // Last progress fraction for API polling
-    OTAProgressEvent  _progressEvent{};                    // Persistent payload for async EventBus progress events
+    mutable std::recursive_mutex _stateMutex;
+    std::atomic<OTAState>        _state{OTAState::Idle};   // Current state machine state
+    std::atomic<const char*>     _lastOtaError{nullptr};   // Last error string from download engine (static literals)
+    std::atomic<float>           _lastProgress{0.0f};      // Last progress fraction for API polling
 
-    TaskHandle_t  _taskHandle   = nullptr;             // FreeRTOS task handle for download
-    PreRebootHook _preRebootHook    = nullptr;         // Hook to execute before reboot
-    void*         _preRebootHookCtx = nullptr;         // Context for pre-reboot hook
+    static constexpr size_t OTA_PROGRESS_RING_SIZE = 8;
+    static constexpr size_t OTA_TERMINAL_RING_SIZE = 2;
+    static constexpr size_t OTA_PREPARING_RING_SIZE = 4;
+    OTAProgressEvent _progressRing[OTA_PROGRESS_RING_SIZE]{};         // Fixed ring buffer for non-terminal progress events
+    size_t           _progressRingHead = 0;
+    OTAProgressEvent _terminalProgressRing[OTA_TERMINAL_RING_SIZE]{}; // Reserved ring buffer for terminal complete==true events
+    size_t           _terminalRingHead = 0;
+    OTAPreparingEvent _preparingRing[OTA_PREPARING_RING_SIZE]{};      // Ring buffer for ota.preparing events
+    size_t           _preparingRingHead = 0;
+    bool             _otaPreparingActive = false;                     // Guarded by _stateMutex
+    bool             _lastTerminalPublished = false;
+    bool             _lastTerminalSuccess   = false;
+    bool             _hasPublishedProgress  = false;
+    float            _lastPublishedProgress = 0.0f;
+    uint32_t         _lastProgressPublishMs = 0;
+    char             _lastPublishedStatus[64] = "";
+
+    TaskHandle_t        _taskHandle        = nullptr; // FreeRTOS task handle for download
+    PreRebootHook       _preRebootHook     = nullptr; // Hook to execute before reboot
+    void*               _preRebootHookCtx  = nullptr; // Context for pre-reboot hook
+    DeferralCheckFn     _deferralCheck     = nullptr; // Consumer deferral veto callback (GRAVE-05)
+    void*               _deferralCheckCtx  = nullptr; // Context for deferral veto callback
+    AvailableUpdateInfo _availableUpdate{};           // Cached metadata from checkForUpdate()
 
     // -------------------------------------------------------------------------
     // FreeRTOS task plumbing
@@ -459,19 +621,12 @@ private:
     void performUpdateTask();
 
     /**
-     * @brief Check and update the NVS security version counter.
-     *
-     * Compares the compile-time SECURITY_VERSION against the stored NVS
-     * value. Updates NVS if the compiled version is higher. Called from
-     * markAppValid() before blessing the partition.
-     */
-    void checkSecurityVersion();
-
-    /**
      * @brief Publish an OTA progress event to the EventBus.
      *
-     * Creates an OTAProgressEvent on the stack and publishes it on the
-     * "ota.progress" topic. Also logs the progress at DEBUG level.
+     * Updates _lastProgress unconditionally, throttles non-terminal updates
+     * (initial 0%, status change, >= 2% delta, or >= 250 ms elapsed), stores
+     * the payload in the non-terminal or reserved terminal ring buffer, and
+     * publishes on "ota.progress" after releasing _stateMutex.
      *
      * @param progress Download fraction (0.0 to 1.0).
      * @param status   Human-readable status message.
@@ -479,6 +634,16 @@ private:
      * @param success  True if OTA succeeded.
      */
     void publishProgress(float progress, const char* status, bool complete, bool success);
+
+    /**
+     * @brief Publish an OTA preparing/abort event on ApplicationEvents::OTA_PREPARING.
+     *
+     * Idempotent: guarded by _stateMutex against _otaPreparingActive so duplicate
+     * calls with the same state do not re-publish. Publishes outside _stateMutex.
+     *
+     * @param preparing true when confirmed OTA download/upload starts; false on abort/failure.
+     */
+    void publishPreparing_(bool preparing);
 
     /**
      * @brief Fetch manifest.json + manifest.json.sig, verify signature, and parse.
@@ -498,29 +663,9 @@ private:
     bool fetchAndVerifyManifest_(OTAManifest& manifest);
 
     /**
-     * @brief PsychicHttp multipart upload handler for POST /api/ota/upload.
-     *
-     * Invoked per-chunk by ESPAsyncWebServer. Accumulates firmware bytes
-     * through MbedTLSSignatureVerifier::update() and collects the signature
-     * field bytes into uploadSigBuf_. On the final chunk, calls verify()
-     * before writing to flash with the Update library.
-     *
-     * @param request  Incoming HTTP request context.
-     * @param filename Multipart field name ("firmware" or "signature").
-     * @param index    Byte offset of this chunk within the field.
-     * @param data     Pointer to chunk data.
-     * @param len      Number of bytes in this chunk.
-     * @param final    True when this is the last chunk for this field.
+     * @brief Shared REST handler for POST /api/ota/check and POST /api/ota { "action": "check" }.
      */
-    esp_err_t handleSignedUpload(PsychicRequest* request,
-                            const String& filename,
-                            uint64_t index, uint8_t* data, size_t len, bool final);
-
-    /**
-     * @brief Verify signature and finalise OTA after all multipart fields received.
-     * @param response  The response object to send the result on.
-     */
-    esp_err_t finaliseSignedUpload(PsychicResponse* response);
+    esp_err_t handleCheckRequest_(PsychicResponse* response);
 };
 
 #endif // WITH_OTA
