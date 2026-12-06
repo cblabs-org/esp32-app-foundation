@@ -27,3 +27,6 @@
 
 ### [docseed-97e7e6b6] 11.2 Stage 2: Local Release: `python scripts/deploy_release.py --tag v1.0.0`
 `recipe · kind: procedural · anchors: scripts/deploy_release.py · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
+
+### [docseed-ebe281b4] Cut, build, sign, and publish **Version B** interactively with [`scripts/deploy_release.py`](../../scripts/deploy_release.py): (`python3 scripts/deploy_release.py \`)
+`recipe · kind: procedural · anchors: scripts/deploy_release.py · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`

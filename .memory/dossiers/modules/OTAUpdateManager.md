@@ -197,6 +197,9 @@
 ### [docseed-cacc16ac] `preparing = false` is published if the OTA cycle aborts or fails before reboot so subsystems can resume normal operation.
 `invariant · kind: semantic · anchors: modules/OTAUpdateManager/OTAUpdateManager.hpp · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
 
+### [docseed-cfd48b4f] Pass `--passphrase-env OTA_SIGN_PASS` to `deploy_release.py` so OpenSSL receives `-passin env:OTA_SIGN_PASS` without leaving secrets on disk or CLI arguments. Either run via `key-manager` (`ota-signing-passphrase` → `OTA_SIGN_PASS`) or export `OTA_SIGN_PASS` once in a local shell session.
+`invariant · kind: semantic · anchors: include/publicKey.hpp, scripts/generate_keys.sh, scripts/deploy_release.py, modules/OTAUpdateManager/OTAUpdateManager.cpp · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`
+
 ### [docseed-d1a238ac] [Architecture Overview](architecture-overview.md) — 3-tier model and lifecycle
 `invariant · kind: semantic · anchors: modules/Application/Application.hpp, modules/OTAUpdateManager/OTAUpdateManager.hpp, modules/ConfigManager/ConfigManager.hpp, modules/WifiManager/WifiManager.hpp · source_doc: docs/developer/coding-patterns.md · evidence: doc:docs/developer/coding-patterns.md`
 
@@ -220,6 +223,9 @@
 
 ### [docseed-e277e5bf] `handleSignedUpload()` in [`modules/OTAUpdateManager/OTAUpdateManager.cpp`](../../modules/OTAUpdateManager/OTAUpdateManager.cpp) identifies multipart fields by `.bin` and `.sig` extension from `Content-Disposition`; either field order works.
 `invariant · kind: semantic · anchors: modules/OTAUpdateManager/OTAUpdateManager.cpp · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`
+
+### [docseed-e8ae8288] **Passphrase Caching (`--passphrase-env` / `key-manager`):**
+`invariant · kind: semantic · anchors: include/publicKey.hpp, scripts/generate_keys.sh, scripts/deploy_release.py, modules/OTAUpdateManager/OTAUpdateManager.cpp · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`
 
 ### [docseed-ebf02cc9] [Performance Guide](performance-guide.md) — RAM budgeting and profiling
 `invariant · kind: semantic · anchors: modules/Application/Application.hpp, modules/OTAUpdateManager/OTAUpdateManager.hpp, modules/ConfigManager/ConfigManager.hpp, modules/WifiManager/WifiManager.hpp · source_doc: docs/developer/coding-patterns.md · evidence: doc:docs/developer/coding-patterns.md`

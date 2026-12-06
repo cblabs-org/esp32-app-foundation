@@ -1,0 +1,2001 @@
+{
+  "version": 1,
+  "ops": [
+    {
+      "type": "amend",
+      "entry_id": "docseed-28b7a2d9",
+      "dossier_scope": "modules/OTAUpdateManager",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/publicKey.hpp",
+          "scripts/generate_keys.sh",
+          "scripts/deploy_release.py",
+          "modules/OTAUpdateManager/OTAUpdateManager.cpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "**`BOARD_ID` Parity \u0026 Length Enforced (`esp32s3nano_ble_ota`):**"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-50c1059c",
+      "dossier_scope": "lib/OTAManifest",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "platformio.ini",
+          "lib/OTAManifest/OTAManifest.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "`[env:esp32s3nano_ble_ota]` in [`platformio.ini`](../../platformio.ini) compiles with `-DBOARD_ID=\"esp32s3nano_ble_ota\"` (19 chars, within `OTAManifest`'s `kMaxBoardIdLen = 24` / 23-char payload limit), matching `--boards esp32s3nano_ble_ota` in `deploy_release.py`."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-4de1d8a4",
+      "dossier_scope": "modules/OTAUpdateManager",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/publicKey.hpp",
+          "scripts/generate_keys.sh",
+          "scripts/deploy_release.py",
+          "modules/OTAUpdateManager/OTAUpdateManager.cpp"
+        ],
+        "entry_type": "recipe",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "`deploy_release.py` mechanically runs `validate_board_ids()` in pre-flight to abort if any target board exceeds 23 characters or if its PlatformIO `-DBOARD_ID` differs from the manifest `\"board\"` key."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-9385451c",
+      "dossier_scope": "modules/OTAUpdateManager",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/publicKey.hpp",
+          "scripts/generate_keys.sh",
+          "scripts/deploy_release.py",
+          "modules/OTAUpdateManager/OTAUpdateManager.cpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "**No Self-Signed Local HTTPS for Pull-OTA:**"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-5f3ecb49",
+      "dossier_scope": "modules/OTAUpdateManager",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/OTAUpdateManager/OTAUpdateManager.cpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "`downloadRawFile_()` in [`modules/OTAUpdateManager/OTAUpdateManager.cpp`](../../modules/OTAUpdateManager/OTAUpdateManager.cpp) strictly validates TLS against `OTA_CA_BUNDLE` → `esp_crt_bundle` (`useDefaultCertBundle()`), with **no `setInsecure()` fallback**."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-fff35923",
+      "dossier_scope": "modules/OTAUpdateManager",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/publicKey.hpp",
+          "scripts/generate_keys.sh",
+          "scripts/deploy_release.py",
+          "modules/OTAUpdateManager/OTAUpdateManager.cpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "Pull-OTA endpoints **must** present a publicly trusted certificate (GitHub Releases / `raw.githubusercontent.com`, or a Cloudflare Tunnel / Let's Encrypt reverse proxy)."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-de3da51b",
+      "dossier_scope": "modules/OTAUpdateManager",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/publicKey.hpp",
+          "scripts/generate_keys.sh",
+          "scripts/deploy_release.py",
+          "modules/OTAUpdateManager/OTAUpdateManager.cpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "**Clean Builds Between Versions (Gate 3):**"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-1aef5616",
+      "dossier_scope": "scripts",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "scripts/inject_version.py",
+          ".pio/ota_project_ver.cmake",
+          "include/BUILD_VERSION.h"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "Always run a clean rebuild between version tags (handled automatically by `deploy_release.py --build`) so [`scripts/inject_version.py`](../../scripts/inject_version.py) regenerates `.pio/ota_project_ver.cmake` and `esp_app_desc_t.version` matches `BUILD_VERSION`."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-fbdc1783",
+      "dossier_scope": "modules/OTAUpdateManager",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/publicKey.hpp",
+          "scripts/generate_keys.sh",
+          "scripts/deploy_release.py",
+          "modules/OTAUpdateManager/OTAUpdateManager.cpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "Ensure no stale local bench tags (such as unpushed test tags) linger on feature commits; real release tags (`v1.0.0-beta.X`) must sit on merged `main` commits."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-7d2843e0",
+      "dossier_scope": "modules/AuthManager",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/AuthManager/AuthManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "On a fresh unconfigured `AuthManager`, `/api/*` endpoints work directly. If a portal password is set, authenticate via `/api/auth/login` and pass `-H \"Authorization: Bearer $TOKEN\"` on every `curl` call below."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-e274ffad",
+      "dossier_scope": "modules/OTAUpdateManager",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/publicKey.hpp",
+          "scripts/generate_keys.sh",
+          "scripts/deploy_release.py",
+          "modules/OTAUpdateManager/OTAUpdateManager.cpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "**Monotonic `SECURITY_VERSION` in NVS:**"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-0ba9161c",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "platformio.ini"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "`-DSECURITY_VERSION=1` ([`platformio.ini`](../../platformio.ini)) is persisted monotonically in NVS. Do **not** flash a `SECURITY_VERSION=2` test build onto a dev bench unit unless you plan to erase NVS afterwards."
+      }
+    },
+    {
+      "type": "add",
+      "entry_id": "docseed-e8ae8288",
+      "dossier_scope": "modules/OTAUpdateManager",
+      "timestamp": "2026-12-06T13:37:27Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/publicKey.hpp",
+          "scripts/generate_keys.sh",
+          "scripts/deploy_release.py",
+          "modules/OTAUpdateManager/OTAUpdateManager.cpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "**Passphrase Caching (`--passphrase-env` / `key-manager`):**"
+      }
+    },
+    {
+      "type": "add",
+      "entry_id": "docseed-cfd48b4f",
+      "dossier_scope": "modules/OTAUpdateManager",
+      "timestamp": "2026-12-06T13:37:27Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/publicKey.hpp",
+          "scripts/generate_keys.sh",
+          "scripts/deploy_release.py",
+          "modules/OTAUpdateManager/OTAUpdateManager.cpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "Pass `--passphrase-env OTA_SIGN_PASS` to `deploy_release.py` so OpenSSL receives `-passin env:OTA_SIGN_PASS` without leaving secrets on disk or CLI arguments. Either run via `key-manager` (`ota-signing-passphrase` → `OTA_SIGN_PASS`) or export `OTA_SIGN_PASS` once in a local shell session."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-1aadf235",
+      "dossier_scope": "hardware/esp32s3nano",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "hardware/esp32s3nano/partitions.csv",
+          "sdkconfig.defaults"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "**USB-flash Version A** (built from the initial release tag) into `app0` and start a **continuous serial monitor** at `115200` baud (keep logging across every reboot for the entire session)."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-b423db3d",
+      "dossier_scope": "modules/BLEManager",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/types/AppState.hpp",
+          "modules/BLEManager/BLEManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "**Provision Wi-Fi STA** via the SoftAP captive portal so the device boots into `AppState::Running`, and record its LAN IP (`export DEVICE_IP=\u003cip\u003e`)."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-1858a2a6",
+      "dossier_scope": "hardware/esp32s3nano",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "hardware/esp32s3nano/partitions.csv",
+          "sdkconfig.defaults"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "`ota_running_partition == \"app0\"` and `firmware_version == \"\u003cVersion A\u003e\"`."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-32489ca0",
+      "dossier_scope": "hardware/esp32s3nano",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "hardware/esp32s3nano/partitions.csv",
+          "sdkconfig.defaults"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "`POST /api/ota {\"action\":\"status\"}` reports `state: \"idle\"`, `boardId: \"esp32s3nano_ble_ota\"`, `dram_free_bytes`, and `dram_max_alloc_bytes`."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-8e182b2f",
+      "dossier_scope": "hardware/esp32s3nano",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "hardware/esp32s3nano/partitions.csv",
+          "sdkconfig.defaults"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "`GET /api/ble/status` shows BLE `Active` and advertising (optionally confirm advertisement is visible in nRF Connect / LightBlue on a phone or Mac)."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-750a1584",
+      "dossier_scope": "hardware/esp32s3nano",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "hardware/esp32s3nano/partitions.csv",
+          "sdkconfig.defaults"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "**Verify Rollback Guard on Fresh `app0`:**"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-8b60e67e",
+      "dossier_scope": "hardware/esp32s3nano",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "hardware/esp32s3nano/partitions.csv",
+          "sdkconfig.defaults"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "**Pass Criteria:** Returns **HTTP `409`** (no valid inactive `app1` partition yet)."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-e277e5bf",
+      "dossier_scope": "modules/OTAUpdateManager",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/OTAUpdateManager/OTAUpdateManager.cpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "`handleSignedUpload()` in [`modules/OTAUpdateManager/OTAUpdateManager.cpp`](../../modules/OTAUpdateManager/OTAUpdateManager.cpp) identifies multipart fields by `.bin` and `.sig` extension from `Content-Disposition`; either field order works."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-52539f62",
+      "dossier_scope": "modules/WebServer",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/WebServer/WebServer.cpp",
+          "lib/ConfigManifest/ConfigManifest.hpp",
+          "include/BUILD_VERSION.h"
+        ],
+        "entry_type": "recipe",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "1A — Negative: Missing Signature: `curl -i -F \"firmware=@firmware-B.bin\" http://$DEVICE_IP/api/ota/upload`"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-525e9fe0",
+      "dossier_scope": "modules/WebServer",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/WebServer/WebServer.cpp",
+          "lib/ConfigManifest/ConfigManifest.hpp",
+          "include/BUILD_VERSION.h"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "Returns **HTTP `400`** (NOT `413`), body contains `\"Signature file required\"`."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-f3b1ad21",
+      "dossier_scope": "modules/WebServer",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/WebServer/WebServer.cpp",
+          "lib/ConfigManifest/ConfigManifest.hpp",
+          "include/BUILD_VERSION.h"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "Serial shows `Update.abort()` and `OTA preparing=0`."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-cd3156bb",
+      "dossier_scope": "modules/WebServer",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/WebServer/WebServer.cpp",
+          "lib/ConfigManifest/ConfigManifest.hpp",
+          "include/BUILD_VERSION.h"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "`GET /api/ble/status` confirms BLE returned to `Active` / advertising."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-b53becac",
+      "dossier_scope": "modules/WebServer",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/WebServer/WebServer.cpp",
+          "lib/ConfigManifest/ConfigManifest.hpp",
+          "include/BUILD_VERSION.h"
+        ],
+        "entry_type": "recipe",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "1B — Negative: Corrupted Signature: `curl -i -F \"firmware=@firmware-B.bin\" -F \"signature=@bad.sig\" http://$DEVICE_IP/api/ota/upload`"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-e8ab2436",
+      "dossier_scope": "modules/WebServer",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/WebServer/WebServer.cpp",
+          "lib/ConfigManifest/ConfigManifest.hpp",
+          "include/BUILD_VERSION.h"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "Streams the entire firmware binary without HTTP `413`, then returns **HTTP `403`** (`\"Signature verification failed — firmware rejected\"`)."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-885e0ee8",
+      "dossier_scope": "modules/WebServer",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/WebServer/WebServer.cpp",
+          "lib/ConfigManifest/ConfigManifest.hpp",
+          "include/BUILD_VERSION.h"
+        ],
+        "entry_type": "failure-signature",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "`POST /api/ota {\"action\":\"status\"}` reports `state: \"error\"` and `lastError`."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-e6a3beee",
+      "dossier_scope": "modules/WebServer",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/WebServer/WebServer.cpp",
+          "lib/ConfigManifest/ConfigManifest.hpp",
+          "include/BUILD_VERSION.h"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "BLE resumes cleanly; device remains on `app0` (`Version A`)."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-8e7e9d9a",
+      "dossier_scope": "modules/WebServer",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/WebServer/WebServer.cpp",
+          "lib/ConfigManifest/ConfigManifest.hpp",
+          "include/BUILD_VERSION.h"
+        ],
+        "entry_type": "recipe",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "1C — Positive: Immediate Valid Retry (`app0` → `app1`): `curl -i -F \"firmware=@firmware-B.bin\" -F \"signature=@firmware-B.bin.sig\" http://$DEVICE_IP/api/ota/upload`"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-5acb3de8",
+      "dossier_scope": "modules/WebServer",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/WebServer/WebServer.cpp",
+          "lib/ConfigManifest/ConfigManifest.hpp",
+          "include/BUILD_VERSION.h"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "Returns **HTTP `200`** (`\"Firmware verified and flashed — rebooting\"`)."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-911a321a",
+      "dossier_scope": "modules/DataManager",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/DataManager/DataManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "`OTA preparing=1` → BLE enters `Paused`, `DataManager` pauses."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-c4e36311",
+      "dossier_scope": "modules/WebServer",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/WebServer/WebServer.cpp",
+          "lib/ConfigManifest/ConfigManifest.hpp",
+          "include/BUILD_VERSION.h"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "Periodic `Upload: \u003cN\u003e KB written to flash` + throttled `ota.progress` events with zero EventBus drops or heap exhaustion."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-9927e8d2",
+      "dossier_scope": "lib/ConfigManifest",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "lib/ConfigManifest/ConfigManifest.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "`Upload: RSA-2048 verification PASSED` → `ConfigManifest::snapshotActiveToPrevious()` → `Update.end(true)` → `AUDIT_SYNC` → reboot after ~500 ms."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-d4c5a19a",
+      "dossier_scope": "modules/WebServer",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/WebServer/WebServer.cpp",
+          "lib/ConfigManifest/ConfigManifest.hpp",
+          "include/BUILD_VERSION.h"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "`GET /api/system` reports **`ota_running_partition == \"app1\"`** and **`firmware_version == \"\u003cVersion B\u003e\"`**."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-78c8780f",
+      "dossier_scope": "modules/WebServer",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/WebServer/WebServer.cpp",
+          "lib/ConfigManifest/ConfigManifest.hpp",
+          "include/BUILD_VERSION.h"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "Serial confirms `markAppValid()` succeeded (app blessed)."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-7a593802",
+      "dossier_scope": "modules/WebServer",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/WebServer/WebServer.cpp",
+          "lib/ConfigManifest/ConfigManifest.hpp",
+          "include/BUILD_VERSION.h"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "`GET /api/ble/status` reports `Active` / advertising; Wi-Fi STA and saved config remain intact."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-8fbbd8ed",
+      "dossier_scope": "modules/WebServer",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/WebServer/WebServer.cpp",
+          "lib/ConfigManifest/ConfigManifest.hpp",
+          "include/BUILD_VERSION.h"
+        ],
+        "entry_type": "recipe",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "1D — Concurrency Guard (`HTTP 409`): `curl -i -X POST http://$DEVICE_IP/api/ota -H 'Content-Type: application/json' -d '{\"action\":\"install\"}'`"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-b9b89f4d",
+      "dossier_scope": "modules/WebServer",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/WebServer/WebServer.cpp",
+          "lib/ConfigManifest/ConfigManifest.hpp",
+          "include/BUILD_VERSION.h"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "**Pass Criteria:** Second request returns **HTTP `409`** (`\"OTA update already in progress\"`); the primary transfer completes uninterrupted."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-3e8b64cc",
+      "dossier_scope": "modules/OTAUpdateManager",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/publicKey.hpp",
+          "scripts/generate_keys.sh",
+          "scripts/deploy_release.py",
+          "modules/OTAUpdateManager/OTAUpdateManager.cpp"
+        ],
+        "entry_type": "recipe",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "2A — Confirmation Gate Enforcement: `curl -i -X POST http://$DEVICE_IP/api/ota -H 'Content-Type: application/json' -d '{\"action\":\"rollback\"}'`"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-2c8a5962",
+      "dossier_scope": "modules/OTAUpdateManager",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/publicKey.hpp",
+          "scripts/generate_keys.sh",
+          "scripts/deploy_release.py",
+          "modules/OTAUpdateManager/OTAUpdateManager.cpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "**Pass Criteria:** Both return **HTTP `403`**; device stays on `app1` (`Version B`)."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-098520d8",
+      "dossier_scope": "modules/OTAUpdateManager",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/publicKey.hpp",
+          "scripts/generate_keys.sh",
+          "scripts/deploy_release.py",
+          "modules/OTAUpdateManager/OTAUpdateManager.cpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "Returns **HTTP `200`**, serial logs `_preRebootHook`, `AUDIT_SYNC`, 500 ms flush, and restart."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-0c01df2c",
+      "dossier_scope": "modules/OTAUpdateManager",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/publicKey.hpp",
+          "scripts/generate_keys.sh",
+          "scripts/deploy_release.py",
+          "modules/OTAUpdateManager/OTAUpdateManager.cpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "After reconnect, `GET /api/system` reports **`ota_running_partition == \"app0\"`** and **`firmware_version == \"\u003cVersion A\u003e\"`**."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-12e8e874",
+      "dossier_scope": "modules/OTAUpdateManager",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/publicKey.hpp",
+          "scripts/generate_keys.sh",
+          "scripts/deploy_release.py",
+          "modules/OTAUpdateManager/OTAUpdateManager.cpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "Wi-Fi STA, BLE advertising, and persisted config are intact."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-2ef0983d",
+      "dossier_scope": "modules/OTAUpdateManager",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/publicKey.hpp",
+          "scripts/generate_keys.sh",
+          "scripts/deploy_release.py",
+          "modules/OTAUpdateManager/OTAUpdateManager.cpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "Build and sign a throwaway test firmware that calls `esp_restart()` in `setup()` before `markAppValid()` runs."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-11ad984c",
+      "dossier_scope": "modules/OTAUpdateManager",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/publicKey.hpp",
+          "scripts/generate_keys.sh",
+          "scripts/deploy_release.py",
+          "modules/OTAUpdateManager/OTAUpdateManager.cpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "Upload it via `POST /api/ota/upload` into `app1`."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-2585741e",
+      "dossier_scope": "modules/OTAUpdateManager",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/publicKey.hpp",
+          "scripts/generate_keys.sh",
+          "scripts/deploy_release.py",
+          "modules/OTAUpdateManager/OTAUpdateManager.cpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "**Pass Criteria:** Device boots `app1`, resets before blessing, bootloader marks `app1` aborted (`ESP_OTA_IMG_ABORTED`), and automatically reverts to **`app0`** (`Version A`) without bricking."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-a40ef46d",
+      "dossier_scope": "modules/OTAUpdateManager",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/publicKey.hpp",
+          "scripts/generate_keys.sh",
+          "scripts/deploy_release.py",
+          "modules/OTAUpdateManager/OTAUpdateManager.cpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "Device is running `Version A` on `app0`, channel `\"beta\"`, `ble.otaMode == \"pause\"`."
+      }
+    },
+    {
+      "type": "add",
+      "entry_id": "docseed-f843b611",
+      "dossier_scope": "scripts",
+      "timestamp": "2026-12-06T13:37:27Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "scripts/deploy_release.py"
+        ],
+        "entry_type": "recipe",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "Cut, build, sign, and publish **Version B** interactively with [`scripts/deploy_release.py`](../../scripts/deploy_release.py) (or pass `--passphrase-env OTA_SIGN_PASS` when running via `key-manager` / session-cached env): (`python3 scripts/deploy_release.py \\`)"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-de6f56d2",
+      "dossier_scope": "modules/OTAUpdateManager",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/publicKey.hpp",
+          "scripts/generate_keys.sh",
+          "scripts/deploy_release.py",
+          "modules/OTAUpdateManager/OTAUpdateManager.cpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "Inspect the published `manifest.json` and confirm `channels.beta.version`, `securityVersion: 1`, asset `\"board\": \"esp32s3nano_ble_ota\"`, `size`, `sha256`, and HTTPS URLs are populated, with `manifest.json.sig` beside it."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-d097dbaa",
+      "dossier_scope": "modules/OTAUpdateManager",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/publicKey.hpp",
+          "scripts/generate_keys.sh",
+          "scripts/deploy_release.py",
+          "modules/OTAUpdateManager/OTAUpdateManager.cpp"
+        ],
+        "entry_type": "recipe",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "3A — Step 1: Non-Flashing Update Check: `curl -i -X POST http://$DEVICE_IP/api/ota/check`"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-06f6beb3",
+      "dossier_scope": "modules/OTAUpdateManager",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/publicKey.hpp",
+          "scripts/generate_keys.sh",
+          "scripts/deploy_release.py",
+          "modules/OTAUpdateManager/OTAUpdateManager.cpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "`manifest.json` + `manifest.json.sig` fetched over HTTPS and RSA-verified."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-23269f88",
+      "dossier_scope": "modules/OTAUpdateManager",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/publicKey.hpp",
+          "scripts/generate_keys.sh",
+          "scripts/deploy_release.py",
+          "modules/OTAUpdateManager/OTAUpdateManager.cpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "Status returns `state: \"idle\"`, `updateAvailable: true`, `availableVersion: \"\u003cVersion B\u003e\"`, `availableChannel: \"beta\"`, `availableSize \u003e 0`."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-3270b53c",
+      "dossier_scope": "modules/OTAUpdateManager",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/publicKey.hpp",
+          "scripts/generate_keys.sh",
+          "scripts/deploy_release.py",
+          "modules/OTAUpdateManager/OTAUpdateManager.cpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "**Device does NOT start downloading or flashing.**"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-06347f69",
+      "dossier_scope": "modules/OTAUpdateManager",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/publicKey.hpp",
+          "scripts/generate_keys.sh",
+          "scripts/deploy_release.py",
+          "modules/OTAUpdateManager/OTAUpdateManager.cpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "Portal renders the available version cleanly without UI or escaping defects."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-3c2e473e",
+      "dossier_scope": "modules/OTAUpdateManager",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/publicKey.hpp",
+          "scripts/generate_keys.sh",
+          "scripts/deploy_release.py",
+          "modules/OTAUpdateManager/OTAUpdateManager.cpp"
+        ],
+        "entry_type": "recipe",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "3B — Step 2: Explicit Install Over Live HTTPS (`app0` → `app1`): `curl -i -X POST http://$DEVICE_IP/api/ota -H 'Content-Type: application/json' -d '{\"action\":\"install\"}'`"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-818d9f36",
+      "dossier_scope": "modules/DataManager",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/DataManager/DataManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "`OTA preparing=1` → BLE pauses (`State::Paused`), `DataManager` pauses and releases buffers."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-b6e10423",
+      "dossier_scope": "lib/ConfigManifest",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "lib/ConfigManifest/ConfigManifest.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "Manifest fetched, signature verified, board asset matched, `ConfigManifest` snapshot saved."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-7b351717",
+      "dossier_scope": "modules/OTAUpdateManager",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/publicKey.hpp",
+          "scripts/generate_keys.sh",
+          "scripts/deploy_release.py",
+          "modules/OTAUpdateManager/OTAUpdateManager.cpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "TLS handshake succeeds via `OTA_CA_BUNDLE` or `esp_crt_bundle` (PSRAM handles mbedTLS/LWIP allocations — `dram_min` stays comfortably positive, zero OOM or TWDT resets during the stream)."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-17405001",
+      "dossier_scope": "modules/OTAUpdateManager",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/publicKey.hpp",
+          "scripts/generate_keys.sh",
+          "scripts/deploy_release.py",
+          "modules/OTAUpdateManager/OTAUpdateManager.cpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "**Gate 3** validates `esp_app_desc_t.version == \u003cVersion B\u003e` from the first 288 bytes."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-2e2dc8e4",
+      "dossier_scope": "modules/OTAUpdateManager",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/publicKey.hpp",
+          "scripts/generate_keys.sh",
+          "scripts/deploy_release.py",
+          "modules/OTAUpdateManager/OTAUpdateManager.cpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "Asset `size`, streaming `SHA-256`, and RSA-2048 signature all pass; `Update.end(true)` commits `app1`; clean reboot."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-d62484b1",
+      "dossier_scope": "modules/OTAUpdateManager",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/publicKey.hpp",
+          "scripts/generate_keys.sh",
+          "scripts/deploy_release.py",
+          "modules/OTAUpdateManager/OTAUpdateManager.cpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "Serial confirms `markAppValid()` succeeded."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-85783800",
+      "dossier_scope": "modules/OTAUpdateManager",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/publicKey.hpp",
+          "scripts/generate_keys.sh",
+          "scripts/deploy_release.py",
+          "modules/OTAUpdateManager/OTAUpdateManager.cpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "`GET /api/ble/status` confirms BLE returned to `Active` and advertising."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-5bd354df",
+      "dossier_scope": "modules/OTAUpdateManager",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/publicKey.hpp",
+          "scripts/generate_keys.sh",
+          "scripts/deploy_release.py",
+          "modules/OTAUpdateManager/OTAUpdateManager.cpp"
+        ],
+        "entry_type": "recipe",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "4A — Enable `FullTeardown` via Config Backup/Restore: `curl -s http://$DEVICE_IP/api/config/backup \u003e /tmp/cfg.json`"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-ce28e859",
+      "dossier_scope": "modules/OTAUpdateManager",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/publicKey.hpp",
+          "scripts/generate_keys.sh",
+          "scripts/deploy_release.py",
+          "modules/OTAUpdateManager/OTAUpdateManager.cpp"
+        ],
+        "entry_type": "recipe",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "4B — Happy Path Pull-OTA (`app1` → `app0`, Version B → Version C): `curl -i -X POST http://$DEVICE_IP/api/ota -H 'Content-Type: application/json' -d '{\"action\":\"install\"}'`"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-c7a81305",
+      "dossier_scope": "modules/OTAUpdateManager",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/publicKey.hpp",
+          "scripts/generate_keys.sh",
+          "scripts/deploy_release.py",
+          "modules/OTAUpdateManager/OTAUpdateManager.cpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "Serial logs confirm `performOtaFullTeardown_()` executes **before** the firmware HTTPS handshake, reclaiming **~45–50 KB internal DRAM**."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-3aef0fd4",
+      "dossier_scope": "modules/OTAUpdateManager",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/publicKey.hpp",
+          "scripts/generate_keys.sh",
+          "scripts/deploy_release.py",
+          "modules/OTAUpdateManager/OTAUpdateManager.cpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "Download, Gate 3, SHA-256, and RSA-2048 verify cleanly; writes into `app0`; reboots."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-fbc4fc36",
+      "dossier_scope": "modules/OTAUpdateManager",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/publicKey.hpp",
+          "scripts/generate_keys.sh",
+          "scripts/deploy_release.py",
+          "modules/OTAUpdateManager/OTAUpdateManager.cpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "Post-reboot: `ota_running_partition == \"app0\"`, `firmware_version == \"\u003cVersion C\u003e\"`, and **`GET /api/ble/status` shows BLE is `Active` \u0026 advertising again**."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-d1db3cd4",
+      "dossier_scope": "modules/OTAUpdateManager",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/publicKey.hpp",
+          "scripts/generate_keys.sh",
+          "scripts/deploy_release.py",
+          "modules/OTAUpdateManager/OTAUpdateManager.cpp"
+        ],
+        "entry_type": "failure-signature",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "With `FullTeardown` active, force an OTA failure *after* `OTA_PREPARING` (e.g., temporarily block upstream internet/DNS or point a staging manifest asset URL to a 404)."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-1d64f49a",
+      "dossier_scope": "modules/BLEManager",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/BLEManager/BLEManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "**Pass Criteria:** `BLEManager` receives `OTA_PREPARING(false)` while in `TornDown` state and initiates a clean recovery reboot instead of hanging with BLE permanently dead; after reboot, `GET /api/ble/status` reports `Active`."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-42ff1b79",
+      "dossier_scope": "modules/OTAUpdateManager",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/publicKey.hpp",
+          "scripts/generate_keys.sh",
+          "scripts/deploy_release.py",
+          "modules/OTAUpdateManager/OTAUpdateManager.cpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "**Pass Criteria:** Returns **HTTP `400`** (allowlist is strictly `stable`, `beta`, `rc`, `dev`)."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-b30e838f",
+      "dossier_scope": "modules/OTAUpdateManager",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/publicKey.hpp",
+          "scripts/generate_keys.sh",
+          "scripts/deploy_release.py",
+          "modules/OTAUpdateManager/OTAUpdateManager.cpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "Switch to the target channel (`POST /api/ota {\"action\":\"setChannel\",\"channel\":\"rc\"}`)."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-87450daf",
+      "dossier_scope": "modules/OTAUpdateManager",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/publicKey.hpp",
+          "scripts/generate_keys.sh",
+          "scripts/deploy_release.py",
+          "modules/OTAUpdateManager/OTAUpdateManager.cpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "Temporarily disrupt network/asset availability so `POST /api/ota {\"action\":\"install\"}` fails."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-363c3021",
+      "dossier_scope": "modules/OTAUpdateManager",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/publicKey.hpp",
+          "scripts/generate_keys.sh",
+          "scripts/deploy_release.py",
+          "modules/OTAUpdateManager/OTAUpdateManager.cpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "Restore connectivity and run `POST /api/ota/check`."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-932311ca",
+      "dossier_scope": "modules/OTAUpdateManager",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/publicKey.hpp",
+          "scripts/generate_keys.sh",
+          "scripts/deploy_release.py",
+          "modules/OTAUpdateManager/OTAUpdateManager.cpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "**Pass Criteria:** `updateAvailable` is still `true` (proving `_lastCheckedChannel` was **not** prematurely updated on failure, so retries are not locked out)."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-64a8466b",
+      "dossier_scope": "modules/OTAUpdateManager",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/publicKey.hpp",
+          "scripts/generate_keys.sh",
+          "scripts/deploy_release.py",
+          "modules/OTAUpdateManager/OTAUpdateManager.cpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "Run `POST /api/ota {\"action\":\"install\"}` → installs target channel build and reboots into the alternate partition."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-ae6ad9af",
+      "dossier_scope": "modules/OTAUpdateManager",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/publicKey.hpp",
+          "scripts/generate_keys.sh",
+          "scripts/deploy_release.py",
+          "modules/OTAUpdateManager/OTAUpdateManager.cpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "After reboot, run `POST /api/ota/check` again."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-112a26a6",
+      "dossier_scope": "modules/OTAUpdateManager",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/publicKey.hpp",
+          "scripts/generate_keys.sh",
+          "scripts/deploy_release.py",
+          "modules/OTAUpdateManager/OTAUpdateManager.cpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "**Pass Criteria:** Second check returns `updateAvailable: false` (proves `_lastCheckedChannel` persisted cleanly on success and does not re-flash in an infinite loop)."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-4637ef68",
+      "dossier_scope": "modules/OTAUpdateManager",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/publicKey.hpp",
+          "scripts/generate_keys.sh",
+          "scripts/deploy_release.py",
+          "modules/OTAUpdateManager/OTAUpdateManager.cpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "`POST /api/ota {\"action\":\"setUpdatesEnabled\",\"updatesEnabled\":false}` → `POST /api/ota {\"action\":\"install\"}` fails cleanly with `\"Firmware updates disabled\"`."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-8f272c85",
+      "dossier_scope": "modules/OTAUpdateManager",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/publicKey.hpp",
+          "scripts/generate_keys.sh",
+          "scripts/deploy_release.py",
+          "modules/OTAUpdateManager/OTAUpdateManager.cpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "**Non-Destructive Anti-Rollback Check (`securityVersion`):**"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-f061d5ec",
+      "dossier_scope": "modules/OTAUpdateManager",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/publicKey.hpp",
+          "scripts/generate_keys.sh",
+          "scripts/deploy_release.py",
+          "modules/OTAUpdateManager/OTAUpdateManager.cpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "Optional on a staging manifest: sign a manifest with `\"securityVersion\": 0` while device runs `SECURITY_VERSION=1`."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-f9ed1de0",
+      "dossier_scope": "modules/OTAUpdateManager",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/publicKey.hpp",
+          "scripts/generate_keys.sh",
+          "scripts/deploy_release.py",
+          "modules/OTAUpdateManager/OTAUpdateManager.cpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "`POST /api/ota/check` rejects pre-download with serial log `SECURITY ABORT: Manifest securityVersion 0 \u003c stored 1`."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-e30c5a1e",
+      "dossier_scope": "modules/OTAUpdateManager",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/publicKey.hpp",
+          "scripts/generate_keys.sh",
+          "scripts/deploy_release.py",
+          "modules/OTAUpdateManager/OTAUpdateManager.cpp"
+        ],
+        "entry_type": "recipe",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "**Audit Trail Persistence:** (`curl -s http://$DEVICE_IP/api/system/audit | jq .`)"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-1ae86647",
+      "dossier_scope": "modules/OTAUpdateManager",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/publicKey.hpp",
+          "scripts/generate_keys.sh",
+          "scripts/deploy_release.py",
+          "modules/OTAUpdateManager/OTAUpdateManager.cpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "**Pass Criteria:** Contains persisted `ota` audit events across reboots (`manual_upload_failed`, `manual_upload_complete`, `pipeline_start`, `rollback`, etc.)."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-290e2682",
+      "dossier_scope": "modules/OTAUpdateManager",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/publicKey.hpp",
+          "scripts/generate_keys.sh",
+          "scripts/deploy_release.py",
+          "modules/OTAUpdateManager/OTAUpdateManager.cpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "Call `ota_check_now` via MCP and confirm it returns structured update availability JSON without triggering a flash or overflowing the Serial/HTTP buffer."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-53a44384",
+      "dossier_scope": "modules/OTAUpdateManager",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/publicKey.hpp",
+          "scripts/generate_keys.sh",
+          "scripts/deploy_release.py",
+          "modules/OTAUpdateManager/OTAUpdateManager.cpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "Restore `ble.otaMode` back to `\"pause\"` (`otaTeardownThresholdBytes: 81920`) via `/api/config/restore` and delete `/tmp/cfg*.json`."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-6997147b",
+      "dossier_scope": "modules/OTAUpdateManager",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/publicKey.hpp",
+          "scripts/generate_keys.sh",
+          "scripts/deploy_release.py",
+          "modules/OTAUpdateManager/OTAUpdateManager.cpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "If you ran Track 2 with temporary pre-releases, prune any throwaway bench releases/tags you do not want public."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-b606609e",
+      "dossier_scope": "modules/OTAUpdateManager",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/publicKey.hpp",
+          "scripts/generate_keys.sh",
+          "scripts/deploy_release.py",
+          "modules/OTAUpdateManager/OTAUpdateManager.cpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-e2e-test-plan.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "4a2cf6377b30905e9190869d5b30bb938b55c1f1",
+        "source_doc_path": "docs/developer/ota-e2e-test-plan.md",
+        "text": "Once Track 2 is green, close `#103` and `#104`, and run Track 3 on Echenon (`ex3-waveshare-nano`) to validate the real consumer binary and active-ride `setDeferralCheck` hook."
+      }
+    },
+    {
+      "type": "retire",
+      "entry_id": "docseed-ebe281b4",
+      "dossier_scope": "scripts",
+      "timestamp": "2026-12-06T13:50:14.035526Z",
+      "source": "doc-seed",
+      "fields": {
+        "reason": "source_doc_updated: docs/developer/ota-e2e-test-plan.md (4a2cf6377b30)"
+      }
+    }
+  ],
+  "created_at": "2026-12-06T13:50:14.992181Z",
+  "batch_id": "01M95SX6EG2CXJECY8M6NHZSKM"
+}

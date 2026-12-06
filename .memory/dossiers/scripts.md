@@ -173,9 +173,6 @@
 ### [docseed-eb041aa9] The `build.yml` GitHub Actions workflow has been removed from this repository. The local build and sign workflow (see above) is the canonical release path.
 `recipe · kind: procedural · anchors: scripts/deploy_release.py · source_doc: docs/developer/build-system.md · evidence: doc:docs/developer/build-system.md`
 
-### [docseed-ebe281b4] Cut, build, sign, and publish **Version B** interactively with [`scripts/deploy_release.py`](../../scripts/deploy_release.py): (`python3 scripts/deploy_release.py \`)
-`recipe · kind: procedural · anchors: scripts/deploy_release.py · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`
-
 ### [docseed-f1b7675a] Keep a secure backup of the **old** private key until you are confident all deployed devices have received the transitional update. After that, the old key can be permanently deleted.
 `recipe · kind: procedural · anchors: scripts/generate_keys.sh, include/publicKey.hpp · source_doc: docs/developer/security.md · evidence: doc:docs/developer/security.md`
 
@@ -184,6 +181,9 @@
 
 ### [docseed-f661cb4d] Supports single-file checking: `python3 scripts/check_doc_cpp_samples.py docs/developer/creating-a-module.md`.
 `recipe · kind: procedural · anchors: scripts/check_doc_cpp_samples.py · source_doc: docs/README.md · evidence: doc:docs/README.md`
+
+### [docseed-f843b611] Cut, build, sign, and publish **Version B** interactively with [`scripts/deploy_release.py`](../../scripts/deploy_release.py) (or pass `--passphrase-env OTA_SIGN_PASS` when running via `key-manager` / session-cached env): (`python3 scripts/deploy_release.py \`)
+`recipe · kind: procedural · anchors: scripts/deploy_release.py · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`
 
 ## Open issues
 
