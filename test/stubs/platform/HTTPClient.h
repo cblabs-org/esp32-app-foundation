@@ -1,6 +1,8 @@
 #pragma once
 #include "Arduino.h"
 #include "WiFiClient.h"
+#include <cstdio>
+#include <cstdlib>
 #include <string>
 #include <memory>
 #include <utility>
@@ -66,8 +68,19 @@ public:
         return _mockRegistry().requestedUrls;
     }
 
+    ~HTTPClient() {
+        if (_client != nullptr) {
+            if (!NetworkClient::isAlive(_client)) {
+                std::fprintf(stderr, "FATAL: HTTPClient::~HTTPClient() dangling WiFiClient* %p (use-after-free)\n",
+                             static_cast<const void*>(_client));
+                std::abort();
+            }
+            _client->stop();
+        }
+    }
+
     bool begin(WiFiClient& client, String url) {
-        (void)client;
+        _client = &client;
         return begin(url);
     }
 
@@ -111,9 +124,14 @@ public:
         static WiFiClient c;
         return &c;
     }
-    void end() {}
+    void end() {
+        if (connected()) {
+            _client = nullptr;
+        }
+    }
 
     // Mock configuration and inspection fields for native tests
+    WiFiClient* _client = nullptr;
     bool _mockBeginSuccess = true;
     int _mockGetCode = 200;
     int _mockSize = 0;

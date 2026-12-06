@@ -1573,6 +1573,35 @@ TEST_F(OtaUpdateManagerTest, RegisterMCPTools_UsesStaticRawSchemasAndValidTrigge
     EXPECT_STREQ(triggerSchemaDoc["properties"]["version"]["type"] | "", "string");
 }
 
+TEST_F(OtaUpdateManagerTest, ManifestFetch_RedirectAndHttp10Close_DoesNotDangleClient) {
+    Application app;
+    FrameworkConfig cfg;
+    cfg.otaManifestUrl = "https://example.com/manifest.json";
+    cfg.otaPublicKey = kTestPemKey;
+    ASSERT_TRUE(app.begin(cfg));
+    manager.begin(app);
+
+    const std::string manifestJson = buildTestManifestJson("v9.9.9", 1, 500000);
+    // All mock responses default to connected() == false (HTTP/1.0 Connection: close),
+    // verifying both redirect client replacement and function return never dangle _client.
+    HTTPClient::enqueueMockResponse(
+        "https://example.com/manifest.json",
+        {HTTP_CODE_FOUND, "", "https://cdn.example.com/manifest.json", -1, true});
+    HTTPClient::enqueueMockResponse(
+        "https://cdn.example.com/manifest.json",
+        {HTTP_CODE_OK, manifestJson, "", -1, true});
+    HTTPClient::enqueueMockResponse(
+        "https://example.com/manifest.json.sig",
+        {HTTP_CODE_OK, std::string(256, '\xAA'), "", -1, true});
+
+    EXPECT_TRUE(manager.checkForUpdate());
+    AvailableUpdateInfo info{};
+    EXPECT_TRUE(manager.getAvailableUpdateInfo(info));
+    EXPECT_TRUE(info.updateAvailable);
+    EXPECT_STREQ(info.version, "v9.9.9");
+    EXPECT_EQ(HTTPClient::mockRequestedUrls().size(), 3u);
+}
+
 #endif // WITH_OTA
 
 int main(int argc, char **argv) {

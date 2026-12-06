@@ -3,10 +3,25 @@
 #include <algorithm>
 #include <cstring>
 #include <string>
+#include <unordered_set>
 
 class NetworkClient : public Stream {
 public:
-    virtual ~NetworkClient() = default;
+    NetworkClient() { liveClients_().insert(this); }
+    NetworkClient(const NetworkClient& other)
+        : _hasMockData(other._hasMockData),
+          _mockBuffer(other._mockBuffer),
+          _mockPos(other._mockPos) {
+        liveClients_().insert(this);
+    }
+    NetworkClient& operator=(const NetworkClient&) = default;
+    virtual ~NetworkClient() { liveClients_().erase(this); }
+
+    static bool isAlive(const NetworkClient* ptr) {
+        return ptr != nullptr && liveClients_().count(ptr) != 0;
+    }
+
+    virtual void stop() {}
 
     void setMockData(const std::string& data) {
         _hasMockData = true;
@@ -65,6 +80,11 @@ public:
     }
 
 private:
+    static std::unordered_set<const NetworkClient*>& liveClients_() {
+        static std::unordered_set<const NetworkClient*> s;
+        return s;
+    }
+
     bool _hasMockData = false;
     std::string _mockBuffer;
     size_t _mockPos = 0;

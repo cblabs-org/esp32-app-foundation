@@ -71,6 +71,7 @@ static constexpr const char* TAG = "OTAUpdateManager";
 #include <cmath>
 #include <cstddef>
 #include <inttypes.h>
+#include <optional>
 #include <freertos/idf_additions.h>
 #include "Application.hpp"
 
@@ -1229,13 +1230,17 @@ static bool downloadRawFile_(const char* url, const char* token, const char* use
     String initialHost = OTADownloadEngine::extractHost(url);
     const char* ua = (userAgent != nullptr && userAgent[0] != '\0') ? userAgent : "ESP32-http-Update";
 
-    HTTPClient http;
-    http.setFollowRedirects(HTTPC_DISABLE_FOLLOW_REDIRECTS);
-
+    // Lifetime invariant: HTTPClient holds a raw non-owning NetworkClient* (_client)
+    // and calls _client->stop() in ~HTTPClient(). HTTPClient::end() does not clear
+    // _client when connected() is already false (e.g. HTTP/1.0 Connection: close or
+    // failed TLS handshake). Declare `client` before `http` and reset `http` before
+    // every `client.reset(...)` so ~HTTPClient() never dereferences a freed client.
     std::unique_ptr<FrameworkSecureClient> client;
+    std::optional<HTTPClient> http;
     int httpCode = 0;
 
     for (int hop = 0; hop < 5; hop++) {
+        http.reset();
         client.reset(new (std::nothrow) FrameworkSecureClient());
         if (!client) {
             ESP_LOGE(TAG, "downloadRawFile_: FrameworkSecureClient allocation failed");
@@ -1243,21 +1248,24 @@ static bool downloadRawFile_(const char* url, const char* token, const char* use
         }
         client->setCACert(OTA_CA_BUNDLE);
 
-        if (!http.begin(*client, String(currentUrl.c_str()))) {
+        http.emplace();
+        http->setFollowRedirects(HTTPC_DISABLE_FOLLOW_REDIRECTS);
+
+        if (!http->begin(*client, String(currentUrl.c_str()))) {
             ESP_LOGE(TAG, "downloadRawFile_: HTTPClient.begin() failed");
             return false;
         }
 
-        http.useHTTP10(true);
-        http.setTimeout(8000);
-        http.setUserAgent(ua);
-        http.addHeader("Accept", "application/octet-stream");
+        http->useHTTP10(true);
+        http->setTimeout(8000);
+        http->setUserAgent(ua);
+        http->addHeader("Accept", "application/octet-stream");
         String currentHost = OTADownloadEngine::extractHost(currentUrl);
         if (token[0] != '\0' && currentHost.length() > 0 && currentHost == initialHost) {
-            http.addHeader("Authorization", String((std::string("Bearer ") + token).c_str()));
+            http->addHeader("Authorization", String((std::string("Bearer ") + token).c_str()));
         }
 
-        httpCode = http.GET();
+        httpCode = http->GET();
 
         if (httpCode < 0) {
             char errBuf[100];
@@ -1265,35 +1273,39 @@ static bool downloadRawFile_(const char* url, const char* token, const char* use
             // Check if it's a TLS certificate error (mbedtls errors <= -0x2000 are crypto/x509/ssl)
             if (tlsErr > -0x2000) {
                 ESP_LOGE(TAG, "downloadRawFile_: Transport failed (err=%d, tlsErr=-0x%04x)", httpCode, -tlsErr);
-                http.end();
+                http->end();
                 return false;
             }
 
             ESP_LOGW(TAG, "downloadRawFile_: CA-pinned fetch failed (tlsErr=-0x%04x) — retrying with CA bundle", -tlsErr);
-            http.end();
+            http->end();
+            http.reset();
 
             client.reset(new (std::nothrow) FrameworkSecureClient());
             if (!client) return false;
 
             client->useDefaultCertBundle();
 
-            if (!http.begin(*client, String(currentUrl.c_str()))) {
+            http.emplace();
+            http->setFollowRedirects(HTTPC_DISABLE_FOLLOW_REDIRECTS);
+
+            if (!http->begin(*client, String(currentUrl.c_str()))) {
                 return false;
             }
-            http.useHTTP10(true);
-            http.setTimeout(8000);
-            http.setUserAgent(ua);
-            http.addHeader("Accept", "application/octet-stream");
+            http->useHTTP10(true);
+            http->setTimeout(8000);
+            http->setUserAgent(ua);
+            http->addHeader("Accept", "application/octet-stream");
             if (token[0] != '\0' && currentHost.length() > 0 && currentHost == initialHost) {
-                http.addHeader("Authorization", String((std::string("Bearer ") + token).c_str()));
+                http->addHeader("Authorization", String((std::string("Bearer ") + token).c_str()));
             }
-            httpCode = http.GET();
+            httpCode = http->GET();
         }
 
         if (httpCode == HTTP_CODE_MOVED_PERMANENTLY || httpCode == HTTP_CODE_FOUND ||
             httpCode == HTTP_CODE_TEMPORARY_REDIRECT || httpCode == HTTP_CODE_PERMANENT_REDIRECT) {
-            String newUrl = http.getLocation();
-            http.end();
+            String newUrl = http->getLocation();
+            http->end();
             if (newUrl.length() == 0) return false;
             currentUrl = newUrl.c_str();
             continue;
@@ -1303,21 +1315,21 @@ static bool downloadRawFile_(const char* url, const char* token, const char* use
 
     if (httpCode != 200) {
         ESP_LOGE(TAG, "downloadRawFile_: HTTP %d — url=%s", httpCode, currentUrl.c_str());
-        http.end();
+        if (http) http->end();
         return false;
     }
 
-    int payloadLen = http.getSize();
+    int payloadLen = http->getSize();
     if (payloadLen <= 0 || static_cast<size_t>(payloadLen) >= bufSize) {
         ESP_LOGE(TAG, "downloadRawFile_: payload size invalid: %d (bufSize=%u)", payloadLen, (unsigned)bufSize);
-        http.end();
+        http->end();
         return false;
     }
 
-    WiFiClient* stream = http.getStreamPtr();
+    WiFiClient* stream = http->getStreamPtr();
     if (stream == nullptr) {
         ESP_LOGE(TAG, "downloadRawFile_: null stream pointer");
-        http.end();
+        http->end();
         return false;
     }
 
@@ -1333,18 +1345,18 @@ static bool downloadRawFile_(const char* url, const char* token, const char* use
             if (got > 0) {
                 totalRead += got;
                 lastActivityMs = static_cast<uint32_t>(millis());
-            } else if (!http.connected()) {
+            } else if (!http->connected()) {
                 break;
             } else {
                 delay(1);
             }
-        } else if (!http.connected()) {
+        } else if (!http->connected()) {
             break;
         } else {
             delay(1);
         }
     }
-    http.end();
+    http->end();
 
     if (totalRead != static_cast<size_t>(payloadLen)) {
         ESP_LOGE(TAG, "downloadRawFile_: incomplete read (%u of %d bytes) — url=%s",
