@@ -1180,3 +1180,97 @@ def test_repo_platformio_board_ids_match_env_names():
     for env_name in ("esp32dev", "esp32s3nano", "esp32s3nano_ble_ota", "crowpanel-128-rotary"):
         assert gm.detect_board_id_from_platformio(env_name, repo_ini) == env_name
 
+
+# --- --passphrase-env validation and OpenSSL forwarding tests ---
+
+
+def test_validate_passphrase_env(monkeypatch, capsys):
+    dr.validate_passphrase_env(None, dry_run=False)
+
+    monkeypatch.delenv("OTA_SIGN_PASS", raising=False)
+    with pytest.raises(SystemExit) as exc_info:
+        dr.validate_passphrase_env("OTA_SIGN_PASS", dry_run=False)
+    assert exc_info.value.code == 1
+    assert "not set or empty" in capsys.readouterr().err
+
+    dr.validate_passphrase_env("OTA_SIGN_PASS", dry_run=True)
+    assert "would abort in live mode" in capsys.readouterr().out
+
+    with pytest.raises(SystemExit) as exc_info:
+        dr.validate_passphrase_env("BAD;VAR", dry_run=False)
+    assert exc_info.value.code == 1
+    assert "Invalid --passphrase-env" in capsys.readouterr().err
+
+    monkeypatch.setenv("OTA_SIGN_PASS", "bench-secret-value")
+    dr.validate_passphrase_env("OTA_SIGN_PASS", dry_run=False)
+
+
+def test_sign_firmware_forwards_passphrase_env_without_leaking_secret(tmp_path, monkeypatch):
+    artifacts_dir = tmp_path / "release"
+    artifacts_dir.mkdir()
+    (artifacts_dir / "firmware-esp32s3nano_ble_ota.bin").write_bytes(b"firmware")
+
+    monkeypatch.setenv("OTA_SIGN_PASS", "super-secret-passphrase")
+    monkeypatch.setattr(dr, "ARTIFACTS_DIR", str(artifacts_dir))
+
+    recorded = []
+
+    def fake_run(cmd, *args, **kwargs):
+        recorded.append(cmd)
+        return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+
+    monkeypatch.setattr(dr.subprocess, "run", fake_run)
+
+    dr.sign_firmware(
+        private_key=str(tmp_path / "priv.pem"),
+        dry_run=False,
+        boards=["esp32s3nano_ble_ota"],
+        passphrase_env="OTA_SIGN_PASS",
+    )
+
+    assert len(recorded) == 1
+    cmd = recorded[0]
+    assert "-passin" in cmd
+    assert cmd[cmd.index("-passin") + 1] == "env:OTA_SIGN_PASS"
+    assert "super-secret-passphrase" not in " ".join(cmd)
+
+
+def test_update_manifest_forwards_passphrase_env_when_signing(tmp_path, monkeypatch):
+    artifacts_dir = tmp_path / "release"
+    releases_dir = tmp_path / "releases"
+    releases_dir.mkdir()
+    boards = ["esp32s3nano_ble_ota"]
+    _stage_binaries(artifacts_dir, boards)
+    monkeypatch.setenv("OTA_SIGN_PASS", "super-secret-passphrase")
+
+    recorded = []
+
+    def fake_run(cmd, *args, **kwargs):
+        recorded.append(cmd)
+        if cmd[0] == "openssl":
+            out_idx = cmd.index("-out") + 1
+            with open(cmd[out_idx], "wb") as f:
+                f.write(b"fake-sig")
+        return subprocess.CompletedProcess(cmd, 0, stdout="deadbeef123456\n", stderr="")
+
+    monkeypatch.setattr(dr.subprocess, "run", fake_run)
+
+    dr.update_manifest(
+        tag="v1.0.1-dev.1",
+        repo_slug=RELEASES_SLUG,
+        private_key=str(tmp_path / "priv.pem"),
+        releases_dir=str(releases_dir),
+        dry_run=False,
+        boards=boards,
+        security_version=1,
+        artifacts_dir=str(artifacts_dir),
+        passphrase_env="OTA_SIGN_PASS",
+    )
+
+    openssl_cmds = [c for c in recorded if c and c[0] == "openssl"]
+    assert len(openssl_cmds) == 1
+    cmd = openssl_cmds[0]
+    assert "-passin" in cmd
+    assert cmd[cmd.index("-passin") + 1] == "env:OTA_SIGN_PASS"
+    assert "super-secret-passphrase" not in " ".join(cmd)
+

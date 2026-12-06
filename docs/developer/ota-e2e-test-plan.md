@@ -34,6 +34,8 @@ This plan verifies every part of the OTA lifecycle that USB-flashed unit and har
    - On a fresh unconfigured `AuthManager`, `/api/*` endpoints work directly. If a portal password is set, authenticate via `/api/auth/login` and pass `-H "Authorization: Bearer $TOKEN"` on every `curl` call below.
 6. **Monotonic `SECURITY_VERSION` in NVS:**
    - `-DSECURITY_VERSION=1` ([`platformio.ini`](../../platformio.ini)) is persisted monotonically in NVS. Do **not** flash a `SECURITY_VERSION=2` test build onto a dev bench unit unless you plan to erase NVS afterwards.
+7. **Passphrase Caching (`--passphrase-env` / `key-manager`):**
+   - Pass `--passphrase-env OTA_SIGN_PASS` to `deploy_release.py` so OpenSSL receives `-passin env:OTA_SIGN_PASS` without leaving secrets on disk or CLI arguments. Either run via `key-manager` (`ota-signing-passphrase` → `OTA_SIGN_PASS`) or export `OTA_SIGN_PASS` once in a local shell session.
 
 ---
 
@@ -147,10 +149,11 @@ Closes **`#103`**, **`#226`**, and **`#321`** (live TLS with `CONFIG_MBEDTLS_EXT
 
 **Prep:**
 1. Device is running `Version A` on `app0`, channel `"beta"`, `ble.otaMode == "pause"`.
-2. Cut, build, sign, and publish **Version B** interactively with [`scripts/deploy_release.py`](../../scripts/deploy_release.py):
+2. Cut, build, sign, and publish **Version B** interactively with [`scripts/deploy_release.py`](../../scripts/deploy_release.py) (or pass `--passphrase-env OTA_SIGN_PASS` when running via `key-manager` / session-cached env):
    ```bash
    python3 scripts/deploy_release.py \
      --private-key <path/to/private.pem> \
+     --passphrase-env OTA_SIGN_PASS \
      --local --build \
      --boards esp32s3nano_ble_ota \
      --security-version 1 \

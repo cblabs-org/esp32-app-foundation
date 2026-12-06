@@ -83,6 +83,7 @@ CHANNEL_ORDER = {"dev": 0, "beta": 1, "rc": 2, "stable": 3}
 _SEMVER_RE = re.compile(
     r"^[vV]?(\d+)\.(\d+)\.(\d+)(?:-(dev|beta|rc)(?:\.(\d+))?)?$"
 )
+_ENV_VAR_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 
 class FirmwareVersion:
@@ -433,6 +434,7 @@ def sign_firmware(
     private_key: str,
     dry_run: bool,
     boards: list[str] | None = None,
+    passphrase_env: str | None = None,
 ) -> None:
     """Sign each board's firmware binary with the private key."""
     target_boards = boards if boards is not None else BOARDS
@@ -445,10 +447,11 @@ def sign_firmware(
             print(f"ERROR: Firmware binary not found: {bin_file}", file=sys.stderr)
             sys.exit(1)
 
-        run(
-            ["openssl", "dgst", "-sha256", "-sign", private_key, "-out", sig_file, bin_file],
-            dry_run=dry_run,
-        )
+        cmd = ["openssl", "dgst", "-sha256", "-sign", private_key]
+        if passphrase_env:
+            cmd.extend(["-passin", f"env:{passphrase_env}"])
+        cmd.extend(["-out", sig_file, bin_file])
+        run(cmd, dry_run=dry_run)
 
 
 def generate_hashes(
@@ -598,6 +601,32 @@ def validate_board_ids(
                     file=sys.stderr,
                 )
                 sys.exit(1)
+
+
+def validate_passphrase_env(passphrase_env: str | None, dry_run: bool) -> None:
+    """Validate optional --passphrase-env variable name and availability."""
+    if passphrase_env is None:
+        return
+    if not _ENV_VAR_NAME_RE.fullmatch(passphrase_env):
+        print(
+            f"ERROR: Invalid --passphrase-env variable name '{passphrase_env}'. "
+            "Must match [A-Za-z_][A-Za-z0-9_]*.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    if not os.environ.get(passphrase_env):
+        if dry_run:
+            print(
+                f"  ⚠ WARNING: Environment variable '{passphrase_env}' is not set "
+                "(would abort in live mode)"
+            )
+        else:
+            print(
+                f"ERROR: Environment variable '{passphrase_env}' is not set or empty. "
+                "Export it or run via key-manager.",
+                file=sys.stderr,
+            )
+            sys.exit(1)
 
 
 def resolve_releases_dir(explicit_dir: str = None) -> str:
@@ -767,6 +796,7 @@ def update_manifest(
     boards: list[str] | None = None,
     security_version: int | None = None,
     artifacts_dir: str | None = None,
+    passphrase_env: str | None = None,
 ) -> None:
     """Update the git-managed OTA manifest and push to origin.
 
@@ -789,6 +819,7 @@ def update_manifest(
         boards: Board environments to include in manifest assets (default: BOARDS).
         security_version: Anti-rollback securityVersion counter (default: auto-resolved).
         artifacts_dir: Staging directory containing firmware-{board}.bin files.
+        passphrase_env: Optional env var name holding the private key passphrase.
     """
     print("\n--- Step 6: Update git-managed manifest ---")
 
@@ -864,11 +895,11 @@ def update_manifest(
 
     # 6g. Sign manifest
     print("  Signing manifest...")
-    run(
-        ["openssl", "dgst", "-sha256", "-sign", private_key,
-         "-out", sig_path, manifest_path],
-        dry_run=dry_run,
-    )
+    sign_cmd = ["openssl", "dgst", "-sha256", "-sign", private_key]
+    if passphrase_env:
+        sign_cmd.extend(["-passin", f"env:{passphrase_env}"])
+    sign_cmd.extend(["-out", sig_path, manifest_path])
+    run(sign_cmd, dry_run=dry_run)
 
     # 6h. Commit and push
     print("  Committing and pushing manifest...")
@@ -904,6 +935,13 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--tag", help="Git tag for the release (e.g. v3.1.0). "
                                       "If omitted, auto-detected from the tag on HEAD.")
     parser.add_argument("--private-key", required=True, help="Path to RSA-2048 private key")
+    parser.add_argument(
+        "--passphrase-env",
+        default=None,
+        help="Optional environment variable holding the private key passphrase "
+             "(passed to OpenSSL via -passin env:<VAR> for key-manager or "
+             "session-cached signing)",
+    )
 
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument(
@@ -1023,6 +1061,7 @@ def main() -> None:
     # 1. Clean working tree check first, before mutating any git tags
     preflight_gates(args.tag, args.dry_run, check_clean=True, check_tag=False)
     validate_board_ids(boards, args.dry_run)
+    validate_passphrase_env(args.passphrase_env, args.dry_run)
 
     # 2. Prerequisites check
     check_prerequisites(args.private_key, need_pio=args.build)
@@ -1041,7 +1080,8 @@ def main() -> None:
     else:
         download_artifacts(args.run_id, args.dry_run)
 
-    sign_firmware(args.private_key, args.dry_run, boards=boards)
+    sign_kwargs = {"passphrase_env": args.passphrase_env} if args.passphrase_env else {}
+    sign_firmware(args.private_key, args.dry_run, boards=boards, **sign_kwargs)
     generate_hashes(args.dry_run, boards=boards)
 
     if args.sign_only:
@@ -1059,6 +1099,7 @@ def main() -> None:
             dry_run=args.dry_run,
             boards=boards,
             security_version=security_version,
+            **sign_kwargs,
         )
 
         print("\n✅ Release deployed successfully!")
