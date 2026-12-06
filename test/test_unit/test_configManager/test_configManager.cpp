@@ -1041,7 +1041,7 @@ TEST_F(ConfigManagerTest, ConfigManifest_ConcurrentReadWriteSnapshotSaveLoad) {
             int p = manifest.getPreviousVersion("ota");
             int g = manifest.getGoldenVersion("ota");
             int w = manifest.getActiveVersion("wifi");
-            auto validVer = [](int v) { return v == -1 || (v >= 0 && v <= kIterations + 10); };
+            auto validVer = [kIterations](int v) { return v == -1 || (v >= 0 && v <= kIterations + 10); };
             if (!validVer(a) || !validVer(p) || !validVer(g) || !validVer(w)) {
                 ok.store(false);
             }
