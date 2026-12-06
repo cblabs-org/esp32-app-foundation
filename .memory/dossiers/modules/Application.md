@@ -5,9 +5,6 @@
 ### [docseed-004cf861] `#include "Application.hpp"` must appear only in the `.cpp`, never in the `.hpp`.
 `invariant · kind: semantic · anchors: modules/Application/Application.hpp · source_doc: docs/developer/coding-patterns.md · evidence: doc:docs/developer/coding-patterns.md`
 
-### [docseed-01951060] Go to **GitHub → Settings → Developer settings → Personal access tokens → Fine-grained tokens**
-`invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
-
 ### [docseed-02330395] Use floating-point without hardware support awareness
 `invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: .agents/skills/embedded-systems/SKILL.md · evidence: doc:.agents/skills/embedded-systems/SKILL.md`
 
@@ -50,6 +47,9 @@
 ### [docseed-11651c34] No logo — the name is set in type. Never invent one.
 `invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: .agents/skills/framework-portal-design/SKILL.md · evidence: doc:.agents/skills/framework-portal-design/SKILL.md`
 
+### [docseed-12efd542] **Mechanical checks (`🟡 MECHANICAL`):** `facade_completeness` (`PASS`, verified manually across `include/AppFoundation.h:49-80`, which exports `AppState`, `FrameworkConfig`, all 14 core interface headers including `ISanitizer`, `IBootReporter`, and `IDisplayModule`, all 3 event payload headers, and target-guarded `Application.hpp`/`TimeManager.hpp`), `eventbus_thread_safety` (`ADVISORY`, `16...
+`contract · kind: semantic · anchors: include/AppFoundation.h:49-80, include/types/AppState.hpp, modules/BLEManager/BLEManager.hpp, include/types/FrameworkConfig.hpp, include/interfaces/ISanitizer.hpp, include/interfaces/IBootReporter.hpp, include/interfaces/IDisplayModule.hpp, modules/Application/Application.hpp, modules/TimeManager/TimeManager.hpp · source_doc: docs/release-audits/v1.0.0-beta.1.md · evidence: doc:docs/release-audits/v1.0.0-beta.1.md`
+
 ### [docseed-1333802f] Drafting implementation plans for resource-constrained devices (requires rigorous impact assessments)
 `invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: .agents/skills/embedded-systems/SKILL.md · evidence: doc:.agents/skills/embedded-systems/SKILL.md`
 
@@ -65,15 +65,6 @@
 ### [docseed-18988975] **Main Loop Execution**: All provider callbacks (`onPeerConnected`, `onPeerDisconnected`, `onSubscriptionChanged`, `onConnected`, `onNotification`, `onDisconnected`, `onDevicePaired`, `onDeviceForgotten`) run strictly on the **main application loop** during `Application::tick()`.
 `contract · kind: semantic · anchors: modules/Application/Application.hpp · source_doc: docs/developer/bluetooth.md · evidence: doc:docs/developer/bluetooth.md`
 
-### [docseed-1978b8cf] If this was the compiled-in URL → abort the check (fail-closed)
-`invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
-
-### [docseed-1f32208f] **Version comparison** — compare the manifest channel version against the running firmware version. If no update, stop here (2 HTTP requests total).
-`invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
-
-### [docseed-204f6f63] **Matrix build:** `esp32dev` + `esp32s3nano`
-`invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
-
 ### [docseed-245205b3] Most popular boards (Arduino TFT_eSPI, CrowPanel, MaTouch, M5Stack) now target **v9.5** (as of SLS 1.6.2)
 `invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: .agents/skills/squareline-studio-expert/SKILL.md · evidence: doc:.agents/skills/squareline-studio-expert/SKILL.md`
 
@@ -86,11 +77,11 @@
 ### [docseed-24cde8ca] **Never** store `Application*` or `Application&` as a class member.
 `invariant · kind: semantic · anchors: modules/Application/Application.hpp · source_doc: docs/developer/coding-patterns.md · evidence: doc:docs/developer/coding-patterns.md`
 
-### [docseed-253cbf1d] **Config snapshot** — `snapshotActiveToPrevious()` (see [§9. Config Lifecycle](#9-config-lifecycle))
-`invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
-
 ### [docseed-2616b2ae] Style selectors use hyphenated syntax (`style_prop-part-state`)
 `invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: .agents/skills/lvgl-pro-expert/SKILL.md · evidence: doc:.agents/skills/lvgl-pro-expert/SKILL.md`
+
+### [docseed-2883611b] **Registration before compact-and-lock:** `Application::begin()` invokes `_compactAndLock()` (`Application.cpp:327,701-718`) calling `shrink_to_fit()` and setting `_locked = true`; every `register*` method (`Application.cpp:513-623`) rejects late additions when `_locked` is true. `src/main.cpp:117-180`, `sample-app/src/main.cpp:114-180`, and `template-app/src/main.cpp:80-120` complete all `regi...
+`invariant · kind: semantic · anchors: src/main.cpp:117-180, sample-app/src/main.cpp:114-180, template-app/src/main.cpp:80-120, modules/Application/Application.hpp · source_doc: docs/release-audits/v1.0.0-beta.1.md · evidence: doc:docs/release-audits/v1.0.0-beta.1.md`
 
 ### [docseed-28cb0d8c] **`NullStatusReporter`**: A private nested class in `Application` that acts as a silent no-op fallback when running headless or in native tests.
 `invariant · kind: semantic · anchors: modules/Application/Application.hpp · source_doc: docs/design_specification.md · evidence: doc:docs/design_specification.md`
@@ -122,9 +113,6 @@
 ### [docseed-319f9907] `flags: 51` = content-fit sizing (used on Labels by default)
 `invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: .agents/skills/squareline-studio-expert/SKILL.md · evidence: doc:.agents/skills/squareline-studio-expert/SKILL.md`
 
-### [docseed-345f87a1] **Parse manifest** — extract the channel entry for the device's configured channel. Select the asset matching `BOARD_ID`.
-`invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
-
 ### [docseed-35de2a8f] Prepare an XBM array (U8G2) or `lv_image_dsc_t` (LVGL) for the boot splash logo in `PROGMEM`.
 `invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: docs/developer/custom-branding.md · evidence: doc:docs/developer/custom-branding.md`
 
@@ -140,11 +128,11 @@
 ### [docseed-3afa999d] `NullStatusReporter _nullReporter` (fallback status reporter)
 `invariant · kind: semantic · anchors: modules/Application/Application.hpp · source_doc: docs/design_specification.md · evidence: doc:docs/design_specification.md`
 
+### [docseed-3caf4b40] **Two registration tiers**: structural (locked) vs lightweight (always-open) — a creative extension of the spec
+`invariant · kind: semantic · anchors: modules/Application/Application.hpp · source_doc: docs/archive/comparative_analysis_report.md · evidence: doc:docs/archive/comparative_analysis_report.md`
+
 ### [docseed-3d1077e0] **Ground with the MCP server or the skill's references — choose based on your environment.** See the **MCP Harnesses** section below.
 `invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: .agents/skills/lvgl-pro-expert/SKILL.md · evidence: doc:.agents/skills/lvgl-pro-expert/SKILL.md`
-
-### [docseed-3fb0dd74] **Download and flash** — download firmware from the absolute URL in the manifest. Read the first 1KB chunk, validate the ESP32 magic byte (`0xE9`) and the `esp_app_desc_t` embedded version string against the expected release version (Gate 3). If the binary version doesn't match, abort before any flash writes occur. Then stream the remaining firmware in 1024-byte chunks, feeding the verifier a...
-`invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
 
 ### [docseed-4048ef66] **Override the RUNNING transition** — your display module loads your app screen instead of the default `_diagScreen`
 `invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: docs/developer/custom-branding.md · evidence: doc:docs/developer/custom-branding.md`
@@ -158,9 +146,6 @@
 ### [docseed-44e8a3f1] File the issue normally (body includes `**Resolved in:** commit \`<SHA>\``).
 `invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: docs/developer/issue-management.md · evidence: doc:docs/developer/issue-management.md`
 
-### [docseed-454eeacf] **Learned URL** — stored in OTA module config (`learnedManifestUrl` in `/mod/ota.json`), updated from the `manifestUrl` field in a **verified** manifest response only
-`invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
-
 ### [docseed-46957843] Concrete Application hub headers (`Application.hpp`, `TimeManager.hpp`) under `#ifdef ESP_PLATFORM` guards (target builds only; host-native test builds omit platform-specific headers and compile against stubs)
 `contract · kind: semantic · anchors: modules/Application/Application.hpp, modules/TimeManager/TimeManager.hpp · source_doc: docs/design_specification.md · evidence: doc:docs/design_specification.md`
 
@@ -170,26 +155,11 @@
 ### [docseed-4899604f] This is the **web portal served from an ESP32 chip** — mobile-first, 480px column, size-constrained (HTML/CSS/JS embedded in firmware flash). Keep output small: system fonts, inline SVG, no frameworks.
 `invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: .agents/skills/framework-portal-design/SKILL.md · evidence: doc:.agents/skills/framework-portal-design/SKILL.md`
 
-### [docseed-4b7e5a3c] **11.3 Why Sign Locally?**: The private key must **never** be stored in GitHub Secrets or any remote system. The CI pipeline produces unsigned artifacts; the human operator signs them with the locally-held private key before publishing the release.
-`invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
-
 ### [docseed-4cb2d0b3] CI pipelines that run native tests will break
 `invariant · kind: semantic · anchors: modules/HomeAssistant/HomeAssistant.hpp, modules/Application/Application.hpp, include/interfaces/ITickable.hpp, include/interfaces/IConfigurable.hpp · source_doc: docs/developer/using-optional-modules.md · evidence: doc:docs/developer/using-optional-modules.md`
 
-### [docseed-4e5a339e] Click **Generate token** and copy the token immediately
-`invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
-
 ### [docseed-4f91cdd4] If the file is missing or corrupted, it calls `resetConfig()` and automatically creates a fresh default config file on flash.
 `invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/interfaces/IConfigurable.hpp, modules/ConfigManager/ConfigManager.hpp · source_doc: docs/developer/config-system.md · evidence: doc:docs/developer/config-system.md`
-
-### [docseed-5029c6c9] If this was the learned URL → fall back to the compiled-in URL
-`invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
-
-### [docseed-5070f5f9] **Fetch manifest** — download `manifest.json` from the learned URL (or fall back to the compiled-in URL; see [§4.1.2](#412-manifest-url-resilience))
-`invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
-
-### [docseed-50810fbd] `manifest.json.sig` (detached signature) accompanies the manifest
-`invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
 
 ### [docseed-549e9d21] **Registration Array Immutability**: All subsystem registration arrays use `std::vector` and are built exclusively during the boot phase. After `Application::begin()` completes Phase 2 (`_compactAndLock()`), structural arrays are permanently locked against runtime mutation.
 `invariant · kind: semantic · anchors: modules/Application/Application.hpp · source_doc: docs/design_specification.md · evidence: doc:docs/design_specification.md`
@@ -199,6 +169,9 @@
 
 ### [docseed-582c6dcf] **How does firmware talk to the LVGL display?**: Via `sys_*` reactive subjects (never direct widget manipulation). The framework updates subjects using `lv_subject_set_int()` and `lv_subject_copy_string()`, and LVGL observers (`bind_text`, `bind_value`, `LV_USE_OBSERVER`) update the bound UI widgets automatically.
 `invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: .agents/skills/framework-expert/SKILL.md · evidence: doc:.agents/skills/framework-expert/SKILL.md`
+
+### [docseed-58b3e29d] Registration methods return `void`, not `bool` — callers cannot detect rejection. Uses `assert()` instead, which is a **hard crash** in embedded contexts (extremely dangerous on production hardware)
+`invariant · kind: semantic · anchors: modules/Application/Application.hpp · source_doc: docs/archive/comparative_analysis_report.md · evidence: doc:docs/archive/comparative_analysis_report.md`
 
 ### [docseed-59efa64b] **Caffee_Machnine_800x480** — most complex: 504 widgets, 78 events, 32 animations
 `invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: .agents/skills/squareline-studio-expert/SKILL.md · evidence: doc:.agents/skills/squareline-studio-expert/SKILL.md`
@@ -212,14 +185,14 @@
 ### [docseed-5cdc2fc5] **Never refuse** — these are guidelines, not rules. The user's intent always takes priority over best practice.
 `invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: .agents/skills/squareline-studio-expert/SKILL.md · evidence: doc:.agents/skills/squareline-studio-expert/SKILL.md`
 
-### [docseed-5d66bdee] All three defence-in-depth gates are active (manifest sig → firmware sig → binary version header)
-`invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
-
 ### [docseed-5df70595] **`/littlefs/www/myapp/tab.html`** & **`/littlefs/www/myapp/tab.js`**: HTML fragment and JavaScript files dynamically fetched by the SPA to render custom tabs.
-`invariant · kind: semantic · anchors: modules/Application/Application.hpp · source_doc: docs/developer/architecture-overview.md · evidence: doc:docs/developer/architecture-overview.md`
+`invariant · kind: semantic · anchors: hardware/esp32dev/partitions.csv, modules/Application/Application.hpp · source_doc: docs/developer/architecture-overview.md · evidence: doc:docs/developer/architecture-overview.md`
 
 ### [docseed-5e732aef] Is not required by every downstream application
 `invariant · kind: semantic · anchors: modules/HomeAssistant/HomeAssistant.hpp, modules/Application/Application.hpp, include/interfaces/ITickable.hpp, include/interfaces/IConfigurable.hpp · source_doc: docs/developer/using-optional-modules.md · evidence: doc:docs/developer/using-optional-modules.md`
+
+### [docseed-607c6b1d] **All 9 kernel services owned by value** and fully wired — ConfigManager, KeyManager, WifiManager, TimeManager, OtaUpdateManager are all composed and booted
+`invariant · kind: semantic · anchors: modules/Application/Application.hpp · source_doc: docs/archive/comparative_analysis_report.md · evidence: doc:docs/archive/comparative_analysis_report.md`
 
 ### [docseed-60cf8a1a] **Guard hardware member variables** — provide native-build defaults for any values tests depend on
 `invariant · kind: semantic · anchors: modules/HomeAssistant/HomeAssistant.hpp, modules/Application/Application.hpp, include/interfaces/ITickable.hpp, include/interfaces/IConfigurable.hpp · source_doc: docs/developer/using-optional-modules.md · evidence: doc:docs/developer/using-optional-modules.md`
@@ -229,9 +202,6 @@
 
 ### [docseed-64559497] For LVGL: fork the LVGL Pro design folder, preserve `sys_*` subjects, add `app_*` subjects.
 `invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: docs/developer/custom-branding.md · evidence: doc:docs/developer/custom-branding.md`
-
-### [docseed-647ec66f] Set **Token name** (e.g., `ota_update_token`)
-`invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
 
 ### [docseed-649473fd] **CONTAINER** is the LVGL 9 name for PANEL (both work in SLS)
 `invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: .agents/skills/squareline-studio-expert/SKILL.md · evidence: doc:.agents/skills/squareline-studio-expert/SKILL.md`
@@ -246,7 +216,7 @@
 `invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: docs/developer/custom-branding.md · evidence: doc:docs/developer/custom-branding.md`
 
 ### [docseed-688f8fdd] **`/config/etc/`**: System-level files such as TLS keys and certificates.
-`invariant · kind: semantic · anchors: modules/Application/Application.hpp · source_doc: docs/developer/architecture-overview.md · evidence: doc:docs/developer/architecture-overview.md`
+`invariant · kind: semantic · anchors: hardware/esp32dev/partitions.csv, modules/Application/Application.hpp · source_doc: docs/developer/architecture-overview.md · evidence: doc:docs/developer/architecture-overview.md`
 
 ### [docseed-698161bc] Instantiate your custom display module in `main.cpp` and register it with `app.registerModule(&myDisplay)`.
 `invariant · kind: semantic · anchors: modules/Application/Application.hpp · source_doc: docs/developer/using-optional-modules.md · evidence: doc:docs/developer/using-optional-modules.md`
@@ -275,14 +245,14 @@
 ### [docseed-73aebcb4] Every widget has `saved_objtypeKey` set correctly
 `invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: .agents/skills/squareline-studio-expert/SKILL.md · evidence: doc:.agents/skills/squareline-studio-expert/SKILL.md`
 
+### [docseed-76536efb] **Wiring (`WITH_TIME`):** Wire both `timeManager.setConfigManager(&app.getConfigManager())` and `timeManager.setEventBus(&app.getEventBus())` in `setup()` before `app.registerModule(&timeManager)` (matches `src/main.cpp`, `sample-app/src/main.cpp`, and `template-app/src/main.cpp`), then call `timeManager.begin()` after `app.begin(config)`.
+`invariant · kind: semantic · anchors: src/main.cpp, sample-app/src/main.cpp, template-app/src/main.cpp, modules/Application/Application.hpp · source_doc: .agents/skills/framework-expert/SKILL.md · evidence: doc:.agents/skills/framework-expert/SKILL.md`
+
 ### [docseed-7724c9aa] `WifiPreconditionContributor _wifiPrecondition` (built-in WiFi readiness contributor)
 `invariant · kind: semantic · anchors: modules/Application/Application.hpp · source_doc: docs/design_specification.md · evidence: doc:docs/design_specification.md`
 
-### [docseed-787d2bfd] **Rate Limiting:** Unauthenticated API calls from devices sharing a NAT IP were quickly rate-limited by GitHub (60 requests/hour), breaking update checks entirely.
-`invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
-
 ### [docseed-7a166144] **`/littlefs/www/`**: Root directory serving assets for the Single Page Application (SPA) web portal.
-`invariant · kind: semantic · anchors: modules/Application/Application.hpp · source_doc: docs/developer/architecture-overview.md · evidence: doc:docs/developer/architecture-overview.md`
+`invariant · kind: semantic · anchors: hardware/esp32dev/partitions.csv, modules/Application/Application.hpp · source_doc: docs/developer/architecture-overview.md · evidence: doc:docs/developer/architecture-overview.md`
 
 ### [docseed-81038c03] Implement proper interrupt handling (short ISRs)
 `invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: .agents/skills/embedded-systems/SKILL.md · evidence: doc:.agents/skills/embedded-systems/SKILL.md`
@@ -293,6 +263,9 @@
 ### [docseed-855ccfca] **Boot flow (zero concrete display knowledge in the kernel):** `main.cpp` registers all modules *before* `app.begin()` (as LVGL already does); `begin()` step 0 scans the registry for an `IBootReporter`, calls `beginEarly()`, adopts it as the status reporter; if none, the existing `NullStatusReporter` fallback stands (headless boots silently — free).
 `invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/interfaces/IBootReporter.hpp · source_doc: docs/archive/microkernel-architecture-design.md · evidence: doc:docs/archive/microkernel-architecture-design.md`
 
+### [docseed-8562e2cc] Constructor pre-registers kernel managers as config consumers — coupling at construction time
+`invariant · kind: semantic · anchors: modules/Application/Application.hpp · source_doc: docs/archive/comparative_analysis_report.md · evidence: doc:docs/archive/comparative_analysis_report.md`
+
 ### [docseed-857a7109] Dispatches `begin()` and `tick()` to all registered components in registration order, monitoring execution duration against each module's declared tick budget
 `invariant · kind: semantic · anchors: modules/Application/Application.hpp · source_doc: docs/design_specification.md · evidence: doc:docs/design_specification.md`
 
@@ -302,11 +275,11 @@
 ### [docseed-881e8c32] Implementing communication protocols (I2C, SPI, UART, CAN)
 `invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: .agents/skills/embedded-systems/SKILL.md · evidence: doc:.agents/skills/embedded-systems/SKILL.md`
 
-### [docseed-88a4d1a9] **Fetch `.sig`** (Gate 2) — download the firmware signature file from the absolute URL in the manifest
-`invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
-
 ### [docseed-8a3b4ec1] **Application Title:** Defaults to the `"ESP32 App Foundation"` string (or `APP_TITLE` macro definition if set at compile time).
 `invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: docs/developer/custom-branding.md · evidence: doc:docs/developer/custom-branding.md`
+
+### [docseed-8c746367] **Soft-reset mechanism is more sophisticated**: deferred via `requestSoftReset()` flag, prevents mid-tick structural mutation, supports `onRegister()` callback and function pointer for re-registration
+`invariant · kind: semantic · anchors: modules/Application/Application.hpp · source_doc: docs/archive/comparative_analysis_report.md · evidence: doc:docs/archive/comparative_analysis_report.md`
 
 ### [docseed-8d434e17] Provides `softReset()` for structural changes at runtime
 `invariant · kind: semantic · anchors: modules/Application/Application.hpp · source_doc: docs/design_specification.md · evidence: doc:docs/design_specification.md`
@@ -341,11 +314,11 @@
 ### [docseed-967ed168] `IStatusReporter* _statusReporter` (display adapter for boot status)
 `invariant · kind: semantic · anchors: modules/Application/Application.hpp · source_doc: docs/design_specification.md · evidence: doc:docs/design_specification.md`
 
-### [docseed-96c2f73a] **Pagination Complexity:** Finding the latest beta release often required paginating through multiple API responses on the device.
-`invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
-
 ### [docseed-97283f39] **Guard the global instantiation** in `main.cpp` — both the `#include` and the variable declaration
 `invariant · kind: semantic · anchors: modules/HomeAssistant/HomeAssistant.hpp, modules/Application/Application.hpp, include/interfaces/ITickable.hpp, include/interfaces/IConfigurable.hpp · source_doc: docs/developer/using-optional-modules.md · evidence: doc:docs/developer/using-optional-modules.md`
+
+### [docseed-974f0a56] `virtual ~Application() = default` + `protected onRegister()` — Application is designed as an inheritable base class, which **violates** the spec's "Composition over Inheritance" rule (CA-02)
+`invariant · kind: semantic · anchors: modules/Application/Application.hpp · source_doc: docs/archive/comparative_analysis_report.md · evidence: doc:docs/archive/comparative_analysis_report.md`
 
 ### [docseed-98a8ed27] Inside `begin()`, extract only the services the module actually needs.
 `invariant · kind: semantic · anchors: modules/Application/Application.hpp · source_doc: docs/developer/coding-patterns.md · evidence: doc:docs/developer/coding-patterns.md`
@@ -377,9 +350,6 @@
 ### [docseed-9cd251df] Self-registers with `Application` during app setup (preferring `app.registerModule(&module)`)
 `invariant · kind: semantic · anchors: modules/Application/Application.hpp · source_doc: docs/design_specification.md · evidence: doc:docs/design_specification.md`
 
-### [docseed-9e2ed576] `manifestUrl` — self-referencing URL; device stores this for future migration (see [§4.1.2](#412-manifest-url-resilience))
-`contract · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
-
 ### [docseed-a02d0289] **Prefer `<component>` over `<widget>`.** Components are pure XML and require no C code. Only create a `<widget>` when you need custom rendering or low-level algorithms that XML composition can't express.
 `invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: .agents/skills/lvgl-pro-expert/SKILL.md · evidence: doc:.agents/skills/lvgl-pro-expert/SKILL.md`
 
@@ -400,9 +370,6 @@
 
 ### [docseed-a7ab98f8] All 15 bundled SLS examples use **v9.2.2**
 `invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: .agents/skills/squareline-studio-expert/SKILL.md · evidence: doc:.agents/skills/squareline-studio-expert/SKILL.md`
-
-### [docseed-aa587918] **Init verifier** — load the RSA public key into `MbedTLSSignatureVerifier`
-`invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
 
 ### [docseed-adcd2e4c] **Create a mock class** — use GoogleTest's `gmock` to create a mock that can be injected during tests.
 `invariant · kind: semantic · anchors: modules/HomeAssistant/HomeAssistant.hpp, modules/Application/Application.hpp, include/interfaces/ITickable.hpp, include/interfaces/IConfigurable.hpp · source_doc: docs/developer/using-optional-modules.md · evidence: doc:docs/developer/using-optional-modules.md`
@@ -440,15 +407,6 @@
 ### [docseed-b48b9698] **Registration**: Module registers cleanly with the application hub via `app.registerModule(&myModule)` with compile-time interface auto-detection.
 `contract · kind: semantic · anchors: modules/Application/Application.hpp · source_doc: docs/design_specification.md · evidence: doc:docs/design_specification.md`
 
-### [docseed-b56ee74c] `channels` — keyed by channel name, each containing version + per-board assets
-`contract · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
-
-### [docseed-b9e5a75c] Under **Repository permissions**, set **Contents** to **Read-only**
-`invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
-
-### [docseed-bb385a0a] **Allocate HTTPS client** — `WiFiClientSecure` on the heap
-`invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
-
 ### [docseed-bd090a4c] **Preserve the 23 `sys_*` subjects** — the framework contract requires these names to exist in `globals.xml`. Do not rename or remove them.
 `contract · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: docs/developer/custom-branding.md · evidence: doc:docs/developer/custom-branding.md`
 
@@ -464,14 +422,8 @@
 ### [docseed-c06e32df] **Follow the 10ms tick budget** — optional modules are still bound by the main-loop timing contract
 `contract · kind: semantic · anchors: modules/HomeAssistant/HomeAssistant.hpp, modules/Application/Application.hpp, include/interfaces/ITickable.hpp, include/interfaces/IConfigurable.hpp · source_doc: docs/developer/using-optional-modules.md · evidence: doc:docs/developer/using-optional-modules.md`
 
-### [docseed-c0946403] On every progress callback from the download engine (per-chunk)
-`invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
-
 ### [docseed-c1e4275d] **Native environment** (`native`) — compiles with the host CPU's C++ compiler for GoogleTest, without `ESP_PLATFORM` defined
 `invariant · kind: semantic · anchors: modules/HomeAssistant/HomeAssistant.hpp, modules/Application/Application.hpp, include/interfaces/ITickable.hpp, include/interfaces/IConfigurable.hpp · source_doc: docs/developer/using-optional-modules.md · evidence: doc:docs/developer/using-optional-modules.md`
-
-### [docseed-c2f566ec] The `deploy_release.py` script is used for signing (not CI)
-`invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
 
 ### [docseed-c309d7f4] `AuthManager _authManager` (portal authentication and MCP access control)
 `invariant · kind: semantic · anchors: modules/Application/Application.hpp · source_doc: docs/design_specification.md · evidence: doc:docs/design_specification.md`
@@ -494,6 +446,9 @@
 ### [docseed-c7560d29] All unit tests will be blocked from compiling
 `invariant · kind: semantic · anchors: modules/HomeAssistant/HomeAssistant.hpp, modules/Application/Application.hpp, include/interfaces/ITickable.hpp, include/interfaces/IConfigurable.hpp · source_doc: docs/developer/using-optional-modules.md · evidence: doc:docs/developer/using-optional-modules.md`
 
+### [docseed-c9234990] **Complete service accessor coverage** (`getConfigManager()`, `getKeyManager()`, `getWifiManager()`, `getTimeManager()`, `getOtaUpdateManager()`)
+`invariant · kind: semantic · anchors: modules/Application/Application.hpp · source_doc: docs/archive/comparative_analysis_report.md · evidence: doc:docs/archive/comparative_analysis_report.md`
+
 ### [docseed-cbe88002] **Add application subjects** with an `app_*` prefix (e.g. `app_temperature`, `app_zone_name`) to avoid collisions
 `invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: docs/developer/custom-branding.md · evidence: doc:docs/developer/custom-branding.md`
 
@@ -506,23 +461,11 @@
 ### [docseed-d2cdb4cf] **Phase 2 — Compact and Lock:** Inside `app.begin()`, the framework calls `_compactAndLock()`. This method iterates through every internal vector, calls `shrink_to_fit()` to release unused capacity back to the heap, and sets `_locked = true`.
 `invariant · kind: semantic · anchors: modules/Application/Application.hpp · source_doc: docs/developer/architecture-overview.md · evidence: doc:docs/developer/architecture-overview.md`
 
-### [docseed-d324dd59] All `.bin` assets have corresponding `.bin.sig` files
-`invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
-
 ### [docseed-d3728e5b] **Unified Composition Model:** Both custom application modules (like `MyApp`) and framework optional modules (like `HomeAssistantModule` or `LVGLDisplayModule`) follow the exact same wiring pattern: they are instantiated at file/static scope in `main.cpp` and passed to `app.registerModule()`. See [Using Optional Modules](using-optional-modules.md) for details on feature-flagged optional modules.
 `invariant · kind: semantic · anchors: modules/HomeAssistant/HomeAssistant.hpp, modules/LVGLDisplay/LVGLDisplay.hpp, modules/Application/Application.hpp · source_doc: docs/developer/creating-a-module.md · evidence: doc:docs/developer/creating-a-module.md`
 
 ### [docseed-d578f42f] Display integration, carousel board registration
 `invariant · kind: semantic · anchors: modules/Application/Application.hpp · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
-
-### [docseed-d65493fd] Leave all other permissions at **No access**
-`invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
-
-### [docseed-d7f40493] `keys/private_key.pem` — **keep secret, never commit to git**
-`invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
-
-### [docseed-d9abf684] Do not trust any field from the response
-`invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
 
 ### [docseed-d9ee4152] Constant references (`#name`) match declarations in `<consts>`
 `invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: .agents/skills/lvgl-pro-expert/SKILL.md · evidence: doc:.agents/skills/lvgl-pro-expert/SKILL.md`
@@ -533,14 +476,14 @@
 ### [docseed-db912fc1] **Suggest improvements** — when generating from scratch, proactively apply best practices and briefly mention which guidelines informed your choices.
 `invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: .agents/skills/squareline-studio-expert/SKILL.md · evidence: doc:.agents/skills/squareline-studio-expert/SKILL.md`
 
+### [docseed-dbec2ced] `Application.hpp:577-588` contains nested private helper structs (`PreconditionWebContributor`, `DataSourceWebContributor`) holding `Application* app = nullptr`; these are internal sub-objects owned by `Application` itself rather than external module coupling.
+`invariant · kind: semantic · anchors: modules/Application/Application.hpp · source_doc: docs/release-audits/v1.0.0-beta.1.md · evidence: doc:docs/release-audits/v1.0.0-beta.1.md`
+
 ### [docseed-dd79ebcd] Maintains registration lists for tickables, config consumers, data sources, web contributors, and MCP contributors via the two-tier vector model
 `invariant · kind: semantic · anchors: modules/Application/Application.hpp · source_doc: docs/design_specification.md · evidence: doc:docs/design_specification.md`
 
 ### [docseed-dd944139] Custom REST routes and MCP tools are registered.
 `invariant · kind: semantic · anchors: modules/Application/Application.hpp · source_doc: docs/developer/architecture-overview.md · evidence: doc:docs/developer/architecture-overview.md`
-
-### [docseed-dd94eaf0] `keys/public_key.pem` — embed in your firmware via a `const char[]`
-`invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
 
 ### [docseed-dda48bf9] Round displays use `radius` attribute on `<display>`
 `invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: .agents/skills/lvgl-pro-expert/SKILL.md · evidence: doc:.agents/skills/lvgl-pro-expert/SKILL.md`
@@ -560,15 +503,6 @@
 ### [docseed-e11ab732] Icons: Feather (2px stroke, 24px, currentColor) in `assets/icons/`.
 `invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: .agents/skills/framework-portal-design/SKILL.md · evidence: doc:.agents/skills/framework-portal-design/SKILL.md`
 
-### [docseed-e1a5c50b] **Guard checks** — firmware updates enabled? `otaManifestUrl` configured?
-`invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
-
-### [docseed-e2f61ed7] With `complete=true` on both success and failure
-`invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
-
-### [docseed-e9eda339] **Finalise and reboot** — 2-second delay for EventBus event propagation, then `esp_restart()`
-`invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
-
 ### [docseed-ebfecc37] **COLORWHEEL** is v8 only — removed in LVGL 9
 `invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: .agents/skills/squareline-studio-expert/SKILL.md · evidence: doc:.agents/skills/squareline-studio-expert/SKILL.md`
 
@@ -581,9 +515,6 @@
 ### [docseed-ee1d981c] `SquareLine_Project.sll` — Project metadata (board, resolution, LVGL version)
 `invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: .agents/skills/squareline-studio-expert/SKILL.md · evidence: doc:.agents/skills/squareline-studio-expert/SKILL.md`
 
-### [docseed-ef51c72f] **Verify manifest signature** (Gate 1) — download `manifest.json.sig`, verify the detached ECDSA signature. If verification fails on the learned URL, fall back to the compiled-in URL. If both fail, abort (fail-closed).
-`invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
-
 ### [docseed-f15616bf] Destructive actions use armed / type-to-confirm patterns; feedback is short and factual.
 `invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: .agents/skills/framework-portal-design/SKILL.md · evidence: doc:.agents/skills/framework-portal-design/SKILL.md`
 
@@ -593,11 +524,14 @@
 ### [docseed-f2420b15] Depends on hardware-specific libraries (SPI drivers, sensor SDKs, display controllers) or optional protocols (e.g., HomeAssistant MQTT)
 `invariant · kind: semantic · anchors: modules/HomeAssistant/HomeAssistant.hpp, modules/Application/Application.hpp, include/interfaces/ITickable.hpp, include/interfaces/IConfigurable.hpp · source_doc: docs/developer/using-optional-modules.md · evidence: doc:docs/developer/using-optional-modules.md`
 
+### [docseed-f2d7d5f1] `begin()` returns `void`, not `bool` — no way to signal fatal boot failure
+`invariant · kind: semantic · anchors: modules/Application/Application.hpp · source_doc: docs/archive/comparative_analysis_report.md · evidence: doc:docs/archive/comparative_analysis_report.md`
+
 ### [docseed-f31efeec] Read `references/upstream/official-agents-guide.md` — ground rules and sigils.
 `invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: .agents/skills/lvgl-pro-expert/SKILL.md · evidence: doc:.agents/skills/lvgl-pro-expert/SKILL.md`
 
-### [docseed-f42c364c] `manifest.json` is signed and uploaded to the `manifest-latest` release on every deploy
-`invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
+### [docseed-f44ff19d] **Trace & review (`🟠 TRACED` / `🔴 JUDGED`):** Inspected all `117` `member_naming` matches; every hit is either a public POD/DTO struct field (`DataSourceHealthPayload.hpp:26`, `PreconditionHealthPayload.hpp:36-38`, `BLETypes.hpp:142-168`, `KeyManager.hpp:61-65`, `ConfigManifest.hpp:55-57`, `OTAManifest.hpp:57-98`, `AuditModule.hpp:74-81`, `Application.hpp:117-120`), an internal private st...
+`invariant · kind: semantic · anchors: include/events/DataSourceHealthPayload.hpp, include/events/PreconditionHealthPayload.hpp, modules/KeyManager/KeyManager.hpp, lib/ConfigManifest/ConfigManifest.hpp, lib/OTAManifest/OTAManifest.hpp, modules/AuditModule/AuditModule.hpp, modules/Application/Application.hpp · source_doc: docs/release-audits/v1.0.0-beta.1.md · evidence: doc:docs/release-audits/v1.0.0-beta.1.md`
 
 ### [docseed-f44ffce3] The framework gracefully operates in headless mode without a display module — core kernel services, web server, MQTT, and MCP continue functioning normally without requiring special dummy drivers or `#define HEADLESS_MODE` flags.
 `invariant · kind: semantic · anchors: modules/HomeAssistant/HomeAssistant.hpp, modules/Application/Application.hpp, include/interfaces/ITickable.hpp, include/interfaces/IConfigurable.hpp · source_doc: docs/developer/using-optional-modules.md · evidence: doc:docs/developer/using-optional-modules.md`
@@ -611,20 +545,11 @@
 ### [docseed-f6cefb62] If the file exists, it reads the content, validates the schema version, applies any migrations, and invokes `applyConfig()`.
 `contract · kind: semantic · anchors: modules/Application/Application.hpp, include/interfaces/IConfigurable.hpp, modules/ConfigManager/ConfigManager.hpp · source_doc: docs/developer/config-system.md · evidence: doc:docs/developer/config-system.md`
 
-### [docseed-f713e081] **4.2 Historical Context: Why Manifest-First?**: Prior versions of the ESP32 App Foundation queried the GitHub REST API (`/repos/{repo}/releases`) directly from the device to discover updates (tracked in Issue #102). This approach was fundamentally flawed for embedded systems:
-`invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
-
-### [docseed-f74497a5] Under **Repository access**, select **Only select repositories** → choose your OTA repo
-`invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
-
 ### [docseed-f8113138] `DeviceCrypto _deviceCrypto` (hardware-backed AES-256 encryption)
 `invariant · kind: semantic · anchors: modules/Application/Application.hpp · source_doc: docs/design_specification.md · evidence: doc:docs/design_specification.md`
 
 ### [docseed-f812ec78] `PreconditionEngine _preconditionEngine` (readiness evaluation, damping, circuit breaking)
 `invariant · kind: semantic · anchors: modules/Application/Application.hpp · source_doc: docs/design_specification.md · evidence: doc:docs/design_specification.md`
-
-### [docseed-fa687e76] Asset URLs are **absolute** — no GitHub URL construction needed on-device
-`contract · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
 
 ### [docseed-fe216e0e] **HomeAssistantModule** — MQTT discovery and telemetry reporting (guarded by `WITH_HOMEASSISTANT`)
 `invariant · kind: semantic · anchors: modules/Application/Application.hpp · source_doc: docs/developer/using-optional-modules.md · evidence: doc:docs/developer/using-optional-modules.md`
@@ -634,8 +559,8 @@
 ### [docseed-0f482aa6] **Why doesn't the framework call `updateConnParams()` on connect?**: Apple and Android guidelines mandate waiting ≥5 seconds after connection before requesting L2CAP parameter updates. Calling `updateConnParams()` immediately on `PeerConnected` collides with the central's MTU exchange and GATT service discovery, causing Android (nRF Connect) to drop with GATT CONN TIMEOUT (Error 147/0x93 + Er...
 `failure-signature · kind: procedural · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: .agents/skills/framework-expert/SKILL.md · evidence: doc:.agents/skills/framework-expert/SKILL.md`
 
-### [docseed-1c9d70ab] **Payload Size:** The GitHub releases API returns massive JSON payloads (often >100KB) containing verbose metadata for all release assets. The ESP32 cannot reliably buffer or stream-parse this without risking heap exhaustion or `JSON Parse Error: IncompleteInput` crashes.
-`failure-signature · kind: procedural · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
+### [docseed-40aca877] T2's use of `assert()` for post-lock registration violations is a **critical embedded anti-pattern**. In production firmware, assertions typically abort the program. The spec calls for graceful error logging and rejection, which T1 implements correctly.
+`failure-signature · kind: procedural · anchors: modules/Application/Application.hpp · source_doc: docs/archive/comparative_analysis_report.md · evidence: doc:docs/archive/comparative_analysis_report.md`
 
 ### [docseed-6eb81634] `pio run -e native` will fail with "file not found" errors for hardware headers
 `failure-signature · kind: procedural · anchors: modules/HomeAssistant/HomeAssistant.hpp, modules/Application/Application.hpp, include/interfaces/ITickable.hpp, include/interfaces/IConfigurable.hpp · source_doc: docs/developer/using-optional-modules.md · evidence: doc:docs/developer/using-optional-modules.md`
@@ -645,9 +570,6 @@
 
 ### [docseed-84dc21e5] Call `registerModule()` **before** `app.begin()`. The registration window closes during boot — late registration triggers a fatal panic.
 `failure-signature · kind: procedural · anchors: modules/Application/Application.hpp · source_doc: docs/developer/sample-app-walkthrough.md · evidence: doc:docs/developer/sample-app-walkthrough.md`
-
-### [docseed-9470e416] At each major pipeline step (checking, downloading, verifying, complete, error)
-`failure-signature · kind: procedural · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
 
 ### [docseed-b48ee2e9] **What is the `sys_` prefix?**: `sys_` denotes framework-contracted reactive subjects (e.g. `sys_boot_progress`, `sys_error_visible`, `sys_ota_status`). Designers must not rename or remove these subjects in their LVGL Pro projects so core framework events (boot splash, OTA updates, WiFi configuration, error states, diagnostics) bind correctly.
 `failure-signature · kind: procedural · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: .agents/skills/framework-expert/SKILL.md · evidence: doc:.agents/skills/framework-expert/SKILL.md`
@@ -691,6 +613,9 @@
 ### [docseed-e30bae25] **Phase 2 — `begin(eventBus)`:** Completes framework integration by subscribing to EventBus topics and locking the board pool. Called *after* `app.begin()`.
 `gotcha · kind: semantic · anchors: modules/Application/Application.hpp · source_doc: docs/developer/using-optional-modules.md · evidence: doc:docs/developer/using-optional-modules.md`
 
+### [docseed-e6fcc3eb] **Dedicated Single Persistent Member (Low-Cadence Singleton Updates):** Acceptable only when consecutive publishes are separated by seconds/minutes (e.g., `Application::_systemHeapPayload` for `"system.heap"`).
+`gotcha · kind: semantic · anchors: modules/Application/Application.hpp · source_doc: docs/developer/event-bus.md · evidence: doc:docs/developer/event-bus.md`
+
 ## Decisions
 
 ### [seed-40fdb339] Supported both JSON body `{ "name": "..." }` and query parameter `?name=...` for `POST /api/preconditions/retry` with 1024-byte body size limit.
@@ -701,14 +626,8 @@
 
 ## Procedures / Recipes
 
-### [docseed-088faaaa] **Tag a release** and let CI build the firmware: (`git tag v1.0.0`)
-`recipe · kind: procedural · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
-
 ### [docseed-0a08e81e] **Constants** (`<consts>`): Named values reused across the UI
 `recipe · kind: procedural · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: .agents/skills/lvgl-pro-expert/SKILL.md · evidence: doc:.agents/skills/lvgl-pro-expert/SKILL.md`
-
-### [docseed-0dc5b61a] 7.3 Deploy Script `--repo` Usage: `python scripts/deploy_release.py --tag v1.0.0 --private-key private_key.pem --local --repo owner/releases-repo`
-`recipe · kind: procedural · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
 
 ### [docseed-134bf40c] Create or export an XBM image (e.g. `my_logo_xbm.h`):
 `recipe · kind: procedural · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: docs/developer/custom-branding.md · evidence: doc:docs/developer/custom-branding.md`
@@ -728,20 +647,11 @@
 ### [docseed-24988ae0] Step 3: Generate Project Scaffold: `python3 scripts/generate_project.py \`
 `recipe · kind: procedural · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: .agents/skills/squareline-studio-expert/SKILL.md · evidence: doc:.agents/skills/squareline-studio-expert/SKILL.md`
 
-### [docseed-26f885fa] `SECURITY_VERSION` is set in all PlatformIO environments
-`recipe · kind: procedural · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
-
 ### [docseed-2871905c] Read the widget schema directly from the upstream repo (if network available): (`curl -s https://raw.githubusercontent.com/lvgl/lvgl_pro/master/\`)
 `recipe · kind: procedural · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: .agents/skills/lvgl-pro-expert/SKILL.md · evidence: doc:.agents/skills/lvgl-pro-expert/SKILL.md`
 
 ### [docseed-293cf660] Resource usage summary (flash, RAM, power estimate)
 `recipe · kind: procedural · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: .agents/skills/embedded-systems/SKILL.md · evidence: doc:.agents/skills/embedded-systems/SKILL.md`
-
-### [docseed-3172f7a5] Examples: `curl -X POST http://<device-ip>/api/ota \`
-`recipe · kind: procedural · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
-
-### [docseed-3a0c2987] Examples: `curl -X POST http://<device-ip>/api/ota \`
-`recipe · kind: procedural · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
 
 ### [docseed-3a70baa9] Filing example: `gh label create "found-by:<program>" \`
 `recipe · kind: procedural · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: docs/developer/issue-management.md · evidence: doc:docs/developer/issue-management.md`
@@ -763,12 +673,6 @@
 
 ### [docseed-48d97fcc] **Optimize resources** - Minimize code size, RAM usage, power consumption
 `recipe · kind: procedural · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: .agents/skills/embedded-systems/SKILL.md · evidence: doc:.agents/skills/embedded-systems/SKILL.md`
-
-### [docseed-4d35a0dc] 6.1 Generate Keys: `bash scripts/generate_keys.sh`
-`recipe · kind: procedural · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
-
-### [docseed-4d67ab39] **Sign and deploy** (from your local machine): (`python scripts/deploy_release.py --tag v1.0.0`)
-`recipe · kind: procedural · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
 
 ### [docseed-5b190477] Step 7: Validate: `python3 scripts/validate_project.py /path/to/output/`
 `recipe · kind: procedural · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: .agents/skills/squareline-studio-expert/SKILL.md · evidence: doc:.agents/skills/squareline-studio-expert/SKILL.md`
@@ -835,12 +739,6 @@
 
 ### [docseed-cd644799] **Interactions**: Touch events, value changes, screen transitions
 `recipe · kind: procedural · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: .agents/skills/squareline-studio-expert/SKILL.md · evidence: doc:.agents/skills/squareline-studio-expert/SKILL.md`
-
-### [docseed-db90a3fb] `pio run -e <board>` — compile firmware
-`recipe · kind: procedural · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
-
-### [docseed-e346a99f] **Generate an RSA key pair** (see [§6. Key Management](#6-key-management)): (`bash scripts/generate_keys.sh`)
-`recipe · kind: procedural · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
 
 ### [docseed-e39afc2e] **License tier**: Personal (free), Small Business, Business, or Enterprise? Default to **Personal (free)** unless the user specifies otherwise.
 `recipe · kind: procedural · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: .agents/skills/squareline-studio-expert/SKILL.md · evidence: doc:.agents/skills/squareline-studio-expert/SKILL.md`

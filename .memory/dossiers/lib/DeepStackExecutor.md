@@ -29,9 +29,6 @@
 ### [docseed-86c946fb] Disable unused network protocols (PPP, SLIP).
 `invariant · kind: semantic · anchors: lib/DeepStackExecutor/DeepStackExecutor.h · source_doc: docs/developer/performance-guide.md · evidence: doc:docs/developer/performance-guide.md`
 
-### [docseed-99ce8d63] Setting `DEFAULT_NONE` while keeping `CONFIG_MBEDTLS_CERTIFICATE_BUNDLE=y` preserves the bundle API — downstream code can still call `esp_crt_bundle_attach()`. It only removes the default CA certificates. If you disable the bundle entirely (`CONFIG_MBEDTLS_CERTIFICATE_BUNDLE=n`), any code calling the bundle API will fail to link.
-`invariant · kind: semantic · anchors: lib/DeepStackExecutor/DeepStackExecutor.h · source_doc: docs/developer/performance-guide.md · evidence: doc:docs/developer/performance-guide.md`
-
 ### [docseed-a239b3cf] A stack in PSRAM is significantly slower. Function calls and local variable access have higher latency due to SPI bus overhead. Profile your task performance after moving to PSRAM.
 `invariant · kind: semantic · anchors: lib/DeepStackExecutor/DeepStackExecutor.h · source_doc: docs/developer/performance-guide.md · evidence: doc:docs/developer/performance-guide.md`
 

@@ -5,17 +5,20 @@
 ### [docseed-2321d582] **Single Include Façade:** Downstream applications should only include a single header: `#include "AppFoundation.h"`. Do not couple application code to internal framework paths.
 `invariant · kind: semantic · anchors: include/AppFoundation.h · source_doc: docs/developer/README.md · evidence: doc:docs/developer/README.md`
 
-### [docseed-2587c836] Structural configurations ([FrameworkConfig.hpp](../../include/FrameworkConfig.hpp))
-`invariant · kind: semantic · anchors: include/AppFoundation.h · source_doc: docs/developer/architecture-overview.md · evidence: doc:docs/developer/architecture-overview.md`
-
 ### [docseed-42e4750a] `platform/` — Platform abstraction layer
 `invariant · kind: semantic · anchors: include/platform · source_doc: docs/developer/architecture-overview.md · evidence: doc:docs/developer/architecture-overview.md`
+
+### [docseed-8ea87faa] **Namespace Name:** Ends with `Events` (e.g., `WifiEvents`, `U8G2DisplayEvents`).
+`invariant · kind: semantic · anchors: include/Events · source_doc: docs/developer/event-bus.md · evidence: doc:docs/developer/event-bus.md`
 
 ### [docseed-8ede6777] **Observability & Logging**: Uses `#include "platform/LogShim.h"` and `ESP_LOGx(TAG, ...)` macros. Never uses raw `Serial.print()` or custom logging macros.
 `invariant · kind: semantic · anchors: include/platform/LogShim.h · source_doc: docs/design_specification.md · evidence: doc:docs/design_specification.md`
 
-### [docseed-a4cfe134] `portal_assets/` — Web portal static assets
-`invariant · kind: semantic · anchors: include/AppFoundation.h, include · source_doc: docs/developer/architecture-overview.md · evidence: doc:docs/developer/architecture-overview.md`
+### [docseed-93aecf5a] **Early Boot Banner:** Log `BUILD_VERSION` and framework identifier to serial.
+`invariant · kind: semantic · anchors: include/BUILD_VERSION.h · source_doc: docs/design_specification.md · evidence: doc:docs/design_specification.md`
+
+### [docseed-a746e17f] Injects [include/lwip_dhcp_tz_hooks.h](../../include/lwip_dhcp_tz_hooks.h) into the `lwip` component target via `ESP_IDF_LWIP_HOOK_FILENAME="lwip_dhcp_tz_hooks.h"` so LwIP requests RFC 4833 Options `100` (`PCode`) and `101` (`TCode`) in DHCP Option `55` (`DHCP_ADD_EXTRA_REQUEST_OPTIONS`) and forwards received options to the staging hook.
+`invariant · kind: semantic · anchors: include/lwip_dhcp_tz_hooks.h · source_doc: docs/developer/build-system.md · evidence: doc:docs/developer/build-system.md`
 
 ### [docseed-a7e0cc7d] `platform/` — Platform abstraction layer
 `invariant · kind: semantic · anchors: include/platform · source_doc: .agents/skills/framework-expert/SKILL.md · evidence: doc:.agents/skills/framework-expert/SKILL.md`
@@ -33,6 +36,9 @@
 
 ### [seed-93b450e6] Encountered a short detour where `TaskHandle_t _workerTask` was mistakenly removed from `DataManager.hpp` during refactoring, bringing down a batch of unit tests. It was quickly diagnosed and reverted.
 `ruled-out · kind: episodic · anchors: include/events/PreconditionHealthPayload.hpp`
+
+### [docseed-804ab9c7] **Download and flash** — download firmware from the absolute URL in the manifest. Buffer the initial bytes (`>= 288` bytes when expected version is set) to validate the ESP32 magic byte (`0xE9`) and `esp_app_desc_t.version` against `BUILD_VERSION` (injected at build time via CMake `PROJECT_VER`; Gate 3), plus expected `Content-Length` (`OTAError::SizeMismatch`). If any pre-flash check fails,...
+`failure-signature · kind: procedural · anchors: include/BUILD_VERSION.h · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
 
 ## Decisions
 
@@ -59,3 +65,8 @@
 
 ### [seed-89c2b5dc] Documented both `AUDIT()` and `AUDIT_SYNC()` in the two-tier API section to provide full coverage of asynchronous and synchronous use cases.
 `decision · kind: episodic · anchors: include/Audit.h, .agents/skills/framework-expert/references/build-system.md, .agents/skills/framework-expert/systems/mcp-server/overview.md, .agents/skills/framework-expert/systems/web-portal/routes.md, .agents/skills/framework-expert/skill_manifest.json`
+
+## Procedures / Recipes
+
+### [docseed-b078b2bc] **Build Parity (`CMakeLists.txt` + `sdkconfig.defaults`):** Inject `include/lwip_dhcp_tz_hooks.h` into the `lwip` CMake component via `ESP_IDF_LWIP_HOOK_FILENAME="lwip_dhcp_tz_hooks.h"` after `project(...)`, and enable `CONFIG_LWIP_SNTP_MAX_SERVERS=3`, `CONFIG_LWIP_DHCP_GET_NTP_SRV=y`, `CONFIG_LWIP_DHCP_MAX_NTP_SERVERS=2`, and `CONFIG_LWIP_HOOK_DHCP_EXTRA_OPTION_DEFAULT=y`.
+`recipe · kind: procedural · anchors: CMakeLists.txt, sdkconfig.defaults, include/lwip_dhcp_tz_hooks.h · source_doc: .agents/skills/framework-expert/SKILL.md · evidence: doc:.agents/skills/framework-expert/SKILL.md`

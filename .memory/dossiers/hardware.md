@@ -68,6 +68,9 @@
 ### [docseed-eaa3c817] **Remove** the solder bridge that enables 8-bit mode (typically `BS1` bridged).
 `invariant · kind: semantic · anchors: hardware/_TEMPLATE/board.h, platformio.ini · source_doc: docs/developer/hardware-setup.md · evidence: doc:docs/developer/hardware-setup.md`
 
+### [docseed-ebd47d3a] **NimBLE Must Remain Internal DRAM**: `hardware/_common/sdkconfig.ble.defaults` enforces `CONFIG_BT_NIMBLE_MEM_ALLOC_MODE_INTERNAL=y` so controller DMA and `s32c1i` atomics never touch PSRAM.
+`invariant · kind: semantic · anchors: hardware/_common/sdkconfig.ble.defaults · source_doc: docs/developer/performance-guide.md · evidence: doc:docs/developer/performance-guide.md`
+
 ### [docseed-ee48b55d] **Photos wanted!** If you've built one of these, we'd love to include your wiring photo here. Open an issue with your image and we'll add it.
 `invariant · kind: semantic · anchors: hardware/_TEMPLATE/board.h, platformio.ini · source_doc: docs/developer/hardware-setup.md · evidence: doc:docs/developer/hardware-setup.md`
 
@@ -93,14 +96,14 @@
 ### [docseed-4ba80f3c] Assigned GPIO numbers and signal names (e.g., `IO18 (SPI_SCK)`).
 `recipe · kind: procedural · anchors: platformio.ini, hardware/_common/board_contract.h · source_doc: docs/developer/custom-boards.md · evidence: doc:docs/developer/custom-boards.md`
 
+### [docseed-562ba476] 1. Clone the repository: `git clone https://github.com/cblabs-org/esp32-app-foundation.git`
+`recipe · kind: procedural · anchors: hardware/_TEMPLATE/board.h, platformio.ini · source_doc: docs/developer/hardware-setup.md · evidence: doc:docs/developer/hardware-setup.md`
+
 ### [docseed-589e2d8f] 2. Build and flash the sample app: `pio run -e esp32dev --target upload`
 `recipe · kind: procedural · anchors: hardware/_TEMPLATE/board.h, platformio.ini · source_doc: docs/developer/hardware-setup.md · evidence: doc:docs/developer/hardware-setup.md`
 
 ### [docseed-83122c1b] Selecting a PlatformIO board (e.g., `board = esp32dev` or `board = um_nanos3`) configures the Espressif toolchain and SDK defaults. Pointing `-DBOARD_HEADER` at your custom `board.h` configures how the application and framework modules wire to the physical header pins.
 `recipe · kind: procedural · anchors: platformio.ini, hardware/_common/board_contract.h · source_doc: docs/developer/custom-boards.md · evidence: doc:docs/developer/custom-boards.md`
-
-### [docseed-83da1df8] 1. Clone the repository: `git clone https://github.com/matthewmcneill/esp32-app-foundation.git`
-`recipe · kind: procedural · anchors: hardware/_TEMPLATE/board.h, platformio.ini · source_doc: docs/developer/hardware-setup.md · evidence: doc:docs/developer/hardware-setup.md`
 
 ### [docseed-9fbba6ff] 4. Open the serial monitor: `pio device monitor`
 `recipe · kind: procedural · anchors: hardware/_TEMPLATE/board.h, platformio.ini · source_doc: docs/developer/hardware-setup.md · evidence: doc:docs/developer/hardware-setup.md`

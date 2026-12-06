@@ -32,6 +32,9 @@
 ### [docseed-73a81ce2] Looks for an `Authorization: Bearer <token>` HTTP header
 `invariant · kind: semantic · anchors: modules/AuthManager/AuthManager.hpp, modules/WebServer/WebServer.hpp · source_doc: docs/developer/extending-the-web-portal.md · evidence: doc:docs/developer/extending-the-web-portal.md`
 
+### [docseed-7d2843e0] On a fresh unconfigured `AuthManager`, `/api/*` endpoints work directly. If a portal password is set, authenticate via `/api/auth/login` and pass `-H "Authorization: Bearer $TOKEN"` on every `curl` call below.
+`invariant · kind: semantic · anchors: modules/AuthManager/AuthManager.hpp · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`
+
 ### [docseed-7de70cf5] Falls back to checking for an `auth_token` cookie
 `invariant · kind: semantic · anchors: modules/AuthManager/AuthManager.hpp, modules/WebServer/WebServer.hpp · source_doc: docs/developer/extending-the-web-portal.md · evidence: doc:docs/developer/extending-the-web-portal.md`
 

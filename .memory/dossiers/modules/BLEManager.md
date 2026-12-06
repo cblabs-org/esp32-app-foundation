@@ -2,9 +2,6 @@
 
 ## Invariants & contracts
 
-### [docseed-0049ca43] Operational state enums ([AppState.hpp](../../include/AppState.hpp))
-`invariant · kind: semantic · anchors: modules/BLEManager/BLEManager.hpp · source_doc: docs/developer/architecture-overview.md · evidence: doc:docs/developer/architecture-overview.md`
-
 ### [docseed-0a97ab20] **Optimization profiles**: Reference the framework-expert skill's BLE Memory Profiles section for four named profiles (balanced, peripheral-only, gateway, ultra-minimal).
 `invariant · kind: semantic · anchors: modules/BLEManager/BLEManager.hpp · source_doc: docs/developer/bluetooth.md · evidence: doc:docs/developer/bluetooth.md`
 
@@ -17,8 +14,14 @@
 ### [docseed-1b7d7f83] `GET /api/ble/scan/results` — Retrieves discovered peripherals.
 `invariant · kind: semantic · anchors: modules/BLEManager/BLEManager.hpp · source_doc: docs/developer/bluetooth.md · evidence: doc:docs/developer/bluetooth.md`
 
+### [docseed-1d64f49a] **Pass Criteria:** `BLEManager` receives `OTA_PREPARING(false)` while in `TornDown` state and initiates a clean recovery reboot instead of hanging with BLE permanently dead; after reboot, `GET /api/ble/status` reports `Active`.
+`invariant · kind: semantic · anchors: modules/BLEManager/BLEManager.hpp · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`
+
 ### [docseed-2792c83d] **Dedicated Background Worker**: Asynchronous operations that require blocking I/O (initiating central connections, GATT service discovery, pairing negotiation) run on a dedicated worker task (`centralWorkerTask`, 4KB stack, priority 3).
 `contract · kind: semantic · anchors: modules/BLEManager/BLEManager.hpp · source_doc: docs/developer/bluetooth.md · evidence: doc:docs/developer/bluetooth.md`
+
+### [docseed-2ede8f22] **Upgrade boot telemetry (`🟢 MEASURED` on `esp32s3nano`):** Flashed `v1.0.0-dev.4` via `upload_firmware` only (preserving LittleFS `/keys.enc`, `/config/mod/*.json`, and Wi-Fi credentials); device booted from `app0`, connected STA to `<home-ssid>` (`<device-ip>`), started mDNS (`esp32-foundation.local`), synced NTP, entered `AppState::Running`, and served `/api/system` (`"firmware_version":...
+`invariant · kind: semantic · anchors: include/types/AppState.hpp, modules/BLEManager/BLEManager.hpp · source_doc: docs/release-audits/v1.0.0-beta.1.md · evidence: doc:docs/release-audits/v1.0.0-beta.1.md`
 
 ### [docseed-3596491d] **WiFi AUTH_EXPIRE with BLE active**: WiFi auth frames time out (reason 2) when BLE and WiFi are both active. Check: (1) `esp_coex_preference_set()` must NOT be called — the ESP-IDF default (`PREFER_WIFI`) is required for reliable WiFi auth. Both `PREFER_BT` and `PREFER_BALANCE` degrade WiFi. (2) Verify `CONFIG_ESP_COEX_SW_COEXIST_ENABLE=y` is set in sdkconfig. (3) WifiManager's STA-first ret...
 `invariant · kind: semantic · anchors: modules/BLEManager/BLEManager.hpp · source_doc: docs/developer/bluetooth.md · evidence: doc:docs/developer/bluetooth.md`
@@ -53,6 +56,9 @@
 ### [docseed-66f7c37c] Static DRAM (.bss/.data): only ~6.5 KB (most BLE cost is dynamic heap)
 `invariant · kind: semantic · anchors: modules/BLEManager/BLEManager.hpp · source_doc: docs/developer/bluetooth.md · evidence: doc:docs/developer/bluetooth.md`
 
+### [docseed-6b860d7d] Once `esp_bt_mem_release(ESP_BT_MODE_BTDM)` releases Bluetooth controller DRAM (~69 KB), ESP-IDF cannot re-initialize the controller without a chip reset. `BLEManager` blocks subsequent `Idle → Starting` transitions in `tick()` and triggers `esp_restart()` on OTA abort so the device never gets stuck without Bluetooth or crashes trying to re-init NimBLE.
+`invariant · kind: semantic · anchors: modules/BLEManager/BLEManager.hpp · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
+
 ### [docseed-6dfb6cac] **BLE init crashes with WDT reset or EM_BASE_REG_LUT dump**: Root cause is Arduino's `initArduino()` releasing BT controller memory when `bleInUse()` returns false. The framework's `BLEStack.cpp` provides `extern "C" bool bleInUse(void) { return true; }` to prevent this. If you see this crash, verify the strong symbol override is present in your build. See H-G in the debugging history.
 `invariant · kind: semantic · anchors: modules/BLEManager/BLEManager.hpp · source_doc: docs/developer/bluetooth.md · evidence: doc:docs/developer/bluetooth.md`
 
@@ -86,6 +92,9 @@
 ### [docseed-ac968b2e] **`Priority::High`**: Placed in primary advertising if space permits, otherwise spills over into the 31-byte scan response.
 `invariant · kind: semantic · anchors: modules/BLEManager/BLEManager.hpp · source_doc: docs/developer/bluetooth.md · evidence: doc:docs/developer/bluetooth.md`
 
+### [docseed-b423db3d] **Provision Wi-Fi STA** via the SoftAP captive portal so the device boots into `AppState::Running`, and record its LAN IP (`export DEVICE_IP=<ip>`).
+`invariant · kind: semantic · anchors: include/types/AppState.hpp, modules/BLEManager/BLEManager.hpp · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`
+
 ### [docseed-b7d8776b] **Advertising packet truncated / Missing UUID**: Check the Advertising byte meter in the web portal or inspect `ble_status`. If total bytes exceed 31, demote optional UUIDs from `Priority::Required` to `Priority::High` so they spill into the scan response.
 `invariant · kind: semantic · anchors: modules/BLEManager/BLEManager.hpp · source_doc: docs/developer/bluetooth.md · evidence: doc:docs/developer/bluetooth.md`
 
@@ -93,7 +102,7 @@
 `invariant · kind: semantic · anchors: include/types/AppState.hpp, modules/BLEManager/BLEManager.hpp · source_doc: docs/archive/config-gate-design.md · evidence: doc:docs/archive/config-gate-design.md`
 
 ### [docseed-c3564904] **What BLE services does the framework provide?**: The framework automatically registers a standard Bluetooth SIG Device Information Service (DIS, UUID `0x180A`) in `BLEManager::begin()`. It exposes 6 read-only characteristics: Manufacturer (`app.getManufacturer()`, defaults to `"CB Labs"`), Model (`app.getAppName()`), Serial Number (last 3 bytes of WiFi MAC), Firmware Revision (`BUILD_VERSION`...
-`invariant · kind: semantic · anchors: modules/BLEManager/BLEManager.hpp · source_doc: .agents/skills/framework-expert/SKILL.md · evidence: doc:.agents/skills/framework-expert/SKILL.md`
+`invariant · kind: semantic · anchors: modules/BLEManager/BLEManager.hpp, include/BUILD_VERSION.h · source_doc: .agents/skills/framework-expert/SKILL.md · evidence: doc:.agents/skills/framework-expert/SKILL.md`
 
 ### [docseed-c49477d4] `GET /api/ble/status` — Operational state, active connections (unredacted MAC addresses for admins), and client provider devices.
 `invariant · kind: semantic · anchors: modules/BLEManager/BLEManager.hpp · source_doc: docs/developer/bluetooth.md · evidence: doc:docs/developer/bluetooth.md`
@@ -110,8 +119,17 @@
 ### [docseed-d0e5aa84] **OTA headroom**: Reference RFC #230 for temporary module unloading during OTA.
 `invariant · kind: semantic · anchors: modules/BLEManager/BLEManager.hpp · source_doc: docs/developer/bluetooth.md · evidence: doc:docs/developer/bluetooth.md`
 
+### [docseed-d6b66bc2] **`BLEManager` coordination (`BLEOtaMode::Pause` vs `BLEOtaMode::FullTeardown`):**
+`invariant · kind: semantic · anchors: modules/BLEManager/BLEManager.hpp · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
+
+### [docseed-d791f8af] `BLEManager` receives `OTA_PREPARING` (and `OTA_PROGRESS` as fallback) via atomic flags consumed in `BLEManager::tick()`. Behaviour is configured in `BLEConfig` (`/mod/ble.json`) or via `setOtaMode()` / `setOtaTeardownThresholdBytes()`:
+`invariant · kind: semantic · anchors: modules/BLEManager/BLEManager.hpp · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
+
 ### [docseed-e6bb6c34] Framework lifecycle and configuration types (`AppState.hpp`, `FrameworkConfig.hpp`, `FetchContext.hpp`)
 `contract · kind: semantic · anchors: include/types/AppState.hpp, modules/BLEManager/BLEManager.hpp, include/types/FrameworkConfig.hpp, include/types/FetchContext.hpp, modules/DataManager/DataManager.hpp · source_doc: docs/design_specification.md · evidence: doc:docs/design_specification.md`
+
+### [docseed-e9db11b8] Operational state enums ([AppState.hpp](../../include/types/AppState.hpp))
+`invariant · kind: semantic · anchors: include/types/AppState.hpp, modules/BLEManager/BLEManager.hpp · source_doc: docs/developer/architecture-overview.md · evidence: doc:docs/developer/architecture-overview.md`
 
 ### [docseed-eaf5faa1] **Open GATT Model**: In v1, GATT services operate without required passkey authentication or MITM bonding. Sensitive application characteristics must implement application-level encryption or rely on physical proximity.
 `invariant · kind: semantic · anchors: modules/BLEManager/BLEManager.hpp · source_doc: docs/developer/bluetooth.md · evidence: doc:docs/developer/bluetooth.md`
@@ -138,6 +156,9 @@
 
 ### [docseed-e46ff481] **PSRAM limitation**: BLE controller DMA cannot access external PSRAM. ALL BLE memory must be internal DRAM. This is a hardware constraint (ESP32-S3 Xtensa architecture), not a software limitation. `CONFIG_BT_NIMBLE_MEM_ALLOC_MODE_EXTERNAL=y` causes spinlock panics (IDFGH-7560).
 `failure-signature · kind: procedural · anchors: modules/BLEManager/BLEManager.hpp · source_doc: docs/developer/bluetooth.md · evidence: doc:docs/developer/bluetooth.md`
+
+### [docseed-18dff313] **Strict Callback-Duration Lifetime:** Payloads passed into an `EventCallback` (`const void* payload`) are **only guaranteed valid for the duration of the callback invocation**. Once your callback returns, the ring slot or member buffer backing `payload` may be reused by a subsequent `publish()`. If a subscriber defers processing to another task or `tick()` (for example, `BLEManager` or LVGL/U8...
+`gotcha · kind: semantic · anchors: modules/BLEManager/BLEManager.hpp · source_doc: docs/developer/event-bus.md · evidence: doc:docs/developer/event-bus.md`
 
 ### [docseed-fbc68c0d] **The round-2 draft justified this with a false premise.** It claimed *"nothing is gated on `AppState`"*. `DataManager::executeLoop()` still consults `_appRunning` per source. Deleting `fetchesWhileConfiguring()` while leaving that gate in place **restores the #145 trap** for any `Startup`-role precondition backed by an `IDataSource` — the circular dependency this whole document exists to rem...
 `gotcha · kind: semantic · anchors: include/types/AppState.hpp, modules/BLEManager/BLEManager.hpp, modules/DataManager/DataManager.hpp, include/interfaces/IDataSource.hpp · source_doc: docs/archive/config-gate-design.md · evidence: doc:docs/archive/config-gate-design.md`

@@ -8,6 +8,9 @@
 ### [docseed-0b2d4511] **Implementation Amendments (PR-47 Decisions):** **Module-Local `lv_conf.h`**: Rather than polluting the repository root and setting `-DLV_CONF_INCLUDE_SIMPLE`, the configuration file is located at `modules/LVGLDisplay/lv_conf.h` and passed via `-DLV_CONF_PATH="modules/LVGLDisplay/lv_conf.h"`. **Partition Scheme (D9)**: LVGL display targets strictly require **≥16 MB Flash memory**. The build...
 `invariant · kind: semantic · anchors: modules/LVGLDisplay/lv_conf.h · source_doc: docs/archive/lvgl-display-design.md · evidence: doc:docs/archive/lvgl-display-design.md`
 
+### [docseed-14cf3f61] **EventBus callback thread safety:** `LVGLDisplayModule` (`LVGLDisplay.cpp:933-977`) defers all EventBus events (`_pendingConfiguring`, `_pendingAppRunning`, `_pendingPreconditionHealth`, `_pendingInputWake`) to `tick()` via `std::atomic<bool>` flags so `lv_*` calls run strictly on `loopTask`. `U8G2DisplayModule` (`U8G2Display.cpp:1276-1380`) updates cached board/carousel state without issuing...
+`invariant · kind: semantic · anchors: modules/LVGLDisplay/LVGLDisplay.hpp, modules/U8G2Display/U8G2Display.hpp · source_doc: docs/release-audits/v1.0.0-beta.1.md · evidence: doc:docs/release-audits/v1.0.0-beta.1.md`
+
 ### [docseed-23a2ae0a] **After**: `ILVGLHardwareAdapter.hpp` lives in `modules/LVGLDisplay/`
 `invariant · kind: semantic · anchors: modules/LVGLDisplay, modules/LVGLDisplay/LVGLDisplay.hpp · source_doc: docs/developer/migration-guide-interface-placement.md · evidence: doc:docs/developer/migration-guide-interface-placement.md`
 
@@ -16,6 +19,9 @@
 
 ### [docseed-35c48b90] **LVGL Pro Integration:** Binds designer-created UI projects via the `UIDesign` library and standard reactive subjects (`sys_heap`, `sys_state`, `sys_ip`, `sys_wifi`, `sys_ota`). See [`modules/LVGLDisplay/README.md`](../modules/LVGLDisplay/README.md) for full subject contracts and component architecture.
 `contract · kind: semantic · anchors: modules/LVGLDisplay/README.md · source_doc: docs/design_specification.md · evidence: doc:docs/design_specification.md`
+
+### [docseed-54ebc6e8] **PSRAM-preference audit (`🟡 MECHANICAL`):** Large buffers (>4 KB) allocate via `MALLOC_CAP_SPIRAM`: `lv_conf.h:40` (`LV_MEM_POOL_ALLOC`), `LVGLDisplay.cpp:1015`, `DeepStackExecutor.cpp:87`, `PngWriter.cpp:320,371,375,380` (`16,384 B` `outBuf`), and `BufferStream.h:138`. `BLE` pins pools to internal DRAM (`sdkconfig.ble.defaults:210`) due to ESP32-S3 DMA/atomics hardware constraints, and `Da...
+`invariant · kind: semantic · anchors: modules/LVGLDisplay/LVGLDisplay.hpp · source_doc: docs/release-audits/v1.0.0-beta.1.md · evidence: doc:docs/release-audits/v1.0.0-beta.1.md`
 
 ### [docseed-70cb81ab] **A new root-level `adapters/` directory** — separate from both.
 `invariant · kind: semantic · anchors: include/interfaces, modules, hardware, modules/LVGLDisplay/LVGLDisplay.hpp · source_doc: docs/developer/adr/adr-adapters-placement.md · evidence: doc:docs/developer/adr/adr-adapters-placement.md`
@@ -34,6 +40,9 @@
 
 ### [docseed-bf73bc30] **Violate the consumer/framework boundary** — modules are framework code; adapters are _consumer-side_ code that _uses_ the framework.
 `invariant · kind: semantic · anchors: modules/LVGLDisplay, adapters/lvgl, modules/LVGLDisplay/LVGLDisplay.hpp, library.json · source_doc: docs/developer/adr/adr-adapters-placement.md · evidence: doc:docs/developer/adr/adr-adapters-placement.md`
+
+### [docseed-c06696c2] `ILVGLHardwareAdapter` relocation (`include/interfaces/` -> `modules/LVGLDisplay/`, PR `#216`) has explicit breaking-change notes and one-line `#include` migration instructions in `CHANGELOG.md:54-59` and `docs/developer/migration-guide-interface-placement.md`.
+`contract · kind: semantic · anchors: include/interfaces, modules/LVGLDisplay, CHANGELOG.md:54-59, docs/developer/migration-guide-interface-placement.md, modules/LVGLDisplay/LVGLDisplay.hpp · source_doc: docs/release-audits/v1.0.0-beta.1.md · evidence: doc:docs/release-audits/v1.0.0-beta.1.md`
 
 ### [docseed-cc98cb70] **Pollute the framework library** with board-specific dependencies (LovyanGFX, ESP32Encoder). Every consumer who pulls in `LVGLDisplay` would transitively drag in CrowPanel-specific driver code.
 `invariant · kind: semantic · anchors: modules/LVGLDisplay/LVGLDisplay.hpp · source_doc: docs/developer/adr/adr-adapters-placement.md · evidence: doc:docs/developer/adr/adr-adapters-placement.md`

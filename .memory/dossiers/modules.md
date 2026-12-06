@@ -2,8 +2,29 @@
 
 ## Invariants & contracts
 
+### [docseed-00934a21] No configManager/keyManager accessors exposed
+`invariant · kind: semantic · anchors: modules/application/Application.hpp, modules/application/Application.cpp · source_doc: docs/archive/comparative_analysis_report.md · evidence: doc:docs/archive/comparative_analysis_report.md`
+
+### [docseed-1cb3c8b1] **No `virtual` keyword on the class itself** — Application is final by design, correctly not inheritable
+`invariant · kind: semantic · anchors: modules/application/Application.hpp, modules/application/Application.cpp · source_doc: docs/archive/comparative_analysis_report.md · evidence: doc:docs/archive/comparative_analysis_report.md`
+
+### [docseed-241dbbe4] **Step-by-step boot documented** with 12 numbered steps in comments and Doxygen
+`invariant · kind: semantic · anchors: modules/application/Application.hpp, modules/application/Application.cpp · source_doc: docs/archive/comparative_analysis_report.md · evidence: doc:docs/archive/comparative_analysis_report.md`
+
 ### [docseed-3e2cb6f7] **Clear dependency graph**: `adapters/` → depends on → `modules/` (via interface) + `hardware/` (via pin defines) + external libraries (LovyanGFX, ESP32Encoder). Neither `modules/` nor `hardware/` depend on `adapters/`.
 `contract · kind: semantic · anchors: modules, hardware · source_doc: docs/developer/adr/adr-adapters-placement.md · evidence: doc:docs/developer/adr/adr-adapters-placement.md`
+
+### [docseed-53b1afb5] **Return-value registration**: All `register*()` methods return `bool` — callers know if registration succeeded or was rejected
+`invariant · kind: semantic · anchors: modules/application/Application.hpp, modules/application/Application.cpp · source_doc: docs/archive/comparative_analysis_report.md · evidence: doc:docs/archive/comparative_analysis_report.md`
+
+### [docseed-aeee9ff7] **Strict null-check + lock-check guard** on every registration method
+`invariant · kind: semantic · anchors: modules/application/Application.hpp, modules/application/Application.cpp · source_doc: docs/archive/comparative_analysis_report.md · evidence: doc:docs/archive/comparative_analysis_report.md`
+
+### [docseed-dfdf2ea4] **All core services owned by value** (EventBus, DataManager, WebServerManager, McpServer) — no heap allocation
+`invariant · kind: semantic · anchors: modules/application/Application.hpp, modules/application/Application.cpp · source_doc: docs/archive/comparative_analysis_report.md · evidence: doc:docs/archive/comparative_analysis_report.md`
+
+### [docseed-e099215c] WiFiManager, ConfigManager, KeyManager, TimeManager, OtaUpdateManager are **not wired into the hub** — `begin()` has TODOs. These services exist as standalone modules but aren't composed
+`invariant · kind: semantic · anchors: modules/application/Application.hpp, modules/application/Application.cpp · source_doc: docs/archive/comparative_analysis_report.md · evidence: doc:docs/archive/comparative_analysis_report.md`
 
 ## Ruled out, failure signatures and gotchas
 
@@ -21,6 +42,9 @@
 
 ### [seed-ee8335b3] The WORKORDER specified `esp32dev_ota` as an environment to build, but it was not present in the configuration; I built `esp32dev` and `esp32s3nano` as proxies.
 `ruled-out · kind: episodic · anchors: modules/OTAUpdateManager/OTAUpdateManager.cpp, web/portal/app.css`
+
+### [docseed-fe7bcb08] `begin()` returns `bool` for fatal error signalling
+`failure-signature · kind: procedural · anchors: modules/application/Application.hpp, modules/application/Application.cpp · source_doc: docs/archive/comparative_analysis_report.md · evidence: doc:docs/archive/comparative_analysis_report.md`
 
 ## Decisions
 
