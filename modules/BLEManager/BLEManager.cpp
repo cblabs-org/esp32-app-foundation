@@ -782,12 +782,12 @@ void BLEManager::performOtaFullTeardown_() {
     }
 #endif
 
+    _state = State::Disabled;
+    _otaPaused = true;
     _stack.deinit();
     esp_bt_mem_release(ESP_BT_MODE_BTDM);
 
     _otaBtMemReleased = true;
-    _otaPaused = true;
-    _state = State::Disabled;
     publishState(_state, "ota_teardown");
     ESP_LOGW(TAG, "Full BLE teardown complete — BT controller DRAM released");
 }

@@ -465,3 +465,28 @@ TEST(BLESerializationTest, RegisterRoutesAndDispatch) {
         EXPECT_EQ(resp.contentType, "application/json");
     }
 }
+
+TEST(BLESerializationTest, CanQueryHardwareAddress_GuardsUninitializedAndTornDownStates) {
+    EXPECT_FALSE(BLESerialization::canQueryHardwareAddress(BLEManagerState::Disabled));
+    EXPECT_FALSE(BLESerialization::canQueryHardwareAddress(BLEManagerState::Idle));
+    EXPECT_FALSE(BLESerialization::canQueryHardwareAddress(BLEManagerState::Starting));
+    EXPECT_FALSE(BLESerialization::canQueryHardwareAddress(BLEManagerState::Error));
+    EXPECT_TRUE(BLESerialization::canQueryHardwareAddress(BLEManagerState::Active));
+    EXPECT_TRUE(BLESerialization::canQueryHardwareAddress(BLEManagerState::Paused));
+
+    BLEManager mgr;
+    const BLEManagerState unreadyStates[] = {
+        BLEManagerState::Disabled,
+        BLEManagerState::Idle,
+        BLEManagerState::Starting,
+        BLEManagerState::Error,
+    };
+    for (BLEManagerState st : unreadyStates) {
+        mgr.setStateForTesting(st);
+        JsonDocument doc;
+        JsonObject root = doc.to<JsonObject>();
+        BLESerialization::serializeStatus(root, mgr, /*redactAddresses=*/false);
+        EXPECT_STREQ(root["state"], BLESerialization::stateToString(st));
+        EXPECT_STREQ(root["bleAddress"], "");
+    }
+}

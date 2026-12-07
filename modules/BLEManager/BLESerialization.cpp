@@ -92,13 +92,22 @@ const char* reconnectPhaseToString(BLEReconnectPolicy::Phase phase) {
     }
 }
 
+bool canQueryHardwareAddress(BLEManagerState state) {
+    return state == BLEManagerState::Active || state == BLEManagerState::Paused;
+}
+
 void serializeStatus(JsonObject root, const BLEManager& mgr, bool redactAddresses) {
-    root["state"] = stateToString(mgr.getState());
+    const BLEManagerState state = mgr.getState();
+    root["state"] = stateToString(state);
     root["isScanning"] = mgr.isScanning();
     root["isAdvertising"] = mgr.isAdvertising();
     root["advertisedName"] = mgr.getConfig().advertisedName;
 #if defined(ESP_PLATFORM) && defined(WITH_BLE)
-    root["bleAddress"] = NimBLEDevice::getAddress().toString();
+    if (canQueryHardwareAddress(state) && NimBLEDevice::isInitialized()) {
+        root["bleAddress"] = NimBLEDevice::getAddress().toString();
+    } else {
+        root["bleAddress"] = "";
+    }
 #else
     root["bleAddress"] = "";
 #endif
