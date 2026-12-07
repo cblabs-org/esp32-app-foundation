@@ -67,7 +67,6 @@ static constexpr const char* TAG = "OTAUpdateManager";
 #include <WiFiClientSecure.h>
 #include <HTTPClient.h>
 #include <Preferences.h>
-#include "esp_task_wdt.h"
 #include <cmath>
 #include <cstddef>
 #include <inttypes.h>
@@ -339,13 +338,13 @@ void OTAUpdateManager::tick(uint32_t currentMillis) {
     // --- Guard against stalled manual uploads (30s without chunks) ---
     // Fast-path atomic check without locking so tick() on loopTask never contends
     // on _stateMutex during normal operation.
-    if (_uploadInProgress.load() && (currentMillis - _uploadLastChunkMs.load()) >= 30000u) {
+    if (_uploadInProgress.load() && isUploadStallTimedOut(currentMillis, _uploadLastChunkMs.load())) {
         bool timedOut = false;
         bool abortUpdate = false;
         MbedTLSSignatureVerifier* verifierToDelete = nullptr;
         {
             std::lock_guard<std::recursive_mutex> lock(_stateMutex);
-            if (_uploadInProgress.load() && (currentMillis - _uploadLastChunkMs.load()) >= 30000u) {
+            if (_uploadInProgress.load() && isUploadStallTimedOut(currentMillis, _uploadLastChunkMs.load())) {
                 timedOut = true;
                 abortUpdate = _uploadUpdateStarted;
                 _uploadUpdateStarted = false;
@@ -354,7 +353,9 @@ void OTAUpdateManager::tick(uint32_t currentMillis) {
                 _uploadSigLen = 0;
                 memset(_uploadSigBuf, 0, sizeof(_uploadSigBuf));
                 _uploadInProgress.store(false);
-                _uploadAborted = false;
+                _uploadAborted   = true;
+                _uploadHttpError = 408;
+                _uploadErrorMsg  = "Upload timed out";
                 _state.store(OTAState::Error);
                 _lastOtaError.store("Upload timed out");
             }
@@ -745,9 +746,8 @@ void OTAUpdateManager::performUpdateTask() {
 
     // NOTE: Do NOT register this task with TWDT here. The OTA pipeline makes
     // multiple blocking HTTPS calls (manifest, signature, firmware) involving
-    // TLS handshakes that take 5-15+ seconds each. TWDT is registered only
-    // during the firmware download phase (Step 10), where the progress
-    // callback feeds it every ~4KB.
+    // TLS handshakes that take 5-15+ seconds each. OTADownloadEngine::downloadAndFlash()
+    // manages TWDT strictly around its chunk-streaming loop.
 
     const FrameworkConfig& cfg = *_config;
 
@@ -1015,10 +1015,6 @@ void OTAUpdateManager::performUpdateTask() {
             : 0.0f;
         float progress = 0.02f + (rawProgress * 0.98f); // 2% .. 100%
         self->publishProgress(progress, "Downloading firmware...", false, false);
-        // Feed the Task Watchdog during firmware download — each progress
-        // callback fires every ~4KB, keeping the WDT alive through multi-MB
-        // transfers and TLS renegotiations.
-        esp_task_wdt_reset();
     }, this);
     ESP_LOGI(TAG, "Download engine configured");
 
@@ -1063,12 +1059,11 @@ void OTAUpdateManager::performUpdateTask() {
 
     std::string binUrlStr(resolved.firmwareUrl);
 
-    // Register with TWDT only for the download phase — the progress callback
-    // feeds the watchdog every ~4KB. All prior phases (manifest, signature)
-    // involve unpredictable blocking I/O and must NOT be under TWDT.
-    esp_task_wdt_add(NULL);
+    // OTADownloadEngine::downloadAndFlash() registers/feeds/unregisters TWDT
+    // strictly around the chunk-streaming loop (after Update.begin() and before
+    // post-download verification / Update.end()), keeping blocking TLS handshakes
+    // and redirects outside TWDT scope.
     OTAError result = engine.downloadAndFlash(*client, binUrlStr, token, sigBuf, sigLen);
-    esp_task_wdt_delete(NULL);
 
     if (result != OTAError::None) {
         const char* errStr = engine.getLastErrorString();
@@ -1100,8 +1095,8 @@ void OTAUpdateManager::performUpdateTask() {
     ESP_LOGI(TAG, "OTA update complete — rebooting in 2 seconds");
     AUDIT_SYNC("ota", "pipeline_complete", nullptr, "rebooting");
 
-    // SAFETY: TWDT was deregistered above. This delay is safe only because
-    // we are outside TWDT scope. Do not move TWDT deregistration below.
+    // SAFETY: OTADownloadEngine::downloadAndFlash() already deregistered TWDT
+    // before returning. Do not subscribe to TWDT around this post-OTA delay.
     delay(2000);  // Allow event propagation and display update
 
     if (_preRebootHook) {
@@ -1787,9 +1782,41 @@ esp_err_t OTAUpdateManager::handleSignedUpload(PsychicRequest* request,
     }
     const FrameworkConfig& cfg = *_config;
 
+    // --- Identify field by file extension ---
+    // NOTE: PsychicHTTP's MultipartProcessor passes the actual filename from
+    // Content-Disposition (e.g. "firmware-esp32dev.bin"), NOT the form field
+    // name ("firmware" / "signature"). Match on extension.
+    const bool isSigField = filename.endsWith(".sig");
+    const bool isBinField = filename.endsWith(".bin");
+
+    String requestContentType;
+    if (index == 0 && request != nullptr) {
+        requestContentType = request->header("Content-Type");
+    }
+
     // --- Concurrency guard & session initialization at start of new upload ---
     {
         std::lock_guard<std::recursive_mutex> lock(_stateMutex);
+        if (index == 0 && _uploadAborted) {
+            bool sameAbortedRequest = false;
+            if (_uploadInProgress.load()) {
+                // Synchronous abort while this request is still active — drain trailing parts.
+                sameAbortedRequest = true;
+            } else if (request != nullptr && request == _uploadActiveRequest) {
+                // Post-timeout abort: verify this is the same request, not a new request
+                // reusing the httpd task stack address (PsychicRequest is stack-allocated).
+                if (_uploadSessionContentType[0] != '\0' && !requestContentType.isEmpty()) {
+                    sameAbortedRequest = (strcmp(_uploadSessionContentType, requestContentType.c_str()) == 0);
+                } else {
+                    sameAbortedRequest = true;
+                }
+            } else if (request == nullptr && isSigField && _uploadBinSize > 0) {
+                sameAbortedRequest = true;
+            }
+            if (sameAbortedRequest) {
+                return ESP_OK; // Drain trailing parts without wiping _uploadBinSize / _uploadAborted / _uploadErrorMsg
+            }
+        }
         if (!_uploadInProgress.load() && !_uploadConflict.load() && index == 0) {
             OTAState currentState = _state.load();
             if (currentState != OTAState::Idle && currentState != OTAState::Error) {
@@ -1799,6 +1826,8 @@ esp_err_t OTAUpdateManager::handleSignedUpload(PsychicRequest* request,
             }
             _uploadInProgress.store(true);
             _uploadConflict.store(false);
+            _uploadActiveRequest     = request;
+            strlcpy(_uploadSessionContentType, requestContentType.c_str(), sizeof(_uploadSessionContentType));
             _uploadAborted           = false;
             _uploadUpdateStarted     = false;
             _uploadHttpError         = 500;
@@ -1819,17 +1848,10 @@ esp_err_t OTAUpdateManager::handleSignedUpload(PsychicRequest* request,
 
     _uploadLastChunkMs.store(static_cast<uint32_t>(millis()));
 
-    // --- Identify field by file extension ---
-    // NOTE: PsychicHTTP's MultipartProcessor passes the actual filename from
-    // Content-Disposition (e.g. "firmware-esp32dev.bin"), NOT the form field
-    // name ("firmware" / "signature"). Match on extension.
-    const bool isSigField = filename.endsWith(".sig");
-    const bool isBinField = filename.endsWith(".bin");
-
     // ---- Signature field: collect bytes into _uploadSigBuf ----
     if (isSigField) {
         std::lock_guard<std::recursive_mutex> lock(_stateMutex);
-        if (_uploadAborted) {
+        if (_uploadAborted || !_uploadInProgress.load()) {
             return ESP_OK; // Already aborted — drain silently
         }
         if (index == 0) {
@@ -2109,6 +2131,9 @@ esp_err_t OTAUpdateManager::finaliseSignedUpload(PsychicResponse* response) {
             _uploadSigLen = 0;
             memset(_uploadSigBuf, 0, sizeof(_uploadSigBuf));
             _uploadInProgress.store(false);
+            _uploadActiveRequest = nullptr;
+            _uploadSessionContentType[0] = '\0';
+            _uploadBinSize = 0;
         }
         if (needAbort) {
             Update.abort();

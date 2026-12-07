@@ -19,7 +19,9 @@
 #include <PsychicHttp.h>
 #include "interfaces/ITabRegistry.hpp"
 #include <cstring>
+#include <new>
 #include <string>
+#include <thread>
 
 class AuditModuleTest : public ::testing::Test {
 protected:
@@ -510,6 +512,35 @@ TEST_F(AuditModuleTest, MacroConvenience_Compiles) {
     //   - AUDIT_SYNC() deadlocks (no background task to signal the semaphore)
     (void)&AuditModule::instance;
     // Macro existence verified by the fact that this test compiles.
+}
+
+TEST_F(AuditModuleTest, AuditSyncToken_WriterBeforeCaller_DeletesOnSecondRelease) {
+    auto* token = new (std::nothrow) AuditSyncToken(xSemaphoreCreateBinary());
+    ASSERT_NE(token, nullptr);
+    EXPECT_EQ(token->refs.load(), 2u);
+    EXPECT_FALSE(token->release()); // writer finishes before caller
+    EXPECT_TRUE(token->release());  // caller cleans up semaphore and token
+}
+
+TEST_F(AuditModuleTest, AuditSyncToken_CallerTimeoutBeforeWriter_DeletesOnSecondRelease) {
+    auto* token = new (std::nothrow) AuditSyncToken(xSemaphoreCreateBinary());
+    ASSERT_NE(token, nullptr);
+    EXPECT_FALSE(token->release()); // caller times out first
+    EXPECT_TRUE(token->release());  // writer cleans up semaphore and token
+}
+
+TEST_F(AuditModuleTest, AuditSyncToken_DualThreadRelease_ExactlyOneFinalRelease) {
+    for (int i = 0; i < 2000; ++i) {
+        auto* token = new (std::nothrow) AuditSyncToken(xSemaphoreCreateBinary());
+        ASSERT_NE(token, nullptr);
+        bool r1 = false;
+        bool r2 = false;
+        std::thread t1([token, &r1]() { r1 = token->release(); });
+        std::thread t2([token, &r2]() { r2 = token->release(); });
+        t1.join();
+        t2.join();
+        EXPECT_NE(r1, r2) << "Iteration " << i << ": exactly one owner must destroy token";
+    }
 }
 
 int main(int argc, char** argv) {

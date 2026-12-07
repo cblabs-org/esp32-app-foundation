@@ -28,8 +28,10 @@
 #include <gtest/gtest.h>
 #include "OTADownloadEngine.hpp"
 #include "OTAError.hpp"
+#include <HTTPClient.h>
 #include <esp_app_format.h>
 #include <esp_app_desc.h>
+#include <esp_task_wdt.h>
 #include <cstring>
 #include <vector>
 
@@ -72,6 +74,18 @@ public:
 class OtaDownloadEngineTest : public ::testing::Test {
 protected:
     OTADownloadEngine engine;
+
+    void SetUp() override {
+        HTTPClient::resetMocks();
+        mockTaskWdtState().reset();
+        setMockMillis(0);
+    }
+
+    void TearDown() override {
+        HTTPClient::resetMocks();
+        mockTaskWdtState().reset();
+        setMockMillis(0);
+    }
 };
 
 // =============================================================================
@@ -304,6 +318,166 @@ TEST_F(OtaDownloadEngineTest, CompareSha256Hex_CaseInsensitiveAndMalformedGuards
     EXPECT_FALSE(OTADownloadEngine::compareSha256Hex(digest, ""));
     EXPECT_FALSE(OTADownloadEngine::compareSha256Hex(digest, nullptr));
     EXPECT_FALSE(OTADownloadEngine::compareSha256Hex(nullptr, lowerHex));
+}
+
+namespace {
+
+std::string buildValidTestFirmwareImage(size_t totalSize, const char* version = "1.2.3") {
+    constexpr size_t kAppDescOffset = sizeof(esp_image_header_t) + sizeof(esp_image_segment_header_t);
+    std::string img(totalSize, '\xAB');
+    if (totalSize > 0) {
+        img[0] = static_cast<char>(0xE9);
+    }
+    if (totalSize >= kAppDescOffset + sizeof(esp_app_desc_t)) {
+        esp_app_desc_t desc{};
+        desc.magic_word = ESP_APP_DESC_MAGIC_WORD;
+        std::strncpy(desc.version, version, sizeof(desc.version) - 1);
+        std::memcpy(&img[kAppDescOffset], &desc, sizeof(desc));
+    }
+    return img;
+}
+
+class TrackingVerifier : public IOTAVerifier {
+public:
+    bool begin(const char* /*publicKeyPem*/) override { return true; }
+    void update(const uint8_t* data, size_t length) override {
+        (void)data;
+        totalUpdated += length;
+    }
+    bool verify(const uint8_t* /*signature*/, size_t /*signatureLength*/) override {
+        verifyCalled = true;
+        wdtSubscribedDuringVerify = mockTaskWdtState().subscribed;
+        wdtDeleteCountDuringVerify = mockTaskWdtState().deleteCount;
+        return verifyResult;
+    }
+
+    size_t totalUpdated = 0;
+    bool verifyCalled = false;
+    bool verifyResult = true;
+    bool wdtSubscribedDuringVerify = true;
+    int wdtDeleteCountDuringVerify = 0;
+};
+
+struct TwdtObservation {
+    bool wdtSubscribedOnRedirect = true;
+    int wdtAddCountOnRedirect = -1;
+    bool wdtSubscribedOnCdn = true;
+    int wdtAddCountOnCdn = -1;
+    std::string payload;
+    int progressCalls = 0;
+    bool allProgressCallbacksUnderTwdt = true;
+};
+
+} // namespace
+
+TEST_F(OtaDownloadEngineTest, DownloadAndFlash_TwdtScopedStrictlyToStreamingLoop) {
+    TwdtObservation obs;
+    obs.payload = buildValidTestFirmwareImage(2048, "1.2.3");
+
+    HTTPClient::setMockResponder([](const std::string& url, void* ctx) -> HTTPClient::MockHttpResponse {
+        auto* state = static_cast<TwdtObservation*>(ctx);
+        if (url == "https://github.com/org/repo/releases/download/v1.2.3/fw.bin") {
+            state->wdtSubscribedOnRedirect = mockTaskWdtState().subscribed;
+            state->wdtAddCountOnRedirect = mockTaskWdtState().addCount;
+            return {HTTP_CODE_FOUND, "", "https://cdn.example.com/fw.bin", -1, true};
+        }
+        state->wdtSubscribedOnCdn = mockTaskWdtState().subscribed;
+        state->wdtAddCountOnCdn = mockTaskWdtState().addCount;
+        return {HTTP_CODE_OK, state->payload, "", static_cast<int>(state->payload.size()), true};
+    }, &obs);
+
+    TrackingVerifier verifier;
+    engine.setVerifier(&verifier);
+    engine.setExpectedVersion("v1.2.3");
+    engine.setProgressCallback([](void* ctx, size_t /*written*/, size_t /*total*/) {
+        auto* state = static_cast<TwdtObservation*>(ctx);
+        ++state->progressCalls;
+        if (!mockTaskWdtState().subscribed) {
+            state->allProgressCallbacksUnderTwdt = false;
+        }
+    }, &obs);
+
+    WiFiClient client;
+    uint8_t sig[256] = {};
+    std::memset(sig, 0x42, sizeof(sig));
+    OTAError err = engine.downloadAndFlash(
+        client,
+        "https://github.com/org/repo/releases/download/v1.2.3/fw.bin",
+        "",
+        sig,
+        sizeof(sig));
+
+    EXPECT_EQ(err, OTAError::None);
+    // Pre-stream TLS/redirect phase must NOT be subscribed to TWDT
+    EXPECT_FALSE(obs.wdtSubscribedOnRedirect);
+    EXPECT_EQ(obs.wdtAddCountOnRedirect, 0);
+    EXPECT_FALSE(obs.wdtSubscribedOnCdn);
+    EXPECT_EQ(obs.wdtAddCountOnCdn, 0);
+
+    // Streaming progress callbacks must execute while subscribed to TWDT
+    EXPECT_GE(obs.progressCalls, 2);
+    EXPECT_TRUE(obs.allProgressCallbacksUnderTwdt);
+
+    // Post-stream RSA signature verification must execute AFTER TWDT unsubscribe
+    EXPECT_TRUE(verifier.verifyCalled);
+    EXPECT_EQ(verifier.totalUpdated, obs.payload.size());
+    EXPECT_FALSE(verifier.wdtSubscribedDuringVerify);
+    EXPECT_EQ(verifier.wdtDeleteCountDuringVerify, 1);
+
+    // Final TWDT state cleanly unsubscribed and fed only while subscribed
+    const auto& wdt = mockTaskWdtState();
+    EXPECT_FALSE(wdt.subscribed);
+    EXPECT_EQ(wdt.addCount, 1);
+    EXPECT_EQ(wdt.deleteCount, 1);
+    EXPECT_GE(wdt.resetCount, 2);
+    EXPECT_FALSE(wdt.resetWhileUnsubscribed);
+}
+
+TEST_F(OtaDownloadEngineTest, DownloadAndFlash_PreStreamFailureNeverSubscribesTwdt) {
+    // 1. HTTP 404 during pre-stream request
+    HTTPClient::enqueueMockResponse(
+        "https://example.com/missing.bin",
+        {HTTP_CODE_NOT_FOUND, "", "", 0, true});
+
+    WiFiClient client;
+    uint8_t sig[256] = {};
+    OTAError err404 = engine.downloadAndFlash(client, "https://example.com/missing.bin", "", sig, sizeof(sig));
+    EXPECT_EQ(err404, OTAError::HttpFileNotFound);
+    EXPECT_FALSE(mockTaskWdtState().subscribed);
+    EXPECT_EQ(mockTaskWdtState().addCount, 0);
+    EXPECT_EQ(mockTaskWdtState().deleteCount, 0);
+
+    // 2. Bad magic byte during pre-stream header validation
+    mockTaskWdtState().reset();
+    std::string badImg(512, '\x00');
+    HTTPClient::enqueueMockResponse(
+        "https://example.com/bad.bin",
+        {HTTP_CODE_OK, badImg, "", static_cast<int>(badImg.size()), true});
+
+    OTAError errMagic = engine.downloadAndFlash(client, "https://example.com/bad.bin", "", sig, sizeof(sig));
+    EXPECT_EQ(errMagic, OTAError::BinaryHeaderInvalid);
+    EXPECT_FALSE(mockTaskWdtState().subscribed);
+    EXPECT_EQ(mockTaskWdtState().addCount, 0);
+    EXPECT_EQ(mockTaskWdtState().deleteCount, 0);
+}
+
+TEST_F(OtaDownloadEngineTest, DownloadAndFlash_MidStreamFailureUnsubscribesTwdtViaRaii) {
+    // Header reports 4096 bytes, body truncates at 512 bytes -> StreamReadTimeout mid-stream
+    std::string partialImg = buildValidTestFirmwareImage(512, "1.2.3");
+    HTTPClient::enqueueMockResponse(
+        "https://example.com/truncated.bin",
+        {HTTP_CODE_OK, partialImg, "", 4096, true});
+
+    WiFiClient client;
+    uint8_t sig[256] = {};
+    OTAError err = engine.downloadAndFlash(client, "https://example.com/truncated.bin", "", sig, sizeof(sig));
+
+    EXPECT_EQ(err, OTAError::StreamReadTimeout);
+    const auto& wdt = mockTaskWdtState();
+    EXPECT_FALSE(wdt.subscribed);
+    EXPECT_EQ(wdt.addCount, 1);
+    EXPECT_EQ(wdt.deleteCount, 1);
+    EXPECT_FALSE(wdt.resetWhileUnsubscribed);
 }
 
 int main(int argc, char** argv) {

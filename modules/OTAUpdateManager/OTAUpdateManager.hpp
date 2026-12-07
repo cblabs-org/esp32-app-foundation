@@ -445,6 +445,17 @@ public:
      */
     esp_err_t finaliseSignedUpload(PsychicResponse* response);
 
+    /**
+     * @brief Wrap-safe, underflow-safe check for manual upload stall timeout.
+     *
+     * Uses signed 32-bit difference so a chunk timestamp recorded strictly
+     * after Application::tick()'s currentMillis (e.g., concurrently by httpd)
+     * yields a negative elapsed value rather than underflowing to ~4.29e9.
+     */
+    static bool isUploadStallTimedOut(uint32_t currentMillis, uint32_t lastChunkMs, uint32_t timeoutMs = 30000u) {
+        return static_cast<int32_t>(currentMillis - lastChunkMs) >= static_cast<int32_t>(timeoutMs);
+    }
+
     // -------------------------------------------------------------------------
     // IConfigurable Interface
     // -------------------------------------------------------------------------
@@ -544,6 +555,8 @@ private:
     uint16_t              _uploadHttpError = 500;     ///< HTTP status code to return on aborted upload
     const char*           _uploadErrorMsg = nullptr;  ///< Human-readable error message for aborted upload
     std::atomic<uint32_t> _uploadLastChunkMs{0};      ///< Timestamp (millis) of most recent upload chunk
+    const PsychicRequest* _uploadActiveRequest = nullptr; ///< Request owning active/timed-out upload (guarded by _stateMutex)
+    char                  _uploadSessionContentType[128] = ""; ///< Content-Type multipart boundary of active/timed-out upload
     size_t                _uploadLastReportedBytes = 0; ///< Last _uploadBinSize at which progress was published
     MbedTLSSignatureVerifier* _uploadVerifier = nullptr; ///< Heap-allocated per upload, freed after use
 

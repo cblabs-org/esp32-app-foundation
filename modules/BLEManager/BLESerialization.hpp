@@ -52,6 +52,12 @@ bool parseAddressType(const char* str, BLEPeerAddress::Type& out);
 const char* reconnectPhaseToString(BLEReconnectPolicy::Phase phase);
 
 /**
+ * @brief Returns true only when the BLE stack is initialized and safe to query
+ *        for its hardware address (Active or Paused).
+ */
+bool canQueryHardwareAddress(BLEManagerState state);
+
+/**
  * @brief Serialize full or redacted BLEManager status to a JsonObject.
  *
  * Populates state, scan/adv status, advertised name, advertising packet budget & hex,
