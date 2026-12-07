@@ -68,17 +68,44 @@
 #include "interfaces/IPreconditionContributor.hpp"
 
 /**
+ * @brief Two-owner refcounted wrapper for auditSync() binary semaphores.
+ *
+ * Both auditSync() (caller) and writerLoop() hold one reference (refs == 2).
+ * Neither deletes the FreeRTOS semaphore while the other may still be inside
+ * xSemaphoreTake() / xSemaphoreGive(); the last owner to call release()
+ * deletes the semaphore and frees this token (preventing dual-core UAF and
+ * timeout leaks).
+ */
+struct AuditSyncToken {
+    SemaphoreHandle_t    sem;
+    std::atomic<uint8_t> refs{2};
+
+    explicit AuditSyncToken(SemaphoreHandle_t s) : sem(s) {}
+
+    bool release() {
+        if (refs.fetch_sub(1, std::memory_order_acq_rel) == 1) {
+            if (sem != nullptr) {
+                vSemaphoreDelete(sem);
+            }
+            delete this;
+            return true;
+        }
+        return false;
+    }
+};
+
+/**
  * @brief Internal heap-allocated audit record passed through the queue.
  */
 struct AuditRecord {
-    uint32_t t_ms;           ///< Millis timestamp at log time
-    int64_t  ts;             ///< Epoch seconds from time(nullptr), or 0 if NTP not synced
-    uint32_t seq;            ///< Monotonic per-boot sequence counter
-    char source[32];         ///< Event source (e.g., "mcp", "config", "ha")
-    char action[48];         ///< Action taken (e.g., "set_temperature", "factory_reset")
-    char targetId[48];       ///< Target device or entity identifier (optional)
-    char details[128];       ///< Free-form details payload (redacted before persistence)
-    SemaphoreHandle_t sync;  ///< Binary semaphore handle for auditSync(); null for async log()
+    uint32_t t_ms;                  ///< Millis timestamp at log time
+    int64_t  ts;                    ///< Epoch seconds from time(nullptr), or 0 if NTP not synced
+    uint32_t seq;                   ///< Monotonic per-boot sequence counter
+    char source[32];                ///< Event source (e.g., "mcp", "config", "ha")
+    char action[48];                ///< Action taken (e.g., "set_temperature", "factory_reset")
+    char targetId[48];              ///< Target device or entity identifier (optional)
+    char details[128];              ///< Free-form details payload (redacted before persistence)
+    AuditSyncToken* sync = nullptr; ///< Two-owner sync token for auditSync(); null for async log()
 };
 
 /**
@@ -240,7 +267,7 @@ private:
     static void writerLoop(void* param);
     void writeBatch(AuditRecord** batch, size_t count);
     void seedActiveFile();
-    bool enqueueInternal(const char* source, const char* action, const char* targetId, const char* details, SemaphoreHandle_t syncSem);
+    bool enqueueInternal(const char* source, const char* action, const char* targetId, const char* details, AuditSyncToken* syncToken);
 
     QueueHandle_t _queue = nullptr;                  ///< FreeRTOS queue for AuditRecord pointers
     TaskHandle_t _writerTask = nullptr;              ///< Background DRAM writer task handle

@@ -305,8 +305,8 @@ void AuditModule::writerLoop(void* param) {
         // --- Step 5: Signal sync semaphores and free records ---
         for (size_t i = 0; i < count; ++i) {
             if (batch[i]->sync != nullptr) {
-                xSemaphoreGive(batch[i]->sync);
-                vSemaphoreDelete(batch[i]->sync);
+                xSemaphoreGive(batch[i]->sync->sem);
+                batch[i]->sync->release();
             }
             delete batch[i];
         }
@@ -350,7 +350,7 @@ void AuditModule::resetRateLimiter() {
     _lastRefillMs = 0;
 }
 
-bool AuditModule::enqueueInternal(const char* source, const char* action, const char* targetId, const char* details, SemaphoreHandle_t syncSem) {
+bool AuditModule::enqueueInternal(const char* source, const char* action, const char* targetId, const char* details, AuditSyncToken* syncToken) {
     // --- Step 1: Guard against uninitialized state ---
     if (!_started || !_queue) {
         _dropCount.fetch_add(1, std::memory_order_relaxed);
@@ -368,7 +368,7 @@ bool AuditModule::enqueueInternal(const char* source, const char* action, const 
     record->t_ms = millis();
     record->ts = (int64_t)time(nullptr);
     record->seq = _seq.fetch_add(1, std::memory_order_relaxed);
-    record->sync = syncSem;
+    record->sync = syncToken;
 
     // --- Step 4: Copy and null-terminate string fields ---
     if (source) {
@@ -428,17 +428,24 @@ bool AuditModule::auditSync(const char* source, const char* action, const char* 
         return false;
     }
 
-    if (!enqueueInternal(source, action, targetId, details, syncSem)) {
+    AuditSyncToken* token = new (std::nothrow) AuditSyncToken(syncSem);
+    if (!token) {
         vSemaphoreDelete(syncSem);
+        _dropCount.fetch_add(1, std::memory_order_relaxed);
         return false;
     }
 
-    // NOTE: On timeout, the semaphore is NOT leaked. The record (with its sync
-    // semaphore handle) is still in the queue and will be processed by writerLoop(),
-    // which unconditionally calls xSemaphoreGive() + vSemaphoreDelete() after
-    // writing. The caller has already abandoned the wait, so the Give() is harmless
-    // (no task is blocked on it), and Delete() cleans up the kernel object.
-    if (xSemaphoreTake(syncSem, pdMS_TO_TICKS(timeoutMs)) != pdTRUE) {
+    if (!enqueueInternal(source, action, targetId, details, token)) {
+        vSemaphoreDelete(syncSem);
+        delete token;
+        return false;
+    }
+
+    // Both caller and writerLoop() hold a reference (refs == 2). Whichever
+    // finishes second drops refs 1 -> 0 and deletes syncSem + token.
+    bool ok = (xSemaphoreTake(token->sem, pdMS_TO_TICKS(timeoutMs)) == pdTRUE);
+    token->release();
+    if (!ok) {
         _dropCount.fetch_add(1, std::memory_order_relaxed);
         return false;
     }
