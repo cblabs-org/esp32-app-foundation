@@ -280,22 +280,32 @@ public:
     MockOtaHttpRequest(const char* uri = "/api/ota",
                        int method = HTTP_POST,
                        const char* body = "",
-                       size_t contentLen = 0)
-        : _uri(uri), _method(method), _body(body ? body : ""), _contentLen(contentLen) {}
+                       size_t contentLen = 0,
+                       const char* contentType = "")
+        : _uri(uri), _method(method), _body(body ? body : ""), _contentLen(contentLen),
+          _contentType(contentType ? contentType : "") {}
 
     String uri() override { return String(_uri); }
     int method() override { return _method; }
     const char* bodyCStr() override { return _body.c_str(); }
     std::string body() override { return _body; }
     size_t contentLength() override { return _contentLen > 0 ? _contentLen : _body.size(); }
+    String header(const char* name) override {
+        if (name != nullptr && std::strcmp(name, "Content-Type") == 0) {
+            return String(_contentType);
+        }
+        return String("");
+    }
 
     void setBody(const std::string& b) { _body = b; }
+    void setContentType(const std::string& ct) { _contentType = ct; }
 
 private:
     const char* _uri;
     int _method;
     std::string _body;
     size_t _contentLen;
+    std::string _contentType;
 };
 
 class MockPreconditionRegistry : public IPreconditionRegistry {
@@ -1600,6 +1610,156 @@ TEST_F(OtaUpdateManagerTest, ManifestFetch_RedirectAndHttp10Close_DoesNotDangleC
     EXPECT_TRUE(info.updateAvailable);
     EXPECT_STREQ(info.version, "v9.9.9");
     EXPECT_EQ(HTTPClient::mockRequestedUrls().size(), 3u);
+}
+
+TEST_F(OtaUpdateManagerTest, IsUploadStallTimedOut_SignedDiffAndWraparound) {
+    // Concurrent httpd chunk strictly newer than tick() currentMillis must NOT underflow
+    EXPECT_FALSE(OTAUpdateManager::isUploadStallTimedOut(930500u, 930752u));
+    EXPECT_FALSE(OTAUpdateManager::isUploadStallTimedOut(1000u, 1001u));
+    EXPECT_FALSE(OTAUpdateManager::isUploadStallTimedOut(1000u, 1000u));
+
+    // Exact boundary at 30000 ms
+    EXPECT_FALSE(OTAUpdateManager::isUploadStallTimedOut(30999u, 1000u));
+    EXPECT_TRUE(OTAUpdateManager::isUploadStallTimedOut(31000u, 1000u));
+
+    // uint32_t wraparound: lastChunkMs just after wrap, currentMillis just before wrap (ahead by 32 ms)
+    EXPECT_FALSE(OTAUpdateManager::isUploadStallTimedOut(0xFFFFFFF0u, 0x00000010u));
+    // uint32_t wraparound: currentMillis wrapped 29999 ms vs 30000 ms after lastChunkMs
+    EXPECT_FALSE(OTAUpdateManager::isUploadStallTimedOut(20000u, 0xFFFFD8F1u)); // 20000 - (-9999) = 29999
+    EXPECT_TRUE(OTAUpdateManager::isUploadStallTimedOut(20000u, 0xFFFFD8F0u));  // 20000 - (-10000) = 30000
+    EXPECT_FALSE(OTAUpdateManager::isUploadStallTimedOut(0x00000100u, 0xFFFFFF00u)); // 512 ms elapsed
+}
+
+TEST_F(OtaUpdateManagerTest, ManualUpload_TickWithStaleCurrentMillis_DoesNotAbortUpload) {
+    Application app;
+    FrameworkConfig cfg;
+    cfg.otaPublicKey = kTestPemKey;
+    ASSERT_TRUE(app.begin(cfg));
+    manager.begin(app);
+
+    MockOtaHttpRequest req("/api/ota/upload", HTTP_POST, "", 2048,
+                           "multipart/form-data; boundary=----Issue336Run3");
+    uint8_t binChunk1[16] = {0xE9, 0x01, 0x02, 0x03};
+    uint8_t binChunk2[16] = {0x10, 0x11, 0x12, 0x13};
+    uint8_t sig[256];
+    std::memset(sig, 0xAA, sizeof(sig));
+
+    // Reproduce Issue #336 Run 3: .bin first, httpd writes newer millis(), tick() passes older currentMillis
+    setMockMillis(930500u);
+    EXPECT_EQ(manager.handleSignedUpload(&req, String("firmware.bin"), 0, binChunk1, sizeof(binChunk1), false), ESP_OK);
+
+    setMockMillis(930752u);
+    EXPECT_EQ(manager.handleSignedUpload(&req, String("firmware.bin"), sizeof(binChunk1), binChunk2, sizeof(binChunk2), true), ESP_OK);
+
+    // tick() sampled currentMillis before httpd bumped _uploadLastChunkMs
+    manager.tick(930700u);
+    EXPECT_EQ(manager.getState(), OTAState::Downloading);
+    EXPECT_EQ(manager.getLastOtaError(), nullptr);
+
+    // Also verify wraparound race does not abort
+    setMockMillis(0x00000010u);
+    EXPECT_EQ(manager.handleSignedUpload(&req, String("firmware.bin"), sizeof(binChunk1) + sizeof(binChunk2),
+                                         binChunk2, sizeof(binChunk2), true), ESP_OK);
+    manager.tick(0xFFFFFFF0u);
+    EXPECT_EQ(manager.getState(), OTAState::Downloading);
+
+    // Trailing .sig part arrives and finalises cleanly
+    EXPECT_EQ(manager.handleSignedUpload(&req, String("firmware.bin.sig"), 0, sig, sizeof(sig), true), ESP_OK);
+    PsychicResponse resp;
+    EXPECT_EQ(manager.finaliseSignedUpload(&resp), ESP_OK);
+    ASSERT_EQ(resp.sentResponses.size(), 1u);
+    EXPECT_EQ(std::get<0>(resp.sentResponses[0]), 200);
+    EXPECT_EQ(manager.getState(), OTAState::Complete);
+}
+
+TEST_F(OtaUpdateManagerTest, ManualUpload_RealStallTimeout_TrailingSigDoesNotResetSessionOrWipeError) {
+    Application app;
+    FrameworkConfig cfg;
+    cfg.otaPublicKey = kTestPemKey;
+    ASSERT_TRUE(app.begin(cfg));
+    manager.begin(app);
+
+    MockOtaHttpRequest req("/api/ota/upload", HTTP_POST, "", 2048,
+                           "multipart/form-data; boundary=----StallReq1");
+    uint8_t binChunk1[16] = {0xE9, 0x01, 0x02, 0x03};
+    uint8_t binChunk2[16] = {0xAA, 0xBB, 0xCC, 0xDD};
+    uint8_t sig[256];
+    std::memset(sig, 0x55, sizeof(sig));
+
+    setMockMillis(1000u);
+    EXPECT_EQ(manager.handleSignedUpload(&req, String("firmware.bin"), 0, binChunk1, sizeof(binChunk1), false), ESP_OK);
+
+    // Real 30s stall timeout fires in tick()
+    manager.tick(31000u);
+    EXPECT_EQ(manager.getState(), OTAState::Error);
+    ASSERT_NE(manager.getLastOtaError(), nullptr);
+    EXPECT_STREQ(manager.getLastOtaError(), "Upload timed out");
+
+    // Trailing .bin continuation and trailing .sig part (index == 0) arrive on the same request
+    EXPECT_EQ(manager.handleSignedUpload(&req, String("firmware.bin"), sizeof(binChunk1), binChunk2, sizeof(binChunk2), true), ESP_OK);
+    EXPECT_EQ(manager.handleSignedUpload(&req, String("firmware.bin.sig"), 0, sig, sizeof(sig), true), ESP_OK);
+
+    PsychicResponse resp;
+    EXPECT_EQ(manager.finaliseSignedUpload(&resp), ESP_FAIL);
+    ASSERT_EQ(resp.sentResponses.size(), 1u);
+    EXPECT_EQ(std::get<0>(resp.sentResponses[0]), 408);
+    EXPECT_NE(std::get<2>(resp.sentResponses[0]).find("Upload timed out"), std::string::npos);
+    EXPECT_EQ(std::get<2>(resp.sentResponses[0]).find("No firmware binary received"), std::string::npos);
+    EXPECT_EQ(manager.getState(), OTAState::Error);
+}
+
+TEST_F(OtaUpdateManagerTest, ManualUpload_AbandonedDeadTcpTimeout_NewUploadWithSigFirstSucceeds) {
+    Application app;
+    FrameworkConfig cfg;
+    cfg.otaPublicKey = kTestPemKey;
+    ASSERT_TRUE(app.begin(cfg));
+    manager.begin(app);
+
+    // 1. First upload stalls and TCP drops (finaliseSignedUpload is NEVER called)
+    MockOtaHttpRequest req("/api/ota/upload", HTTP_POST, "", 2048,
+                           "multipart/form-data; boundary=----DeadTcpA");
+    uint8_t bin[16] = {0xE9, 0x01, 0x02, 0x03};
+    uint8_t sig[256];
+    std::memset(sig, 0x77, sizeof(sig));
+
+    setMockMillis(5000u);
+    EXPECT_EQ(manager.handleSignedUpload(&req, String("firmware.bin"), 0, bin, sizeof(bin), false), ESP_OK);
+    manager.tick(35000u);
+    EXPECT_EQ(manager.getState(), OTAState::Error);
+
+    // 2a. Retry reusing the same stack PsychicRequest address with a new multipart boundary (.sig first, like ota.js)
+    req.setContentType("multipart/form-data; boundary=----FreshUploadB");
+    setMockMillis(36000u);
+    EXPECT_EQ(manager.handleSignedUpload(&req, String("firmware.sig"), 0, sig, sizeof(sig), true), ESP_OK);
+    EXPECT_EQ(manager.handleSignedUpload(&req, String("firmware.bin"), 0, bin, sizeof(bin), true), ESP_OK);
+
+    PsychicResponse respA;
+    EXPECT_EQ(manager.finaliseSignedUpload(&respA), ESP_OK);
+    ASSERT_EQ(respA.sentResponses.size(), 1u);
+    EXPECT_EQ(std::get<0>(respA.sentResponses[0]), 200);
+    EXPECT_EQ(manager.getState(), OTAState::Complete);
+
+    // 2b. Also verify a distinct PsychicRequest instance after an abandoned timeout
+    OTAUpdateManager manager2;
+    manager2.begin(app);
+    MockOtaHttpRequest reqOld("/api/ota/upload", HTTP_POST, "", 2048,
+                              "multipart/form-data; boundary=----DeadTcpC");
+    setMockMillis(1000u);
+    EXPECT_EQ(manager2.handleSignedUpload(&reqOld, String("firmware.bin"), 0, bin, sizeof(bin), false), ESP_OK);
+    manager2.tick(31000u);
+    EXPECT_EQ(manager2.getState(), OTAState::Error);
+
+    MockOtaHttpRequest reqNew("/api/ota/upload", HTTP_POST, "", 2048,
+                              "multipart/form-data; boundary=----FreshUploadD");
+    setMockMillis(32000u);
+    EXPECT_EQ(manager2.handleSignedUpload(&reqNew, String("firmware.sig"), 0, sig, sizeof(sig), true), ESP_OK);
+    EXPECT_EQ(manager2.handleSignedUpload(&reqNew, String("firmware.bin"), 0, bin, sizeof(bin), true), ESP_OK);
+
+    PsychicResponse respB;
+    EXPECT_EQ(manager2.finaliseSignedUpload(&respB), ESP_OK);
+    ASSERT_EQ(respB.sentResponses.size(), 1u);
+    EXPECT_EQ(std::get<0>(respB.sentResponses[0]), 200);
+    EXPECT_EQ(manager2.getState(), OTAState::Complete);
 }
 
 #endif // WITH_OTA
