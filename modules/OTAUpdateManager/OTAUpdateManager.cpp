@@ -67,7 +67,6 @@ static constexpr const char* TAG = "OTAUpdateManager";
 #include <WiFiClientSecure.h>
 #include <HTTPClient.h>
 #include <Preferences.h>
-#include "esp_task_wdt.h"
 #include <cmath>
 #include <cstddef>
 #include <inttypes.h>
@@ -747,9 +746,8 @@ void OTAUpdateManager::performUpdateTask() {
 
     // NOTE: Do NOT register this task with TWDT here. The OTA pipeline makes
     // multiple blocking HTTPS calls (manifest, signature, firmware) involving
-    // TLS handshakes that take 5-15+ seconds each. TWDT is registered only
-    // during the firmware download phase (Step 10), where the progress
-    // callback feeds it every ~4KB.
+    // TLS handshakes that take 5-15+ seconds each. OTADownloadEngine::downloadAndFlash()
+    // manages TWDT strictly around its chunk-streaming loop.
 
     const FrameworkConfig& cfg = *_config;
 
@@ -1017,10 +1015,6 @@ void OTAUpdateManager::performUpdateTask() {
             : 0.0f;
         float progress = 0.02f + (rawProgress * 0.98f); // 2% .. 100%
         self->publishProgress(progress, "Downloading firmware...", false, false);
-        // Feed the Task Watchdog during firmware download — each progress
-        // callback fires every ~4KB, keeping the WDT alive through multi-MB
-        // transfers and TLS renegotiations.
-        esp_task_wdt_reset();
     }, this);
     ESP_LOGI(TAG, "Download engine configured");
 
@@ -1065,12 +1059,11 @@ void OTAUpdateManager::performUpdateTask() {
 
     std::string binUrlStr(resolved.firmwareUrl);
 
-    // Register with TWDT only for the download phase — the progress callback
-    // feeds the watchdog every ~4KB. All prior phases (manifest, signature)
-    // involve unpredictable blocking I/O and must NOT be under TWDT.
-    esp_task_wdt_add(NULL);
+    // OTADownloadEngine::downloadAndFlash() registers/feeds/unregisters TWDT
+    // strictly around the chunk-streaming loop (after Update.begin() and before
+    // post-download verification / Update.end()), keeping blocking TLS handshakes
+    // and redirects outside TWDT scope.
     OTAError result = engine.downloadAndFlash(*client, binUrlStr, token, sigBuf, sigLen);
-    esp_task_wdt_delete(NULL);
 
     if (result != OTAError::None) {
         const char* errStr = engine.getLastErrorString();
@@ -1102,8 +1095,8 @@ void OTAUpdateManager::performUpdateTask() {
     ESP_LOGI(TAG, "OTA update complete — rebooting in 2 seconds");
     AUDIT_SYNC("ota", "pipeline_complete", nullptr, "rebooting");
 
-    // SAFETY: TWDT was deregistered above. This delay is safe only because
-    // we are outside TWDT scope. Do not move TWDT deregistration below.
+    // SAFETY: OTADownloadEngine::downloadAndFlash() already deregistered TWDT
+    // before returning. Do not subscribe to TWDT around this post-OTA delay.
     delay(2000);  // Allow event propagation and display update
 
     if (_preRebootHook) {

@@ -173,6 +173,25 @@ struct MdContextGuard {
     MdContextGuard() { mbedtls_md_init(&ctx); }
     ~MdContextGuard() { mbedtls_md_free(&ctx); }
 };
+
+struct TaskWdtStreamGuard {
+    bool added = false;
+    TaskWdtStreamGuard() {
+        added = (esp_task_wdt_add(NULL) == ESP_OK);
+    }
+    ~TaskWdtStreamGuard() {
+        if (added) {
+            esp_task_wdt_delete(NULL);
+        }
+    }
+    void reset() const {
+        if (added) {
+            esp_task_wdt_reset();
+        }
+    }
+    TaskWdtStreamGuard(const TaskWdtStreamGuard&) = delete;
+    TaskWdtStreamGuard& operator=(const TaskWdtStreamGuard&) = delete;
+};
 } // namespace
 
 bool OTADownloadEngine::isTimeoutElapsed(uint32_t startMs, uint32_t nowMs, uint32_t timeoutMs) {
@@ -594,98 +613,115 @@ OTAError OTADownloadEngine::downloadAndFlash(WiFiClient& client, const std::stri
         ESP_LOGW(TAG, "No IOTAVerifier set — proceeding WITHOUT cryptographic verification");
     }
 
-    // --- Step 8: Report initial progress ---
-    if (_progressCb) {
-        _progressCb(_progressCtx, 0, static_cast<size_t>(contentLen));
-    }
+    size_t totalWritten = 0;
 
-    ESP_LOGI(TAG, "Streaming firmware (%d bytes) in %u-byte chunks...", contentLen, (unsigned)kChunkSize);
+    // Subscribe to TWDT strictly for the chunk-streaming loop (Steps 8-9).
+    // Pre-stream phases (redirect TLS handshakes, delay(200), header read,
+    // DeepStackExecutor::awaitAllIdle(), Update.begin()) and post-stream
+    // phases (SHA-256 finish, RSA verify(), Update.end()) run outside TWDT
+    // so blocking TLS/flash operations cannot trip a 5s Task Watchdog.
+    {
+        TaskWdtStreamGuard wdtGuard;
 
-    // --- Step 8b: Write the already-buffered first chunk ---
-    if (shaGuard.active) {
-        mbedtls_md_update(&shaGuard.ctx, buf, firstChunkLen);
-    }
-    if (_verifier != nullptr) {
-        _verifier->update(buf, firstChunkLen);
-    }
-    if (Update.write(buf, firstChunkLen) != firstChunkLen) {
-        ESP_LOGE(TAG, "Update.write() failed on first chunk");
-        Update.abort();
-        http.end();
-        _lastError = OTAError::UpdateWriteFailed;
-        return _lastError;
-    }
-
-    size_t totalWritten = firstChunkLen;
-
-    if (_progressCb) {
-        _progressCb(_progressCtx, totalWritten, static_cast<size_t>(contentLen));
-    }
-
-    // --- Step 9: Chunked streaming write for remaining data ---
-    while (totalWritten < static_cast<size_t>(contentLen)) {
-        size_t remaining = static_cast<size_t>(contentLen) - totalWritten;
-        size_t bytesToRead = (remaining < kChunkSize) ? remaining : kChunkSize;
-
-        // Wait for data with retry — TLS record boundaries can cause
-        // brief gaps where no decrypted data is available
-        size_t bytesRead = 0;
-        uint32_t readStartMs = static_cast<uint32_t>(millis());
-
-        while (bytesRead == 0 &&
-               !isTimeoutElapsed(readStartMs, static_cast<uint32_t>(millis()), kReadTimeoutMs)) {
-            if (tcp->available()) {
-                bytesRead = tcp->readBytes(buf, bytesToRead);
-            } else if (!http.connected()) {
-                break;
-            } else {
-                delay(10); // yield to WiFi/TCP stack
-            }
+        // --- Step 8: Report initial progress ---
+        if (_progressCb) {
+            _progressCb(_progressCtx, 0, static_cast<size_t>(contentLen));
         }
+        wdtGuard.reset();
 
-        if (bytesRead == 0) {
-            ESP_LOGE(TAG, "Stream read timeout at %u/%d bytes (%.1f%%)",
-                     (unsigned)totalWritten, contentLen,
-                     (totalWritten * 100.0f) / contentLen);
-            Update.abort();
-            http.end();
-            _lastError = OTAError::StreamReadTimeout;
-            return _lastError;
-        }
+        ESP_LOGI(TAG, "Streaming firmware (%d bytes) in %u-byte chunks...", contentLen, (unsigned)kChunkSize);
 
-        // Feed chunk to streaming SHA-256 and cryptographic verifier if present
+        // --- Step 8b: Write the already-buffered first chunk ---
         if (shaGuard.active) {
-            mbedtls_md_update(&shaGuard.ctx, buf, bytesRead);
+            mbedtls_md_update(&shaGuard.ctx, buf, firstChunkLen);
         }
         if (_verifier != nullptr) {
-            _verifier->update(buf, bytesRead);
+            _verifier->update(buf, firstChunkLen);
         }
-
-        // Write chunk to OTA partition
-        if (Update.write(buf, bytesRead) != bytesRead) {
-            ESP_LOGE(TAG, "Update.write() failed at offset %u", (unsigned)totalWritten);
+        if (Update.write(buf, firstChunkLen) != firstChunkLen) {
+            ESP_LOGE(TAG, "Update.write() failed on first chunk");
             Update.abort();
             http.end();
             _lastError = OTAError::UpdateWriteFailed;
             return _lastError;
         }
+        wdtGuard.reset();
 
-        totalWritten += bytesRead;
+        totalWritten = firstChunkLen;
 
-        // Yield to network stack between chunks
-        delay(1);
-
-        // Report progress
         if (_progressCb) {
             _progressCb(_progressCtx, totalWritten, static_cast<size_t>(contentLen));
         }
 
-        // Debug milestone logging at 25% intervals
-        size_t quarter = static_cast<size_t>(contentLen) / 4;
-        if (quarter > 0 && totalWritten % quarter < kChunkSize) {
-            ESP_LOGD(TAG, "Progress: %u/%d bytes (%d%%)",
-                     (unsigned)totalWritten, contentLen,
-                     static_cast<int>((totalWritten * 100) / contentLen));
+        // --- Step 9: Chunked streaming write for remaining data ---
+        while (totalWritten < static_cast<size_t>(contentLen)) {
+            size_t remaining = static_cast<size_t>(contentLen) - totalWritten;
+            size_t bytesToRead = (remaining < kChunkSize) ? remaining : kChunkSize;
+
+            // Wait for data with retry — TLS record boundaries can cause
+            // brief gaps where no decrypted data is available
+            size_t bytesRead = 0;
+            uint32_t readStartMs = static_cast<uint32_t>(millis());
+
+            while (bytesRead == 0 &&
+                   !isTimeoutElapsed(readStartMs, static_cast<uint32_t>(millis()), kReadTimeoutMs)) {
+                int avail = tcp->available();
+                if (avail > 0) {
+                    size_t toRead = std::min<size_t>(static_cast<size_t>(avail), bytesToRead);
+                    bytesRead = tcp->readBytes(buf, toRead);
+                } else if (!http.connected()) {
+                    break;
+                } else {
+                    wdtGuard.reset();
+                    delay(10); // yield to WiFi/TCP stack
+                }
+            }
+
+            if (bytesRead == 0) {
+                ESP_LOGE(TAG, "Stream read timeout at %u/%d bytes (%.1f%%)",
+                         (unsigned)totalWritten, contentLen,
+                         (totalWritten * 100.0f) / contentLen);
+                Update.abort();
+                http.end();
+                _lastError = OTAError::StreamReadTimeout;
+                return _lastError;
+            }
+
+            // Feed chunk to streaming SHA-256 and cryptographic verifier if present
+            if (shaGuard.active) {
+                mbedtls_md_update(&shaGuard.ctx, buf, bytesRead);
+            }
+            if (_verifier != nullptr) {
+                _verifier->update(buf, bytesRead);
+            }
+
+            // Write chunk to OTA partition
+            if (Update.write(buf, bytesRead) != bytesRead) {
+                ESP_LOGE(TAG, "Update.write() failed at offset %u", (unsigned)totalWritten);
+                Update.abort();
+                http.end();
+                _lastError = OTAError::UpdateWriteFailed;
+                return _lastError;
+            }
+
+            totalWritten += bytesRead;
+
+            // Yield to network stack between chunks and feed TWDT unconditionally
+            delay(1);
+            wdtGuard.reset();
+
+            // Report progress
+            if (_progressCb) {
+                _progressCb(_progressCtx, totalWritten, static_cast<size_t>(contentLen));
+            }
+
+            // Debug milestone logging at 25% intervals
+            size_t quarter = static_cast<size_t>(contentLen) / 4;
+            if (quarter > 0 && totalWritten % quarter < kChunkSize) {
+                ESP_LOGD(TAG, "Progress: %u/%d bytes (%d%%)",
+                         (unsigned)totalWritten, contentLen,
+                         static_cast<int>((totalWritten * 100) / contentLen));
+            }
         }
     }
 
