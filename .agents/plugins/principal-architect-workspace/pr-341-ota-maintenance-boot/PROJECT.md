@@ -56,7 +56,7 @@ charter:
     && python3 scripts/check_doc_cpp_samples.py && python3 scripts/run_web_tests.py
   charter_locked: true
   charter_hash: dd10d9ac60a385d6fb11b1f24544fc3789b2ec74c32d0d1f643b3e2749bfc283
-status: AUDIT_APPROVED
+status: APPROVED
 approved_at: '2026-12-13T13:17:27.056047Z'
 github_pr: null
 work_orders:
@@ -90,6 +90,14 @@ work_orders:
   status: COMPLETED
   attempts: 1
   commit_sha: 59af89906493cef9204844d3143c43e847a3cc35
+- id: WO-341.5
+  slug: wo5-audit-polish
+  title: Audit Round 1 polish fixes (ota.js idle maintenance guard, install 403 availability
+    preservation, ADR wording)
+  complexity: standard
+  status: PENDING
+  attempts: 0
+  commit_sha: null
 ---
 
 # PR-341 — feat(ota,boot,ble): unified Dedicated OTA Maintenance Boot replacing runtime BLE teardown (Resolves #341, #340)
@@ -136,7 +144,7 @@ Replace runtime `BLEOtaMode::FullTeardown` (`BLEStack::deinit()` / `NimBLEDevice
 
 ## 3. Implementation Plan & Work Order Breakdown
 
-`PR-341` is decomposed into 4 sequential, single-writer Work Orders (`WO-341.1 → WO-341.2 → WO-341.3 → WO-341.4`) so every Work Order commit builds and passes tests cleanly on its own:
+`PR-341` is decomposed into 5 sequential, single-writer Work Orders (`WO-341.1 → WO-341.2 → WO-341.3 → WO-341.4 → WO-341.5`) so every Work Order commit builds and passes tests cleanly on its own:
 
 1. **`WO-341.1` (`wo1-ota-boot-state-and-app-manifest`, complexity: `architect`):**
    - Implement `lib/OtaBootState/` (`RTC_NOINIT_ATTR` mailbox with CRC-32, `ESP_RST_SW` check, immediate one-shot disarm, `OtaBootResult` persistence) + `include/types/BootMode.hpp` + `include/interfaces/IOtaMaintenanceModule.hpp` + `include/AppFoundation.h` + `test/stubs/platform/esp_system.h` reset-reason stubs.
@@ -148,5 +156,7 @@ Replace runtime `BLEOtaMode::FullTeardown` (`BLEStack::deinit()` / `NimBLEDevice
    - Implement `OTAUpdateManager` Normal vs Maintenance lifecycle (`PullUpdate` 45 s Wi-Fi timeout, `UploadWindow` 120 s idle window, `prepareUpload` action, `HTTP 409` Normal-boot upload gate, `markAppValid()` suppression in `OtaMaintenance`, `OtaBootResult` consumption in `Normal`, `GET /api/ota` maintenance fields), automate `ota.js` + regenerate `include/portal_assets/ota_js.hpp`, and update `test_otaUpdateManager` + `test/web/` Playwright tests.
 4. **`WO-341.4` (`wo4-adr-docs-and-hardware-tests`, complexity: `standard`, depends_on: `["WO-341.3"]`):**
    - Commit `docs/developer/adr/adr-ota-maintenance-boot.md`, sync developer docs (`ota-update-system.md`, `bluetooth.md`, `ota-e2e-test-plan.md`, `architecture-overview.md`, `performance-guide.md`), update `test/test_hardware/test_ble_ota/test_ble_ota.cpp`, and run full verification floor + multi-env firmware builds.
+5. **`WO-341.5` (`wo5-audit-polish`, complexity: `standard`, depends_on: `["WO-341.4"]`):**
+   - Remediate all 3 non-blocking findings from Cold-Firewall Audit Round 1: guard `pollOtaStatus()` idle-completion in `ota.js` when `rebootingForOta && otaMaintenanceMode === true` (+ regenerate `ota_js.hpp` and Playwright regression test), check `_updatesEnabled.load()` before clearing `_availableUpdate.updateAvailable` on `POST /api/ota` `install` in `OTAUpdateManager.cpp` (+ unit test), and correct `adr-ota-maintenance-boot.md:L69` symbol wording.
 
 ## 4. Outcome & Session Log
