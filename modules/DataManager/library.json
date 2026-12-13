@@ -2,6 +2,9 @@
   "name": "DataManager",
   "version": "0.1.0",
   "description": "IDataSource registry and polling coordinator",
+  "dependencies": {
+    "OtaBootState": "*"
+  },
   "build": {
     "flags": [
       "-I../../include"

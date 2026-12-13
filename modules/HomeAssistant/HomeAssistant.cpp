@@ -32,6 +32,7 @@
 #include "ConfigManager.hpp"
 #include "KeyManager.hpp"
 #include "EventBus.hpp"
+#include "OtaBootState.hpp"
 
 #include "platform/LogShim.h"
 
@@ -68,6 +69,10 @@ HomeAssistantModule::~HomeAssistantModule() {
  * @param eb Pointer to the framework EventBus instance.
  */
 void HomeAssistantModule::setEventBus(EventBus* eb) {
+    if (OtaBootState::latchEarly().isOtaMaintenance()) {
+        _eventBus = nullptr;
+        return;
+    }
     _eventBus = eb;
     if (_eventBus) {
         _eventBus->subscribe("wifi.connected", onWifiConnected, this);
@@ -80,6 +85,11 @@ void HomeAssistantModule::setEventBus(EventBus* eb) {
  * @param app Reference to the framework Application hub.
  */
 void HomeAssistantModule::begin(Application& app) {
+    if (app.isOtaMaintenanceBoot() || OtaBootState::latchEarly().isOtaMaintenance()) {
+        ESP_LOGI(TAG, "OTA Maintenance Boot: skipping HomeAssistantModule initialization");
+        return;
+    }
+
     if (_appName.empty()) {
         _appName = app.getAppName();
     }

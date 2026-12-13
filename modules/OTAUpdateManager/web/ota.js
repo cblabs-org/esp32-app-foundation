@@ -331,6 +331,10 @@
       rows += infoRow('Version',   formatVersionLink(ota.version || sys.firmware_version, ota.release_notes_url || ota.releaseNotesUrl || sys.release_notes_url));
       rows += infoRow('Partition', esc(sys.ota_running_partition || sys.partition || '?'));
       rows += infoRow('Board',     esc(ota.boardId   || '?'));
+      if (ota.otaMaintenanceMode === true) {
+        const intentText = ota.otaBootIntent ? ' (' + esc(ota.otaBootIntent) + ')' : '';
+        rows += infoRow('Mode', '<span style="color:var(--warning);">OTA Maintenance' + intentText + '</span>', !!ota.lastError);
+      }
       if (ota.lastError) {
         rows += infoRow('Last Error',
           '<span style="color:var(--error);">' + esc(ota.lastError) + '</span>', false);
@@ -390,6 +394,8 @@
   // -------------------------------------------------------------------------
   let statusPollInterval = null;
   let checkInFlight = false; // true while an install/download task is running
+  let rebootingForOta = false;
+  let transientPollErrors = 0;
 
   document.getElementById('btn-ota-check').addEventListener('click', async () => {
     const statusEl = document.getElementById('ota-check-status');
@@ -448,7 +454,11 @@
 
       renderAvailablePanel(null);
       statusEl.style.color = 'var(--primary)';
-      statusEl.textContent = (response && response.msg) ? response.msg : 'OTA update started';
+      rebootingForOta = (response && response.status === 'rebooting_for_ota');
+      transientPollErrors = 0;
+      statusEl.textContent = rebootingForOta
+        ? 'Restarting into OTA maintenance mode...'
+        : ((response && response.msg) ? response.msg : 'OTA update started');
       checkInFlight = true;
       startStatusPolling();
     } catch (error) {
@@ -460,6 +470,7 @@
         : 'Failed to start update.';
       statusEl.textContent = errMsg;
       checkInFlight = false;
+      rebootingForOta = false;
     }
   });
 
@@ -484,6 +495,7 @@
         body: JSON.stringify({ action: 'status' })
       });
 
+      transientPollErrors = 0;
       const state    = response.state || 'unknown';
       const labelEl  = document.getElementById('ota-progress-label');
       const barEl    = document.getElementById('ota-progress-bar');
@@ -493,6 +505,12 @@
 
       // --- States that don't show the progress bar ---
       if (state === 'idle') {
+        if (rebootingForOta && response.otaMaintenanceMode === true) {
+          wrapper.style.display = 'none';
+          statusEl.style.color = 'var(--primary)';
+          statusEl.textContent = 'Starting OTA maintenance update...';
+          return;
+        }
         stopStatusPolling();
         wrapper.style.display = 'none';
         if (response.update_available === true && !checkInFlight) {
@@ -501,10 +519,16 @@
           renderAvailablePanel(null);
         }
         if (checkInFlight) {
-          // Task ran and returned to idle without downloading — firmware is current
-          statusEl.style.color = 'var(--success)';
-          statusEl.textContent = '✓ Already up to date';
+          if (response.lastError) {
+            statusEl.style.color = 'var(--error)';
+            statusEl.textContent = response.lastError;
+          } else {
+            // Task ran and returned to idle without downloading — firmware is current
+            statusEl.style.color = 'var(--success)';
+            statusEl.textContent = rebootingForOta ? '✓ Firmware update finished' : '✓ Already up to date';
+          }
           checkInFlight = false;
+          rebootingForOta = false;
         }
         return;
       }
@@ -539,6 +563,7 @@
           barColor = 'var(--success)';
           stopStatusPolling();
           checkInFlight = false;
+          rebootingForOta = false;
           statusEl.style.color = 'var(--success)';
           statusEl.textContent = 'Update complete! Device is rebooting.';
           window.showRebootOverlay('Applying firmware update…', 'The device will restart with the new firmware.');
@@ -548,6 +573,7 @@
           barColor = 'var(--error)';
           stopStatusPolling();
           checkInFlight = false;
+          rebootingForOta = false;
           wrapper.style.display = 'none';
           statusEl.style.color = 'var(--error)';
           statusEl.textContent = response.lastError || 'OTA update failed.';
@@ -560,9 +586,15 @@
       pctEl.textContent      = pct + '%';
 
     } catch (error) {
+      if (rebootingForOta && transientPollErrors < 20) {
+        transientPollErrors++;
+        document.getElementById('ota-progress-label').textContent = 'Restarting into OTA maintenance mode...';
+        return;
+      }
       document.getElementById('ota-progress-label').textContent = 'Connection lost...';
       stopStatusPolling();
       checkInFlight = false;
+      rebootingForOta = false;
     }
   }
 
@@ -707,11 +739,11 @@
   });
 
   // -------------------------------------------------------------------------
-  // Card 4: Signed firmware upload — POST /api/ota/upload (multipart)
+  // Card 4: Signed firmware upload — prepareUpload -> maintenance poll -> /api/ota/upload
   // Uses XMLHttpRequest directly (bypasses ApiQueue) for upload progress tracking.
   // Firmware is rejected server-side if RSA-2048 signature verification fails.
   // -------------------------------------------------------------------------
-  document.getElementById('btn-ota-upload').addEventListener('click', () => {
+  document.getElementById('btn-ota-upload').addEventListener('click', async () => {
     const binInput  = document.getElementById('ota-file-bin');
     const sigInput  = document.getElementById('ota-file-sig');
     const statusEl  = document.getElementById('ota-upload-status');
@@ -727,19 +759,67 @@
       return;
     }
 
-    // Disable button during upload
+    // Disable button during preparation + upload
     uploadBtn.disabled = true;
     uploadBtn.style.cursor = 'not-allowed';
-
-    const formData = new FormData();
-    formData.append('signature',  sigInput.files[0]);
-    formData.append('firmware',   binInput.files[0]);
 
     // Show progress bar
     wrapper.style.display = 'block';
     barEl.style.width = '0%';
     barEl.style.background = 'var(--primary)';
     pctEl.textContent = '0%';
+    labelEl.textContent = 'Preparing OTA maintenance mode...';
+    statusEl.style.color = 'var(--primary)';
+    statusEl.textContent = 'Preparing OTA maintenance mode...';
+
+    try {
+      const prepareRes = await window.apiFetch('/api/ota', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'prepareUpload' })
+      });
+
+      const alreadyReady = !!(prepareRes && prepareRes.otaMaintenanceMode === true);
+      if (!alreadyReady) {
+        labelEl.textContent = 'Restarting into OTA maintenance mode...';
+        statusEl.textContent = 'Restarting into OTA maintenance mode...';
+
+        let ready = false;
+        const deadline = Date.now() + 30000;
+        while (Date.now() < deadline) {
+          await new Promise((resolve) => setTimeout(resolve, 1000));
+          try {
+            const otaState = await window.apiFetch('/api/ota');
+            if (otaState && otaState.otaMaintenanceMode === true &&
+                (!otaState.otaBootIntent || otaState.otaBootIntent === 'upload')) {
+              ready = true;
+              break;
+            }
+          } catch (pollErr) {
+            // Tolerate transient connection refused / network errors while device reboots
+          }
+        }
+        if (!ready) {
+          throw new Error('Timed out waiting for OTA maintenance mode.');
+        }
+      }
+    } catch (prepareErr) {
+      barEl.style.background = 'var(--error)';
+      labelEl.textContent = 'Failed';
+      statusEl.style.color = 'var(--error)';
+      statusEl.textContent = (prepareErr && prepareErr.body && (prepareErr.body.msg || prepareErr.body.error))
+        ? String(prepareErr.body.msg || prepareErr.body.error)
+        : (prepareErr && prepareErr.message ? prepareErr.message : 'Failed to prepare OTA maintenance mode.');
+      uploadBtn.disabled = false;
+      uploadBtn.style.cursor = '';
+      refreshUploadButton();
+      return;
+    }
+
+    const formData = new FormData();
+    formData.append('signature',  sigInput.files[0]);
+    formData.append('firmware',   binInput.files[0]);
+
     labelEl.textContent = 'Uploading firmware...';
     statusEl.style.color = 'var(--primary)';
     statusEl.textContent = '';
@@ -804,6 +884,7 @@
       statusEl.textContent = 'Upload failed — check device connection.';
       uploadBtn.disabled = false;
       uploadBtn.style.cursor = '';
+      refreshUploadButton();
     };
 
     // --- Timeout ---
@@ -814,6 +895,7 @@
       statusEl.textContent = 'Upload timed out after 120 seconds.';
       uploadBtn.disabled = false;
       uploadBtn.style.cursor = '';
+      refreshUploadButton();
     };
 
     xhr.send(formData);

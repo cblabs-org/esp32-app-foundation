@@ -64,6 +64,7 @@ static constexpr const char* TAG = "OTAUpdateManager";
 #include <Update.h>
 #include <esp_ota_ops.h>
 #include <esp_app_desc.h>
+#include <esp_system.h>
 #include <WiFiClientSecure.h>
 #include <HTTPClient.h>
 #include <Preferences.h>
@@ -73,6 +74,7 @@ static constexpr const char* TAG = "OTAUpdateManager";
 #include <optional>
 #include <freertos/idf_additions.h>
 #include "Application.hpp"
+#include "OtaBootState.hpp"
 
 #include "OTACerts.h"
 #include "OTADownloadEngine.hpp"
@@ -85,11 +87,6 @@ static constexpr const char* TAG = "OTAUpdateManager";
 #include "SemVer.hpp"
 #include "portal_assets/ota_js.hpp"
 #include "types/FrameworkSecureClient.hpp"
-
-static_assert(sizeof(OTAPreparingEvent) == sizeof(ApplicationEvents::OtaPreparingPayload),
-              "OTAPreparingEvent size must match ApplicationEvents::OtaPreparingPayload");
-static_assert(offsetof(OTAPreparingEvent, preparing) == offsetof(ApplicationEvents::OtaPreparingPayload, preparing),
-              "OTAPreparingEvent layout must match ApplicationEvents::OtaPreparingPayload");
 
 // ---------------------------------------------------------------------------
 // Global instance — REMOVED (Application now owns _otaManager)
@@ -276,11 +273,53 @@ void OTAUpdateManager::begin(Application& app) {
     _config        = &app.getConfig();
     _configManager = &app.getConfigManager();
     _eventBus      = &app.getEventBus();
+    _authManager   = &app.getAuthManager();
 
     {
         std::lock_guard<std::recursive_mutex> lock(_stateMutex);
         String sanitised = Application::sanitiseHostname(app.getAppName());
         strlcpy(_deviceAppName, sanitised.c_str(), sizeof(_deviceAppName));
+    }
+
+    const OtaBootState::LatchedState& boot = OtaBootState::latchEarly();
+    _maintBootEnteredMs.store(static_cast<uint32_t>(millis()));
+    _maintPullTriggered = false;
+
+    if (boot.isOtaMaintenance()) {
+        const char* intentStr = (boot.intent == OtaBootIntent::PullUpdate)   ? "pull"
+                              : (boot.intent == OtaBootIntent::UploadWindow) ? "upload"
+                                                                             : "none";
+        ESP_LOGI(TAG, "OTA Maintenance Boot active (intent=%s)", intentStr);
+        AUDIT_SYNC("ota", "maintenance_boot_entered", nullptr, intentStr);
+        if (boot.intent == OtaBootIntent::PullUpdate &&
+            boot.channel[0] != '\0' &&
+            isValidChannel(boot.channel)) {
+            std::lock_guard<std::recursive_mutex> lock(_stateMutex);
+            strlcpy(_channel, boot.channel, sizeof(_channel));
+        }
+    } else {
+        OtaBootOutcome outcome = OtaBootOutcome::None;
+        int16_t errCode = 0;
+        char errBuf[sizeof(_lastBootErrorMsg)] = {};
+        if (OtaBootState::consumeResult(outcome, errCode, errBuf, sizeof(errBuf))) {
+            const char* fallback = "OTA maintenance boot failed";
+            if (outcome == OtaBootOutcome::WifiTimeout) {
+                fallback = "OTA boot: Wi-Fi connection timed out";
+            } else if (outcome == OtaBootOutcome::UploadTimeout) {
+                fallback = "OTA upload window expired without upload";
+            }
+            {
+                std::lock_guard<std::recursive_mutex> lock(_stateMutex);
+                strlcpy(_lastBootErrorMsg,
+                        (errBuf[0] != '\0') ? errBuf : fallback,
+                        sizeof(_lastBootErrorMsg));
+                _lastOtaError.store(_lastBootErrorMsg);
+                _state.store(OTAState::Error);
+            }
+            ESP_LOGE(TAG, "Recovered OTA maintenance boot failure (outcome=%u, code=%d): %s",
+                     static_cast<unsigned>(outcome), static_cast<int>(errCode), _lastBootErrorMsg);
+            AUDIT("ota", "maintenance_boot_failed", nullptr, _lastBootErrorMsg);
+        }
     }
 
 #ifdef OTA_ALLOW_UNSIGNED
@@ -366,11 +405,56 @@ void OTAUpdateManager::tick(uint32_t currentMillis) {
                 Update.abort();
             }
             delete verifierToDelete;
-            publishPreparing_(false);
             publishProgress(0.0f, "Upload timed out", true, false);
             AUDIT("ota", "manual_upload_failed", nullptr, "Upload timed out");
+            if (OtaBootState::latchEarly().isOtaMaintenance()) {
+                failMaintenanceBoot_(OtaBootOutcome::Failed, 408, "Upload timed out");
+            }
             return;
         }
+    }
+
+    const OtaBootState::LatchedState& boot = OtaBootState::latchEarly();
+    if (boot.isOtaMaintenance()) {
+        if (boot.intent == OtaBootIntent::PullUpdate) {
+            if (_maintPullTriggered) {
+                return;
+            }
+            if (isWifiConnected_()) {
+                _maintPullTriggered = true;
+                _silentCheck.store(false);
+                _automaticUpdate.store(false);
+                ESP_LOGI(TAG, "OTA Maintenance Boot (PullUpdate): Wi-Fi connected — starting update");
+                performUpdate();
+                if (_state.load() != OTAState::Checking) {
+                    const char* err = _lastOtaError.load();
+                    failMaintenanceBoot_(OtaBootOutcome::Failed, -1,
+                                         err ? err : "OTA worker task unavailable");
+                }
+                return;
+            }
+            int32_t elapsed = static_cast<int32_t>(currentMillis - _maintBootEnteredMs.load());
+            if (elapsed >= static_cast<int32_t>(OTA_MAINT_WIFI_TIMEOUT_MS)) {
+                _maintPullTriggered = true;
+                failMaintenanceBoot_(OtaBootOutcome::WifiTimeout, -1,
+                                     "OTA boot: Wi-Fi connection timed out");
+            }
+            return;
+        }
+
+        if (boot.intent == OtaBootIntent::UploadWindow) {
+            if (_uploadInProgress.load() || _state.load() == OTAState::Complete) {
+                return;
+            }
+            int32_t elapsed = static_cast<int32_t>(currentMillis - _maintBootEnteredMs.load());
+            if (elapsed >= static_cast<int32_t>(OTA_MAINT_UPLOAD_WINDOW_MS)) {
+                failMaintenanceBoot_(OtaBootOutcome::UploadTimeout, 0,
+                                     "OTA upload window expired without upload");
+            }
+            return;
+        }
+
+        return;
     }
 
     if (!_autoCheck.load() || _uploadInProgress.load()) return;
@@ -382,7 +466,7 @@ void OTAUpdateManager::tick(uint32_t currentMillis) {
     // This prevents the boot check from racing the TLS/DNS stack during the
     // first few seconds after association, and prevents the daily check from
     // firing during a temporary network outage.
-    if (WiFi.status() != WL_CONNECTED) return;
+    if (!isWifiConnected_()) return;
 
     auto isDeferred = [this](const char* contextLabel) -> bool {
         DeferralCheckFn cb = nullptr;
@@ -750,6 +834,7 @@ void OTAUpdateManager::performUpdateTask() {
     // manages TWDT strictly around its chunk-streaming loop.
 
     const FrameworkConfig& cfg = *_config;
+    const bool isMaint = OtaBootState::latchEarly().isOtaMaintenance();
 
     // --- Guard: firmware updates must be enabled (persisted OTA config) ---
     if (!_updatesEnabled.load()) {
@@ -757,6 +842,10 @@ void OTAUpdateManager::performUpdateTask() {
         publishProgress(0.0f, "Firmware updates disabled", true, false);
         _state.store(OTAState::Error);
         _lastOtaError.store("Firmware updates disabled");
+        _silentCheck.store(false);
+        if (isMaint) {
+            failMaintenanceBoot_(OtaBootOutcome::Failed, -1, "Firmware updates disabled");
+        }
         return;
     }
 
@@ -777,7 +866,7 @@ void OTAUpdateManager::performUpdateTask() {
     // Check both compiled-in URL and learned URL. fetchAndVerifyManifest_
     // handles the fallback logic; we only reject if neither source exists.
     if (cfg.otaManifestUrl == nullptr && !hasLearnedUrl) {
-        if (_silentCheck.load()) {
+        if (!isMaint && _silentCheck.load()) {
             // Boot/scheduled checks: suppress error, return to idle
             _state.store(OTAState::Idle);
             _silentCheck.store(false);
@@ -787,6 +876,10 @@ void OTAUpdateManager::performUpdateTask() {
         publishProgress(0.0f, "No manifest URL configured", true, false);
         _state.store(OTAState::Error);
         _lastOtaError.store("No manifest URL configured");
+        _silentCheck.store(false);
+        if (isMaint) {
+            failMaintenanceBoot_(OtaBootOutcome::Failed, -1, "No manifest URL configured");
+        }
         return;
     }
 
@@ -815,20 +908,26 @@ void OTAUpdateManager::performUpdateTask() {
             _lastOtaError.store("Manifest allocation failed");
             publishProgress(0.0f, "Manifest allocation failed", true, false);
             _silentCheck.store(false);
+            if (isMaint) {
+                failMaintenanceBoot_(OtaBootOutcome::Failed, -1, "Manifest allocation failed");
+            }
             return;
         }
 
         if (!fetchAndVerifyManifest_(*manifest)) {
             // fetchAndVerifyManifest_ already sets _state, _lastOtaError, and
             // publishes a progress event on failure.
-            if (!_silentCheck.load()) {
-                // Error state already set by fetchAndVerifyManifest_
-            } else {
+            if (!isMaint && _silentCheck.load()) {
                 // Silent check: suppress error modal, return to idle
                 _state.store(OTAState::Idle);
                 _lastOtaError.store(nullptr);
             }
             _silentCheck.store(false);
+            if (isMaint) {
+                const char* err = _lastOtaError.load();
+                failMaintenanceBoot_(OtaBootOutcome::Failed, -1,
+                                     err ? err : "Manifest fetch/verify failed for all URLs");
+            }
             return;
         }
 
@@ -842,11 +941,12 @@ void OTAUpdateManager::performUpdateTask() {
             // Fail-closed: if the manifest doesn't contain our channel, do not
             // attempt any update. This is not an error — it just means no release
             // has been published for this channel yet.
-            if (!_silentCheck.load()) {
-                // Not an error condition — just no update available
-            }
             _state.store(OTAState::Idle);
             _silentCheck.store(false);
+            if (isMaint) {
+                failMaintenanceBoot_(OtaBootOutcome::Failed, -1,
+                                     "OTA channel not found in manifest");
+            }
             return;
         }
 
@@ -863,6 +963,10 @@ void OTAUpdateManager::performUpdateTask() {
             _lastOtaError.store("Security version rollback rejected");
             publishProgress(0.0f, "Security version rollback rejected", true, false);
             _silentCheck.store(false);
+            if (isMaint) {
+                failMaintenanceBoot_(OtaBootOutcome::Failed, -1,
+                                     "Security version rollback rejected");
+            }
             return;
         }
 
@@ -895,6 +999,10 @@ void OTAUpdateManager::performUpdateTask() {
                 }
                 _state.store(OTAState::Idle);
                 _silentCheck.store(false);
+                if (isMaint) {
+                    failMaintenanceBoot_(OtaBootOutcome::Failed, 0,
+                                         "No update available in maintenance boot");
+                }
                 return;
             }
         } else {
@@ -911,6 +1019,10 @@ void OTAUpdateManager::performUpdateTask() {
             _state.store(OTAState::Error);
             _lastOtaError.store("No firmware asset for this board in manifest");
             _silentCheck.store(false);
+            if (isMaint) {
+                failMaintenanceBoot_(OtaBootOutcome::Failed, -1,
+                                     "No firmware asset for this board in manifest");
+            }
             return;
         }
 
@@ -939,6 +1051,10 @@ void OTAUpdateManager::performUpdateTask() {
             _state.store(OTAState::Idle);
             _automaticUpdate.store(false);
             _silentCheck.store(false);
+            if (isMaint) {
+                failMaintenanceBoot_(OtaBootOutcome::Failed, 0,
+                                     "OTA deferred in maintenance boot");
+            }
             return;
         }
     }
@@ -949,14 +1065,27 @@ void OTAUpdateManager::performUpdateTask() {
         _availableUpdate.updateAvailable = false;
     }
 
-    // Only now transition to Downloading — a download will actually happen
-    _state.store(OTAState::Downloading);
-    publishPreparing_(true);
+    if (!isMaint) {
+        // Normal Boot: manifest-check-only. Hand off to Dedicated OTA Maintenance
+        // Boot without erasing or writing flash in Normal runtime.
+        _silentCheck.store(false);
+        OtaBootState::armPullUpdate(channelBuf, resolved.channelVersion);
+        publishProgress(0.0f, "Rebooting into OTA maintenance mode...", false, false);
+        AUDIT_SYNC("ota", "rebooting_for_pull_ota", nullptr, resolved.channelVersion);
+        ESP_LOGI(TAG, "Update confirmed (%s) — rebooting into OTA maintenance mode",
+                 resolved.channelVersion);
 #ifdef ESP_PLATFORM
-    // Allow EventBus subscribers (DataManager, BLEManager) to release TLS/BLE buffers
-    // before FrameworkSecureClient and mbedTLS handshake allocate. Outside _stateMutex and TWDT.
-    delay(150);
+        delay(150);
 #endif
+        if (_preRebootHook) {
+            _preRebootHook(_preRebootHookCtx);
+        }
+        esp_restart();
+        return;
+    }
+
+    // Maintenance Boot: transition to Downloading and execute download/verify/flash
+    _state.store(OTAState::Downloading);
     publishProgress(0.0f, "Update found — preparing download...", false, false);
     _silentCheck.store(false);
 
@@ -973,10 +1102,10 @@ void OTAUpdateManager::performUpdateTask() {
         _state.store(OTAState::Verifying);
         if (!verifier.begin(cfg.otaPublicKey)) {
             ESP_LOGE(TAG, "Failed to initialize MbedTLS verifier with public key");
-            publishPreparing_(false);
             publishProgress(0.0f, "Verifier initialization failed", true, false);
             _state.store(OTAState::Error);
             _lastOtaError.store("Verifier initialization failed");
+            failMaintenanceBoot_(OtaBootOutcome::Failed, -1, "Verifier initialization failed");
             return;
         }
         verifierReady = true;
@@ -988,10 +1117,11 @@ void OTAUpdateManager::performUpdateTask() {
     std::unique_ptr<FrameworkSecureClient> client(new (std::nothrow) FrameworkSecureClient());
     if (!client) {
         ESP_LOGE(TAG, "Failed to allocate FrameworkSecureClient on heap");
-        publishPreparing_(false);
         publishProgress(0.0f, "Memory allocation failed", true, false);
         _state.store(OTAState::Error);
         _lastOtaError.store("FrameworkSecureClient heap allocation failed");
+        failMaintenanceBoot_(OtaBootOutcome::Failed, -1,
+                             "FrameworkSecureClient heap allocation failed");
         return;
     }
     // Use ESP-IDF root CA bundle for TLS certificate validation.
@@ -1028,20 +1158,22 @@ void OTAUpdateManager::performUpdateTask() {
         sigLen = engine.fetchSignature(*client, sigUrlStr, token, sigBuf, sizeof(sigBuf));
         if (sigLen == 0 && cfg.otaPublicKey != nullptr) {
             ESP_LOGE(TAG, "SECURITY ABORT: Signature fetch returned 0 bytes — refusing update");
-            publishPreparing_(false);
             publishProgress(0.0f, "Signature fetch failed — update rejected", true, false);
             _state.store(OTAState::Error);
             _lastOtaError.store("Signature empty — update rejected (fail-closed)");
+            failMaintenanceBoot_(OtaBootOutcome::Failed, -1,
+                                 "Signature empty — update rejected (fail-closed)");
             return;
         } else if (sigLen > 0) {
             ESP_LOGI(TAG, "Fetched firmware signature: %u bytes", (unsigned)sigLen);
         }
     } else if (cfg.otaPublicKey != nullptr) {
         ESP_LOGE(TAG, "SECURITY ABORT: No signature URL in manifest but otaPublicKey is configured — refusing unsigned firmware");
-        publishPreparing_(false);
         publishProgress(0.0f, "Missing signature URL — update rejected", true, false);
         _state.store(OTAState::Error);
         _lastOtaError.store("No signature URL in manifest — update rejected (fail-closed)");
+        failMaintenanceBoot_(OtaBootOutcome::Failed, -1,
+                             "No signature URL in manifest — update rejected (fail-closed)");
         return;
     }
 
@@ -1070,9 +1202,9 @@ void OTAUpdateManager::performUpdateTask() {
         _lastOtaError.store(errStr);
         ESP_LOGE(TAG, "OTA download failed: %s", errStr);
         AUDIT("ota", "pipeline_failed", nullptr, errStr);
-        publishPreparing_(false);
         publishProgress(0.0f, errStr, true, false);
         _state.store(OTAState::Error);
+        failMaintenanceBoot_(OtaBootOutcome::Failed, -1, errStr);
         return;
     }
 
@@ -1107,7 +1239,7 @@ void OTAUpdateManager::performUpdateTask() {
     ESP_LOGI(TAG, "OTA task stack high-water mark: %u bytes free",
              static_cast<unsigned>(uxTaskGetStackHighWaterMark(nullptr) * sizeof(StackType_t)));
 
-    ESP.restart();
+    esp_restart();
 }
 
 /**
@@ -1179,25 +1311,56 @@ void OTAUpdateManager::publishProgress(float progress, const char* status,
              progress * 100.0f, safeStatus, complete, success);
 }
 
-void OTAUpdateManager::publishPreparing_(bool preparing) {
-    const OTAPreparingEvent* payloadPtr = nullptr;
-    EventBus* bus = nullptr;
-    {
-        std::lock_guard<std::recursive_mutex> lock(_stateMutex);
-        if (preparing == _otaPreparingActive) {
-            return;
+bool OTAUpdateManager::isWifiConnected_() const {
+#ifdef UNIT_TEST
+    if (_wifiOverrideEnabledForTesting) {
+        return _wifiOverrideConnectedForTesting;
+    }
+#endif
+    return WiFi.status() == WL_CONNECTED;
+}
+
+void OTAUpdateManager::populateMaintenanceStatus_(JsonObject& obj, uint32_t nowMs) const {
+    const OtaBootState::LatchedState& boot = OtaBootState::latchEarly();
+    const bool isMaint = boot.isOtaMaintenance();
+    const char* intentStr = "none";
+    uint32_t remainingSec = 0;
+
+    if (isMaint) {
+        if (boot.intent == OtaBootIntent::PullUpdate) {
+            intentStr = "pull";
+        } else if (boot.intent == OtaBootIntent::UploadWindow) {
+            intentStr = "upload";
+            uint32_t entered = _maintBootEnteredMs.load();
+            int32_t elapsed = static_cast<int32_t>(nowMs - entered);
+            uint32_t remainingMs = OTA_MAINT_UPLOAD_WINDOW_MS;
+            if (elapsed > 0) {
+                remainingMs = (static_cast<uint32_t>(elapsed) >= OTA_MAINT_UPLOAD_WINDOW_MS)
+                                ? 0u
+                                : (OTA_MAINT_UPLOAD_WINDOW_MS - static_cast<uint32_t>(elapsed));
+            }
+            remainingSec = (remainingMs > 0u) ? ((remainingMs + 999u) / 1000u) : 0u;
         }
-        _otaPreparingActive = preparing;
-        OTAPreparingEvent& slot = _preparingRing[_preparingRingHead];
-        slot.preparing = preparing;
-        _preparingRingHead = (_preparingRingHead + 1) % OTA_PREPARING_RING_SIZE;
-        payloadPtr = &slot;
-        bus = _eventBus;
     }
-    if (bus != nullptr && payloadPtr != nullptr) {
-        bus->publish(ApplicationEvents::OTA_PREPARING, payloadPtr);
+
+    obj["otaMaintenanceMode"]       = isMaint;
+    obj["otaBootIntent"]            = intentStr;
+    obj["uploadWindowRemainingSec"] = remainingSec;
+}
+
+void OTAUpdateManager::failMaintenanceBoot_(OtaBootOutcome outcome, int16_t errorCode, const char* msg) {
+    const char* safeMsg = (msg != nullptr && msg[0] != '\0') ? msg : "OTA maintenance boot failed";
+    ESP_LOGE(TAG, "OTA Maintenance Boot failing back to Normal (outcome=%u, code=%d): %s",
+             static_cast<unsigned>(outcome), static_cast<int>(errorCode), safeMsg);
+    OtaBootState::writeResult(outcome, errorCode, safeMsg);
+    AUDIT_SYNC("ota", "maintenance_boot_failed", nullptr, safeMsg);
+#ifdef ESP_PLATFORM
+    delay(150);
+#endif
+    if (_preRebootHook) {
+        _preRebootHook(_preRebootHookCtx);
     }
-    ESP_LOGI(TAG, "OTA preparing=%d", preparing ? 1 : 0);
+    esp_restart();
 }
 
 // ---------------------------------------------------------------------------
@@ -1601,6 +1764,10 @@ bool OTAUpdateManager::endUpdate() {
  * @brief Blesses the current running firmware by cancelling auto-rollback.
  */
 void OTAUpdateManager::markAppValid() {
+    if (OtaBootState::latchEarly().isOtaMaintenance()) {
+        ESP_LOGI(TAG, "OTA Maintenance Boot: skipping markAppValid() (app blessing reserved for Normal boot)");
+        return;
+    }
     ESP_LOGI(TAG, "Marking firmware as valid (blessing app)");
     if (!checkSecurityVersion()) {
         ESP_LOGE(TAG, "Security version check failed — refusing to bless firmware, triggering rollback");
@@ -1727,7 +1894,7 @@ bool OTAUpdateManager::rollbackFirmware() {
         _preRebootHook(_preRebootHookCtx);
     }
     delay(500);
-    ESP.restart();
+    esp_restart();
     return true;
 }
 
@@ -1779,6 +1946,12 @@ esp_err_t OTAUpdateManager::handleSignedUpload(PsychicRequest* request,
     if (_config == nullptr) {
         ESP_LOGE(TAG, "Upload: module not initialized (begin() not called)");
         return ESP_FAIL;
+    }
+    if (!OtaBootState::latchEarly().isOtaMaintenance()) {
+        if (index == 0) {
+            ESP_LOGW(TAG, "Upload rejected: POST /api/ota/upload requires OTA maintenance boot");
+        }
+        return ESP_OK;
     }
     const FrameworkConfig& cfg = *_config;
 
@@ -1846,7 +2019,9 @@ esp_err_t OTAUpdateManager::handleSignedUpload(PsychicRequest* request,
         return ESP_OK; // Drain rejected request cleanly so finaliseSignedUpload returns HTTP 409
     }
 
-    _uploadLastChunkMs.store(static_cast<uint32_t>(millis()));
+    const uint32_t nowChunkMs = static_cast<uint32_t>(millis());
+    _uploadLastChunkMs.store(nowChunkMs);
+    _maintBootEnteredMs.store(nowChunkMs);
 
     // ---- Signature field: collect bytes into _uploadSigBuf ----
     if (isSigField) {
@@ -1979,7 +2154,10 @@ esp_err_t OTAUpdateManager::handleSignedUpload(PsychicRequest* request,
         // Begin the flash update — size is unknown at this point so use UPDATE_SIZE_UNKNOWN
         // Ensure no screenshots or other deep stack jobs are mid-flight (outside _stateMutex).
         DeepStackExecutor::awaitAllIdle();
-        publishPreparing_(true);
+        if (_configManager != nullptr) {
+            _configManager->getManifest().snapshotActiveToPrevious();
+            _configManager->getManifest().save();
+        }
 
         if (!Update.begin(UPDATE_SIZE_UNKNOWN)) {
             ESP_LOGE(TAG, "Upload: Update.begin() failed");
@@ -1997,7 +2175,6 @@ esp_err_t OTAUpdateManager::handleSignedUpload(PsychicRequest* request,
                 _lastOtaError.store(_uploadErrorMsg);
             }
             delete verifierToDelete;
-            publishPreparing_(false);
             publishProgress(0.0f, "Update.begin() failed", true, false);
             return ESP_OK;
         }
@@ -2043,7 +2220,6 @@ esp_err_t OTAUpdateManager::handleSignedUpload(PsychicRequest* request,
                 _lastOtaError.store(_uploadErrorMsg);
             }
             delete verifierToDelete;
-            publishPreparing_(false);
             publishProgress(0.0f, "Flash write failed", true, false);
             return ESP_OK;
         }
@@ -2111,6 +2287,15 @@ esp_err_t OTAUpdateManager::finaliseSignedUpload(PsychicResponse* response) {
         return ESP_FAIL;
     }
 
+    if (!OtaBootState::latchEarly().isOtaMaintenance()) {
+        ESP_LOGW(TAG, "Upload rejected: POST /api/ota/upload requires OTA maintenance boot");
+        if (response != nullptr) {
+            response->send(409, "application/json",
+                           "{\"status\":\"error\",\"code\":\"ota_boot_required\",\"msg\":\"Call POST /api/ota {\\\"action\\\":\\\"prepareUpload\\\"} first\"}");
+        }
+        return ESP_OK;
+    }
+
     if (_uploadConflict.exchange(false)) {
         if (response != nullptr) {
             response->send(409, "application/json",
@@ -2163,7 +2348,6 @@ esp_err_t OTAUpdateManager::finaliseSignedUpload(PsychicResponse* response) {
     if (wasAborted) {
         ESP_LOGE(TAG, "Upload: finalisation skipped — upload was aborted during transfer");
         cleanupUpload(true);
-        publishPreparing_(false);
         bool needTerminalEvent = false;
         const char* terminalMsg = nullptr;
         {
@@ -2187,6 +2371,10 @@ esp_err_t OTAUpdateManager::finaliseSignedUpload(PsychicResponse* response) {
             snprintf(body, sizeof(body), "{\"status\":\"error\",\"msg\":\"%s\"}", errMsg);
             response->send(errCode, "application/json", body);
         }
+#ifdef ESP_PLATFORM
+        delay(200);
+#endif
+        failMaintenanceBoot_(OtaBootOutcome::Failed, static_cast<int16_t>(errCode), terminalMsg);
         return ESP_FAIL;
     }
 
@@ -2194,7 +2382,6 @@ esp_err_t OTAUpdateManager::finaliseSignedUpload(PsychicResponse* response) {
     if (binSize == 0) {
         ESP_LOGE(TAG, "Upload: no firmware data received");
         cleanupUpload(true);
-        publishPreparing_(false);
         _state.store(OTAState::Error);
         _lastOtaError.store("No firmware binary received");
         publishProgress(0.0f, "No firmware binary received", true, false);
@@ -2202,6 +2389,10 @@ esp_err_t OTAUpdateManager::finaliseSignedUpload(PsychicResponse* response) {
             response->send(400, "application/json",
                            "{\"status\":\"error\",\"msg\":\"No firmware binary received\"}");
         }
+#ifdef ESP_PLATFORM
+        delay(200);
+#endif
+        failMaintenanceBoot_(OtaBootOutcome::Failed, 400, "No firmware binary received");
         return ESP_FAIL;
     }
 
@@ -2212,7 +2403,6 @@ esp_err_t OTAUpdateManager::finaliseSignedUpload(PsychicResponse* response) {
         if (sigLen == 0) {
             ESP_LOGE(TAG, "Upload: SECURITY ABORT — no signature provided");
             cleanupUpload(true);
-            publishPreparing_(false);
             _state.store(OTAState::Error);
             _lastOtaError.store("Signature file required");
             publishProgress(0.0f, "Signature file required", true, false);
@@ -2221,6 +2411,10 @@ esp_err_t OTAUpdateManager::finaliseSignedUpload(PsychicResponse* response) {
                 response->send(400, "application/json",
                                "{\"status\":\"error\",\"msg\":\"Signature file required — upload both .bin and .sig\"}");
             }
+#ifdef ESP_PLATFORM
+            delay(200);
+#endif
+            failMaintenanceBoot_(OtaBootOutcome::Failed, 400, "Signature file required");
             return ESP_FAIL;
         }
 
@@ -2238,7 +2432,6 @@ esp_err_t OTAUpdateManager::finaliseSignedUpload(PsychicResponse* response) {
         if (!verified) {
             ESP_LOGE(TAG, "Upload: RSA-2048 verification FAILED — firmware rejected");
             cleanupUpload(true);
-            publishPreparing_(false);
             _state.store(OTAState::Error);
             _lastOtaError.store("Signature verification failed");
             publishProgress(0.0f, "Signature verification failed", true, false);
@@ -2247,6 +2440,10 @@ esp_err_t OTAUpdateManager::finaliseSignedUpload(PsychicResponse* response) {
                 response->send(403, "application/json",
                                "{\"status\":\"error\",\"msg\":\"Signature verification failed — firmware rejected\"}");
             }
+#ifdef ESP_PLATFORM
+            delay(200);
+#endif
+            failMaintenanceBoot_(OtaBootOutcome::Failed, 403, "Signature verification failed");
             return ESP_FAIL;
         }
 
@@ -2263,7 +2460,6 @@ esp_err_t OTAUpdateManager::finaliseSignedUpload(PsychicResponse* response) {
     if (!Update.end(true /* set boot partition */)) {
         ESP_LOGE(TAG, "Upload: Update.end() failed — firmware not applied");
         cleanupUpload(false);
-        publishPreparing_(false);
         _state.store(OTAState::Error);
         _lastOtaError.store("Update finalisation failed");
         publishProgress(0.0f, "Update finalisation failed", true, false);
@@ -2272,6 +2468,10 @@ esp_err_t OTAUpdateManager::finaliseSignedUpload(PsychicResponse* response) {
             response->send(500, "application/json",
                            "{\"status\":\"error\",\"msg\":\"Update finalisation failed\"}");
         }
+#ifdef ESP_PLATFORM
+        delay(200);
+#endif
+        failMaintenanceBoot_(OtaBootOutcome::Failed, 500, "Update finalisation failed");
         return ESP_FAIL;
     }
 
@@ -2292,7 +2492,7 @@ esp_err_t OTAUpdateManager::finaliseSignedUpload(PsychicResponse* response) {
                        "{\"status\":\"ok\",\"msg\":\"Firmware verified and flashed — rebooting\"}");
     }
     delay(500);
-    ESP.restart();
+    esp_restart();
     return ESP_OK; // unreachable but keeps compiler happy
 }
 
@@ -2383,10 +2583,15 @@ void OTAUpdateManager::registerRoutes(PsychicHttpServer& server) {
         this->getAvailableUpdateInfo(avail);
         JsonObject root = doc.as<JsonObject>();
         populateAvailableUpdateJson_(root, avail);
+        this->populateMaintenanceStatus_(root, static_cast<uint32_t>(millis()));
         if (this->_config != nullptr &&
             this->_config->otaReleaseNotesUrl != nullptr &&
             this->_config->otaReleaseNotesUrl[0] != '\0') {
             doc["release_notes_url"] = this->_config->otaReleaseNotesUrl;
+        }
+        const char* lastErr = this->_lastOtaError.load();
+        if (lastErr != nullptr) {
+            doc["lastError"] = lastErr;
         }
         std::string output;
         serializeJson(doc, output);
@@ -2436,6 +2641,9 @@ void OTAUpdateManager::registerRoutes(PsychicHttpServer& server) {
                     return this->handleCheckRequest_(response);
                 } else if (strcmp(action, "install") == 0 || strcmp(action, "checkGithub") == 0) {
                     const bool isInstall = (strcmp(action, "install") == 0);
+                    bool cachedAvailable = false;
+                    char cachedChannel[sizeof(this->_channel)] = "";
+                    char cachedVersion[sizeof(AvailableUpdateInfo::version)] = "";
                     {
                         std::lock_guard<std::recursive_mutex> lock(this->_stateMutex);
                         OTAState st = this->_state.load();
@@ -2445,19 +2653,91 @@ void OTAUpdateManager::registerRoutes(PsychicHttpServer& server) {
                                            "{\"status\":\"error\",\"msg\":\"OTA update already in progress\"}");
                             return ESP_OK;
                         }
-                        ESP_LOGI(TAG, "%s triggered via API",
-                                 isInstall ? "OTA install" : "GitHub OTA check");
-                        if (st == OTAState::Error) {
-                            this->_state.store(OTAState::Idle);
-                            this->_lastOtaError.store(nullptr);
+                        if (isInstall && !OtaBootState::latchEarly().isOtaMaintenance() &&
+                            this->_availableUpdate.updateAvailable) {
+                            if (!this->_updatesEnabled.load()) {
+                                response->send(403, "application/json",
+                                               "{\"status\":\"error\",\"msg\":\"Firmware updates disabled\"}");
+                                return ESP_OK;
+                            }
+                            cachedAvailable = true;
+                            strlcpy(cachedChannel,
+                                    (this->_availableUpdate.channel[0] != '\0') ? this->_availableUpdate.channel : this->_channel,
+                                    sizeof(cachedChannel));
+                            strlcpy(cachedVersion, this->_availableUpdate.version, sizeof(cachedVersion));
+                            this->_availableUpdate.updateAvailable = false;
+                        } else {
+                            ESP_LOGI(TAG, "%s triggered via API",
+                                     isInstall ? "OTA install" : "GitHub OTA check");
+                            if (st == OTAState::Error) {
+                                this->_state.store(OTAState::Idle);
+                                this->_lastOtaError.store(nullptr);
+                            }
+                            this->_silentCheck.store(false);
+                            this->_automaticUpdate.store(false);
                         }
-                        this->_silentCheck.store(false);
-                        this->_automaticUpdate.store(false);
+                    }
+                    if (cachedAvailable) {
+                        OtaBootState::armPullUpdate(cachedChannel, cachedVersion);
+                        AUDIT_SYNC("ota", "rebooting_for_pull_ota", nullptr, cachedVersion);
+                        response->send(202, "application/json", "{\"status\":\"rebooting_for_ota\"}");
+#ifdef ESP_PLATFORM
+                        delay(150);
+#endif
+                        if (this->_preRebootHook) {
+                            this->_preRebootHook(this->_preRebootHookCtx);
+                        }
+                        esp_restart();
+                        return ESP_OK;
                     }
                     this->performUpdate();
                     response->send(200, "application/json",
                                   isInstall ? "{\"status\":\"ok\",\"msg\":\"OTA update started\"}"
                                             : "{\"status\":\"ok\",\"msg\":\"OTA check started\"}");
+                    return ESP_OK;
+                } else if (strcmp(action, "prepareUpload") == 0) {
+                    DeferralCheckFn deferralCb = nullptr;
+                    void* deferralCtx = nullptr;
+                    {
+                        std::lock_guard<std::recursive_mutex> lock(this->_stateMutex);
+                        OTAState st = this->_state.load();
+                        if (this->_uploadInProgress.load() ||
+                            (st != OTAState::Idle && st != OTAState::Error)) {
+                            response->send(409, "application/json",
+                                           "{\"status\":\"error\",\"msg\":\"OTA update already in progress\"}");
+                            return ESP_OK;
+                        }
+                        deferralCb  = this->_deferralCheck;
+                        deferralCtx = this->_deferralCheckCtx;
+                    }
+                    if (deferralCb != nullptr && deferralCb(deferralCtx)) {
+                        response->send(409, "application/json",
+                                       "{\"status\":\"error\",\"code\":\"ota_deferred\",\"msg\":\"Device busy — OTA upload deferred\"}");
+                        return ESP_OK;
+                    }
+                    const OtaBootState::LatchedState& boot = OtaBootState::latchEarly();
+                    if (boot.isOtaMaintenance() && boot.intent == OtaBootIntent::UploadWindow) {
+                        this->_maintBootEnteredMs.store(static_cast<uint32_t>(millis()));
+                        response->send(200, "application/json",
+                                       "{\"status\":\"ready\",\"otaMaintenanceMode\":true}");
+                        return ESP_OK;
+                    }
+                    uint8_t sessionTok[16] = {};
+                    const bool hasToken = (this->_authManager != nullptr) &&
+                                          this->_authManager->copySessionToken(sessionTok);
+                    OtaBootState::armUploadWindow(hasToken ? sessionTok : nullptr, hasToken);
+                    memset(sessionTok, 0, sizeof(sessionTok));
+                    AUDIT_SYNC("ota", "rebooting_for_upload", nullptr,
+                               hasToken ? "session_preserved" : "no_session");
+                    response->send(202, "application/json",
+                                   "{\"status\":\"rebooting_for_upload\",\"timeoutSec\":120}");
+#ifdef ESP_PLATFORM
+                    delay(150);
+#endif
+                    if (this->_preRebootHook) {
+                        this->_preRebootHook(this->_preRebootHookCtx);
+                    }
+                    esp_restart();
                     return ESP_OK;
                 } else if (strcmp(action, "setChannel") == 0) {
                     const char* ch = doc["channel"] | "";
@@ -2564,6 +2844,7 @@ void OTAUpdateManager::registerRoutes(PsychicHttpServer& server) {
                     this->getAvailableUpdateInfo(avail);
                     JsonObject respObj = resp.as<JsonObject>();
                     populateAvailableUpdateJson_(respObj, avail);
+                    this->populateMaintenanceStatus_(respObj, static_cast<uint32_t>(millis()));
                     if (this->_config != nullptr &&
                         this->_config->otaReleaseNotesUrl != nullptr &&
                         this->_config->otaReleaseNotesUrl[0] != '\0') {

@@ -119,6 +119,13 @@ String Application::sanitiseHostname(const char* displayName) {
  * @return true on success; false if a fatal error prevents normal operation.
  */
 bool Application::begin(const FrameworkConfig& config) {
+    // Re-sync latched boot mode (handles unit tests arming OtaBootState before begin()).
+    _bootMode = OtaBootState::latchEarly().bootMode;
+    if (isOtaMaintenanceBoot()) {
+        ESP_LOGI(TAG, "OTA Maintenance Boot active (intent=%u)",
+                 static_cast<unsigned>(OtaBootState::latchEarly().intent));
+    }
+
     if (_bootReporter) {
         _bootReporter->beginEarly();
         _bootReporter->setAppTitle(getAppName());
@@ -238,12 +245,14 @@ bool Application::begin(const FrameworkConfig& config) {
     registerModule(&_keyManager);         // IWebContributor + IMCPContributor
     _preconditionWebContributor.app = this;
     registerModule(&_preconditionWebContributor); // IWebContributor
-    
-    _dataSourceWebContributor.app = this;
-    registerModule(&_dataSourceWebContributor); // IWebContributor
+
+    if (!isOtaMaintenanceBoot()) {
+        _dataSourceWebContributor.app = this;
+        registerModule(&_dataSourceWebContributor); // IWebContributor
+    }
 
     registerModule(&_webServerManager);   // ITickable + IWebContributor (Status tab)
-    if (_enableDefaultAppTab) {
+    if (_enableDefaultAppTab && !isOtaMaintenanceBoot()) {
         registerModule(&_appTabContributor);  // IWebContributor
     }
 
@@ -300,12 +309,16 @@ bool Application::begin(const FrameworkConfig& config) {
     // --- Step 11: (Removed — TimeManager extracted to explicit composition) ---
 
     // --- Step 12: DataManager — background data workers ---
-    _dataManager.setEventBus(&_eventBus);
-    _dataManager.begin();
-    for (IDataSource* source : _dataSources) {
-        _dataManager.registerSource(source);
+    if (!isOtaMaintenanceBoot()) {
+        _dataManager.setEventBus(&_eventBus);
+        _dataManager.begin();
+        for (IDataSource* source : _dataSources) {
+            _dataManager.registerSource(source);
+        }
+        _statusReporter->reportStatus("Data services ready", 0.70f);
+    } else {
+        ESP_LOGI(TAG, "OTA Maintenance Boot: skipping DataManager initialization");
     }
-    _statusReporter->reportStatus("Data services ready", 0.70f);
 
 
 
@@ -425,8 +438,10 @@ void Application::tick() {
     }
 
 #ifndef ESP_PLATFORM
-    // In native builds, drive DataManager synchronously (no FreeRTOS worker task).
-    _dataManager.processNext();
+    if (!isOtaMaintenanceBoot()) {
+        // In native builds, drive DataManager synchronously (no FreeRTOS worker task).
+        _dataManager.processNext();
+    }
 #endif
 
     // Dispatch to all registered tickables in registration order

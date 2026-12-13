@@ -1,5 +1,8 @@
 {
   "name": "DisplayServiceHelper",
   "version": "0.1.0",
-  "description": "Shared web and MCP route helpers for display modules"
+  "description": "Shared web and MCP route helpers for display modules",
+  "dependencies": {
+    "OtaBootState": "*"
+  }
 }

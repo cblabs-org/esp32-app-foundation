@@ -403,8 +403,37 @@ test.describe('OTA Update Sub-pill', () => {
     expect(await page.evaluate(() => (window as any).__xssAvail)).toBeUndefined();
   });
 
-  test('manual upload — requires .bin + .sig, FormData POST to /api/ota/upload', async ({ page }) => {
+  test('manual upload — requires .bin + .sig, prepareUpload -> poll maintenance -> FormData POST to /api/ota/upload', async ({ page }) => {
+    let prepareUploadCalled = false;
+    let getPollCount = 0;
     let uploadPostReceived = false;
+
+    await page.route('**/api/ota', route => {
+      if (route.request().method() === 'GET') {
+        getPollCount++;
+        if (getPollCount === 1) {
+          // Simulate transient reboot connection error on first poll
+          return route.abort('connectionrefused');
+        }
+        return route.fulfill({
+          json: {
+            status: 'ready',
+            otaMaintenanceMode: true,
+            otaBootIntent: 'upload',
+            uploadWindowRemainingSec: 120,
+          },
+        });
+      }
+      const body = route.request().postDataJSON();
+      if (body && body.action === 'status') {
+        return route.fulfill({ json: { state: 'idle', version: '1.0.0-test', otaMaintenanceMode: false } });
+      }
+      if (body && body.action === 'prepareUpload') {
+        prepareUploadCalled = true;
+        return route.fulfill({ status: 202, json: { status: 'rebooting_for_upload', timeoutSec: 120 } });
+      }
+      return route.fulfill({ json: { status: 'ok' } });
+    });
 
     await page.route('**/api/ota/upload', route => {
       uploadPostReceived = true;
@@ -441,12 +470,67 @@ test.describe('OTA Update Sub-pill', () => {
     // Now button should be enabled
     await expect(uploadBtn).toBeEnabled();
 
-    // Click Upload Firmware
+    // Click Upload Firmware -> prepareUpload (202) -> polls GET /api/ota -> uploads
     await uploadBtn.click();
 
-    // Should show success from the server's msg field
-    await expect(page.locator('#ota-upload-status')).toContainText('verified');
+    await expect.poll(() => prepareUploadCalled).toBe(true);
+    await expect(page.locator('#ota-upload-status')).toContainText('verified', { timeout: 10000 });
+    expect(getPollCount).toBeGreaterThanOrEqual(2);
     expect(uploadPostReceived).toBe(true);
+  });
+
+  test('manual upload — already in maintenance mode skips polling and surfaces upload rejection', async ({ page }) => {
+    let getPollCount = 0;
+
+    await page.route('**/api/ota', route => {
+      if (route.request().method() === 'GET') {
+        getPollCount++;
+        return route.fulfill({ json: { status: 'ready', otaMaintenanceMode: true } });
+      }
+      const body = route.request().postDataJSON();
+      if (body && body.action === 'status') {
+        return route.fulfill({
+          json: {
+            state: 'idle',
+            version: '1.0.0-test',
+            otaMaintenanceMode: true,
+            otaBootIntent: 'upload',
+            uploadWindowRemainingSec: 95,
+          },
+        });
+      }
+      if (body && body.action === 'prepareUpload') {
+        return route.fulfill({ status: 200, json: { status: 'ready', otaMaintenanceMode: true } });
+      }
+      return route.fulfill({ json: { status: 'ok' } });
+    });
+
+    await page.route('**/api/ota/upload', route => {
+      return route.fulfill({
+        status: 403,
+        json: { status: 'error', msg: 'Signature verification failed — firmware rejected' },
+      });
+    });
+
+    await bootAndNavigateToOta(page);
+    await expect(page.locator('#ota-firmware-info')).toContainText('OTA Maintenance (upload)');
+
+    await page.locator('#tab-ota article.advanced-drawer details').evaluate((el: HTMLDetailsElement) => { el.open = true; });
+    await page.locator('#ota-file-bin').setInputFiles({
+      name: 'firmware.bin',
+      mimeType: 'application/octet-stream',
+      buffer: Buffer.from([0xE9, 0x01, 0x02, 0x03]),
+    });
+    await page.locator('#ota-file-sig').setInputFiles({
+      name: 'firmware.sig',
+      mimeType: 'application/octet-stream',
+      buffer: Buffer.from([0xAA, 0xBB, 0xCC, 0xDD]),
+    });
+
+    await page.locator('#btn-ota-upload').click();
+
+    await expect(page.locator('#ota-upload-status')).toContainText('Signature verification failed');
+    expect(getPollCount).toBe(0);
   });
 
   test('rollback button requires ROLLBACK confirmation prompt', async ({ page }) => {
@@ -502,5 +586,64 @@ test.describe('OTA Update Sub-pill', () => {
 
     await expect(page.locator('#ota-check-status')).toContainText('Manifest fetch/verify failed for all URLs');
     await expect(page.locator('#ota-available-panel')).toBeHidden();
+  });
+
+  test('pull-OTA confirm install keeps polling when maintenance boot initially reports state idle', async ({ page }) => {
+    let installTriggered = false;
+    let postInstallPollCount = 0;
+
+    await page.route('**/api/ota', route => {
+      const body = route.request().postDataJSON();
+      if (body && body.action === 'install') {
+        installTriggered = true;
+        return route.fulfill({ status: 202, json: { status: 'rebooting_for_ota' } });
+      }
+      if (body && body.action === 'status') {
+        if (!installTriggered) {
+          return route.fulfill({
+            json: {
+              state: 'idle',
+              version: '1.0.0-test',
+              channel: 'stable',
+              otaMaintenanceMode: false,
+              update_available: true,
+              available_version: 'v2.1.0',
+              available_channel: 'stable',
+            },
+          });
+        }
+        postInstallPollCount++;
+        if (postInstallPollCount === 1) {
+          return route.fulfill({
+            json: {
+              state: 'idle',
+              otaMaintenanceMode: true,
+              otaBootIntent: 'pull',
+            },
+          });
+        }
+        return route.fulfill({
+          json: {
+            state: 'idle',
+            otaMaintenanceMode: false,
+            version: '2.1.0',
+          },
+        });
+      }
+      return route.fulfill({ json: { status: 'ok' } });
+    });
+
+    await bootAndNavigateToOta(page);
+
+    const statusEl = page.locator('#ota-check-status');
+    const installBtn = page.locator('#btn-ota-install');
+    await expect(page.locator('#ota-available-panel')).toBeVisible();
+
+    await installBtn.click();
+
+    await expect(statusEl).toContainText('Starting OTA maintenance update...');
+    await expect(page.locator('#ota-progress-wrapper')).toBeHidden();
+    await expect(statusEl).toContainText('Firmware update finished', { timeout: 6000 });
+    expect(postInstallPollCount).toBe(2);
   });
 });

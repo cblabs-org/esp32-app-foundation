@@ -80,6 +80,7 @@
 #include "interfaces/IConfigurable.hpp"
 #include "interfaces/IWebContributor.hpp"
 #include "interfaces/IMCPContributor.hpp"
+#include "interfaces/IOtaMaintenanceModule.hpp"
 #include "platform/FreeRTOSMutex.hpp"
 #include "utils/Periodic.hpp"
 
@@ -112,7 +113,7 @@ namespace WifiEvents {
  *        (via ConfigManager gateway), IWebContributor for REST API endpoints,
  *        and IMCPContributor for MCP tools.
  */
-class WifiManager : public ITickable, public IConfigurable, public IWebContributor, public IMCPContributor {
+class WifiManager : public ITickable, public IConfigurable, public IWebContributor, public IMCPContributor, public IOtaMaintenanceModule {
 private:
     /**
      * @brief High-level states for the WiFi connection state machine.

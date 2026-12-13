@@ -16,7 +16,8 @@
     "KeyManager": "*",
     "AuthManager": "*",
     "DeviceCrypto": "*",
-    "PreconditionEngine": "*"
+    "PreconditionEngine": "*",
+    "OtaBootState": "*"
   },
   "build": {
     "flags": ["-I../../include"],

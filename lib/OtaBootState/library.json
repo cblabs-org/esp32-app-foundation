@@ -1,0 +1,8 @@
+{
+  "name": "OtaBootState",
+  "version": "0.1.0",
+  "description": "Pre-setup RTC_NOINIT one-shot OTA maintenance boot mailbox",
+  "build": {
+    "flags": ["-I../../include"]
+  }
+}

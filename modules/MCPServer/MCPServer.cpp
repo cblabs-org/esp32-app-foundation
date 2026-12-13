@@ -25,6 +25,7 @@
 #include "AuthManager.hpp"
 #include "ConfigManager.hpp"
 #include "portal_assets/mcp_js.hpp"
+#include "OtaBootState.hpp"
 
 // ---------------------------------------------------------------------------
 // Platform-conditional includes & logging shims
@@ -45,6 +46,11 @@ static constexpr const char* TAG = "MCPServer";
  *        as initialised so tick() begins processing.
  */
 void MCPServer::begin(const std::vector<IMCPContributor*>& contributors, ConfigManager* configManager, TimeManager* timeManager, WifiManager* wifiManager, AuthManager* authManager, DataManager* dataManager) {
+    if (OtaBootState::latchEarly().isOtaMaintenance()) {
+        ESP_LOGI(TAG, "OTA Maintenance Boot: skipping MCPServer initialization");
+        return;
+    }
+
     if (_initialized) {
         ESP_LOGW(TAG, "MCPServer already initialized");
         return;
@@ -441,6 +447,10 @@ void MCPServer::_sendError(int code, const char* message, JsonVariantConst id, P
 // ---------------------------------------------------------------------------
 
 void MCPServer::registerRoutes(PsychicHttpServer& server) {
+    if (OtaBootState::latchEarly().isOtaMaintenance()) {
+        return;
+    }
+
     server.on("/mcp.js", HTTP_GET, [](PsychicRequest* request, PsychicResponse* response) {
         return serveGzipAsset(request, response, mcp_js_gz, mcp_js_gz_len, mcp_js_gz_etag, "application/javascript");
     });

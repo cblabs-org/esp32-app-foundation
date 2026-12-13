@@ -64,6 +64,7 @@
 
 #include "interfaces/IWebContributor.hpp"
 #include "interfaces/IConfigurable.hpp"
+#include "interfaces/IOtaMaintenanceModule.hpp"
 
 
 // Forward declarations — avoids circular includes with ConfigManager/KeyManager
@@ -95,7 +96,7 @@ class PsychicHttpServer;
  * implemented in WO2 and WO3 respectively. The guard methods return
  * true (pass-through) until that work lands.
  */
-class AuthManager : public IWebContributor, public IConfigurable {
+class AuthManager : public IWebContributor, public IConfigurable, public IOtaMaintenanceModule {
 public:
     AuthManager() = default;
     /** @brief Destructor for AuthManager. */
@@ -356,6 +357,26 @@ public:
      * @brief Query whether TLS is enabled in AP mode.
      */
     bool isApTlsEnabled() const { return _tlsApMode; }
+
+    /**
+     * @brief Copy the active 16-byte portal session token if a session is active.
+     *
+     * Used by OTAUpdateManager when arming an UploadWindow maintenance reboot so
+     * an already-authenticated portal user does not have to re-login after reboot.
+     *
+     * @param out Destination 16-byte buffer.
+     * @return true if an active (non-all-zero) session token was copied; false otherwise.
+     */
+    bool copySessionToken(uint8_t out[16]) const;
+
+    /**
+     * @brief Restore a 16-byte portal session token from an UploadWindow boot request.
+     *
+     * Ignores nullptr or all-zero input buffers so unauthenticated reboots stay closed.
+     *
+     * @param in Source 16-byte session token.
+     */
+    void restoreSessionToken(const uint8_t in[16]);
 
 private:
     // -------------------------------------------------------------------------

@@ -65,6 +65,7 @@
 #include "interfaces/IConfigurable.hpp"
 #include "interfaces/IWebContributor.hpp"
 #include "interfaces/IMCPContributor.hpp"
+#include "interfaces/IOtaMaintenanceModule.hpp"
 #include "ConfigRoot.hpp"
 #include "ConfigManifest.hpp"
 #include "JsonPatch.hpp"
@@ -79,7 +80,7 @@
  * migrations if needed, and calls applyConfig(). Individual modules call
  * saveModuleConfig() when they need to persist changes.
  */
-class ConfigManager : public IWebContributor, public IMCPContributor {
+class ConfigManager : public IWebContributor, public IMCPContributor, public IOtaMaintenanceModule {
 public:
     /** @brief Construct a ConfigManager instance. */
     ConfigManager();

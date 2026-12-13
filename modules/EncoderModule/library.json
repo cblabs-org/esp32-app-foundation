@@ -4,6 +4,7 @@
   "description": "Pure-service hardware rotary encoder module with PCNT decode and acceleration",
   "dependencies": {
     "Application": "*",
+    "OtaBootState": "*",
     "bblanchon/ArduinoJson": "^7.4.3"
   },
   "build": {

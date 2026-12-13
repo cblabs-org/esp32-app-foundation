@@ -6,10 +6,11 @@
  * SPDX-License-Identifier: Apache-2.0
  *
  * Test: test/test_hardware/test_ble_ota/test_ble_ota.cpp
- * Description: Hardware Unity tests for BLE+OTA coexistence, PSRAM/DRAM
- *              headroom, SPI flash XIP safety (mbedTLS + LittleFS while NimBLE
- *              is active and advertising), EventBus ring buffers, and OTA BLE
- *              preparation (Pause vs FullTeardown) on ESP32-S3.
+ * Description: Hardware Unity tests for Dedicated OTA Maintenance Boot (#341),
+ *              BLE+OTA Normal-boot contracts, PSRAM/DRAM headroom, SPI flash XIP
+ *              safety (mbedTLS + LittleFS while NimBLE is active and advertising),
+ *              Normal-boot /api/ota/upload 409 gate, OtaBootState one-shot mailbox,
+ *              and non-blocking central peer cancellation on pause()/forget().
  */
 
 #include "sdkconfig.h"
@@ -27,11 +28,14 @@
 #include <ArduinoJson.h>
 #include <esp_app_desc.h>
 #include <esp_heap_caps.h>
+#include <esp_system.h>
 
 #include "AppFoundation.h"
 #include "BLEManager/BLEManager.hpp"
+#include "BLEManager/IBLEClientProvider.hpp"
 #include "MbedTLSSignatureVerifier.hpp"
 #include "OTAManifest.hpp"
+#include "OtaBootState.hpp"
 
 #ifdef WITH_OTA
 #include "OTAUpdateManager.hpp"
@@ -45,6 +49,8 @@
 #ifndef BOARD_ID
 #define BOARD_ID "esp32s3nano"
 #endif
+
+extern "C" bool bleInUse(void);
 
 namespace {
 
@@ -83,27 +89,53 @@ constexpr uint8_t kValidSignature[256] = {
     0x09, 0xFD, 0x32, 0xB3, 0xF5, 0x86, 0xE6, 0x65, 0x28, 0xB9, 0xB0, 0x59, 0x0F, 0x33, 0x37, 0xFB,
 };
 
+class HwTestClientProvider : public IBLEClientProvider {
+public:
+    const char* getProviderId() const override { return "hw_hrm"; }
+    const char* getDeviceTypeLabel() const override { return "HW Test HR Sensor"; }
+
+    size_t getTargetServiceUUIDs(uint16_t* out, size_t max) const override {
+        if (!out || max < 1) {
+            return 0;
+        }
+        out[0] = 0x180Du;
+        return 1;
+    }
+
+    size_t getSubscriptions(BLESubscriptionSpec* out, size_t max) const override {
+        if (!out || max < 1) {
+            return 0;
+        }
+        out[0].serviceUuid16 = 0x180Du;
+        out[0].charUuid16    = 0x2A37u;
+        out[0].indicate      = false;
+        out[0].required      = false;
+        return 1;
+    }
+
+    void onConnected(const BLEStoredDevice& /*device*/) override {}
+    void onNotification(const BLENotification& /*notification*/) override {}
+    void onDisconnected(BLEDisconnectReason /*reason*/) override { ++disconnectCount; }
+    void onDevicePaired(const BLEStoredDevice& /*device*/) override { ++pairedCount; }
+    void onDeviceForgotten() override { ++forgottenCount; }
+
+    uint32_t disconnectCount = 0;
+    uint32_t pairedCount     = 0;
+    uint32_t forgottenCount  = 0;
+};
+
 static Application app;
 static BLEManager bleManager;
+static HwTestClientProvider hwTestClientProvider;
 #ifdef WITH_OTA
 static OTAUpdateManager otaManager;
 #endif
 static bool g_appBeginOk = false;
 
 #ifdef WITH_OTA
-static constexpr size_t kPreparingRingSize = 8;
-static constexpr size_t kProgressRingSize  = 24; // >= 16 for the 16-event progress burst
-static ApplicationEvents::OtaPreparingPayload g_preparingRing[kPreparingRingSize]{};
-static size_t g_preparingHead = 0;
+static constexpr size_t kProgressRingSize = 24; // >= 16 for the 16-event progress burst
 static ApplicationEvents::OtaProgressPayload g_progressRing[kProgressRingSize]{};
 static size_t g_progressHead = 0;
-
-void publishOtaPreparing(bool preparing) {
-    auto& slot = g_preparingRing[g_preparingHead];
-    g_preparingHead = (g_preparingHead + 1) % kPreparingRingSize;
-    slot.preparing = preparing;
-    app.getEventBus().publish(ApplicationEvents::OTA_PREPARING, &slot);
-}
 
 void publishOtaProgress(float progress, const char* status, bool complete, bool success) {
     auto& slot = g_progressRing[g_progressHead];
@@ -213,6 +245,11 @@ void tearDown(void) {
 
 void test_ble_stack_operational_and_advertising(void) {
     TEST_ASSERT_TRUE(g_appBeginOk);
+    TEST_ASSERT_FALSE(app.isOtaMaintenanceBoot());
+    TEST_ASSERT_EQUAL_INT(static_cast<int>(BootMode::Normal),
+                          static_cast<int>(app.getBootMode()));
+    TEST_ASSERT_TRUE(bleInUse());
+    TEST_ASSERT_FALSE(OtaBootState::latchEarly().isOtaMaintenance());
     TEST_ASSERT_GREATER_THAN_UINT32(0u, static_cast<uint32_t>(LittleFS.totalBytes()));
 
     // Verify BLE + PSRAM + coexistence Kconfig defaults
@@ -325,13 +362,78 @@ void test_ble_active_ota_crypto_manifest_and_littlefs_safety(void) {
     TEST_ASSERT_TRUE(bleManager.isAdvertising());
 }
 
+void test_ble_central_pause_and_forget_nonblocking(void) {
+    TEST_ASSERT_EQUAL_INT(static_cast<int>(BLEManager::State::Active),
+                          static_cast<int>(bleManager.getState()));
+    TEST_ASSERT_TRUE(bleManager.isAdvertising());
+
+    // Legacy OTA teardown config keys must be silently ignored
+    JsonDocument legacyCfg;
+    legacyCfg["enabled"] = true;
+    legacyCfg["advertiseInConfiguring"] = true;
+    legacyCfg["otaMode"] = "full_teardown";
+    legacyCfg["otaTeardownThresholdBytes"] = 0;
+    bleManager.applyConfig(legacyCfg.as<JsonObject>());
+    TEST_ASSERT_EQUAL_INT(static_cast<int>(BLEManager::State::Active),
+                          static_cast<int>(bleManager.getState()));
+
+    // Pair an unreachable central peer so ble_worker runs a bounded connect attempt (#340)
+    BLEPeerAddress unreachableAddr;
+    unreachableAddr.type = BLEPeerAddress::Type::RandomStatic;
+    unreachableAddr.bytes[0] = 0x01;
+    unreachableAddr.bytes[1] = 0xEE;
+    unreachableAddr.bytes[2] = 0xDD;
+    unreachableAddr.bytes[3] = 0xCC;
+    unreachableAddr.bytes[4] = 0xBB;
+    unreachableAddr.bytes[5] = 0xDE;
+
+    TEST_ASSERT_TRUE(bleManager.pair("hw_hrm", unreachableAddr, "UnreachableHRM"));
+    BLEStoredDevice stored;
+    TEST_ASSERT_TRUE(bleManager.getStoredDevice("hw_hrm", stored));
+
+    // Give ble_worker a brief moment to enter central connect, then verify pause() aborts non-blocking
+    pumpAppTicks(5, 20);
+    const uint32_t pauseStartMs = static_cast<uint32_t>(millis());
+    bleManager.pause("admin");
+    const uint32_t pauseElapsedMs = static_cast<uint32_t>(millis()) - pauseStartMs;
+
+    TEST_ASSERT_LESS_THAN_UINT32(1000u, pauseElapsedMs);
+    TEST_ASSERT_EQUAL_INT(static_cast<int>(BLEManager::State::Paused),
+                          static_cast<int>(bleManager.getState()));
+    TEST_ASSERT_FALSE(bleManager.isAdvertising());
+
+    bleManager.resume();
+    pumpAppTicks(5, 20);
+    TEST_ASSERT_EQUAL_INT(static_cast<int>(BLEManager::State::Active),
+                          static_cast<int>(bleManager.getState()));
+    TEST_ASSERT_TRUE(bleManager.isAdvertising());
+
+    // Re-queue connect to unreachable peer and verify forget() aborts & clears synchronously
+    TEST_ASSERT_TRUE(bleManager.pair("hw_hrm", unreachableAddr, "UnreachableHRM"));
+    pumpAppTicks(5, 20);
+
+    const uint32_t forgetStartMs = static_cast<uint32_t>(millis());
+    TEST_ASSERT_TRUE(bleManager.forget("hw_hrm"));
+    const uint32_t forgetElapsedMs = static_cast<uint32_t>(millis()) - forgetStartMs;
+
+    TEST_ASSERT_LESS_THAN_UINT32(1000u, forgetElapsedMs);
+    TEST_ASSERT_FALSE(bleManager.getStoredDevice("hw_hrm", stored));
+
+    pumpAppTicks(10, 20);
+    TEST_ASSERT_EQUAL_INT(static_cast<int>(BLEManager::State::Active),
+                          static_cast<int>(bleManager.getState()));
+    TEST_ASSERT_TRUE(bleManager.isAdvertising());
+    TEST_ASSERT_EQUAL_UINT32(0u, bleManager.getDroppedEventsCount());
+}
+
 #ifdef WITH_OTA
-void test_ble_ota_pause_resume_and_progress_burst(void) {
-    // Verify OTAUpdateManager contracts
+void test_ota_normal_boot_upload_gate_and_boot_state(void) {
+    // Verify OTAUpdateManager contracts in Normal boot
     TEST_ASSERT_TRUE(OTAUpdateManager::isValidChannel("stable"));
     TEST_ASSERT_TRUE(OTAUpdateManager::isValidChannel("rc"));
     TEST_ASSERT_FALSE(OTAUpdateManager::isValidChannel("invalid"));
     TEST_ASSERT_TRUE(otaManager.checkSecurityVersion());
+    otaManager.markAppValid();
 
     static bool s_deferralDummy = false;
     otaManager.setDeferralCheck(
@@ -351,134 +453,64 @@ void test_ble_ota_pause_resume_and_progress_burst(void) {
                           static_cast<int>(bleManager.getState()));
     TEST_ASSERT_TRUE(bleManager.isAdvertising());
 
-    bleManager.setOtaMode(BLEOtaMode::Pause);
-
-    // Publish OTA_PREPARING(true) + 16-event OTA_PROGRESS burst via real EventBus
-    publishOtaPreparing(true);
+    // Verify 16-event OTA_PROGRESS burst via real EventBus drops zero BLE events
     for (uint32_t i = 0; i < 16; ++i) {
-        publishOtaProgress(static_cast<float>(i + 1u) / 16.0f, "downloading", false, false);
+        publishOtaProgress(static_cast<float>(i + 1u) / 16.0f, "checking", false, false);
     }
-    pumpAppTicks(15, 20);
+    publishOtaProgress(0.0f, "idle", true, false);
+    pumpAppTicks(10, 20);
 
-    TEST_ASSERT_EQUAL_INT(static_cast<int>(BLEManager::State::Paused),
+    TEST_ASSERT_EQUAL_INT(static_cast<int>(BLEManager::State::Active),
                           static_cast<int>(bleManager.getState()));
-    TEST_ASSERT_FALSE(bleManager.isAdvertising());
+    TEST_ASSERT_TRUE(bleManager.isAdvertising());
     TEST_ASSERT_EQUAL_UINT32(0u, bleManager.getDroppedEventsCount());
-    TEST_ASSERT_TRUE(app.getDataManager().isOtaPaused());
 
-    // Publish abort/resume sequence
-    publishOtaPreparing(false);
-    publishOtaProgress(0.0f, "aborted", true, false);
-    pumpAppTicks(15, 20);
+    // Normal boot must reject direct /api/ota/upload without touching flash or OTAState
+    uint8_t dummyBin[16] = { 0xE9u, 0x01u, 0x02u, 0x03u };
+    TEST_ASSERT_EQUAL_INT(
+        ESP_OK,
+        otaManager.handleSignedUpload(nullptr, String("firmware.sig"), 0,
+                                      const_cast<uint8_t*>(kValidSignature),
+                                      sizeof(kValidSignature), true));
+    TEST_ASSERT_EQUAL_INT(
+        ESP_OK,
+        otaManager.handleSignedUpload(nullptr, String("firmware.bin"), 0,
+                                      dummyBin, sizeof(dummyBin), true));
+    TEST_ASSERT_EQUAL_INT(ESP_OK, otaManager.finaliseSignedUpload(nullptr));
+    TEST_ASSERT_EQUAL_INT(static_cast<int>(OTAState::Idle),
+                          static_cast<int>(otaManager.getState()));
+    TEST_ASSERT_NULL(otaManager.getLastOtaError());
 
-    TEST_ASSERT_EQUAL_INT(static_cast<int>(BLEManager::State::Active),
-                          static_cast<int>(bleManager.getState()));
-    TEST_ASSERT_TRUE(bleManager.isAdvertising());
-    TEST_ASSERT_FALSE(app.getDataManager().isOtaPaused());
+    // Verify OtaBootState arm/disarm & OtaBootResult semantics without triggering esp_restart()
+    const uint8_t dummySessionToken[16] = {
+        0x10u, 0x20u, 0x30u, 0x40u, 0x50u, 0x60u, 0x70u, 0x80u,
+        0x90u, 0xA0u, 0xB0u, 0xC0u, 0xD0u, 0xE0u, 0xF0u, 0x01u
+    };
+    TEST_ASSERT_TRUE(OtaBootState::armPullUpdate("rc", "v1.2.3"));
+    OtaBootState::clearRequest();
+    TEST_ASSERT_TRUE(OtaBootState::armUploadWindow(dummySessionToken, true));
+    OtaBootState::clearRequest();
 
-    // Verify admin-pause protection: OTA failure event must NOT override admin pause
-    bleManager.pause("admin");
-    TEST_ASSERT_EQUAL_INT(static_cast<int>(BLEManager::State::Paused),
-                          static_cast<int>(bleManager.getState()));
-    TEST_ASSERT_FALSE(bleManager.isAdvertising());
-
-    publishOtaProgress(0.0f, "failed", true, false);
-    pumpAppTicks(10, 20);
-
-    TEST_ASSERT_EQUAL_INT(static_cast<int>(BLEManager::State::Paused),
-                          static_cast<int>(bleManager.getState()));
-    TEST_ASSERT_FALSE(bleManager.isAdvertising());
-
-    bleManager.resume();
-    pumpAppTicks(10, 20);
-
-    TEST_ASSERT_EQUAL_INT(static_cast<int>(BLEManager::State::Active),
-                          static_cast<int>(bleManager.getState()));
-    TEST_ASSERT_TRUE(bleManager.isAdvertising());
-}
-
-void test_ble_ota_full_teardown_reclaims_dram(void) {
-    TEST_ASSERT_EQUAL_INT(static_cast<int>(BLEManager::State::Active),
-                          static_cast<int>(bleManager.getState()));
-    TEST_ASSERT_TRUE(bleManager.isAdvertising());
-
-    const size_t freeDramBefore     = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
-    const size_t largestBlockBefore = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL);
-#ifdef BOARD_HAS_PSRAM
-    const size_t freePsramBefore    = heap_caps_get_free_size(MALLOC_CAP_SPIRAM);
-#else
-    const size_t freePsramBefore    = 0;
-#endif
-
-    bleManager.setOtaMode(BLEOtaMode::FullTeardown);
-    bleManager.setOtaTeardownThresholdBytes(0u);
-    publishOtaPreparing(true);
-
-    for (uint32_t i = 0; i < 30; ++i) {
-        app.tick();
-        if (bleManager.getState() == BLEManager::State::Disabled) {
-            break;
-        }
-        delay(20);
+    OtaBootState::writeResult(OtaBootOutcome::Failed, 403, "Signature verification failed");
+    OtaBootOutcome outcome = OtaBootOutcome::None;
+    int16_t errCode = 0;
+    char errMsg[80] = {};
+    const bool consumed = OtaBootState::consumeResult(outcome, errCode, errMsg, sizeof(errMsg));
+    if (esp_reset_reason() == ESP_RST_SW) {
+        TEST_ASSERT_TRUE(consumed);
+        TEST_ASSERT_EQUAL_INT(static_cast<int>(OtaBootOutcome::Failed),
+                              static_cast<int>(outcome));
+        TEST_ASSERT_EQUAL_INT(403, static_cast<int>(errCode));
+        TEST_ASSERT_EQUAL_STRING("Signature verification failed", errMsg);
+    } else {
+        TEST_ASSERT_FALSE(consumed);
+        TEST_ASSERT_EQUAL_INT(static_cast<int>(OtaBootOutcome::None),
+                              static_cast<int>(outcome));
     }
 
-    TEST_ASSERT_EQUAL_INT(static_cast<int>(BLEManager::State::Disabled),
-                          static_cast<int>(bleManager.getState()));
-    TEST_ASSERT_FALSE(bleManager.isAdvertising());
-    TEST_ASSERT_TRUE(bleManager.isOtaBtMemReleased());
-
-    const size_t freeDramAfter     = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
-    const size_t largestBlockAfter = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL);
-#ifdef BOARD_HAS_PSRAM
-    const size_t freePsramAfter    = heap_caps_get_free_size(MALLOC_CAP_SPIRAM);
-#else
-    const size_t freePsramAfter    = 0;
-#endif
-    const unsigned reclaimedDram   = (freeDramAfter >= freeDramBefore)
-                                         ? static_cast<unsigned>(freeDramAfter - freeDramBefore)
-                                         : 0u;
-
-    Serial.printf(
-        "[test_ble_ota] FullTeardown DRAM before=%u (largest=%u) after=%u (largest=%u) reclaimed=%u PSRAM before=%u after=%u\n",
-        static_cast<unsigned>(freeDramBefore),
-        static_cast<unsigned>(largestBlockBefore),
-        static_cast<unsigned>(freeDramAfter),
-        static_cast<unsigned>(largestBlockAfter),
-        reclaimedDram,
-        static_cast<unsigned>(freePsramBefore),
-        static_cast<unsigned>(freePsramAfter));
-
-    TEST_ASSERT_GREATER_THAN_UINT32(static_cast<uint32_t>(freeDramBefore + 20480u),
-                                    static_cast<uint32_t>(freeDramAfter));
-
-    // Safe no-op resume after permanent BT controller release
-    bleManager.resume();
-    TEST_ASSERT_EQUAL_INT(static_cast<int>(BLEManager::State::Disabled),
-                          static_cast<int>(bleManager.getState()));
-
-    // Post-teardown RSA-2048 + LittleFS checks
-    verifyRsaHardwareSuite();
-    exerciseLittleFsRoundTrip(1);
-    // Do NOT emit OTA_PREPARING(false) or OTA_PROGRESS(complete=true, success=false)
-    // afterwards so UNITY_END() completes without triggering recovery reboot.
-}
-#else
-void test_ble_pause_resume_without_ota(void) {
-    TEST_ASSERT_EQUAL_INT(static_cast<int>(BLEManager::State::Active),
-                          static_cast<int>(bleManager.getState()));
-    TEST_ASSERT_TRUE(bleManager.isAdvertising());
-
-    bleManager.pause("admin");
-    pumpAppTicks(5, 20);
-    TEST_ASSERT_EQUAL_INT(static_cast<int>(BLEManager::State::Paused),
-                          static_cast<int>(bleManager.getState()));
-    TEST_ASSERT_FALSE(bleManager.isAdvertising());
-
-    bleManager.resume();
-    pumpAppTicks(5, 20);
-    TEST_ASSERT_EQUAL_INT(static_cast<int>(BLEManager::State::Active),
-                          static_cast<int>(bleManager.getState()));
-    TEST_ASSERT_TRUE(bleManager.isAdvertising());
+    // One-shot clear guarantees a second consumeResult() always returns false
+    TEST_ASSERT_FALSE(OtaBootState::consumeResult(outcome, errCode, errMsg, sizeof(errMsg)));
+    TEST_ASSERT_FALSE(OtaBootState::latchEarly().isOtaMaintenance());
 }
 #endif
 
@@ -489,6 +521,7 @@ void setup() {
 #ifdef WITH_OTA
     app.registerModule(&otaManager);
 #endif
+    bleManager.registerClientProvider(&hwTestClientProvider);
     app.registerModule(&bleManager);
 
     FrameworkConfig config;
@@ -513,14 +546,13 @@ void setup() {
     UNITY_BEGIN();
     RUN_TEST(test_ble_stack_operational_and_advertising);
     RUN_TEST(test_ble_active_ota_crypto_manifest_and_littlefs_safety);
+    RUN_TEST(test_ble_central_pause_and_forget_nonblocking);
 #ifdef WITH_OTA
-    RUN_TEST(test_ble_ota_pause_resume_and_progress_burst);
-    RUN_TEST(test_ble_ota_full_teardown_reclaims_dram);
-#else
-    RUN_TEST(test_ble_pause_resume_without_ota);
+    RUN_TEST(test_ota_normal_boot_upload_gate_and_boot_state);
 #endif
     UNITY_END();
 }
 
 void loop() {
+    delay(10);
 }

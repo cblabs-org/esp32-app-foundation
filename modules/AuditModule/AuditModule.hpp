@@ -66,6 +66,7 @@
 #include "interfaces/IMCPContributor.hpp"
 
 #include "interfaces/IPreconditionContributor.hpp"
+#include "interfaces/IOtaMaintenanceModule.hpp"
 
 /**
  * @brief Two-owner refcounted wrapper for auditSync() binary semaphores.
@@ -121,7 +122,8 @@ enum class RateLimitAction : uint8_t {
  */
 class AuditModule : public IWebContributor,
                     public IMCPContributor,
-                    public IPreconditionContributor {
+                    public IPreconditionContributor,
+                    public IOtaMaintenanceModule {
 public:
     static constexpr size_t AUDIT_QUEUE_DEPTH = 16;              ///< Max records buffered before drops
     static constexpr uint32_t AUDIT_WRITER_STACK_SIZE = 4096;    ///< DRAM stack for AuditWriter task

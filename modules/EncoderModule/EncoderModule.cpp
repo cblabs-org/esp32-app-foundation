@@ -13,6 +13,7 @@
 #include "EncoderModule.hpp"
 #include "modules/Application/Application.hpp"
 #include "modules/MCPServer/MCPToolRegistry.hpp"
+#include "OtaBootState.hpp"
 #include "esp_log.h"
 #include <algorithm>
 
@@ -55,6 +56,11 @@ void EncoderModule::addEncoder(const BoardEncoder& encoder) {
 }
 
 void EncoderModule::begin(Application& app) {
+    if (app.isOtaMaintenanceBoot() || OtaBootState::latchEarly().isOtaMaintenance()) {
+        ESP_LOGI(TAG, "OTA Maintenance Boot: skipping EncoderModule initialization");
+        return;
+    }
+
     // --- Step 1: Acquire EventBus reference and validate state ---
     _bus = &app.getEventBus();
     

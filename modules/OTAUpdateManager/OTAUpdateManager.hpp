@@ -83,17 +83,20 @@
 #include "interfaces/ITickable.hpp"
 #include "interfaces/IMCPContributor.hpp"
 #include "interfaces/IPreconditionContributor.hpp"
+#include "interfaces/IOtaMaintenanceModule.hpp"
 #include "utils/Periodic.hpp"
 
 // ---------------------------------------------------------------------------
 // Forward declarations — Hollywood Principle: never include other module headers
 // ---------------------------------------------------------------------------
 class Application;
+class AuthManager;
 class MCPToolRegistry;
 struct FrameworkConfig;
 struct OTAManifest;
 class ConfigManager;
 class EventBus;
+enum class OtaBootOutcome : uint8_t;
 
 class OTADownloadEngine;
 class IOTAVerifier;
@@ -131,10 +134,6 @@ struct OTAProgressEvent {
     bool success;         // True if OTA succeeded (only valid when complete)
 };
 
-struct OTAPreparingEvent {
-    bool preparing;       // True when confirmed OTA download/upload prepares; false on abort/failure
-};
-
 // ---------------------------------------------------------------------------
 // Available Update Metadata (populated by non-flashing checkForUpdate())
 // ---------------------------------------------------------------------------
@@ -163,6 +162,12 @@ static constexpr uint32_t OTA_TASK_STACK_BYTES = 16384;     ///< 16 KB — headr
  *  the pre-flight guard will log a diagnostics message and attempt PSRAM fallback. */
 static constexpr uint32_t OTA_TASK_DRAM_HEADROOM_BYTES = 8192; ///< Ota Task Dram Headroom Bytes
 
+/** Maximum time (ms) PullUpdate maintenance boot waits for Wi-Fi STA association. */
+static constexpr uint32_t OTA_MAINT_WIFI_TIMEOUT_MS = 45000u;
+
+/** Maximum idle time (ms) UploadWindow maintenance boot stays open without upload chunks. */
+static constexpr uint32_t OTA_MAINT_UPLOAD_WINDOW_MS = 120000u;
+
 // ---------------------------------------------------------------------------
 // OTA Update Manager
 // ---------------------------------------------------------------------------
@@ -182,7 +187,7 @@ static constexpr uint32_t OTA_TASK_DRAM_HEADROOM_BYTES = 8192; ///< Ota Task Dra
  *   - updatesEnabled     (bool):      Master kill-switch for applying firmware updates
  *   - learnedManifestUrl (char[256]): Learned manifest URL from last verified manifest
  */
-class OTAUpdateManager : public IWebContributor, public IConfigurable, public ITickable, public IMCPContributor, public IPreconditionContributor {
+class OTAUpdateManager : public IWebContributor, public IConfigurable, public ITickable, public IMCPContributor, public IPreconditionContributor, public IOtaMaintenanceModule {
 public:
     /**
      * @brief Default constructor.
@@ -567,6 +572,7 @@ private:
     const FrameworkConfig* _config        = nullptr;   ///< OTA secrets and repo config
     ConfigManager*         _configManager = nullptr;   ///< Config persistence + manifest
     EventBus*              _eventBus      = nullptr;   ///< Progress event publishing
+    AuthManager*           _authManager   = nullptr;   ///< Session token continuity across UploadWindow reboot
 
     // -------------------------------------------------------------------------
     // Orchestrator state
@@ -578,20 +584,21 @@ private:
 
     static constexpr size_t OTA_PROGRESS_RING_SIZE = 8;
     static constexpr size_t OTA_TERMINAL_RING_SIZE = 2;
-    static constexpr size_t OTA_PREPARING_RING_SIZE = 4;
     OTAProgressEvent _progressRing[OTA_PROGRESS_RING_SIZE]{};         // Fixed ring buffer for non-terminal progress events
     size_t           _progressRingHead = 0;
     OTAProgressEvent _terminalProgressRing[OTA_TERMINAL_RING_SIZE]{}; // Reserved ring buffer for terminal complete==true events
     size_t           _terminalRingHead = 0;
-    OTAPreparingEvent _preparingRing[OTA_PREPARING_RING_SIZE]{};      // Ring buffer for ota.preparing events
-    size_t           _preparingRingHead = 0;
-    bool             _otaPreparingActive = false;                     // Guarded by _stateMutex
     bool             _lastTerminalPublished = false;
     bool             _lastTerminalSuccess   = false;
     bool             _hasPublishedProgress  = false;
     float            _lastPublishedProgress = 0.0f;
     uint32_t         _lastProgressPublishMs = 0;
     char             _lastPublishedStatus[64] = "";
+
+    // Maintenance-boot & cross-reboot error state
+    char                  _lastBootErrorMsg[80] = "";       ///< Stable buffer for consumed OtaBootResult message
+    std::atomic<uint32_t> _maintBootEnteredMs{0};           ///< Maintenance boot / idle-window start timestamp
+    bool                  _maintPullTriggered = false;      ///< True once PullUpdate boot launched performUpdate()
 
     TaskHandle_t        _taskHandle        = nullptr; // FreeRTOS task handle for download
     PreRebootHook       _preRebootHook     = nullptr; // Hook to execute before reboot
@@ -649,14 +656,31 @@ private:
     void publishProgress(float progress, const char* status, bool complete, bool success);
 
     /**
-     * @brief Publish an OTA preparing/abort event on ApplicationEvents::OTA_PREPARING.
-     *
-     * Idempotent: guarded by _stateMutex against _otaPreparingActive so duplicate
-     * calls with the same state do not re-publish. Publishes outside _stateMutex.
-     *
-     * @param preparing true when confirmed OTA download/upload starts; false on abort/failure.
+     * @brief Check whether Wi-Fi STA is currently connected.
      */
-    void publishPreparing_(bool preparing);
+    bool isWifiConnected_() const;
+
+    /**
+     * @brief Populate maintenance-boot fields into a status JSON object.
+     */
+    void populateMaintenanceStatus_(JsonObject& obj, uint32_t nowMs) const;
+
+    /**
+     * @brief Persist OtaBootResult, flush audit log, and reboot back to Normal boot.
+     */
+    void failMaintenanceBoot_(OtaBootOutcome outcome, int16_t errorCode, const char* msg);
+
+#ifdef UNIT_TEST
+public:
+    void runUpdateTaskForTesting() { performUpdateTask(); }
+    void setWifiConnectedOverrideForTesting(bool enabled, bool connected) {
+        _wifiOverrideEnabledForTesting = enabled;
+        _wifiOverrideConnectedForTesting = connected;
+    }
+private:
+    bool _wifiOverrideEnabledForTesting = false;
+    bool _wifiOverrideConnectedForTesting = true;
+#endif
 
     /**
      * @brief Fetch manifest.json + manifest.json.sig, verify signature, and parse.

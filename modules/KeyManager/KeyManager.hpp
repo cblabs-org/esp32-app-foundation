@@ -46,6 +46,7 @@
 #include "DeviceCrypto.hpp"
 #include "interfaces/IWebContributor.hpp"
 #include "interfaces/IMCPContributor.hpp"
+#include "interfaces/IOtaMaintenanceModule.hpp"
 #include "ConfigRoot.hpp"
 
 #define KEY_MANAGER_PATH (ConfigRoot::getEtcFilePath("keys.json").c_str()) ///< File path for key manager
@@ -74,7 +75,7 @@ struct KeyInfo {
  * carry ownership metadata (managedBy / exclusive / systemLocked) so the API and MCP server
  * can enforce write-protection for module-managed entries.
  */
-class KeyManager : public IWebContributor, public IMCPContributor {
+class KeyManager : public IWebContributor, public IMCPContributor, public IOtaMaintenanceModule {
 private:
     DeviceCrypto* _crypto = nullptr; ///< Pointer to injected DeviceCrypto service.
     

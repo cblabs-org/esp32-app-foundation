@@ -13,6 +13,8 @@
 #include "DataManager.hpp"
 #include "EventBus.hpp"
 #include "Application.hpp"
+#include "OtaBootState.hpp"
+#include <esp_system.h>
 #include <string>
 #include <memory>
 #include <algorithm>
@@ -68,12 +70,16 @@ protected:
     DataManager dm;
 
     void SetUp() override {
+        OtaBootState::resetForTesting();
+        stub_set_reset_reason(ESP_RST_POWERON);
         dm.setSimulatedTimeMs(1000); // Start at t=1000ms
         /* removed */      // Enable fetching for standard tests
     }
 
     void TearDown() override {
         dm.setEventBus(nullptr);
+        OtaBootState::resetForTesting();
+        stub_set_reset_reason(ESP_RST_POWERON);
     }
 };
 
@@ -1484,85 +1490,38 @@ TEST_F(DataManagerTest, HealthPayloadRing_PreservesFull16SlotRingDepth) {
     dm.setEventBus(nullptr);
 }
 
-#ifdef WITH_OTA
-TEST_F(DataManagerTest, OtaPreparing_TruePausesFetchesAndFalseResumes) {
-    EventBus bus;
-    bus.begin();
-    dm.setEventBus(&bus);
+TEST_F(DataManagerTest, OtaMaintenanceBoot_BeginSkipsStartup_UploadWindow) {
+    ASSERT_TRUE(OtaBootState::armUploadWindow(nullptr, false));
+    stub_set_reset_reason(ESP_RST_SW);
+    ASSERT_TRUE(OtaBootState::latchEarly().isOtaMaintenance());
 
-    MockDataSource src("ota_pause_src", 1000, PriorityTier::Normal);
-    dm.registerSource(&src);
+    dm.begin();
 
-    EXPECT_FALSE(dm.isOtaPaused());
-    dm.processNext();
-    EXPECT_EQ(src.fetchCount, 1);
-
-    // OTA_PREPARING(true) sets isOtaPaused() and blocks scheduled & priority fetches
-    const ApplicationEvents::OtaPreparingPayload prepStart{true};
-    bus.publish(ApplicationEvents::OTA_PREPARING, &prepStart);
-    EXPECT_TRUE(dm.isOtaPaused());
-
-    dm.setSimulatedTimeMs(2500);
-    dm.processNext();
-    EXPECT_EQ(src.fetchCount, 1);
-
-    dm.requestPriorityFetch(&src);
-    dm.processNext();
-    EXPECT_EQ(src.fetchCount, 1);
-
-    // OTA_PREPARING(false) clears isOtaPaused() and allows processNext() to resume
-    const ApplicationEvents::OtaPreparingPayload prepStop{false};
-    bus.publish(ApplicationEvents::OTA_PREPARING, &prepStop);
-    EXPECT_FALSE(dm.isOtaPaused());
-
-    dm.setSimulatedTimeMs(3500);
-    dm.processNext();
-    EXPECT_EQ(src.fetchCount, 2);
-
-    dm.setEventBus(nullptr);
+    EXPECT_FALSE(dm.queueDataJob([](const FetchContext&) {}, "skipped"));
+    EXPECT_EQ(dm.getQueuedJobCount(), 0u);
+    EXPECT_FALSE(dm.hasSecureClientForTest());
 }
 
-TEST_F(DataManagerTest, OtaPreparing_SetEventBusNullOrReplaceUnsubscribesCleanly) {
-    EventBus bus2;
-    bus2.begin();
+TEST_F(DataManagerTest, OtaMaintenanceBoot_BeginSkipsStartup_PullUpdate) {
+    ASSERT_TRUE(OtaBootState::armPullUpdate("beta", "v1.2.3"));
+    stub_set_reset_reason(ESP_RST_SW);
+    ASSERT_TRUE(OtaBootState::latchEarly().isOtaMaintenance());
 
-    {
-        EventBus bus1;
-        bus1.begin();
-        dm.setEventBus(&bus1);
+    dm.begin();
 
-        const ApplicationEvents::OtaPreparingPayload prepTrue{true};
-        const ApplicationEvents::OtaPreparingPayload prepFalse{false};
-
-        bus1.publish(ApplicationEvents::OTA_PREPARING, &prepTrue);
-        EXPECT_TRUE(dm.isOtaPaused());
-        bus1.publish(ApplicationEvents::OTA_PREPARING, &prepFalse);
-        EXPECT_FALSE(dm.isOtaPaused());
-
-        // Setting nullptr unsubscribes cleanly
-        dm.setEventBus(nullptr);
-        bus1.publish(ApplicationEvents::OTA_PREPARING, &prepTrue);
-        EXPECT_FALSE(dm.isOtaPaused());
-
-        // Re-attach bus1 then replace with bus2 -> bus1 is unsubscribed, bus2 is active
-        dm.setEventBus(&bus1);
-        dm.setEventBus(&bus2);
-        bus1.publish(ApplicationEvents::OTA_PREPARING, &prepTrue);
-        EXPECT_FALSE(dm.isOtaPaused());
-    }
-    // bus1 destroyed; replacing with bus2 left no dangling callback
-
-    const ApplicationEvents::OtaPreparingPayload prepTrue{true};
-    const ApplicationEvents::OtaPreparingPayload prepFalse{false};
-    bus2.publish(ApplicationEvents::OTA_PREPARING, &prepTrue);
-    EXPECT_TRUE(dm.isOtaPaused());
-
-    bus2.publish(ApplicationEvents::OTA_PREPARING, &prepFalse);
-    EXPECT_FALSE(dm.isOtaPaused());
-
-    dm.setEventBus(nullptr);
+    EXPECT_FALSE(dm.queueDataJob([](const FetchContext&) {}, "skipped"));
+    EXPECT_EQ(dm.getQueuedJobCount(), 0u);
+    EXPECT_FALSE(dm.hasSecureClientForTest());
 }
-#endif // WITH_OTA
+
+TEST_F(DataManagerTest, NormalBoot_BeginInitializesJobQueue) {
+    ASSERT_FALSE(OtaBootState::latchEarly().isOtaMaintenance());
+
+    dm.begin();
+
+    EXPECT_TRUE(dm.queueDataJob([](const FetchContext&) {}, "normal_job"));
+    EXPECT_EQ(dm.getQueuedJobCount(), 1u);
+}
 
 int main(int argc, char **argv) {
     ::testing::InitGoogleTest(&argc, argv);

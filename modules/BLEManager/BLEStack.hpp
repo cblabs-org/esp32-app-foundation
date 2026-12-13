@@ -20,6 +20,7 @@
 #include "BLEQueueMessage.hpp"
 #include "BLEAdvertisingBuilder.hpp"
 #include "IBLEClientProvider.hpp"
+#include <atomic>
 #include <cstdint>
 #include <cstring>
 #include <vector>
@@ -204,12 +205,25 @@ public:
      */
     void sendScanComplete(void* hostEventQueue);
 
+    /**
+     * @brief Abort any in-flight Central role connect, scan, or security operation.
+     * Thread-safe; safe to invoke from the main loop or httpd task (#340).
+     */
+    void abortActiveCentralOps();
+
+    /**
+     * @brief Clear the Central abort flag (called when resuming BLE).
+     */
+    void clearCentralAbort();
+
 private:
-    bool          _initialized        = false;
-    NimBLEServer* _server             = nullptr;
-    void*         _eventQueue         = nullptr;
-    uint32_t      _droppedEventsCount = 0;
-    bool          _advertisingStub    = false;
+    std::atomic<bool>     _initialized{false};
+    std::atomic<bool>     _abortCentralOps{false};
+    std::atomic<uint16_t> _activeCentralConnHandle{BLE_CONN_HANDLE_NONE};
+    NimBLEServer*         _server             = nullptr;
+    void*                 _eventQueue         = nullptr;
+    uint32_t              _droppedEventsCount = 0;
+    bool                  _advertisingStub    = false;
 };
 
 #if !defined(ESP_PLATFORM) || !defined(WITH_BLE)
@@ -217,18 +231,21 @@ private:
 inline BLEStack::BLEStack() = default;
 inline BLEStack::~BLEStack() = default;
 inline bool BLEStack::init(const char* /*deviceName*/, void* eventQueue) {
-    _initialized = true;
+    _initialized.store(true, std::memory_order_release);
     _eventQueue  = eventQueue;
     return true;
 }
 inline void BLEStack::deinit() {
-    _initialized = false;
+    _initialized.store(false, std::memory_order_release);
     _server      = nullptr;
 }
 inline bool BLEStack::isInitialized() const {
-    return _initialized;
+    return _initialized.load(std::memory_order_acquire);
 }
 inline bool BLEStack::getOwnAddress(BLEPeerAddress& out) const {
+    if (!_initialized.load(std::memory_order_acquire)) {
+        return false;
+    }
     out.type = BLEPeerAddress::Type::Public;
     // Deterministic dummy address for native host tests: BC:9A:78:56:1A:2B
     // In little-endian: bytes[0]=0x2B, bytes[1]=0x1A, bytes[5]=0xBC
@@ -283,4 +300,10 @@ inline void BLEStack::stopDiscovery() {}
 inline bool BLEStack::isScanning() const { return false; }
 inline void BLEStack::sendScanResult(void* /*hostEventQueue*/, const BLEScanResult& /*res*/) {}
 inline void BLEStack::sendScanComplete(void* /*hostEventQueue*/) {}
+inline void BLEStack::abortActiveCentralOps() {
+    _abortCentralOps.store(true, std::memory_order_release);
+}
+inline void BLEStack::clearCentralAbort() {
+    _abortCentralOps.store(false, std::memory_order_release);
+}
 #endif

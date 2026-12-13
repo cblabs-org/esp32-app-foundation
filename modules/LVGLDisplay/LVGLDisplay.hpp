@@ -63,6 +63,7 @@
 #include "interfaces/IWebContributor.hpp"
 #include "interfaces/IMCPContributor.hpp"
 #include "interfaces/IDisplayModule.hpp"
+#include "interfaces/IOtaMaintenanceModule.hpp"
 #include "ILVGLHardwareAdapter.hpp"
 #include <types/BootBranding.h>
 #include "assets/boot_logo.h"
@@ -130,7 +131,7 @@ namespace LVGLDisplayEvents {
  * Handles LVGL lifecycle (lv_init, lv_tick_inc, lv_timer_handler), draw buffer
  * allocation, input device discovery, focus group management, and framework system screens.
  */
-class LVGLDisplayModule : public ITickable, public IConfigurable, public IWebContributor, public IMCPContributor, public IDisplayModule {
+class LVGLDisplayModule : public ITickable, public IConfigurable, public IWebContributor, public IMCPContributor, public IDisplayModule, public IOtaMaintenanceModule {
 public:
     // -------------------------------------------------------------------------
     // Lifecycle
