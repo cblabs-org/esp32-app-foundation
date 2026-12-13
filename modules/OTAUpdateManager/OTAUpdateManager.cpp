@@ -954,8 +954,9 @@ void OTAUpdateManager::performUpdateTask() {
     publishPreparing_(true);
 #ifdef ESP_PLATFORM
     // Allow EventBus subscribers (DataManager, BLEManager) to release TLS/BLE buffers
-    // before FrameworkSecureClient and mbedTLS handshake allocate. Outside _stateMutex and TWDT.
-    delay(150);
+    // and complete worker-owned NimBLE teardown before FrameworkSecureClient and mbedTLS
+    // handshake allocate. Outside _stateMutex and TWDT.
+    delay(300);
 #endif
     publishProgress(0.0f, "Update found — preparing download...", false, false);
     _silentCheck.store(false);

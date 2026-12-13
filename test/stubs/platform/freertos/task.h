@@ -37,7 +37,24 @@ inline int xTaskCreate(TaskFunction_t pxTaskCode, const char* const pcName,
     return xTaskCreateWithCaps(pxTaskCode, pcName, usStackDepth, pvParameters, uxPriority, pxCreatedTask, 0);
 }
 
-inline void vTaskDelete(TaskHandle_t xTaskToDelete) {}
+inline int& stub_task_force_delete_count_storage() {
+    static int s_forceDeleteCount = 0;
+    return s_forceDeleteCount;
+}
+
+inline int stub_task_force_delete_count() {
+    return stub_task_force_delete_count_storage();
+}
+
+inline void stub_reset_task_force_delete_count() {
+    stub_task_force_delete_count_storage() = 0;
+}
+
+inline void vTaskDelete(TaskHandle_t xTaskToDelete) {
+    if (xTaskToDelete != nullptr) {
+        ++stub_task_force_delete_count_storage();
+    }
+}
 inline void vTaskDelay(uint32_t xTicksToDelay) { throw StubTaskYieldException(); }
 
 /**

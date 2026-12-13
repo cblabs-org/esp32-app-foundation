@@ -128,74 +128,120 @@ BLEManager::ScanInhibit& BLEManager::ScanInhibit::operator=(ScanInhibit&& other)
 }
 
 // -----------------------------------------------------------------------------
+bool BLEManager::processWorkerCommand_(const WorkerCommand& cmd) {
+    if (_otaTeardownRequested.load(std::memory_order_acquire) ||
+        cmd.type == WorkerCommand::Type::Teardown) {
+        executeWorkerTeardown_();
+        return true;
+    }
+
+    switch (cmd.type) {
+        case WorkerCommand::Type::Connect: {
+            bool bonded = false;
+            BLEStack::CentralConnectOptions opts;
+            opts.initiatorScan = _config.reconnectScan;
+            // Coexistence hardening: clamp reconnect scan to 25% duty when peripheral connections exist
+            clampScanParams(opts.initiatorScan, cmd.hasPeripherals);
+            opts.centralConnParams = _config.centralConnParams;
+
+            IBLEClientProvider* provider = nullptr;
+            for (auto* p : _clientProviders) {
+                if (p && strcmp(p->getProviderId(), cmd.providerId) == 0) {
+                    provider = p;
+                    break;
+                }
+            }
+            if (!provider) {
+                break;
+            }
+            opts.provider = provider;
+            opts.hostEventQueue = _eventQueue;
+
+            _stack.executeCentralConnect(opts, cmd.addr, bonded);
+            break;
+        }
+        case WorkerCommand::Type::Disconnect:
+            _stack.executeCentralDisconnect(cmd.providerId);
+            break;
+        case WorkerCommand::Type::Forget: {
+            // R9: Only do BLE stack work on the worker task.
+            // Registry, events, provider callbacks, and persistence run on the main loop.
+            _stack.executeCentralForget(cmd.providerId, cmd.addr);
+            // Send a DeviceForgotten message to the main loop
+            BLEQueueMessage forgetMsg;
+            forgetMsg.type = BLEQueueMessage::Type::DeviceForgotten;
+            strncpy(forgetMsg.providerId, cmd.providerId, sizeof(forgetMsg.providerId) - 1);
+            forgetMsg.address = cmd.addr;
+            xQueueSend(static_cast<QueueHandle_t>(_eventQueue), &forgetMsg, 0);
+            break;
+        }
+        case WorkerCommand::Type::Discover: {
+            IBLEClientProvider* provider = nullptr;
+            for (auto* p : _clientProviders) {
+                if (p && strcmp(p->getProviderId(), cmd.providerId) == 0) {
+                    provider = p;
+                    break;
+                }
+            }
+            if (provider) {
+                std::vector<BLEScanResult> results;
+                BLEScanParams discParams = _config.discoveryScan;
+                clampScanParams(discParams, false);
+                _stack.executeDiscovery(discParams, cmd.durationMs, provider, _eventQueue, results);
+            }
+            break;
+        }
+        case WorkerCommand::Type::StopDiscovery:
+            _stack.stopDiscovery();
+            break;
+        case WorkerCommand::Type::Teardown:
+            executeWorkerTeardown_();
+            return true;
+    }
+
+    if (_otaTeardownRequested.load(std::memory_order_acquire)) {
+        executeWorkerTeardown_();
+        return true;
+    }
+    return false;
+}
+
+void BLEManager::executeWorkerTeardown_() {
+    if (_otaBtMemReleased.load(std::memory_order_acquire)) {
+        _workerExited.store(true, std::memory_order_release);
+        return;
+    }
+    _stack.disconnectAllCentralClients();
+    _stack.deinit();
+    esp_bt_mem_release(ESP_BT_MODE_BTDM);
+    _otaBtMemReleased.store(true, std::memory_order_release);
+    _workerExited.store(true, std::memory_order_release);
+    ESP_LOGW(TAG, "Full BLE teardown complete — BT controller DRAM released");
+}
+
+bool BLEManager::processNextWorkerCommandForTesting() {
+    if (_workerQueue) {
+        WorkerCommand cmd{};
+        if (xQueueReceive(static_cast<QueueHandle_t>(_workerQueue), &cmd, 0) == pdTRUE) {
+            return processWorkerCommand_(cmd);
+        }
+    }
+    if (_otaTeardownRequested.load(std::memory_order_acquire) &&
+        !_otaBtMemReleased.load(std::memory_order_acquire)) {
+        executeWorkerTeardown_();
+        return true;
+    }
+    return false;
+}
+
 void BLEManager::centralWorkerTask(void* arg) {
     auto* mgr = static_cast<BLEManager*>(arg);
     while (true) {
         BLEManager::WorkerCommand cmd;
         if (xQueueReceive(static_cast<QueueHandle_t>(mgr->_workerQueue), &cmd, portMAX_DELAY) == pdTRUE) {
-            switch (cmd.type) {
-                case BLEManager::WorkerCommand::Type::Connect: {
-                    bool bonded = false;
-                    BLEStack::CentralConnectOptions opts;
-                    opts.initiatorScan = mgr->_config.reconnectScan;
-                    // Coexistence hardening: clamp reconnect scan to 25% duty when peripheral connections exist
-                    clampScanParams(opts.initiatorScan, cmd.hasPeripherals);
-                    opts.centralConnParams = mgr->_config.centralConnParams;
-                    
-                    IBLEClientProvider* provider = nullptr;
-                    for (auto* p : mgr->_clientProviders) {
-                        if (p && strcmp(p->getProviderId(), cmd.providerId) == 0) {
-                            provider = p;
-                            break;
-                        }
-                    }
-                    if (!provider) {
-                        break;
-                    }
-                    opts.provider = provider;
-                    opts.hostEventQueue = mgr->_eventQueue;
-
-                    mgr->_stack.executeCentralConnect(opts, cmd.addr, bonded);
-                    break;
-                }
-                case BLEManager::WorkerCommand::Type::Disconnect:
-                    mgr->_stack.executeCentralDisconnect(cmd.providerId);
-                    break;
-                case BLEManager::WorkerCommand::Type::Forget: {
-                    // R9: Only do BLE stack work on the worker task.
-                    // Registry, events, provider callbacks, and persistence run on the main loop.
-                    mgr->_stack.executeCentralForget(cmd.providerId, cmd.addr);
-                    // Send a DeviceForgotten message to the main loop
-                    BLEQueueMessage forgetMsg;
-                    forgetMsg.type = BLEQueueMessage::Type::DeviceForgotten;
-                    strncpy(forgetMsg.providerId, cmd.providerId, sizeof(forgetMsg.providerId) - 1);
-                    forgetMsg.address = cmd.addr;
-                    xQueueSend(static_cast<QueueHandle_t>(mgr->_eventQueue), &forgetMsg, 0);
-                    break;
-                }
-                case BLEManager::WorkerCommand::Type::Discover: {
-                    IBLEClientProvider* provider = nullptr;
-                    for (auto* p : mgr->_clientProviders) {
-                        if (p && strcmp(p->getProviderId(), cmd.providerId) == 0) {
-                            provider = p;
-                            break;
-                        }
-                    }
-                    if (provider) {
-                        std::vector<BLEScanResult> results;
-                        BLEScanParams discParams = mgr->_config.discoveryScan;
-                        clampScanParams(discParams, false);
-                        mgr->_stack.executeDiscovery(discParams, cmd.durationMs, provider, mgr->_eventQueue, results);
-                    }
-                    break;
-                }
-                case BLEManager::WorkerCommand::Type::StopDiscovery:
-                    mgr->_stack.stopDiscovery();
-                    break;
-                case BLEManager::WorkerCommand::Type::Shutdown:
-                    mgr->_workerExited.store(true, std::memory_order_release);
-                    vTaskDelete(nullptr);
-                    return;
+            if (mgr->processWorkerCommand_(cmd)) {
+                vTaskDelete(nullptr);
+                return;
             }
         }
     }
@@ -393,6 +439,10 @@ bool BLEManager::isScanning() const {
 }
 
 bool BLEManager::isAdvertising() const {
+    if (_otaTeardownRequested.load(std::memory_order_acquire) ||
+        _otaBtMemReleased.load(std::memory_order_acquire)) {
+        return false;
+    }
     return _stack.isAdvertising();
 }
 
@@ -429,6 +479,10 @@ bool BLEManager::getStoredDevice(const char* providerId, BLEStoredDevice& out) c
 // -----------------------------------------------------------------------------
 
 bool BLEManager::startDiscovery(const char* providerId, uint32_t durationMs) {
+    if (_otaTeardownRequested.load(std::memory_order_acquire) ||
+        _otaBtMemReleased.load(std::memory_order_acquire)) {
+        return false;
+    }
     // Coexistence hardening: Running-only rule (RFC §6.1, RFC §9)
     if (getEffectiveAppState() != AppState::Running) {
         ESP_LOGW(TAG, "startDiscovery rejected: only allowed in AppState::Running");
@@ -509,7 +563,11 @@ bool BLEManager::getReconnectPolicy(const char* providerId, BLEReconnectPolicy& 
 }
 
 bool BLEManager::pair(const char* providerId, const BLEPeerAddress& addr, const char* name) {
-    if (!providerId) return false;
+    if (!providerId ||
+        _otaTeardownRequested.load(std::memory_order_acquire) ||
+        _otaBtMemReleased.load(std::memory_order_acquire)) {
+        return false;
+    }
 
     // Stop any active discovery scan — the user has chosen a device.
     // Leaving discovery active blocks the reconnect scheduler (isScanning()
@@ -564,7 +622,11 @@ bool BLEManager::pair(const char* providerId, const BLEPeerAddress& addr, const 
 }
 
 bool BLEManager::forget(const char* providerId) {
-    if (!providerId) return false;
+    if (!providerId ||
+        _otaTeardownRequested.load(std::memory_order_acquire) ||
+        _otaBtMemReleased.load(std::memory_order_acquire)) {
+        return false;
+    }
 
     WorkerCommand cmd;
     cmd.type = WorkerCommand::Type::Forget;
@@ -612,7 +674,10 @@ BLEManager::ScanInhibit BLEManager::inhibitScanning(const char* reason) {
             if (_eventBus) _eventBus->publish(BLEEvents::SCAN_STOPPED, &_scanRing[_scanRingHead]);
             _scanRingHead = (_scanRingHead + 1) % RING_SIZE;
         }
-        _stack.stopDiscovery();
+        if (!_otaTeardownRequested.load(std::memory_order_acquire) &&
+            !_otaBtMemReleased.load(std::memory_order_acquire)) {
+            _stack.stopDiscovery();
+        }
 
         // Suspend reconnect policies
         for (auto& kv : _reconnectPolicies) {
@@ -640,6 +705,10 @@ void BLEManager::releaseScanInhibit(const char* reason) {
 }
 
 void BLEManager::refreshAdvertising() {
+    if (_otaTeardownRequested.load(std::memory_order_acquire) ||
+        _otaBtMemReleased.load(std::memory_order_acquire)) {
+        return;
+    }
     if (_state != State::Active && _state != State::Paused) {
         return;
     }
@@ -721,8 +790,9 @@ void BLEManager::pause(const char* reason) {
 }
 
 void BLEManager::resume() {
-    if (_otaBtMemReleased) {
-        ESP_LOGW(TAG, "Cannot resume BLE after permanent BT controller memory release");
+    if (_otaTeardownRequested.load(std::memory_order_acquire) ||
+        _otaBtMemReleased.load(std::memory_order_acquire)) {
+        ESP_LOGW(TAG, "Cannot resume BLE during or after permanent BT controller teardown");
         return;
     }
     if (_state == State::Paused) {
@@ -755,41 +825,32 @@ void BLEManager::resume() {
 
 
 void BLEManager::performOtaFullTeardown_() {
+    if (_otaTeardownRequested.load(std::memory_order_acquire) ||
+        _otaBtMemReleased.load(std::memory_order_acquire)) {
+        return;
+    }
     ESP_LOGW(TAG, "Performing full BLE teardown for OTA DRAM headroom (mode=FullTeardown)");
     if (_state == State::Active) {
         pause("ota");
     }
-
-#if defined(ESP_PLATFORM)
-    if (_workerTask != nullptr && _workerQueue != nullptr) {
-        WorkerCommand cmd{};
-        cmd.type = WorkerCommand::Type::Shutdown;
-        if (xQueueSend(static_cast<QueueHandle_t>(_workerQueue), &cmd, 0) == pdTRUE) {
-            uint32_t waitedMs = 0;
-            while (!_workerExited.load(std::memory_order_acquire) && waitedMs < 500) {
-                delay(10);
-                waitedMs += 10;
-            }
-            if (!_workerExited.load(std::memory_order_acquire)) {
-                ESP_LOGW(TAG, "BLE worker task did not exit within 500ms; forcing delete");
-                vTaskDelete(static_cast<TaskHandle_t>(_workerTask));
-            }
-        } else {
-            ESP_LOGW(TAG, "Failed to enqueue Shutdown to BLE worker task; forcing delete");
-            vTaskDelete(static_cast<TaskHandle_t>(_workerTask));
-        }
-        _workerTask = nullptr;
-    }
-#endif
-
-    _state = State::Disabled;
     _otaPaused = true;
-    _stack.deinit();
-    esp_bt_mem_release(ESP_BT_MODE_BTDM);
 
-    _otaBtMemReleased = true;
-    publishState(_state, "ota_teardown");
-    ESP_LOGW(TAG, "Full BLE teardown complete — BT controller DRAM released");
+    // Part B1 (#340): Signal abort via thread-safe NimBLE C GAP APIs BEFORE
+    // handing teardown off to ble_worker (the sole owner of s_clients and
+    // blocking central NimBLE calls). Never vTaskDelete() or deinit() from loopTask.
+    _stack.abortActiveCentralOps();
+    _lastTeardownAbortMs = millis();
+
+    if (_workerTask != nullptr && _workerQueue != nullptr) {
+        _otaTeardownRequested.store(true, std::memory_order_release);
+        WorkerCommand cmd{};
+        cmd.type = WorkerCommand::Type::Teardown;
+        (void)xQueueSendToFront(static_cast<QueueHandle_t>(_workerQueue), &cmd, 0);
+    } else {
+        executeWorkerTeardown_();
+        _state = State::Disabled;
+        publishState(_state, "ota_teardown");
+    }
 }
 
 void BLEManager::triggerOtaRecoveryReboot_() {
@@ -818,13 +879,41 @@ void BLEManager::tick(uint32_t /*currentMillis*/) {
     auto guard = lockState();
 
     // 1. Drain incoming messages from FreeRTOS queue (host -> main loop)
-    dispatchQueueEvents();
+    if (!_otaTeardownRequested.load(std::memory_order_acquire)) {
+        dispatchQueueEvents();
+    }
+
+    // 1.25 Finalize worker-owned OTA full teardown or re-signal abort while in flight
+    if (_otaTeardownRequested.load(std::memory_order_acquire)) {
+        if (_otaBtMemReleased.load(std::memory_order_acquire)) {
+            _otaTeardownRequested.store(false, std::memory_order_release);
+            _workerTask = nullptr;
+            if (_state != State::Disabled) {
+                _state = State::Disabled;
+                publishState(_state, "ota_teardown");
+            }
+            if (_otaAbortPendingReboot && !_otaRecoveryRebootTriggered) {
+                triggerOtaRecoveryReboot_();
+            }
+        } else {
+            uint32_t nowMs = millis();
+            if ((int32_t)(nowMs - _lastTeardownAbortMs) >= 200) {
+                _lastTeardownAbortMs = nowMs;
+                _stack.abortActiveCentralOps();
+            }
+            if (_otaAbortPendingReboot && !_otaRecoveryRebootTriggered &&
+                (int32_t)(nowMs - _otaAbortPendingRebootMs) >= 6000) {
+                triggerOtaRecoveryReboot_();
+            }
+        }
+    }
 
     // 1.5 Process pending OTA preparing / progress events (RFC #225 rev 2 §6.1, PROJECT.md D8, #230)
     if (_pendingOtaPreparing.exchange(false, std::memory_order_acq_rel)) {
         bool preparing = _otaPreparingFlag.load(std::memory_order_relaxed);
         if (preparing) {
-            if (!_otaBtMemReleased) {
+            if (!_otaTeardownRequested.load(std::memory_order_acquire) &&
+                !_otaBtMemReleased.load(std::memory_order_acquire)) {
                 size_t freeDram = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
                 if (_config.otaMode == BLEOtaMode::FullTeardown &&
                     (_config.otaTeardownThresholdBytes == 0 || freeDram < _config.otaTeardownThresholdBytes)) {
@@ -835,9 +924,14 @@ void BLEManager::tick(uint32_t /*currentMillis*/) {
                 }
             }
         } else {
-            if (_otaBtMemReleased) {
+            if (_otaBtMemReleased.load(std::memory_order_acquire)) {
                 if (!_otaRecoveryRebootTriggered) {
                     triggerOtaRecoveryReboot_();
+                }
+            } else if (_otaTeardownRequested.load(std::memory_order_acquire)) {
+                if (!_otaAbortPendingReboot) {
+                    _otaAbortPendingReboot = true;
+                    _otaAbortPendingRebootMs = millis();
                 }
             } else if (_otaPaused) {
                 _otaPaused = false;
@@ -854,7 +948,9 @@ void BLEManager::tick(uint32_t /*currentMillis*/) {
         bool success = _otaSuccess.load(std::memory_order_relaxed);
 
         if (!complete) {
-            if (!_otaPaused && !_otaBtMemReleased) {
+            if (!_otaPaused &&
+                !_otaTeardownRequested.load(std::memory_order_acquire) &&
+                !_otaBtMemReleased.load(std::memory_order_acquire)) {
                 size_t freeDram = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
                 if (_config.otaMode == BLEOtaMode::FullTeardown &&
                     (_config.otaTeardownThresholdBytes == 0 || freeDram < _config.otaTeardownThresholdBytes)) {
@@ -866,9 +962,14 @@ void BLEManager::tick(uint32_t /*currentMillis*/) {
             }
         } else {
             if (!success) {
-                if (_otaBtMemReleased) {
+                if (_otaBtMemReleased.load(std::memory_order_acquire)) {
                     if (!_otaRecoveryRebootTriggered) {
                         triggerOtaRecoveryReboot_();
+                    }
+                } else if (_otaTeardownRequested.load(std::memory_order_acquire)) {
+                    if (!_otaAbortPendingReboot) {
+                        _otaAbortPendingReboot = true;
+                        _otaAbortPendingRebootMs = millis();
                     }
                 } else if (_otaPaused) {
                     _otaPaused = false;
@@ -880,7 +981,10 @@ void BLEManager::tick(uint32_t /*currentMillis*/) {
     }
 
     // 2. Lifecycle state machine progression (RFC §6.1, PROJECT.md D7)
-    if (_state == State::Idle && !_otaBtMemReleased && (_app != nullptr || _hasAppStateForTesting)) {
+    if (_state == State::Idle &&
+        !_otaBtMemReleased.load(std::memory_order_acquire) &&
+        !_otaTeardownRequested.load(std::memory_order_acquire) &&
+        (_app != nullptr || _hasAppStateForTesting)) {
         AppState appState = getEffectiveAppState();
         bool startNow = (appState == AppState::Running) ||
                         (appState == AppState::Configuring && _config.advertiseInConfiguring);

@@ -85,6 +85,18 @@ constexpr uint8_t kValidSignature[256] = {
 
 static Application app;
 static BLEManager bleManager;
+
+class HwTestClientProvider : public IBLEClientProvider {
+public:
+    const char* getProviderId() const override { return "hw_test_cli"; }
+    const char* getDeviceTypeLabel() const override { return "HW Test Sensor"; }
+    size_t getTargetServiceUUIDs(uint16_t*, size_t) const override { return 0; }
+    size_t getSubscriptions(BLESubscriptionSpec*, size_t) const override { return 0; }
+    void onConnected(const BLEStoredDevice&) override {}
+    void onNotification(const BLENotification&) override {}
+    void onDisconnected(BLEDisconnectReason) override {}
+};
+static HwTestClientProvider hwTestClientProvider;
 #ifdef WITH_OTA
 static OTAUpdateManager otaManager;
 #endif
@@ -402,6 +414,19 @@ void test_ble_ota_full_teardown_reclaims_dram(void) {
                           static_cast<int>(bleManager.getState()));
     TEST_ASSERT_TRUE(bleManager.isAdvertising());
 
+    JsonDocument savedBleCfg;
+    JsonObject savedBleObj = savedBleCfg.to<JsonObject>();
+    bleManager.serializeConfig(savedBleObj);
+
+    // Issue #340 regression: initiate an in-flight central connect to an unreachable
+    // peer so ble_worker is blocked inside NimBLEClient::connect() when FullTeardown fires.
+    BLEPeerAddress unreachableAddr{};
+    TEST_ASSERT_TRUE(BLEPeerAddress::parse("02:DE:AD:BE:EF:40",
+                                           BLEPeerAddress::Type::Public,
+                                           unreachableAddr));
+    TEST_ASSERT_TRUE(bleManager.pair("hw_test_cli", unreachableAddr, "UnreachableStrap"));
+    delay(150); // Allow ble_worker to enter NimBLEClient::connect()
+
     const size_t freeDramBefore     = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
     const size_t largestBlockBefore = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL);
 #ifdef BOARD_HAS_PSRAM
@@ -412,20 +437,30 @@ void test_ble_ota_full_teardown_reclaims_dram(void) {
 
     bleManager.setOtaMode(BLEOtaMode::FullTeardown);
     bleManager.setOtaTeardownThresholdBytes(0u);
+    const uint32_t teardownStartMs = millis();
     publishOtaPreparing(true);
 
-    for (uint32_t i = 0; i < 30; ++i) {
-        app.tick();
+    for (uint32_t i = 0; i < 100; ++i) {
+        bleManager.tick(millis());
+        {
+            auto guard = bleManager.lockState();
+            (void)guard;
+        }
         if (bleManager.getState() == BLEManager::State::Disabled) {
             break;
         }
         delay(20);
     }
 
+    const uint32_t teardownElapsedMs = millis() - teardownStartMs;
+    Serial.printf("[test_ble_ota] FullTeardown with active central connect completed in %u ms\n",
+                  static_cast<unsigned>(teardownElapsedMs));
+
     TEST_ASSERT_EQUAL_INT(static_cast<int>(BLEManager::State::Disabled),
                           static_cast<int>(bleManager.getState()));
     TEST_ASSERT_FALSE(bleManager.isAdvertising());
     TEST_ASSERT_TRUE(bleManager.isOtaBtMemReleased());
+    TEST_ASSERT_LESS_THAN_UINT32(2500u, teardownElapsedMs);
 
     const size_t freeDramAfter     = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
     const size_t largestBlockAfter = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL);
@@ -459,6 +494,8 @@ void test_ble_ota_full_teardown_reclaims_dram(void) {
     // Post-teardown RSA-2048 + LittleFS checks
     verifyRsaHardwareSuite();
     exerciseLittleFsRoundTrip(1);
+    bleManager.applyConfig(savedBleObj);
+    app.getConfigManager().saveModuleConfig(&bleManager);
     // Do NOT emit OTA_PREPARING(false) or OTA_PROGRESS(complete=true, success=false)
     // afterwards so UNITY_END() completes without triggering recovery reboot.
 }
@@ -499,6 +536,7 @@ void setup() {
         LittleFS.begin(true, "/littlefs", 10, "storage");
     }
 
+    bleManager.registerClientProvider(&hwTestClientProvider);
     bleManager.begin(app);
 #ifdef WITH_OTA
     otaManager.begin(app);

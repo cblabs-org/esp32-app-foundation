@@ -21,10 +21,13 @@
 #include <NimBLEAdvertising.h>
 #include <NimBLEAdvertisementData.h>
 #include "services/gap/ble_svc_gap.h"
+#include "host/ble_gap.h"
+#include "host/ble_hs.h"
 #include "esp_log.h"
 #include "esp32-hal-bt.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
+#include "freertos/task.h"
 #include <cstring>
 #include <algorithm>
 #include <memory>
@@ -227,22 +230,26 @@ static std::unique_ptr<ServerCallbacksHandler>  s_serverCallbacks;
 // chaining wrappers are allocated per-characteristic (once, at boot).
 static BLEStack* s_chainingStack = nullptr;
 static void*     s_chainingQueue = nullptr;
+static void*     s_hostQueue     = nullptr;
+static std::map<std::string, NimBLEClient*> s_clients;
 
 } // namespace
 
 BLEStack::BLEStack() = default;
 
 BLEStack::~BLEStack() {
-    if (_initialized) {
+    if (_initialized.load(std::memory_order_acquire)) {
         deinit();
     }
 }
 
 bool BLEStack::init(const char* deviceName, void* eventQueue) {
-    if (_initialized) {
+    if (_initialized.load(std::memory_order_acquire)) {
         return true;
     }
     _eventQueue = eventQueue;
+    _abortCentralOps.store(false, std::memory_order_release);
+    _activeCentralConnHandle.store(BLE_HS_CONN_HANDLE_NONE, std::memory_order_release);
 
     ESP_LOGI(TAG, "Initializing NimBLE stack as '%s'...", deviceName ? deviceName : "ESP32");
 
@@ -283,13 +290,13 @@ bool BLEStack::init(const char* deviceName, void* eventQueue) {
     s_chainingStack = this;
     s_chainingQueue = _eventQueue;
 
-    _initialized = true;
+    _initialized.store(true, std::memory_order_release);
     ESP_LOGI(TAG, "NimBLE stack initialized successfully. Host task running.");
     return true;
 }
 
 void BLEStack::deinit() {
-    if (!_initialized) {
+    if (!_initialized.exchange(false, std::memory_order_acq_rel)) {
         return;
     }
     ESP_LOGI(TAG, "Deinitializing NimBLE stack...");
@@ -298,15 +305,17 @@ void BLEStack::deinit() {
     s_chainingQueue = nullptr;
     _server = nullptr;
     NimBLEDevice::deinit(true);
-    _initialized = false;
+    s_clients.clear();
+    s_hostQueue = nullptr;
+    _activeCentralConnHandle.store(BLE_HS_CONN_HANDLE_NONE, std::memory_order_release);
 }
 
 bool BLEStack::isInitialized() const {
-    return _initialized;
+    return _initialized.load(std::memory_order_acquire);
 }
 
 bool BLEStack::getOwnAddress(BLEPeerAddress& out) const {
-    if (!_initialized) {
+    if (!_initialized.load(std::memory_order_acquire)) {
         return false;
     }
     NimBLEAddress addr = NimBLEDevice::getAddress();
@@ -376,7 +385,7 @@ bool BLEStack::startServer() {
 }
 
 bool BLEStack::startAdvertising(const BLEAdvPackResult& packResult, const BLEConnParams& preferredParams) {
-    if (!_initialized) return false;
+    if (!_initialized.load(std::memory_order_acquire)) return false;
 
     NimBLEAdvertising* pAdv = NimBLEDevice::getAdvertising();
     if (!pAdv) return false;
@@ -417,14 +426,14 @@ bool BLEStack::startAdvertising(const BLEAdvPackResult& packResult, const BLECon
 }
 
 bool BLEStack::stopAdvertising() {
-    if (!_initialized) return false;
+    if (!_initialized.load(std::memory_order_acquire)) return false;
     NimBLEAdvertising* pAdv = NimBLEDevice::getAdvertising();
     if (!pAdv) return false;
     return pAdv->stop();
 }
 
 bool BLEStack::isAdvertising() const {
-    if (!_initialized) return false;
+    if (!_initialized.load(std::memory_order_acquire)) return false;
     NimBLEAdvertising* pAdv = NimBLEDevice::getAdvertising();
     return pAdv ? pAdv->isAdvertising() : false;
 }
@@ -488,8 +497,6 @@ uint32_t BLEStack::getDroppedEventsCount() const {
 // --- Central Role (WO-3) ---
 
 namespace {
-    static void* s_hostQueue = nullptr;
-
     class ClientCallbacks : public NimBLEClientCallbacks {
     public:
         explicit ClientCallbacks(const char* providerId) {
@@ -594,8 +601,6 @@ namespace {
         }
     };
 
-    static std::map<std::string, NimBLEClient*> s_clients;
-
     // R8: Post a CentralDisconnected/ConnectFailed message to the main loop.
     // Factors the three identical failure-report blocks (createClient() nullptr,
     // connect() failure, required-subscription failure) into one helper.
@@ -615,6 +620,9 @@ namespace {
 }
 
 bool BLEStack::executeCentralConnect(const CentralConnectOptions& opts, const BLEPeerAddress& addr, bool& bondedOut) {
+    if (_abortCentralOps.load(std::memory_order_acquire)) {
+        return false;
+    }
     s_hostQueue = opts.hostEventQueue;
     const char* providerId = opts.provider->getProviderId();
 
@@ -664,6 +672,16 @@ bool BLEStack::executeCentralConnect(const CentralConnectOptions& opts, const BL
         opts.initiatorScan.intervalMs * 1000 / 625,
         opts.initiatorScan.windowMs * 1000 / 625
     );
+
+    // Part A (#340): Bound each connect attempt to 5s with 0 internal retries
+    // (BLEReconnectPolicy already owns retry backoff) so unreachable paired peers
+    // never park ble_worker in NimBLEUtils::taskWait() for 30-90s.
+    pClient->setConnectTimeout(5000);
+    pClient->setConnectRetries(0);
+
+    if (_abortCentralOps.load(std::memory_order_acquire)) {
+        return false;
+    }
     
     // N9: BLEPeerAddress.bytes is little-endian (same byte order as ble_addr_t.val).
     // NimBLEAddress(uint8_t[], type) applies std::reverse_copy() expecting big-endian
@@ -676,7 +694,24 @@ bool BLEStack::executeCentralConnect(const CentralConnectOptions& opts, const BL
     if (!pClient->connect(bleAddr)) {
         // R3/R8: Report failure. The client is kept in s_clients for reuse on the
         // next attempt — it is never deleted here (see executeCentralForget()).
-        postCentralConnectFailure(opts.hostEventQueue, providerId, addr);
+        if (!_abortCentralOps.load(std::memory_order_acquire)) {
+            postCentralConnectFailure(opts.hostEventQueue, providerId, addr);
+        }
+        return false;
+    }
+
+    struct ActiveConnHandleGuard {
+        std::atomic<uint16_t>& slot;
+        explicit ActiveConnHandleGuard(std::atomic<uint16_t>& s, uint16_t h) : slot(s) {
+            slot.store(h, std::memory_order_release);
+        }
+        ~ActiveConnHandleGuard() {
+            slot.store(BLE_HS_CONN_HANDLE_NONE, std::memory_order_release);
+        }
+    } activeConnGuard(_activeCentralConnHandle, pClient->getConnHandle());
+
+    if (_abortCentralOps.load(std::memory_order_acquire)) {
+        pClient->disconnect();
         return false;
     }
 
@@ -735,8 +770,18 @@ bool BLEStack::executeCentralConnect(const CentralConnectOptions& opts, const BL
         }
     }
 
+    if (_abortCentralOps.load(std::memory_order_acquire)) {
+        pClient->disconnect();
+        return false;
+    }
+
     // O7: Opportunistic bonding — after subscribe so data flows before SMP
     bondedOut = pClient->secureConnection();
+
+    if (_abortCentralOps.load(std::memory_order_acquire)) {
+        pClient->disconnect();
+        return false;
+    }
 
     // O8/R8: If a required subscription failed, disconnect and report failure.
     // The client is kept in s_clients for reuse — never deleted here.
@@ -817,11 +862,80 @@ void BLEStack::executeDiscovery(const BLEScanParams& params, uint32_t durationMs
 }
 
 void BLEStack::stopDiscovery() {
+    if (!_initialized.load(std::memory_order_acquire)) {
+        return;
+    }
     NimBLEDevice::getScan()->stop();
 }
 
 bool BLEStack::isScanning() const {
+    if (!_initialized.load(std::memory_order_acquire)) {
+        return false;
+    }
     return NimBLEDevice::getScan()->isScanning();
+}
+
+void BLEStack::abortActiveCentralOps() {
+    _abortCentralOps.store(true, std::memory_order_release);
+    if (!_initialized.load(std::memory_order_acquire)) {
+        return;
+    }
+    // Thread-safe NimBLE C GAP APIs (acquire ble_hs_lock internally,
+    // never touch s_clients or NimBLEClient* owned by ble_worker).
+    ble_gap_conn_cancel();
+    ble_gap_disc_cancel();
+    uint16_t handle = _activeCentralConnHandle.load(std::memory_order_acquire);
+    if (handle != BLE_HS_CONN_HANDLE_NONE) {
+        ble_gap_terminate(handle, BLE_ERR_REM_USER_CONN_TERM);
+    }
+}
+
+void BLEStack::disconnectAllCentralClients() {
+    if (!_initialized.load(std::memory_order_acquire)) {
+        return;
+    }
+    bool anyConnected = false;
+    for (auto& kv : s_clients) {
+        if (kv.second && kv.second->isConnected()) {
+            kv.second->disconnect();
+            anyConnected = true;
+        }
+    }
+    // Give NimBLE host task up to 150ms to process local HCI disconnect events
+    // so clients reach DISCONNECTED before NimBLEDevice::deinit(true) deletes them.
+    uint32_t waitedMs = 0;
+    while (anyConnected && waitedMs < 150) {
+        vTaskDelay(pdMS_TO_TICKS(10));
+        waitedMs += 10;
+        anyConnected = false;
+        for (auto& kv : s_clients) {
+            if (kv.second && kv.second->isConnected()) {
+                anyConnected = true;
+                break;
+            }
+        }
+    }
+
+    // Delete every NimBLEClient BEFORE NimBLEDevice::deinit(true) calls
+    // nimble_port_deinit(), because ~NimBLEClient() frees m_connectEstablishedTimer
+    // back into ble_freertos_co_pool (whose os_mempool_unregister asserts all
+    // blocks are free).
+    for (auto& kv : s_clients) {
+        if (kv.second) {
+            NimBLEDevice::deleteClient(kv.second);
+        }
+    }
+    s_clients.clear();
+
+    uint32_t deleteWaitMs = 0;
+    while (NimBLEDevice::getCreatedClientCount() > 0 && deleteWaitMs < 200) {
+        if (NimBLEClient* disc = NimBLEDevice::getDisconnectedClient()) {
+            NimBLEDevice::deleteClient(disc);
+            continue;
+        }
+        vTaskDelay(pdMS_TO_TICKS(10));
+        deleteWaitMs += 10;
+    }
 }
 
 void BLEStack::sendScanResult(void* /*hostEventQueue*/, const BLEScanResult& /*res*/) {

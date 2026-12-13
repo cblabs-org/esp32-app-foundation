@@ -19,6 +19,7 @@
 #include <esp_bt.h>
 #include <esp_heap_caps.h>
 #include <esp_system.h>
+#include <freertos/task.h>
 #include <map>
 #include <string>
 
@@ -686,12 +687,14 @@ protected:
         stub_reset_heap_caps();
         stub_reset_bt_mem_release_count();
         stub_reset_esp_restart_count();
+        stub_reset_task_force_delete_count();
     }
 
     void TearDown() override {
         stub_reset_heap_caps();
         stub_reset_bt_mem_release_count();
         stub_reset_esp_restart_count();
+        stub_reset_task_force_delete_count();
     }
 };
 
@@ -864,4 +867,109 @@ TEST_F(BLEManagerOtaTest, OtaProgressFailure_AfterFullTeardownTriggersRecoveryRe
     EXPECT_EQ(mgr.getState(), BLEManager::State::Disabled);
     EXPECT_TRUE(mgr.wasOtaRecoveryRebootTriggered());
     EXPECT_EQ(stub_esp_restart_count(), 1);
+}
+
+TEST_F(BLEManagerOtaTest, OtaPreparing_FullTeardownWithActiveWorkerDefersDeinitToWorker) {
+    BLEManager mgr;
+    DummyClientProvider cli;
+    ASSERT_TRUE(mgr.registerClientProvider(&cli));
+    mgr.setAppStateForTesting(AppState::Running);
+    mgr.tick(0);
+    ASSERT_EQ(mgr.getState(), BLEManager::State::Active);
+    ASSERT_TRUE(mgr.isAdvertising());
+
+    mgr.setWorkerTaskForTesting(reinterpret_cast<void*>(0x1234));
+    BLEPeerAddress addr;
+    BLEPeerAddress::parse("AA:BB:CC:DD:EE:FF", BLEPeerAddress::Type::Public, addr);
+    ASSERT_TRUE(mgr.pair("dummy_cli", addr));
+
+    mgr.setOtaMode(BLEOtaMode::FullTeardown);
+    mgr.setOtaTeardownThresholdBytes(0);
+
+    mgr.handleOtaPreparingForTesting(true);
+    mgr.tick(10);
+
+    // loopTask must never force-delete ble_worker or deinit inline while worker is active
+    EXPECT_EQ(stub_task_force_delete_count(), 0);
+    EXPECT_GE(mgr.getStackAbortCentralOpsCountForTesting(), 1u);
+    EXPECT_EQ(mgr.getState(), BLEManager::State::Paused);
+    EXPECT_TRUE(mgr.isOtaTeardownInProgress());
+    EXPECT_FALSE(mgr.isOtaBtMemReleased());
+    EXPECT_FALSE(mgr.isAdvertising());
+    EXPECT_EQ(stub_bt_mem_release_count(), 0);
+    EXPECT_EQ(mgr.getStackDeinitCountForTesting(), 0u);
+
+    // Worker processes Teardown (pushed to front ahead of queued Connect)
+    EXPECT_TRUE(mgr.processNextWorkerCommandForTesting());
+    EXPECT_TRUE(mgr.isOtaBtMemReleased());
+    EXPECT_EQ(stub_bt_mem_release_count(), 1);
+    EXPECT_EQ(mgr.getStackDeinitCountForTesting(), 1u);
+
+    // Next tick transitions Paused -> Disabled and clears worker handle
+    mgr.tick(20);
+    EXPECT_EQ(mgr.getState(), BLEManager::State::Disabled);
+    EXPECT_FALSE(mgr.isOtaTeardownInProgress());
+    EXPECT_EQ(stub_task_force_delete_count(), 0);
+}
+
+TEST_F(BLEManagerOtaTest, OtaPreparing_AbortWhileWorkerTeardownInFlightDefersRebootUntilBtReleased) {
+    BLEManager mgr;
+    mgr.setAppStateForTesting(AppState::Running);
+    mgr.tick(0);
+    ASSERT_EQ(mgr.getState(), BLEManager::State::Active);
+
+    mgr.setWorkerTaskForTesting(reinterpret_cast<void*>(0x1234));
+    mgr.setOtaMode(BLEOtaMode::FullTeardown);
+    mgr.setOtaTeardownThresholdBytes(0);
+
+    mgr.handleOtaPreparingForTesting(true);
+    mgr.tick(10);
+    ASSERT_TRUE(mgr.isOtaTeardownInProgress());
+
+    // Abort arrives before worker finishes teardown: must NOT resume BLE or reboot prematurely
+    mgr.handleOtaPreparingForTesting(false);
+    mgr.tick(20);
+    EXPECT_EQ(mgr.getState(), BLEManager::State::Paused);
+    EXPECT_FALSE(mgr.wasOtaRecoveryRebootTriggered());
+    EXPECT_EQ(stub_esp_restart_count(), 0);
+
+    // Once worker completes teardown and releases BT memory, next tick triggers recovery reboot
+    EXPECT_TRUE(mgr.processNextWorkerCommandForTesting());
+    mgr.tick(30);
+    EXPECT_EQ(mgr.getState(), BLEManager::State::Disabled);
+    EXPECT_TRUE(mgr.isOtaBtMemReleased());
+    EXPECT_TRUE(mgr.wasOtaRecoveryRebootTriggered());
+    EXPECT_EQ(stub_esp_restart_count(), 1);
+}
+
+TEST_F(BLEManagerOtaTest, OtaPreparing_FullTeardownBlocksNewOpsAndResumeWhileInFlight) {
+    BLEManager mgr;
+    DummyClientProvider cli;
+    ASSERT_TRUE(mgr.registerClientProvider(&cli));
+    mgr.setAppStateForTesting(AppState::Running);
+    mgr.tick(0);
+    ASSERT_EQ(mgr.getState(), BLEManager::State::Active);
+
+    mgr.setWorkerTaskForTesting(reinterpret_cast<void*>(0x1234));
+    mgr.setOtaMode(BLEOtaMode::FullTeardown);
+    mgr.setOtaTeardownThresholdBytes(0);
+
+    mgr.handleOtaPreparingForTesting(true);
+    mgr.tick(10);
+    ASSERT_TRUE(mgr.isOtaTeardownInProgress());
+
+    mgr.resume();
+    EXPECT_EQ(mgr.getState(), BLEManager::State::Paused);
+    EXPECT_FALSE(mgr.startDiscovery("dummy_cli", 5000));
+
+    BLEPeerAddress addr;
+    BLEPeerAddress::parse("AA:BB:CC:DD:EE:FF", BLEPeerAddress::Type::Public, addr);
+    EXPECT_FALSE(mgr.pair("dummy_cli", addr));
+    EXPECT_FALSE(mgr.forget("dummy_cli"));
+
+    // Cleanly complete worker teardown before ~BLEManager() runs
+    EXPECT_TRUE(mgr.processNextWorkerCommandForTesting());
+    mgr.tick(20);
+    EXPECT_EQ(mgr.getState(), BLEManager::State::Disabled);
+    EXPECT_EQ(stub_task_force_delete_count(), 0);
 }

@@ -103,7 +103,10 @@ void serializeStatus(JsonObject root, const BLEManager& mgr, bool redactAddresse
     root["isAdvertising"] = mgr.isAdvertising();
     root["advertisedName"] = mgr.getConfig().advertisedName;
 #if defined(ESP_PLATFORM) && defined(WITH_BLE)
-    if (canQueryHardwareAddress(state) && NimBLEDevice::isInitialized()) {
+    if (canQueryHardwareAddress(state) &&
+        !mgr.isOtaTeardownInProgress() &&
+        !mgr.isOtaBtMemReleased() &&
+        NimBLEDevice::isInitialized()) {
         root["bleAddress"] = NimBLEDevice::getAddress().toString();
     } else {
         root["bleAddress"] = "";

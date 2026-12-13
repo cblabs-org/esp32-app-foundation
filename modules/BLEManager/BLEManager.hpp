@@ -270,7 +270,12 @@ public:
     /** @brief Configure internal DRAM threshold (bytes) below which FullTeardown triggers (0 = always). */
     void        setOtaTeardownThresholdBytes(uint32_t bytes);
     /** @brief Returns true if BT controller DRAM was permanently released for OTA. */
-    bool        isOtaBtMemReleased() const { return _otaBtMemReleased; }
+    bool        isOtaBtMemReleased() const { return _otaBtMemReleased.load(std::memory_order_acquire); }
+    /** @brief Returns true while worker-owned OTA teardown has been requested but not yet completed. */
+    bool        isOtaTeardownInProgress() const {
+        return _otaTeardownRequested.load(std::memory_order_acquire) &&
+               !_otaBtMemReleased.load(std::memory_order_acquire);
+    }
     /** @brief Returns true if safe recovery reboot was triggered after OTA abort post-BT-release. */
     bool        wasOtaRecoveryRebootTriggered() const { return _otaRecoveryRebootTriggered; }
 
@@ -283,6 +288,14 @@ public:
     void setGattStartedForTesting(bool g) { _gattStarted = g; }
     /** @brief Override provider-registration-fault flag for unit testing. */
     void setProviderRegistrationFaultForTesting(bool f) { _providerRegistrationFault = f; }
+    /** @brief Override worker task handle for unit testing worker-owned teardown. */
+    void setWorkerTaskForTesting(void* handle) { _workerTask = handle; }
+    /** @brief Dequeue and process one command using the worker handler in native tests. */
+    bool processNextWorkerCommandForTesting();
+#if !defined(ESP_PLATFORM) || !defined(WITH_BLE)
+    uint32_t getStackAbortCentralOpsCountForTesting() const { return _stack.getAbortCentralOpsCountForTesting(); }
+    uint32_t getStackDeinitCountForTesting() const { return _stack.getDeinitCountForTesting(); }
+#endif
     /**
      * @brief Post a queue message directly for unit testing.
      * @param msg Message to enqueue.
@@ -407,12 +420,14 @@ private:
 
     // --- Worker Task Queue ---
     struct WorkerCommand {
-        enum class Type : uint8_t { Connect, Disconnect, Forget, Shutdown, Discover, StopDiscovery } type;
+        enum class Type : uint8_t { Connect, Disconnect, Forget, Teardown, Discover, StopDiscovery } type;
         char providerId[24] = {};  // R7: Owned copy, not a dangling const char*
         BLEPeerAddress addr;
         uint32_t durationMs;
         bool hasPeripherals = false;
     };
+    bool processWorkerCommand_(const WorkerCommand& cmd);
+    void executeWorkerTeardown_();
     void*                              _workerQueue = nullptr;
     void*                              _workerTask = nullptr;
 
@@ -436,7 +451,11 @@ private:
     std::atomic<bool>                  _pendingOtaPreparing{false};
     std::atomic<bool>                  _otaPreparingFlag{false};
     bool                               _otaPaused = false;
-    bool                               _otaBtMemReleased = false;
+    std::atomic<bool>                  _otaTeardownRequested{false};
+    std::atomic<bool>                  _otaBtMemReleased{false};
+    bool                               _otaAbortPendingReboot = false;
+    uint32_t                           _otaAbortPendingRebootMs = 0;
+    uint32_t                           _lastTeardownAbortMs = 0;
     bool                               _otaRecoveryRebootTriggered = false;
     std::atomic<bool>                  _workerExited{false};
 

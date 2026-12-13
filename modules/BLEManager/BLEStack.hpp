@@ -20,6 +20,7 @@
 #include "BLEQueueMessage.hpp"
 #include "BLEAdvertisingBuilder.hpp"
 #include "IBLEClientProvider.hpp"
+#include <atomic>
 #include <cstdint>
 #include <cstring>
 #include <vector>
@@ -199,17 +200,44 @@ public:
      */
     void sendScanResult(void* hostEventQueue, const BLEScanResult& res);
     /**
+     * @brief Abort any in-flight central connect, scan, or active central GATT operation.
+     *
+     * Thread-safe, lock-free, and non-blocking: safe to call from loopTask while
+     * ble_worker is blocked inside NimBLE.
+     */
+    void abortActiveCentralOps();
+    /**
+     * @brief Disconnect all active Central clients and wait briefly for disconnect completion.
+     *
+     * Must only be called on ble_worker (the sole owner of s_clients) immediately before deinit().
+     */
+    void disconnectAllCentralClients();
+    /**
      * @brief Marshal a scan-complete event to the host event queue.
      * @param hostEventQueue FreeRTOS queue handle.
      */
     void sendScanComplete(void* hostEventQueue);
 
+#if !defined(ESP_PLATFORM) || !defined(WITH_BLE)
+    /** @brief Native test helper: number of abortActiveCentralOps() calls. */
+    uint32_t getAbortCentralOpsCountForTesting() const { return _abortCentralOpsCountStub; }
+    /** @brief Native test helper: number of effective deinit() executions. */
+    uint32_t getDeinitCountForTesting() const { return _deinitCountStub; }
+#endif
+
 private:
-    bool          _initialized        = false;
-    NimBLEServer* _server             = nullptr;
-    void*         _eventQueue         = nullptr;
-    uint32_t      _droppedEventsCount = 0;
-    bool          _advertisingStub    = false;
+    std::atomic<bool>     _initialized{false};
+    NimBLEServer*         _server                 = nullptr;
+    void*                 _eventQueue             = nullptr;
+    uint32_t              _droppedEventsCount     = 0;
+    bool                  _advertisingStub        = false;
+    std::atomic<bool>     _abortCentralOps{false};
+    std::atomic<uint16_t> _activeCentralConnHandle{0xFFFF};
+#if !defined(ESP_PLATFORM) || !defined(WITH_BLE)
+    uint32_t              _abortCentralOpsCountStub             = 0;
+    uint32_t              _disconnectAllCentralClientsCountStub = 0;
+    uint32_t              _deinitCountStub                      = 0;
+#endif
 };
 
 #if !defined(ESP_PLATFORM) || !defined(WITH_BLE)
@@ -217,16 +245,21 @@ private:
 inline BLEStack::BLEStack() = default;
 inline BLEStack::~BLEStack() = default;
 inline bool BLEStack::init(const char* /*deviceName*/, void* eventQueue) {
-    _initialized = true;
+    _abortCentralOps.store(false, std::memory_order_release);
+    _activeCentralConnHandle.store(0xFFFF, std::memory_order_release);
+    _initialized.store(true, std::memory_order_release);
     _eventQueue  = eventQueue;
     return true;
 }
 inline void BLEStack::deinit() {
-    _initialized = false;
+    if (_initialized.exchange(false, std::memory_order_acq_rel)) {
+        ++_deinitCountStub;
+    }
     _server      = nullptr;
+    _activeCentralConnHandle.store(0xFFFF, std::memory_order_release);
 }
 inline bool BLEStack::isInitialized() const {
-    return _initialized;
+    return _initialized.load(std::memory_order_acquire);
 }
 inline bool BLEStack::getOwnAddress(BLEPeerAddress& out) const {
     out.type = BLEPeerAddress::Type::Public;
@@ -282,5 +315,12 @@ inline void BLEStack::executeDiscovery(const BLEScanParams& /*params*/, uint32_t
 inline void BLEStack::stopDiscovery() {}
 inline bool BLEStack::isScanning() const { return false; }
 inline void BLEStack::sendScanResult(void* /*hostEventQueue*/, const BLEScanResult& /*res*/) {}
+inline void BLEStack::abortActiveCentralOps() {
+    _abortCentralOps.store(true, std::memory_order_release);
+    ++_abortCentralOpsCountStub;
+}
+inline void BLEStack::disconnectAllCentralClients() {
+    ++_disconnectAllCentralClientsCountStub;
+}
 inline void BLEStack::sendScanComplete(void* /*hostEventQueue*/) {}
 #endif
