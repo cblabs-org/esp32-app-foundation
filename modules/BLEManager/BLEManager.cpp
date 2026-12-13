@@ -1171,6 +1171,18 @@ void BLEManager::dispatchQueueEvents() {
                 // synchronously in forget() to prevent the reconnect race.
                 _deviceRegistry.remove(msg.providerId);
                 _configDirty = true;
+                // ESP-IDF 5.5 NimBLE ble_gap_unpair() invokes ble_gap_preempt() ->
+                // ble_gap_adv_stop_no_lock() and does not resume peripheral advertising
+                // on BLE_HS_EPREEMPTED. Restart advertising when active and below cap.
+                if (_state == State::Active &&
+                    BLEAdvertisingDecision::shouldAdvertise(_activeConnections.size(),
+                                                            _config.maxPeripheralConnections,
+                                                            false,
+                                                            _config.enabled)) {
+                    if (!_stack.isAdvertising()) {
+                        _stack.startAdvertising(_advPackResult, _config.peripheralPreferredConnParams);
+                    }
+                }
                 // Notify provider
                 IBLEClientProvider* prov = nullptr;
                 for (auto* p : _clientProviders) {

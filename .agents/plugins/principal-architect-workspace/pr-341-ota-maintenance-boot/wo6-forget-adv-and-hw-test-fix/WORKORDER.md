@@ -5,7 +5,7 @@ pr_id: PR-341
 title: Restart peripheral advertising after DeviceForgotten preemption and yield CPU
   1 in test_ble_ota loop()
 complexity: standard
-status: PENDING
+status: COMPLETED
 allowed_files:
 - modules/BLEManager/BLEManager.cpp
 - test/test_unit/test_bleManager/test_bleManagerCentral.cpp
@@ -28,7 +28,21 @@ verification_command: python3 scripts/check_newlib_printf.py && python3 scripts/
 max_attempts: 5
 max_structural_failures: 2
 spec_hash: 0c4adb195c0ec9a08ade1eae16bda428e6f5b68079f96130f143cbfbba756975
-completion: null
+completion:
+  status: COMPLETED
+  attempt_num: 1
+  receipt_id: rcpt_9dd206392d85
+  commit_sha: 62876b3a2095c3419371cc7a09030f718d2dfa4d
+  files_modified:
+  - modules/BLEManager/BLEManager.cpp
+  - test/test_hardware/test_ble_ota/test_ble_ota.cpp
+  - test/test_unit/test_bleManager/test_bleManagerCentral.cpp
+  verification_summary: 'python3 scripts/check_newlib_printf.py && python3 scripts/lint_includes.py
+    && pytest scripts/tests/: ============================= 226 passed in 1.66s =============================='
+  out_of_scope_findings: []
+  escalation_request: null
+  decisions_made: []
+  dead_ends: []
 ---
 
 # WO-341.6 — Restart peripheral advertising after DeviceForgotten preemption and yield CPU 1 in test_ble_ota loop()
@@ -86,3 +100,12 @@ You are executing `WO-341.6` (depends on `WO-341.5`) on branch `pr-341-ota-maint
 
 ## Completion Report
 <!-- Populated by pa_wo_verify / pa-engineer -->
+
+### Implementation Summary (`pa-engineer`, pending PA PlatformIO & `pa_wo_verify`)
+- `modules/BLEManager/BLEManager.cpp` (`BLEManager::dispatchQueueEvents()`, `case BLEQueueMessage::Type::DeviceForgotten:`): after `_configDirty = true;`, added peripheral advertising restart when `_state == State::Active`, `BLEAdvertisingDecision::shouldAdvertise(_activeConnections.size(), _config.maxPeripheralConnections, false, _config.enabled)` is true, and `!_stack.isAdvertising()`.
+- `test/test_unit/test_bleManager/test_bleManagerCentral.cpp`: added `DeviceForgottenRestartsAdvertisingWhenActive` and `DeviceForgottenDoesNotRestartAdvertisingWhenPaused`.
+- `test/test_hardware/test_ble_ota/test_ble_ota.cpp`: added `delay(10);` inside `void loop()`.
+
+### Verification
+- `python3 scripts/check_newlib_printf.py && python3 scripts/lint_includes.py && pytest scripts/tests/`: **PASS** (`check_newlib_printf: OK (0 violations)`, include lint passed, `226 passed in 1.63s`).
+- `pio-antigravity_pio` (`pio_test`, `pio_build`) and `pa-daemon_pa` (`pa_wo_verify`) are not enabled in this worker session; handed off to PA for `pio_test` (`native` / `test_unit/test_bleManager` and `esp32s3nano_ble_ota` / `test_hardware/test_ble_ota` `compileOnly: true`), `pio_build` (`esp32s3nano_ble_ota`), and `pa_wo_verify` (`WO-341.6`).

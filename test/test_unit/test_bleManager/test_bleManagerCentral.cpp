@@ -323,5 +323,40 @@ TEST(BLEManagerCentralTest, CentralConnectedBackfillsStoredDeviceName) {
     EXPECT_TRUE(stored.bonded);
 }
 
+TEST(BLEManagerCentralTest, DeviceForgottenRestartsAdvertisingWhenActive) {
+    BLEManager mgr;
+    WO9DummyClientProvider cli;
+    ASSERT_TRUE(mgr.registerClientProvider(&cli));
+    mgr.setAppStateForTesting(AppState::Running);
+    mgr.setStateForTesting(BLEManager::State::Active);
+
+    EXPECT_FALSE(mgr.isAdvertising());
+
+    BLEQueueMessage msg;
+    msg.type = BLEQueueMessage::Type::DeviceForgotten;
+    strncpy(msg.providerId, "wo9_cli", sizeof(msg.providerId) - 1);
+    ASSERT_TRUE(mgr.postTestQueueMessage(msg));
+    mgr.tick(0);
+
+    EXPECT_TRUE(mgr.isAdvertising());
+}
+
+TEST(BLEManagerCentralTest, DeviceForgottenDoesNotRestartAdvertisingWhenPaused) {
+    BLEManager mgr;
+    WO9DummyClientProvider cli;
+    ASSERT_TRUE(mgr.registerClientProvider(&cli));
+    mgr.setAppStateForTesting(AppState::Running);
+    mgr.setStateForTesting(BLEManager::State::Paused);
+
+    EXPECT_FALSE(mgr.isAdvertising());
+
+    BLEQueueMessage msg;
+    msg.type = BLEQueueMessage::Type::DeviceForgotten;
+    strncpy(msg.providerId, "wo9_cli", sizeof(msg.providerId) - 1);
+    ASSERT_TRUE(mgr.postTestQueueMessage(msg));
+    mgr.tick(0);
+
+    EXPECT_FALSE(mgr.isAdvertising());
+}
 
 
