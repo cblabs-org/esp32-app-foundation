@@ -66,7 +66,7 @@ Rebooting into maintenance mode only when `dram_free` drops below a threshold wa
 
 ## Consequences
 
-- **Removed runtime teardown complexity:** Deletes `BLEStack::deinit()`, `BLEStack::disconnectAllCentralClients()`, runtime `NimBLEDevice::deinit()` / `esp_bt_mem_release()`, `BLEOtaMode` (`Pause` / `FullTeardown`), `otaTeardownThresholdBytes`, `WorkerCommand::Type::Teardown`, `ApplicationEvents::OTA_PREPARING`, and `DataManager` OTA pause/client-teardown logic. Legacy `"otaMode"` and `"otaTeardownThresholdBytes"` keys in `/config/mod/ble.json` are silently ignored for backwards-compatible config loading.
+- **Removed runtime teardown complexity:** Deletes runtime `BLEManager::performOtaFullTeardown_()`, `WorkerCommand::Type::Shutdown`, OTA-triggered `NimBLEDevice::deinit()` / `esp_bt_mem_release(ESP_BT_MODE_BTDM)` calls, `BLEOtaMode` (`Pause` / `FullTeardown`), `otaTeardownThresholdBytes`, `ApplicationEvents::OTA_PREPARING`, and `DataManager` OTA pause/client-teardown logic (`BLEStack::deinit()` remains defined solely for `~BLEStack()`). Legacy `"otaMode"` and `"otaTeardownThresholdBytes"` keys in `/config/mod/ble.json` are silently ignored for backwards-compatible config loading.
 - **Brief reboot handoff before flashing:** Both Pull-OTA and Manual Signed Upload incur one fast soft reboot (~2–3 s) into `BootMode::OtaMaintenance` before flashing, and one reboot into `BootMode::Normal` after flashing (or failure/timeout).
 - **Predictable memory & security invariants:** Every flash write runs with a virgin boot heap, zero BLE tasks, full `AuthManager` / `KeyManager` / RSA-2048 / SHA-256 / `SECURITY_VERSION` enforcement, and A/B blessing deferred strictly to `BootMode::Normal`.
 

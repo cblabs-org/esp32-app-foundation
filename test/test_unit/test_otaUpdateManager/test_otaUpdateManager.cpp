@@ -2108,6 +2108,76 @@ TEST_F(OtaUpdateManagerTest, ManualUpload_AbandonedDeadTcpTimeout_NewUploadWithS
     EXPECT_EQ(manager2.getState(), OTAState::Complete);
 }
 
+TEST_F(OtaUpdateManagerTest, NormalBoot_CachedInstallRejected403_PreservesAvailableUpdate) {
+    Application app;
+    FrameworkConfig cfg;
+    cfg.otaManifestUrl = "https://example.com/manifest.json";
+    cfg.otaPublicKey = kTestPemKey;
+    ASSERT_TRUE(app.begin(cfg));
+    manager.begin(app);
+
+    PsychicHttpServer server(80);
+    manager.registerRoutes(server);
+    const auto* checkRoute = findRoute(server, "/api/ota/check", HTTP_POST);
+    const auto* postRoute  = findRoute(server, "/api/ota", HTTP_POST);
+    const auto* getRoute   = findRoute(server, "/api/ota", HTTP_GET);
+    ASSERT_NE(checkRoute, nullptr);
+    ASSERT_NE(postRoute, nullptr);
+    ASSERT_NE(getRoute, nullptr);
+
+    // 1. Seed cached _availableUpdate via POST /api/ota/check
+    enqueueSignedManifest(buildTestManifestJson("v3.1.0", 3, 700000));
+    {
+        MockOtaHttpRequest req("/api/ota/check", HTTP_POST);
+        PsychicResponse res;
+        EXPECT_EQ(checkRoute->handler(&req, &res), ESP_OK);
+        ASSERT_EQ(res.sentResponses.size(), 1u);
+        EXPECT_EQ(std::get<0>(res.sentResponses[0]), 200);
+        ASSERT_TRUE(manager.hasUpdateAvailable());
+    }
+
+    // 2. Disable updates
+    {
+        MockOtaHttpRequest req("/api/ota", HTTP_POST,
+                               "{\"action\":\"setUpdatesEnabled\",\"updatesEnabled\":false}");
+        PsychicResponse res;
+        EXPECT_EQ(postRoute->handler(&req, &res), ESP_OK);
+        ASSERT_EQ(res.sentResponses.size(), 1u);
+        EXPECT_EQ(std::get<0>(res.sentResponses[0]), 200);
+    }
+
+    // 3. Invoke POST /api/ota {"action":"install"} -> 403, zero esp_restart(), availability preserved
+    {
+        MockOtaHttpRequest req("/api/ota", HTTP_POST, "{\"action\":\"install\"}");
+        PsychicResponse res;
+        EXPECT_EQ(postRoute->handler(&req, &res), ESP_OK);
+        ASSERT_EQ(res.sentResponses.size(), 1u);
+        EXPECT_EQ(std::get<0>(res.sentResponses[0]), 403);
+        EXPECT_NE(std::get<2>(res.sentResponses[0]).find("Firmware updates disabled"), std::string::npos);
+        EXPECT_EQ(stub_esp_restart_count(), 0);
+    }
+
+    EXPECT_TRUE(manager.hasUpdateAvailable());
+    AvailableUpdateInfo info{};
+    EXPECT_TRUE(manager.getAvailableUpdateInfo(info));
+    EXPECT_TRUE(info.updateAvailable);
+    EXPECT_STREQ(info.version, "v3.1.0");
+    EXPECT_STREQ(info.channel, "stable");
+
+    // 4. GET /api/ota still reports update_available == true
+    {
+        MockOtaHttpRequest req("/api/ota", HTTP_GET);
+        PsychicResponse res;
+        EXPECT_EQ(getRoute->handler(&req, &res), ESP_OK);
+        ASSERT_EQ(res.sentResponses.size(), 1u);
+        EXPECT_EQ(std::get<0>(res.sentResponses[0]), 200);
+        JsonDocument doc;
+        ASSERT_EQ(deserializeJson(doc, std::get<2>(res.sentResponses[0])), DeserializationError::Ok);
+        EXPECT_TRUE(doc["update_available"].as<bool>());
+        EXPECT_STREQ(doc["available_version"] | "", "v3.1.0");
+    }
+}
+
 #endif // WITH_OTA
 
 int main(int argc, char **argv) {

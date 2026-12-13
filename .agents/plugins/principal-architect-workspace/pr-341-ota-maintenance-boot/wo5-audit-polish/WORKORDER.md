@@ -5,7 +5,7 @@ pr_id: PR-341
 title: Audit Round 1 polish fixes (ota.js idle maintenance guard, install 403 availability
   preservation, ADR wording)
 complexity: standard
-status: PENDING
+status: COMPLETED
 allowed_files:
 - modules/OTAUpdateManager/web/ota.js
 - include/portal_assets/ota_js.hpp
@@ -32,7 +32,24 @@ verification_command: python3 scripts/check_newlib_printf.py && python3 scripts/
 max_attempts: 5
 max_structural_failures: 2
 spec_hash: 820a55bde026813e511ae6ebaa154f2cdb9a5fc7f70983fbd1f6f2aace57eb1c
-completion: null
+completion:
+  status: COMPLETED
+  attempt_num: 1
+  receipt_id: rcpt_ad61ffffd19e
+  commit_sha: f10f9d7d65bf405faaa0f86287da92f82cb4a636
+  files_modified:
+  - docs/developer/adr/adr-ota-maintenance-boot.md
+  - modules/OTAUpdateManager/OTAUpdateManager.cpp
+  - modules/OTAUpdateManager/web/ota.js
+  - test/test_unit/test_otaUpdateManager/test_otaUpdateManager.cpp
+  - test/web/tests/ota.spec.ts
+  verification_summary: 'python3 scripts/check_newlib_printf.py && python3 scripts/lint_includes.py
+    && pytest scripts/tests/ && python3 scripts/doc_lint.py && python3 scripts/check_doc_cpp_samples.py
+    && python3 scripts/run_web_tests.py: [web-tests] All web tests passed (105 passed)'
+  out_of_scope_findings: []
+  escalation_request: null
+  decisions_made: []
+  dead_ends: []
 ---
 
 # WO-341.5 — Audit Round 1 polish fixes
@@ -81,3 +98,24 @@ You are executing `WO-341.5` (depends on `WO-341.4`) on branch `pr-341-ota-maint
 
 ## Completion Report
 <!-- Populated by pa_wo_verify / pa-engineer -->
+
+### Implementation Summary (Engineer Worker)
+- **`modules/OTAUpdateManager/web/ota.js` + `include/portal_assets/ota_js.hpp` + `test/web/tests/ota.spec.ts` (`NON-BLOCKING-1`):**
+  - Guarded `pollOtaStatus()` inside `if (state === 'idle')` when `rebootingForOta && response.otaMaintenanceMode === true` so `#ota-progress-wrapper` stays hidden, `#ota-check-status` displays `'Starting OTA maintenance update...'`, and status polling continues without clearing `checkInFlight` / `rebootingForOta` until maintenance OTA transitions or reboots back to `BootMode::Normal`.
+  - Regenerated `include/portal_assets/ota_js.hpp` via `python3 scripts/portalBuilder.py` (gitignored generated asset).
+  - Added Playwright regression test `pull-OTA confirm install keeps polling when maintenance boot initially reports state idle` in `test/web/tests/ota.spec.ts`.
+- **`modules/OTAUpdateManager/OTAUpdateManager.cpp` + `test/test_unit/test_otaUpdateManager/test_otaUpdateManager.cpp` (`NON-BLOCKING-2`):**
+  - In `OTAUpdateManager::registerRoutes()` (`POST /api/ota`, `action == "install"`), moved the `!this->_updatesEnabled.load()` `403` guard inside `_stateMutex` before setting `cachedAvailable = true` and clearing `this->_availableUpdate.updateAvailable = false;` so rejected installs preserve cached update availability.
+  - Added GoogleTest `NormalBoot_CachedInstallRejected403_PreservesAvailableUpdate` in `test/test_unit/test_otaUpdateManager/test_otaUpdateManager.cpp`.
+- **`docs/developer/adr/adr-ota-maintenance-boot.md` (`NON-BLOCKING-3`):**
+  - Corrected line 69 under `## Consequences` to cite removal of runtime `BLEManager::performOtaFullTeardown_()`, `WorkerCommand::Type::Shutdown`, OTA-triggered `NimBLEDevice::deinit()` / `esp_bt_mem_release(ESP_BT_MODE_BTDM)` calls, `BLEOtaMode` (`Pause` / `FullTeardown`), `otaTeardownThresholdBytes`, `ApplicationEvents::OTA_PREPARING`, and `DataManager` OTA pause/client-teardown logic, noting `BLEStack::deinit()` remains defined solely for `~BLEStack()`.
+
+### Verification Results
+- `python3 scripts/portalBuilder.py`: exit 0 (`include/portal_assets/ota_js.hpp` regenerated)
+- `python3 scripts/check_newlib_printf.py`: exit 0 (0 violations)
+- `python3 scripts/lint_includes.py`: exit 0 (no architectural boundary violations or circular dependencies)
+- `pytest scripts/tests/`: exit 0 (226 passed)
+- `python3 scripts/doc_lint.py`: exit 0
+- `python3 scripts/check_doc_cpp_samples.py`: exit 0 (50 contracts passed, 42 samples passed, 0 failed)
+- `python3 scripts/run_web_tests.py`: exit 0 (105 passed)
+- Pending PA handoff (MCP tools `pio-antigravity_pio` and `pa-daemon_pa` not enabled in subagent environment): `pio_test` (`native`), `pio_build` (`esp32s3nano_ble_ota`), and `pa_wo_verify` (`WO-341.5`).

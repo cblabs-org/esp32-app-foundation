@@ -587,4 +587,63 @@ test.describe('OTA Update Sub-pill', () => {
     await expect(page.locator('#ota-check-status')).toContainText('Manifest fetch/verify failed for all URLs');
     await expect(page.locator('#ota-available-panel')).toBeHidden();
   });
+
+  test('pull-OTA confirm install keeps polling when maintenance boot initially reports state idle', async ({ page }) => {
+    let installTriggered = false;
+    let postInstallPollCount = 0;
+
+    await page.route('**/api/ota', route => {
+      const body = route.request().postDataJSON();
+      if (body && body.action === 'install') {
+        installTriggered = true;
+        return route.fulfill({ status: 202, json: { status: 'rebooting_for_ota' } });
+      }
+      if (body && body.action === 'status') {
+        if (!installTriggered) {
+          return route.fulfill({
+            json: {
+              state: 'idle',
+              version: '1.0.0-test',
+              channel: 'stable',
+              otaMaintenanceMode: false,
+              update_available: true,
+              available_version: 'v2.1.0',
+              available_channel: 'stable',
+            },
+          });
+        }
+        postInstallPollCount++;
+        if (postInstallPollCount === 1) {
+          return route.fulfill({
+            json: {
+              state: 'idle',
+              otaMaintenanceMode: true,
+              otaBootIntent: 'pull',
+            },
+          });
+        }
+        return route.fulfill({
+          json: {
+            state: 'idle',
+            otaMaintenanceMode: false,
+            version: '2.1.0',
+          },
+        });
+      }
+      return route.fulfill({ json: { status: 'ok' } });
+    });
+
+    await bootAndNavigateToOta(page);
+
+    const statusEl = page.locator('#ota-check-status');
+    const installBtn = page.locator('#btn-ota-install');
+    await expect(page.locator('#ota-available-panel')).toBeVisible();
+
+    await installBtn.click();
+
+    await expect(statusEl).toContainText('Starting OTA maintenance update...');
+    await expect(page.locator('#ota-progress-wrapper')).toBeHidden();
+    await expect(statusEl).toContainText('Firmware update finished', { timeout: 6000 });
+    expect(postInstallPollCount).toBe(2);
+  });
 });

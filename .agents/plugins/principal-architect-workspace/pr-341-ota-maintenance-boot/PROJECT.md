@@ -95,9 +95,9 @@ work_orders:
   title: Audit Round 1 polish fixes (ota.js idle maintenance guard, install 403 availability
     preservation, ADR wording)
   complexity: standard
-  status: PENDING
-  attempts: 0
-  commit_sha: null
+  status: COMPLETED
+  attempts: 1
+  commit_sha: f10f9d7d65bf405faaa0f86287da92f82cb4a636
 ---
 
 # PR-341 — feat(ota,boot,ble): unified Dedicated OTA Maintenance Boot replacing runtime BLE teardown (Resolves #341, #340)

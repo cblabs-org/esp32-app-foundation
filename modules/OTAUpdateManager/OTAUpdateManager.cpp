@@ -2655,6 +2655,11 @@ void OTAUpdateManager::registerRoutes(PsychicHttpServer& server) {
                         }
                         if (isInstall && !OtaBootState::latchEarly().isOtaMaintenance() &&
                             this->_availableUpdate.updateAvailable) {
+                            if (!this->_updatesEnabled.load()) {
+                                response->send(403, "application/json",
+                                               "{\"status\":\"error\",\"msg\":\"Firmware updates disabled\"}");
+                                return ESP_OK;
+                            }
                             cachedAvailable = true;
                             strlcpy(cachedChannel,
                                     (this->_availableUpdate.channel[0] != '\0') ? this->_availableUpdate.channel : this->_channel,
@@ -2673,11 +2678,6 @@ void OTAUpdateManager::registerRoutes(PsychicHttpServer& server) {
                         }
                     }
                     if (cachedAvailable) {
-                        if (!this->_updatesEnabled.load()) {
-                            response->send(403, "application/json",
-                                           "{\"status\":\"error\",\"msg\":\"Firmware updates disabled\"}");
-                            return ESP_OK;
-                        }
                         OtaBootState::armPullUpdate(cachedChannel, cachedVersion);
                         AUDIT_SYNC("ota", "rebooting_for_pull_ota", nullptr, cachedVersion);
                         response->send(202, "application/json", "{\"status\":\"rebooting_for_ota\"}");

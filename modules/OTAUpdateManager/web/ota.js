@@ -505,6 +505,12 @@
 
       // --- States that don't show the progress bar ---
       if (state === 'idle') {
+        if (rebootingForOta && response.otaMaintenanceMode === true) {
+          wrapper.style.display = 'none';
+          statusEl.style.color = 'var(--primary)';
+          statusEl.textContent = 'Starting OTA maintenance update...';
+          return;
+        }
         stopStatusPolling();
         wrapper.style.display = 'none';
         if (response.update_available === true && !checkInFlight) {
