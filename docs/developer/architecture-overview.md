@@ -85,8 +85,8 @@ To prevent application code from coupling directly to internal framework paths, 
 
 This file transitively includes:
 - Structural configurations ([FrameworkConfig.hpp](../../include/types/FrameworkConfig.hpp))
-- Operational state enums ([AppState.hpp](../../include/types/AppState.hpp))
-- All extension interfaces from `include/interfaces/`
+- Operational state enums ([AppState.hpp](../../include/types/AppState.hpp), [BootMode.hpp](../../include/types/BootMode.hpp))
+- All extension interfaces from `include/interfaces/` (including [IOtaMaintenanceModule.hpp](../../include/interfaces/IOtaMaintenanceModule.hpp))
 - All event payloads from `include/events/` ([DataSourceHealthPayload.hpp](../../include/events/DataSourceHealthPayload.hpp), [PreconditionHealthPayload.hpp](../../include/events/PreconditionHealthPayload.hpp), [AppConfiguringPayload.hpp](../../include/events/AppConfiguringPayload.hpp))
 - The composition root header ([Application.hpp](../../modules/Application/Application.hpp))
 
@@ -188,6 +188,7 @@ Several architectural decisions underpin the framework design. These are documen
 | ADR-16 | Static Scope | All module instances MUST be declared at global or static scope. The ESP32 lacks an MMU — stack-allocated modules will silently corrupt memory or cause hard faults when the framework invokes them after `setup()` returns. |
 | ADR-17 | Tick Budget | Modules MUST complete their `tick()` within **10ms**. The Task Watchdog Timer (TWDT) will panic and reboot the ESP32 if the main loop blocks for more than **5 seconds**. Lengthy operations must be deferred to FreeRTOS tasks (e.g., via `IDataSource`). Modules may override `getTickBudgetMs()` to declare a higher budget (e.g. display modules use 33 ms to match their refresh period). The default remains 10 ms. |
 | [ADR](adr/adr-adapters-placement.md) | Adapters Placement | Concrete hardware adapters (e.g. `CrowPanel128Adapter`) live in a root-level `adapters/` directory, not inside `modules/` (would pollute the framework library with board-specific deps) or `hardware/` (reserved for declarative pin data). Follows the Ports & Adapters (hexagonal) pattern. |
+| [ADR](adr/adr-ota-maintenance-boot.md) | Dedicated OTA Maintenance Boot | Every firmware flash runs in a one-shot `BootMode::OtaMaintenance` boot coordinated via `OtaBootState` (`RTC_NOINIT_ATTR` mailbox), pre-`setup()` `bleInUse()` BT controller DRAM release, and `IOtaMaintenanceModule` allowlist filtering — eliminating runtime NimBLE teardown. |
 
 ---
 
@@ -208,6 +209,7 @@ Application modules interact with framework subsystems by implementing one or mo
 | [IDisplayModule](../../include/interfaces/IDisplayModule.hpp) | Unified display provider contract for geometry, brightness, PNG capture, and system state. | `capturePNG(Print&)` |
 | [IDisplayBoard](../../modules/U8G2Display/IDisplayBoard.hpp) | Renders a telemetry pane inside the monochrome display carousel. | `render(U8G2&)` |
 | [IOTAVerifier](../../include/interfaces/IOTAVerifier.hpp) | Streaming cryptographic firmware verification for OTA updates. | `verify(const uint8_t*, size_t)` |
+| [IOtaMaintenanceModule](../../include/interfaces/IOtaMaintenanceModule.hpp) | Compile-time tag struct admitting core framework modules during `BootMode::OtaMaintenance`. | *(empty tag struct)* |
 
 For detailed information on implementing these interfaces, see the [Extension Points & Interfaces](../design_specification.md#6-extension-points--interfaces) section in the Design Specification.
 
@@ -250,6 +252,18 @@ Entered once all configuration gates are satisfied.
 - Regression is managed by the `PreconditionEngine`'s `DampingPolicy` — if a previously-met precondition regresses, damping prevents UI flapping.
 
 For more details on the boot phases and state transitions, refer to the [Application Lifecycle](../design_specification.md#9-application-lifecycle) section in the Design Specification.
+
+### Boot Modes: `BootMode::Normal` vs `BootMode::OtaMaintenance`
+
+Before `setup()` runs, `Application` latches the boot operating mode once via `OtaBootState::latchEarly()` (`Application::getBootMode()`, `Application::isOtaMaintenanceBoot()`):
+
+- **`BootMode::Normal` (default):** Full application boot; all framework and consumer modules register and start normally. Normal runtime never erases or writes OTA flash partitions.
+- **`BootMode::OtaMaintenance` (one-shot OTA boot):** Entered only after an `ESP_RST_SW` reset armed with a valid CRC-32 `OtaBootRequest` (`PullUpdate` or `UploadWindow`), which `latchEarly()` immediately zeroes in `RTC_NOINIT_ATTR` so any crash or watchdog reset automatically returns to `BootMode::Normal`.
+  - `Application::registerModule<T>()` admits **only** modules deriving from `IOtaMaintenanceModule` (plus `IBootReporter` and `IStatusReporter`): `WifiManager`, `AuthManager`, `ConfigManager`, `KeyManager`, `WebServerManager`, `OTAUpdateManager`, `TimeManager`, `AuditModule`, `LVGLDisplayModule`, `U8G2DisplayModule`, and `PreconditionWebContributor`.
+  - Consumer modules, `BLEManager` (`bleInUse()` returns `false` pre-`setup()`), `DataManager`, `MCPServer`, `HomeAssistantModule`, `ButtonModule`, `EncoderModule`, `DataSourceWebContributor`, `AppTabContributor`, and consumer preconditions/routes are skipped cleanly without modifying consumer `main.cpp`.
+  - `ConfigManifest::snapshotActiveToPrevious()` preserves all on-disk module slots from `/config_manifest.json` even though consumer `IConfigurable`s are not loaded in RAM, and `OTAUpdateManager::markAppValid()` is suppressed until returning to `BootMode::Normal`.
+
+See [ADR: Unified Dedicated OTA Maintenance Boot](adr/adr-ota-maintenance-boot.md) for the full design and allowlist.
 
 ---
 

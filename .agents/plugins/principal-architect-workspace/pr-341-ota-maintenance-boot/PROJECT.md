@@ -87,9 +87,9 @@ work_orders:
   title: Architecture Decision Record, developer docs sync, hardware test update,
     and full verification floor
   complexity: standard
-  status: PENDING
-  attempts: 0
-  commit_sha: null
+  status: COMPLETED
+  attempts: 1
+  commit_sha: 59af89906493cef9204844d3143c43e847a3cc35
 ---
 
 # PR-341 — feat(ota,boot,ble): unified Dedicated OTA Maintenance Boot replacing runtime BLE teardown (Resolves #341, #340)

@@ -5,7 +5,7 @@ pr_id: PR-341
 title: Architecture Decision Record, developer docs sync, hardware test update, and
   full verification floor
 complexity: standard
-status: PENDING
+status: COMPLETED
 allowed_files:
 - docs/developer/adr/adr-ota-maintenance-boot.md
 - docs/developer/ota-update-system.md
@@ -33,7 +33,26 @@ verification_command: python3 scripts/check_newlib_printf.py && python3 scripts/
 max_attempts: 5
 max_structural_failures: 2
 spec_hash: d0bad6017226a510298b0ca04181f9251e0dcf1a354a85015282a480a757cc38
-completion: null
+completion:
+  status: COMPLETED
+  attempt_num: 1
+  receipt_id: rcpt_5a33bc2c262d
+  commit_sha: 59af89906493cef9204844d3143c43e847a3cc35
+  files_modified:
+  - docs/developer/adr/adr-ota-maintenance-boot.md
+  - docs/developer/architecture-overview.md
+  - docs/developer/bluetooth.md
+  - docs/developer/ota-e2e-test-plan.md
+  - docs/developer/ota-update-system.md
+  - docs/developer/performance-guide.md
+  - test/test_hardware/test_ble_ota/test_ble_ota.cpp
+  verification_summary: 'python3 scripts/check_newlib_printf.py && python3 scripts/lint_includes.py
+    && pytest scripts/tests/ && python3 scripts/doc_lint.py && python3 scripts/check_doc_cpp_samples.py
+    && python3 scripts/run_web_tests.py: [web-tests] All web tests passed (104 passed)'
+  out_of_scope_findings: []
+  escalation_request: null
+  decisions_made: []
+  dead_ends: []
 ---
 
 # WO-341.4 — Architecture Decision Record, developer docs sync, hardware test update, and full verification floor
@@ -83,3 +102,20 @@ You are executing `WO-341.4` on branch `feat/pr-341-ota-maintenance-boot` for `P
 
 ## Completion Report
 <!-- Populated by pa_wo_verify / pa-engineer -->
+
+### Implementation Summary (WO-341.4)
+- **ADR authored:** [`docs/developer/adr/adr-ota-maintenance-boot.md`](../../../../docs/developer/adr/adr-ota-maintenance-boot.md) (`Status: Accepted`) covering the `BootMode::OtaMaintenance` architecture, `OtaBootState` one-shot `RTC_NOINIT_ATTR` mailbox + immediate disarm, `bleInUse()` early BT DRAM release, `IOtaMaintenanceModule` allowlist table, unified `PullUpdate` (45 s STA timeout) & `UploadWindow` (120 s idle window + Normal-boot `HTTP 409` `ota_boot_required` gate), `markAppValid()` suppression, rejected alternatives, and consequences.
+- **Developer docs updated:**
+  - [`docs/developer/ota-update-system.md`](../../../../docs/developer/ota-update-system.md): replaced `OTA_PREPARING` / `BLEOtaMode` documentation with `BootMode::OtaMaintenance`, `POST /api/ota {"action":"prepareUpload"}`, `HTTP 409` Normal-boot upload gate, `GET /api/ota` maintenance fields, `ota.js` automated flow, and `OtaBootResult` cross-reboot error reporting.
+  - [`docs/developer/bluetooth.md`](../../../../docs/developer/bluetooth.md): removed `BLEOtaMode` / `otaTeardownThresholdBytes` documentation; documented `bleInUse()` pre-`setup()` BT DRAM release during `BootMode::OtaMaintenance` and bounded `NimBLEClient` 5 s connect timeout (`setConnectTimeout(5000)`, `setConnectRetries(0)`) + `abortActiveCentralOps()`.
+  - [`docs/developer/ota-e2e-test-plan.md`](../../../../docs/developer/ota-e2e-test-plan.md): updated Phase 1 (`prepareUpload` → `UploadWindow` → `/api/ota/upload` + Normal-boot `409` gate), Phase 3 (`BootMode::OtaMaintenance` Pull-OTA), and Phase 4 (maintenance DRAM delta + failure/timeout `OtaBootResult` recovery), removing obsolete `FullTeardown` config toggles.
+  - [`docs/developer/architecture-overview.md`](../../../../docs/developer/architecture-overview.md) & [`docs/developer/performance-guide.md`](../../../../docs/developer/performance-guide.md): documented `BootMode::Normal` vs `BootMode::OtaMaintenance` / `IOtaMaintenanceModule` allowlist and pre-`setup()` `bleInUse()` BT controller release.
+- **Hardware test updated:** [`test/test_hardware/test_ble_ota/test_ble_ota.cpp`](../../../../test/test_hardware/test_ble_ota/test_ble_ota.cpp) updated for `#341` (removed deleted `BLEOtaMode` / `OTA_PREPARING` / `isOtaPaused` / `isOtaBtMemReleased` references; verifies Normal-boot `bleInUse()`, RSA-2048 + `OTAManifest` + LittleFS safety, non-blocking `pause()` / `forget()` cancellation of an unreachable central peer via `HwTestClientProvider`, Normal-boot `/api/ota/upload` fail-closed rejection, `OTA_PROGRESS` burst, and `OtaBootState` arm/clear/`OtaBootResult` semantics).
+- **Verification Floor (exit 0):**
+  - `python3 scripts/check_newlib_printf.py`: OK (0 violations)
+  - `python3 scripts/lint_includes.py`: OK (no boundary or circular violations)
+  - `pytest scripts/tests/`: 226 passed
+  - `python3 scripts/doc_lint.py`: OK
+  - `python3 scripts/check_doc_cpp_samples.py`: 50 contracts + 42 samples passed (0 failed)
+  - `python3 scripts/run_web_tests.py`: 104 passed
+- **Pending PA handoff:** `pio-antigravity_pio` (`pio_test`/`pio_build`) and `pa-daemon_pa` (`pa_wo_verify`) are not enabled in this subagent environment; YAML frontmatter (`status: PENDING`, `completion: null`) remains untouched for PA execution of native `pio_test`, multi-env `pio_build`, and `pa_wo_verify`.

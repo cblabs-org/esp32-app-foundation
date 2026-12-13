@@ -2,9 +2,9 @@
 
 > ESP32 App Foundation (c) 2026 CB Labs
 >
-> Step-by-step on-device E2E verification runbook covering signed uploads, live HTTPS pull-OTA, verified rollback, BLE Pause/FullTeardown coexistence, and multi-channel switching.
+> Step-by-step on-device E2E verification runbook covering Dedicated OTA Maintenance Boot (`BootMode::OtaMaintenance`), Normal-boot `HTTP 409` upload gating, signed uploads via `prepareUpload`, live HTTPS pull-OTA, failure/timeout `OtaBootResult` recovery, verified rollback, and multi-channel switching.
 
-This plan verifies every part of the OTA lifecycle that USB-flashed unit and hardware tests cannot cover: live TLS downloads, multipart signed uploads over HTTP, real flash writes into `app1` and back to `app0`, bootloader partition switching, `markAppValid()`, verified rollback, `BLEOtaMode::Pause` vs `FullTeardown` recovery, and multi-channel switching.
+This plan verifies every part of the OTA lifecycle that USB-flashed unit and hardware tests cannot cover: live TLS downloads, `prepareUpload` → `UploadWindow` → multipart signed uploads over HTTP, real flash writes into `app1` and back to `app0`, bootloader partition switching, Normal-boot-only `markAppValid()`, verified rollback, `BootMode::OtaMaintenance` DRAM headroom (`bleInUse() == false`) and `OtaBootResult` error recovery, and multi-channel switching.
 
 ---
 
@@ -12,7 +12,7 @@ This plan verifies every part of the OTA lifecycle that USB-flashed unit and har
 
 | Track | When to Run | What It Covers | External Dependencies |
 | :--- | :--- | :--- | :--- |
-| **Track 1 — Offline LAN Bench E2E** | Before merging OTA PRs | Phases 0, 1, 2, 6A, 6C (manual signed upload `app0` ↔ `app1`, bad-sig recovery, HTTP 409 concurrency, verified rollback, BLE pause/resume, audit log) | Local Wi-Fi + signing key matching [`include/publicKey.hpp`](../../include/publicKey.hpp) (or temporary local keypair via [`scripts/generate_keys.sh`](../../scripts/generate_keys.sh), never committed) |
+| **Track 1 — Offline LAN Bench E2E** | Before merging OTA PRs | Phases 0, 1, 2, 6A, 6C (Normal-boot `409` gate, `prepareUpload` → `UploadWindow` → `app0` ↔ `app1`, bad-sig/timeout `OtaBootResult` recovery, HTTP 409 concurrency, verified rollback, audit log) | Local Wi-Fi + signing key matching [`include/publicKey.hpp`](../../include/publicKey.hpp) (or temporary local keypair via [`scripts/generate_keys.sh`](../../scripts/generate_keys.sh), never committed) |
 | **Track 2 — Full Production Pull-OTA E2E** | After merging OTA PRs to `main` | **All Phases (0–6)** — closes `#103` and `#104` | Interactive passphrase run of [`scripts/deploy_release.py`](../../scripts/deploy_release.py) pushing to `cblabs-org/esp32-app-foundation-releases` (or a staging release repo) |
 | **Track 3 — First Consumer E2E (Echenon)** | After Track 2 passes | Phases 3–4 on `ex3-waveshare-nano` (`WITH_OTA` + `WITH_BLE` + LVGL + `setDeferralCheck` active-ride guard) | Echenon release repo + real consumer binary footprint |
 
@@ -53,7 +53,7 @@ This plan verifies every part of the OTA lifecycle that USB-flashed unit and har
    ```
    - **Pass Criteria:**
      - `ota_running_partition == "app0"` and `firmware_version == "<Version A>"`.
-     - `POST /api/ota {"action":"status"}` reports `state: "idle"`, `boardId: "esp32s3nano_ble_ota"`, `dram_free_bytes`, and `dram_max_alloc_bytes`.
+     - `POST /api/ota {"action":"status"}` reports `state: "idle"`, `boardId: "esp32s3nano_ble_ota"`, `otaMaintenanceMode: false`, `otaBootIntent: "none"`, `dram_free_bytes`, and `dram_max_alloc_bytes`.
      - `GET /api/ble/status` shows BLE `Active` and advertising (optionally confirm advertisement is visible in nRF Connect / LightBlue on a phone or Mac).
 4. **Verify Rollback Guard on Fresh `app0`:**
    ```bash
@@ -63,55 +63,77 @@ This plan verifies every part of the OTA lifecycle that USB-flashed unit and har
 
 ---
 
-## 4. Phase 1 — Manual Signed Upload E2E (`app0` → `app1`, `BLEOtaMode::Pause`)
+## 4. Phase 1 — Manual Signed Upload E2E (`app0` → `app1`, `prepareUpload` → `BootMode::OtaMaintenance`)
 
-Validates the `/api/ota/upload` body-size exemption ([`modules/WebServer/WebServer.cpp`](../../modules/WebServer/WebServer.cpp)), fail-closed RSA-2048 verification, `_uploadAborted` / `_uploadSigLen` reset recovery, unified upload lifecycle (`OTA_PREPARING`, `ota.progress` ring buffer `#227`, `ConfigManifest` snapshot, `AUDIT_SYNC`, 500 ms flush), and real partition boot into `app1`.
+Validates the Normal-boot `HTTP 409` upload gate (`ota_boot_required`), `POST /api/ota {"action":"prepareUpload"}` session-preserving reboot into `UploadWindow`, `/api/ota/upload` body-size exemption ([`modules/WebServer/WebServer.cpp`](../../modules/WebServer/WebServer.cpp)), fail-closed RSA-2048 verification, `OtaBootResult` return to `BootMode::Normal` on rejection/timeout, `ConfigManifest` snapshot, `AUDIT_SYNC`, and real partition boot into `app1`.
 
 **Prep:** Build a clean **Version B** binary (`firmware-B.bin` with a distinct `BUILD_VERSION`), sign it (`firmware-B.bin.sig` via RSA-2048 SHA-256 PKCS#1 v1.5 matching the compiled-in public key), and generate a dummy invalid signature (`head -c 256 /dev/zero > bad.sig`).
 
 > [!NOTE]
 > `handleSignedUpload()` in [`modules/OTAUpdateManager/OTAUpdateManager.cpp`](../../modules/OTAUpdateManager/OTAUpdateManager.cpp) identifies multipart fields by `.bin` and `.sig` extension from `Content-Disposition`; either field order works.
 
-### 1A — Negative: Missing Signature
+### 1A — Normal-Boot Upload Gate (`HTTP 409`)
+While running in `BootMode::Normal` (without calling `prepareUpload`):
 ```bash
+curl -i -F "firmware=@firmware-B.bin" -F "signature=@firmware-B.bin.sig" http://$DEVICE_IP/api/ota/upload
+```
+- **Pass Criteria:**
+  - Returns **HTTP `409 Conflict`** with JSON `code: "ota_boot_required"`.
+  - Serial confirms `Update.begin()` was **never** called and `app0` remains untouched.
+
+### 1B — Enter `UploadWindow` & Negative Checks (Missing / Corrupted Signature)
+Enter `BootMode::OtaMaintenance` via `prepareUpload`, poll `GET /api/ota` until `otaMaintenanceMode == true`, and verify fail-closed rejection:
+```bash
+curl -i -X POST http://$DEVICE_IP/api/ota -H 'Content-Type: application/json' -d '{"action":"prepareUpload"}'
+# Poll until otaMaintenanceMode == true (typically 2–4 s):
+curl -s http://$DEVICE_IP/api/ota | jq '{otaMaintenanceMode, otaBootIntent, uploadWindowRemainingSec}'
+
+# Test 1: Missing signature
 curl -i -F "firmware=@firmware-B.bin" http://$DEVICE_IP/api/ota/upload
 ```
-- **Pass Criteria:**
-  - Returns **HTTP `400`** (NOT `413`), body contains `"Signature file required"`.
-  - Serial shows `Update.abort()` and `OTA preparing=0`.
-  - `GET /api/ble/status` confirms BLE returned to `Active` / advertising.
+- **Pass Criteria (Missing Signature):**
+  - `prepareUpload` returns **HTTP `202`** (`{"status":"rebooting_for_upload","timeoutSec":120}`).
+  - In maintenance boot, `GET /api/ble/status` (or serial log) confirms BLE is `Disabled` (`bleInUse() == false`).
+  - `/api/ota/upload` without `.sig` returns **HTTP `400`** (NOT `413`), body contains `"Signature file required"`, calls `Update.abort()`, writes `OtaBootResult`, and reboots back to `BootMode::Normal`.
+  - After reconnect in `BootMode::Normal`, `GET /api/ota` reports `otaMaintenanceMode: false` and `lastError: "Signature file required"`, and `GET /api/ble/status` confirms BLE returned to `Active` / advertising.
 
-### 1B — Negative: Corrupted Signature
+Repeat `prepareUpload` → poll `GET /api/ota`, then upload with `bad.sig`:
 ```bash
+curl -i -X POST http://$DEVICE_IP/api/ota -H 'Content-Type: application/json' -d '{"action":"prepareUpload"}'
+# Poll GET /api/ota until otaMaintenanceMode == true
 curl -i -F "firmware=@firmware-B.bin" -F "signature=@bad.sig" http://$DEVICE_IP/api/ota/upload
 ```
-- **Pass Criteria:**
+- **Pass Criteria (Corrupted Signature):**
   - Streams the entire firmware binary without HTTP `413`, then returns **HTTP `403`** (`"Signature verification failed — firmware rejected"`).
-  - `POST /api/ota {"action":"status"}` reports `state: "error"` and `lastError`.
-  - BLE resumes cleanly; device remains on `app0` (`Version A`).
+  - Device writes `OtaBootResult`, flushes `AUDIT_SYNC`, and reboots back to `BootMode::Normal` on `app0` (`Version A`).
+  - `POST /api/ota {"action":"status"}` reports `state: "error"` and `lastError`; BLE returns to `Active` / advertising.
 
-### 1C — Positive: Immediate Valid Retry (`app0` → `app1`)
-Run immediately after 1B **without rebooting** (proves `_uploadAborted` and `_uploadSigLen` reset cleanly at `index == 0`):
+### 1C — Positive: `prepareUpload` → Valid Signed Upload (`app0` → `app1`) & Web Portal Flow
+Re-enter `UploadWindow` via `prepareUpload`, poll `GET /api/ota`, and upload the validly signed image (also test the 1-click **Upload Firmware** button in the Web Portal OTA tab, where `ota.js` preserves your portal login session across the reboot automatically):
 ```bash
+curl -i -X POST http://$DEVICE_IP/api/ota -H 'Content-Type: application/json' -d '{"action":"prepareUpload"}'
+# Poll GET /api/ota until otaMaintenanceMode == true
 curl -i -F "firmware=@firmware-B.bin" -F "signature=@firmware-B.bin.sig" http://$DEVICE_IP/api/ota/upload
 ```
 - **Pass Criteria:**
   - Returns **HTTP `200`** (`"Firmware verified and flashed — rebooting"`).
   - Serial log sequence shows:
-    1. `OTA preparing=1` → BLE enters `Paused`, `DataManager` pauses.
+    1. `OTA Maintenance Boot active (intent=upload)` with BLE `Disabled` and `DataManager` skipped.
     2. Periodic `Upload: <N> KB written to flash` + throttled `ota.progress` events with zero EventBus drops or heap exhaustion.
-    3. `Upload: RSA-2048 verification PASSED` → `ConfigManifest::snapshotActiveToPrevious()` → `Update.end(true)` → `AUDIT_SYNC` → reboot after ~500 ms.
+    3. `Upload: RSA-2048 verification PASSED` → `ConfigManifest::snapshotActiveToPrevious()` (all consumer config slots preserved) → `Update.end(true)` → `AUDIT_SYNC` → reboot to `BootMode::Normal`.
   - After reconnect (~5–10 s):
     - `GET /api/system` reports **`ota_running_partition == "app1"`** and **`firmware_version == "<Version B>"`**.
-    - Serial confirms `markAppValid()` succeeded (app blessed).
+    - Serial confirms `markAppValid()` succeeded in `BootMode::Normal` (app blessed).
     - `GET /api/ble/status` reports `Active` / advertising; Wi-Fi STA and saved config remain intact.
 
-### 1D — Concurrency Guard (`HTTP 409`)
-While an upload (or Phase 3 pull-OTA) is mid-stream, fire a second request from another terminal:
-```bash
-curl -i -X POST http://$DEVICE_IP/api/ota -H 'Content-Type: application/json' -d '{"action":"install"}'
-```
-- **Pass Criteria:** Second request returns **HTTP `409`** (`"OTA update already in progress"`); the primary transfer completes uninterrupted.
+### 1D — Concurrency Guard (`HTTP 409`) & `UploadWindow` Idle Expiry
+1. While an upload (or Phase 3 pull-OTA) is mid-stream, fire a second request from another terminal:
+   ```bash
+   curl -i -X POST http://$DEVICE_IP/api/ota -H 'Content-Type: application/json' -d '{"action":"install"}'
+   ```
+   - **Pass Criteria:** Second request returns **HTTP `409`** (`"OTA update already in progress"`); the primary transfer completes uninterrupted.
+2. *(Optional timeout check)* Call `POST /api/ota {"action":"prepareUpload"}` and send no upload for **120 s**:
+   - **Pass Criteria:** Device automatically writes `OtaBootResult(UploadTimeout)`, flushes `AUDIT_SYNC`, and reboots back to `BootMode::Normal` with BLE `Active` and `GET /api/ota` showing `lastError: "OTA upload window expired without upload"`.
 
 ---
 
@@ -143,12 +165,12 @@ To prove ESP-IDF's hardware watchdog / unblessed-image fallback:
 
 ---
 
-## 6. Phase 3 — Two-Step Live HTTPS Pull-OTA (`app0` → `app1`, `BLEOtaMode::Pause`) — Track 2
+## 6. Phase 3 — Two-Step Live HTTPS Pull-OTA (`app0` → `app1`, `BootMode::OtaMaintenance`) — Track 2
 
-Closes **`#103`**, **`#226`**, and **`#321`** (live TLS with `CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=y` + `CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP=y`).
+Closes **`#103`**, **`#226`**, **`#321`**, and **`#341`** (live TLS in `BootMode::OtaMaintenance` with `bleInUse() == false`, `CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=y`, and `CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP=y`).
 
 **Prep:**
-1. Device is running `Version A` on `app0`, channel `"beta"`, `ble.otaMode == "pause"`.
+1. Device is running `Version A` on `app0`, channel `"beta"`.
 2. Cut, build, sign, and publish **Version B** interactively with [`scripts/deploy_release.py`](../../scripts/deploy_release.py) (or pass `--passphrase-env OTA_SIGN_PASS` when running via `key-manager` / session-cached env):
    ```bash
    python3 scripts/deploy_release.py \
@@ -162,50 +184,58 @@ Closes **`#103`**, **`#226`**, and **`#321`** (live TLS with `CONFIG_MBEDTLS_EXT
    ```
 3. Inspect the published `manifest.json` and confirm `channels.beta.version`, `securityVersion: 1`, asset `"board": "esp32s3nano_ble_ota"`, `size`, `sha256`, and HTTPS URLs are populated, with `manifest.json.sig` beside it.
 
-### 3A — Step 1: Non-Flashing Update Check
+### 3A — Step 1: Non-Flashing Update Check (`BootMode::Normal`)
 Test both REST and Web Portal UI:
 ```bash
 curl -i -X POST http://$DEVICE_IP/api/ota/check
 curl -s -X POST http://$DEVICE_IP/api/ota -H 'Content-Type: application/json' -d '{"action":"status"}' | jq .
 ```
-Also open `http://$DEVICE_IP/` → OTA tab → click **Check Now**.
+Also open `http://$DEVICE_IP/` → OTA tab → click **Check for Updates**.
 - **Pass Criteria:**
-  - `manifest.json` + `manifest.json.sig` fetched over HTTPS and RSA-verified.
-  - Status returns `state: "idle"`, `updateAvailable: true`, `availableVersion: "<Version B>"`, `availableChannel: "beta"`, `availableSize > 0`.
-  - **Device does NOT start downloading or flashing.**
+  - `manifest.json` + `manifest.json.sig` fetched over HTTPS and RSA-verified inside `BootMode::Normal`.
+  - Status returns `state: "idle"`, `update_available: true`, `available_version: "<Version B>"`, `available_channel: "beta"`, `available_size > 0`.
+  - **Device does NOT reboot, download firmware, or touch flash.**
   - Portal renders the available version cleanly without UI or escaping defects.
 
-### 3B — Step 2: Explicit Install Over Live HTTPS (`app0` → `app1`)
+### 3B — Step 2: Explicit Install via Maintenance Boot (`app0` → `app1`)
 ```bash
 curl -i -X POST http://$DEVICE_IP/api/ota -H 'Content-Type: application/json' -d '{"action":"install"}'
 ```
-*(Or click **Install Update** in the portal OTA tab and watch the progress bar.)*
+*(Or click **Confirm Install** in the portal OTA tab and watch the progress bar across the maintenance reboot.)*
 - **Pass Criteria:**
+  - `POST /api/ota` returns **HTTP `202`** (`{"status":"rebooting_for_ota"}`) and restarts into `BootMode::OtaMaintenance`.
   - Serial logs:
-    1. `OTA preparing=1` → BLE pauses (`State::Paused`), `DataManager` pauses and releases buffers.
-    2. Manifest fetched, signature verified, board asset matched, `ConfigManifest` snapshot saved.
-    3. TLS handshake succeeds via `OTA_CA_BUNDLE` or `esp_crt_bundle` (PSRAM handles mbedTLS/LWIP allocations — `dram_min` stays comfortably positive, zero OOM or TWDT resets during the stream).
+    1. `OTA Maintenance Boot active (intent=pull)` with `bleInUse() == false` (BLE `Disabled`, `DataManager` and consumer modules skipped).
+    2. Wi-Fi STA connects (within the 45 s `OTA_MAINT_WIFI_TIMEOUT_MS` deadline), manifest fetched & RSA-verified, board asset matched, `ConfigManifest` snapshot saved.
+    3. TLS handshake succeeds via `OTA_CA_BUNDLE` or `esp_crt_bundle` with maximum unfragmented DRAM headroom (`dram_min` stays comfortably positive, zero OOM or TWDT resets).
     4. **Gate 3** validates `esp_app_desc_t.version == <Version B>` from the first 288 bytes.
-    5. Asset `size`, streaming `SHA-256`, and RSA-2048 signature all pass; `Update.end(true)` commits `app1`; clean reboot.
-  - Post-reboot:
+    5. Asset `size`, streaming `SHA-256`, and RSA-2048 signature all pass; `Update.end(true)` commits `app1`; clean reboot to `BootMode::Normal`.
+  - Post-reboot (`BootMode::Normal`):
     - `GET /api/system` reports **`ota_running_partition == "app1"`** and **`firmware_version == "<Version B>"`**.
-    - Serial confirms `markAppValid()` succeeded.
+    - Serial confirms `markAppValid()` succeeded only after returning to `BootMode::Normal`.
     - `GET /api/ble/status` confirms BLE returned to `Active` and advertising.
 
 ---
 
-## 7. Phase 4 — `BLEOtaMode::FullTeardown` Live Pull-OTA (`app1` → `app0`) — Track 2
+## 7. Phase 4 — Maintenance Boot DRAM Headroom & Failure Recovery (`app1` → `app0`) — Track 2
 
-Validates **`#230`** (full NimBLE teardown + `esp_bt_mem_release(ESP_BT_MODE_BTDM)` reclaiming ~49.5 KB internal DRAM before TLS, plus post-reboot BLE recovery and abort-recovery reboot).
+Validates **`#341`** (`bleInUse() == false` pre-`setup()` DRAM gain of ~70+ KB in `BootMode::OtaMaintenance`, clean `PullUpdate` flash back to `app0`, and automatic fallback to `BootMode::Normal` with `OtaBootResult` populated on failure/timeout).
 
-### 4A — Enable `FullTeardown` via Config Backup/Restore
-Export current config, switch `ble.otaMode` to `"full_teardown"` and `ble.otaTeardownThresholdBytes` to `0` (forces teardown unconditionally; you can also test with `200000` to verify threshold triggering), then restore:
-```bash
-curl -s http://$DEVICE_IP/api/config/backup > /tmp/cfg.json
-jq '.ble.otaMode = "full_teardown" | .ble.otaTeardownThresholdBytes = 0' /tmp/cfg.json > /tmp/cfg-teardown.json
-curl -i -X POST http://$DEVICE_IP/api/config/restore -H 'Content-Type: application/json' --data-binary @/tmp/cfg-teardown.json
-```
-Wait ~5 s for the config-restore restart, then confirm BLE is `Active` via `GET /api/ble/status`.
+### 4A — Verify Maintenance Boot DRAM Delta (`Normal` vs `OtaMaintenance`)
+1. Record baseline `dram_free_bytes` and `dram_max_alloc_bytes` in `BootMode::Normal` (with BLE active):
+   ```bash
+   curl -s -X POST http://$DEVICE_IP/api/ota -H 'Content-Type: application/json' -d '{"action":"status"}' | jq '{otaMaintenanceMode, dram_free_bytes, dram_max_alloc_bytes}'
+   ```
+2. Trigger `prepareUpload` and query status while in `BootMode::OtaMaintenance`:
+   ```bash
+   curl -s -X POST http://$DEVICE_IP/api/ota -H 'Content-Type: application/json' -d '{"action":"prepareUpload"}'
+   # Poll until otaMaintenanceMode == true, then inspect DRAM:
+   curl -s -X POST http://$DEVICE_IP/api/ota -H 'Content-Type: application/json' -d '{"action":"status"}' | jq '{otaMaintenanceMode, otaBootIntent, dram_free_bytes, dram_max_alloc_bytes}'
+   ```
+- **Pass Criteria:**
+  - `otaMaintenanceMode == true` and `otaBootIntent == "upload"`.
+  - `dram_free_bytes` increases by **~70+ KB** compared to `BootMode::Normal` (BT controller ROM/BSS freed by `bleInUse() == false` plus NimBLE host/worker skipped), with zero NimBLE tasks running.
+  - Wait for the 120 s idle window to expire (or reboot cleanly) and confirm return to `BootMode::Normal` with BLE `Active`.
 
 ### 4B — Happy Path Pull-OTA (`app1` → `app0`, Version B → Version C)
 Publish **Version C** with `deploy_release.py`, then trigger:
@@ -213,14 +243,16 @@ Publish **Version C** with `deploy_release.py`, then trigger:
 curl -i -X POST http://$DEVICE_IP/api/ota -H 'Content-Type: application/json' -d '{"action":"install"}'
 ```
 - **Pass Criteria:**
-  - Serial logs confirm `performOtaFullTeardown_()` executes **before** the firmware HTTPS handshake, reclaiming **~45–50 KB internal DRAM**.
-  - Download, Gate 3, SHA-256, and RSA-2048 verify cleanly; writes into `app0`; reboots.
+  - Device reboots into `BootMode::OtaMaintenance`, downloads and verifies Gate 3, SHA-256, and RSA-2048 cleanly, writes into `app0`, and reboots into `BootMode::Normal`.
   - Post-reboot: `ota_running_partition == "app0"`, `firmware_version == "<Version C>"`, and **`GET /api/ble/status` shows BLE is `Active` & advertising again**.
 
-### 4C — Abort-After-Teardown Recovery Reboot
-Because `esp_bt_mem_release()` cannot be undone without a reboot, verify failed OTA recovery:
-1. With `FullTeardown` active, force an OTA failure *after* `OTA_PREPARING` (e.g., temporarily block upstream internet/DNS or point a staging manifest asset URL to a 404).
-- **Pass Criteria:** `BLEManager` receives `OTA_PREPARING(false)` while in `TornDown` state and initiates a clean recovery reboot instead of hanging with BLE permanently dead; after reboot, `GET /api/ble/status` reports `Active`.
+### 4C — Maintenance-Boot Failure & Timeout Recovery (`OtaBootResult`)
+Verify that failures and timeouts inside `BootMode::OtaMaintenance` never strand the device without BLE:
+1. Force a Pull-OTA failure after entering `BootMode::OtaMaintenance` (e.g., temporarily point a staging manifest asset URL to a 404 or bad signature, or temporarily disable the AP/upstream router during `PullUpdate` so the **45 s** `OTA_MAINT_WIFI_TIMEOUT_MS` expires).
+- **Pass Criteria:**
+  - Maintenance boot logs `failMaintenanceBoot_()`, writes `OtaBootResult` (`Failed` or `WifiTimeout`) + `AUDIT_SYNC`, and calls `esp_restart()`.
+  - Device returns cleanly to `BootMode::Normal` on `app0` with **`GET /api/ble/status` reporting `Active`**.
+  - `GET /api/ota` and `POST /api/ota {"action":"status"}` report `otaMaintenanceMode: false`, `state: "error"`, and a descriptive `lastError` consumed from `OtaBootState`.
 
 ---
 
@@ -270,14 +302,13 @@ curl -i -X POST http://$DEVICE_IP/api/ota -H 'Content-Type: application/json' -d
 | Phase | Partition Transition | Key Issues Verified | Status |
 | :--- | :--- | :--- | :---: |
 | 0 — Baseline & Fresh Rollback 409 | `app0` | Partition/telemetry baseline | ☐ |
-| 1 — Manual Signed Upload (`Pause`) | `app0` → `app1` | 413 fix, RSA fail-closed, reset recovery, `#227`, 409 guard | ☐ |
+| 1 — Manual Signed Upload (`prepareUpload` → `UploadWindow`) | `app0` → `app1` | Normal-boot 409 gate, session continuity, RSA fail-closed, 120 s timeout recovery, 409 concurrency | ☐ |
 | 2 — Verified Rollback | `app1` → `app0` | Rollback token, `canRollback()`, config survival | ☐ |
-| 3 — Live HTTPS Pull-OTA (`Pause`) | `app0` → `app1` | `#103`, `#226`, `#321` (PSRAM TLS), Gate 3, SHA-256 | ☐ |
-| 4 — Live HTTPS Pull-OTA (`FullTeardown`) | `app1` → `app0` | `#230` (+~49.5 KB DRAM reclaim, abort recovery reboot) | ☐ |
+| 3 — Live HTTPS Pull-OTA (`BootMode::OtaMaintenance`) | `app0` → `app1` | `#103`, `#226`, `#321`, `#341` (PSRAM TLS + maintenance boot), Gate 3, SHA-256 | ☐ |
+| 4 — Maintenance DRAM Headroom & Failure Recovery | `app1` → `app0` | `#341` (+~70 KB DRAM via `bleInUse() == false`, `OtaBootResult` recovery) | ☐ |
 | 5 — Multi-Channel Switch & Persistence | `app0` ↔ `app1` | `#104` (allowlist, failed retry, post-reboot persistence) | ☐ |
 | 6 — Policy, Anti-Rollback & Audit/MCP | — | `updatesEnabled`, `securityVersion`, `AUDIT_SYNC`, `#320` | ☐ |
 
 ### Post-Test Cleanup
-- Restore `ble.otaMode` back to `"pause"` (`otaTeardownThresholdBytes: 81920`) via `/api/config/restore` and delete `/tmp/cfg*.json`.
 - If you ran Track 2 with temporary pre-releases, prune any throwaway bench releases/tags you do not want public.
 - Once Track 2 is green, close `#103` and `#104`, and run Track 3 on Echenon (`ex3-waveshare-nano`) to validate the real consumer binary and active-ride `setDeferralCheck` hook.

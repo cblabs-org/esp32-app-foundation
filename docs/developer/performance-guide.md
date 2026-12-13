@@ -299,7 +299,7 @@ By offloading PNG compression to the `DeepStackExecutor` service, the HTTP serve
 
 ### DeepStackExecutor Offloading
 
-`DeepStackExecutor` ([lib/DeepStackExecutor/DeepStackExecutor.h](../../lib/DeepStackExecutor/DeepStackExecutor.h)) executes heavy callables on a persistent worker task with a PSRAM-backed static stack created via `xTaskCreateWithCaps(MALLOC_CAP_SPIRAM)`.
+`DeepStackExecutor` ([lib/DeepStackExecutor/DeepStackExecutor.h](../../lib/DeepStackExecutor/DeepStackExecutor.h)) executes heavy callables on a persistent worker task with a PSRAM-backed static stack created via `xTaskCreateWithCaps(MALLOC_CAP_SPIRAM)`. During `BootMode::OtaMaintenance`, `DisplayServiceHelper` skips starting the `DeepStackExecutor` worker so display status screens remain active without spawning background PSRAM screenshot tasks.
 
 ### Screenshot Capability Matrix
 
@@ -308,16 +308,17 @@ By offloading PNG compression to the `DeepStackExecutor` service, the HTTP serve
 | PSRAM + `CONFIG_SPIRAM_ALLOW_STACK_EXTERNAL_MEMORY=y` | Real-time `tdefl` on PSRAM worker (`DeepStackExecutor`) | 8 KB (`BOARD_HTTP_STACK_SIZE`) | **−8 KB** internal DRAM |
 | No PSRAM / Stacks disabled | Stored-PNG shallow fallback path | 8 KB (`BOARD_HTTP_STACK_SIZE`) | **−8 KB** internal DRAM |
 
-### OTA Flash-Safety Invariants
+### OTA Flash-Safety & Maintenance-Boot DRAM Isolation
 
 > [!CAUTION]
 > **SPI Flash Cache Rules During OTA**
 > External PSRAM is inaccessible while the SPI flash cache is disabled during flash write operations. Any access to PSRAM during an OTA write causes a fatal CPU cache fault.
 
-1. **HTTP Task Stack Must Remain Internal DRAM**: Never place the `httpd` task stack in PSRAM (`task_caps` must remain `MALLOC_CAP_INTERNAL`), because direct-upload OTA (`Update.write`) and LittleFS config saves execute directly on the `httpd` task thread.
-2. **All Flash-Writing Task Stacks Must Remain Internal DRAM**: Alongside `httpd`, the `ota_worker` task (`OTA_TASK_STACK_BYTES = 16384`), `DataManager` worker task (`DEFAULT_WORKER_STACK_SIZE = 12288`), `Audit` worker task (`AuditModule`), and `loopTask` (`CONFIG_ESP_MAIN_TASK_STACK_SIZE`) MUST allocate their stacks in internal DRAM (`MALLOC_CAP_INTERNAL`).
-3. **NimBLE Must Remain Internal DRAM**: `hardware/_common/sdkconfig.ble.defaults` enforces `CONFIG_BT_NIMBLE_MEM_ALLOC_MODE_INTERNAL=y` so controller DMA and `s32c1i` atomics never touch PSRAM.
-4. **Mutual-Exclusion Gate**: `DisplayServiceHelper` checks `OTAUpdateManager::getState() != Idle` and returns HTTP 503 if an OTA update is active. For direct-upload OTA this is a hard guarantee (same httpd task); for scheduled background OTA the gate prevents overlap with manifest/download phases, making concurrent PSRAM access extremely unlikely.
+1. **Dedicated OTA Maintenance Boot (`BootMode::OtaMaintenance`) Replaces Runtime `FullTeardown` (`#341`):** Firmware updates never execute alongside an active BLE stack or long-uptime fragmented heap. Both GitHub Pull-OTA and Manual Signed Upload reboot into `BootMode::OtaMaintenance` via `OtaBootState` (`RTC_NOINIT_ATTR`). Inside Arduino's `initArduino()` *before* `setup()`, `extern "C" bool bleInUse(void)` returns `!OtaBootState::latchEarly().isOtaMaintenance()` (`false`), releasing ~35–40 KB of BT controller ROM data/BSS directly into the fresh boot heap without runtime `esp_bt_mem_release()` or NimBLE teardown. Skipping `BLEManager`, `DataManager`, and consumer modules saves another ~30–35 KB, yielding ~70–75 KB of contiguous internal DRAM for TLS and flash writes (see [ADR: Unified Dedicated OTA Maintenance Boot](adr/adr-ota-maintenance-boot.md)).
+2. **HTTP Task Stack Must Remain Internal DRAM**: Never place the `httpd` task stack in PSRAM (`task_caps` must remain `MALLOC_CAP_INTERNAL`), because direct-upload OTA (`Update.write`) and LittleFS config saves execute directly on the `httpd` task thread.
+3. **All Flash-Writing Task Stacks Must Remain Internal DRAM**: Alongside `httpd`, the `ota_worker` task (`OTA_TASK_STACK_BYTES = 16384`), `DataManager` worker task (`DEFAULT_WORKER_STACK_SIZE = 12288`), `Audit` worker task (`AuditModule`), and `loopTask` (`CONFIG_ESP_MAIN_TASK_STACK_SIZE`) MUST allocate their stacks in internal DRAM (`MALLOC_CAP_INTERNAL`).
+4. **NimBLE Must Remain Internal DRAM (`BootMode::Normal`)**: `hardware/_common/sdkconfig.ble.defaults` enforces `CONFIG_BT_NIMBLE_MEM_ALLOC_MODE_INTERNAL=y` so controller DMA and `s32c1i` atomics never touch PSRAM during normal operation.
+5. **Mutual-Exclusion Gate**: `DisplayServiceHelper` checks `OTAUpdateManager::getState() != Idle` and returns HTTP 503 if an OTA update is active (and skips `DeepStackExecutor` entirely in `BootMode::OtaMaintenance`).
 
 ---
 

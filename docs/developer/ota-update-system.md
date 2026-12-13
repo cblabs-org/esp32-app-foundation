@@ -45,13 +45,14 @@ The OTA subsystem follows a layered architecture:
 ```
 ┌─────────────────────────────────────────────────┐
 │                 Application Hub                  │
-│        (Step 17b: markAppValid blessing)          │
+│   (BootMode latch, IOtaMaintenanceModule gate,   │
+│    Normal-boot markAppValid blessing)            │
 └──────────────────┬──────────────────────────────┘
                    │
 ┌──────────────────▼──────────────────────────────┐
 │            OTAUpdateManager (module)             │
 │  State machine · FreeRTOS task · REST API ·      │
-│  IConfigurable (channel, autoCheck) · EventBus   │
+│  IConfigurable · OtaBootState handoff · EventBus │
 └──────┬────────┬────────┬────────┬───────────────┘
        │        │        │        │
 ┌──────▼──┐ ┌──▼────┐ ┌▼──────┐ ┌▼───────────────┐
@@ -71,13 +72,16 @@ The OTA subsystem follows a layered architecture:
 **Key design principle:** The `OTAUpdateManager` module depends on `lib/`
 libraries, but the libraries have no knowledge of the module (Hollywood
 Principle). The download engine accepts a `WiFiClient&` from the caller —
-it never creates its own network client.
+it never creates its own network client. Every firmware flash runs inside a
+dedicated one-shot **OTA Maintenance Boot (`BootMode::OtaMaintenance`)**
+coordinated via `lib/OtaBootState/` (see [ADR: Unified Dedicated OTA Maintenance Boot](adr/adr-ota-maintenance-boot.md)).
 
 ### Component Responsibilities
 
 | Component | Location | Role |
 |-----------|----------|------|
-| `OTAUpdateManager` | `modules/OTAUpdateManager/` | Orchestrator — state machine, FreeRTOS task, REST API, EventBus |
+| `OTAUpdateManager` | `modules/OTAUpdateManager/` | Orchestrator — state machine, FreeRTOS task, REST API, EventBus, maintenance boot driver |
+| `OtaBootState` | `lib/OtaBootState/` | Pre-`setup()` `RTC_NOINIT_ATTR` one-shot mailbox for `BootMode::OtaMaintenance` & cross-reboot `OtaBootResult` |
 | `OTADownloadEngine` | `lib/OTADownloadEngine/` | Binary download, flash write, signature integration |
 | `IOTAVerifier` | `include/interfaces/` | Verification interface (three-step: begin/update/verify) |
 | `MbedTLSSignatureVerifier` | `lib/OTADownloadEngine/` | RSA+SHA256 verification via mbedtls |
@@ -106,10 +110,16 @@ Any  ──→ Error                          (on failure)
 | `Complete` | Update finalised — waiting for reboot |
 | `Error` | An error occurred (query via REST API or `getLastOtaError()`) |
 
-### 3.2 Pipeline Steps
+### 3.2 Pipeline Steps (Normal Boot Handoff → Maintenance Boot)
 
-When `performUpdate()` is called, a FreeRTOS task (16KB stack (OTA_TASK_STACK_BYTES = 16384), priority 5)
-executes the following pipeline:
+Normal runtime (`BootMode::Normal`) **never** erases or writes OTA flash partitions. Instead, every firmware update executes inside a dedicated one-shot **OTA Maintenance Boot (`BootMode::OtaMaintenance`)** where `bleInUse()` returns `false` pre-`setup()` (releasing ~35–40 KB BT controller DRAM), `BLEManager` / `DataManager` / consumer modules are skipped, and only `IOtaMaintenanceModule` services run:
+
+**Phase A — Normal Boot Manifest Check & Handoff:**
+1. `checkForUpdate()` (manual check) or `performUpdate()` on `ota_worker` (`OTA_TASK_STACK_BYTES = 16384`, priority 5) runs **read-only manifest checks** (steps 1–5 below).
+2. If an update is confirmed and not vetoed by `_deferralCheck`, `performUpdateTask()` calls `OtaBootState::armPullUpdate(channel, version)` and `esp_restart()` into `BootMode::OtaMaintenance`. (Similarly, `POST /api/ota {"action":"install"}` with a cached `AvailableUpdateInfo` arms `OtaBootState::armPullUpdate()` immediately, replies `HTTP 202 {"status":"rebooting_for_ota"}`, and restarts.)
+
+**Phase B — Maintenance Boot (`BootMode::OtaMaintenance`, `OtaBootIntent::PullUpdate`):**
+`OTAUpdateManager::tick()` waits up to **45 s** (`OTA_MAINT_WIFI_TIMEOUT_MS = 45000`) for Wi-Fi STA association, then triggers `performUpdate()` on `ota_worker`:
 
 1. **Guard checks** — firmware updates enabled? `otaManifestUrl` (compiled-in or learned) configured?
 2. **Fetch manifest** — allocate `OTAManifest` (`~10.2 KB`) on the heap inside a short-lived scope (`std::unique_ptr<OTAManifest>(new (std::nothrow) OTAManifest{})`) rather than on the 16 KB DRAM task stack, and download `manifest.json` from the learned URL (or fall back to the compiled-in URL; see [§4.1.2](#412-manifest-url-resilience)) using `FrameworkSecureClient` with `setCACert(OTA_CA_BUNDLE)` (falling back to `useDefaultCertBundle()` on TLS cert errors).
@@ -119,18 +129,18 @@ executes the following pipeline:
 4. **Parse manifest** — extract the channel entry for the device's configured
    channel, check `channel->securityVersion >= getStoredSecurityVersion()`, and select the asset matching `BOARD_ID`. Copy only the resolved asset fields out of the temporary `OTAManifest` scope before freeing it.
 5. **Version comparison** — compare the manifest channel version against the
-   running firmware version (or allow implicit downgrade when `_channel != _lastCheckedChannel`). If no update, stop here (2 HTTP requests total).
-6. **Config snapshot** — `snapshotActiveToPrevious()` (see
-   [§9. Config Lifecycle](#9-config-lifecycle))
-7. **Memory preparation** — publish `ApplicationEvents::OTA_PREPARING` (`preparing = true`) so `DataManager` pauses fetches/releases idle TLS buffers and `BLEManager` pauses or tears down BLE (see [§13.3](#133-ota-memory-preparation-events-otapreparing-230))
-8. **Init verifier** — load the RSA public key into `MbedTLSSignatureVerifier`
-9. **Allocate HTTPS client** — `FrameworkSecureClient` on the heap (`std::unique_ptr<FrameworkSecureClient>`) configured with `useDefaultCertBundle()` (ESP-IDF root CA bundle)
-10. **Create download engine** — configure `OTADownloadEngine` (expected version, expected `size`, expected `sha256`, device User-Agent, progress callback, and rollover-safe 32-bit timeouts via `isTimeoutElapsed()`)
-11. **Fetch `.sig`** (Gate 2) — download the firmware signature file from the
-    absolute URL in the manifest
-12. **Download and flash** — download firmware from the absolute URL in the
-    manifest. Buffer the initial bytes (`>= 288` bytes when expected version is set) to validate the ESP32 magic byte (`0xE9`) and `esp_app_desc_t.version` against `BUILD_VERSION` (injected at build time via CMake `PROJECT_VER`; Gate 3), plus expected `Content-Length` (`OTAError::SizeMismatch`). If any pre-flash check fails, abort before any flash writes occur (publishing `OTA_PREPARING` with `preparing = false`). Then stream the remaining firmware in 1024-byte chunks, feeding the signature verifier, streaming SHA-256 (`OTAError::Sha256Mismatch`), and the task watchdog.
-13. **Finalise and reboot** — persist `_lastCheckedChannel` if changed, wait 2 seconds for EventBus event propagation, execute `_preRebootHook` if set, and call `ESP.restart()`
+   running firmware version (or allow implicit downgrade when `_channel != _lastCheckedChannel`). If no update, stop here (2 HTTP requests total) and return cleanly to `BootMode::Normal`.
+6. **Config snapshot** — `ConfigManifest::snapshotActiveToPrevious()` + `save()` (preserves all on-disk consumer slots from `/config_manifest.json` even though consumer `IConfigurable`s are not loaded in RAM; see [§9. Config Lifecycle](#9-config-lifecycle)).
+7. **Init verifier** — load the RSA public key into `MbedTLSSignatureVerifier`.
+8. **Allocate HTTPS client** — `FrameworkSecureClient` on the heap (`std::unique_ptr<FrameworkSecureClient>`) configured with `useDefaultCertBundle()` (ESP-IDF root CA bundle).
+9. **Create download engine** — configure `OTADownloadEngine` (expected version, expected `size`, expected `sha256`, device User-Agent, progress callback, and rollover-safe 32-bit timeouts via `isTimeoutElapsed()`).
+10. **Fetch `.sig`** (Gate 2) — download the firmware signature file from the
+    absolute URL in the manifest.
+11. **Download and flash** — download firmware from the absolute URL in the
+    manifest. Buffer the initial bytes (`>= 288` bytes when expected version is set) to validate the ESP32 magic byte (`0xE9`) and `esp_app_desc_t.version` against `BUILD_VERSION` (injected at build time via CMake `PROJECT_VER`; Gate 3), plus expected `Content-Length` (`OTAError::SizeMismatch`). If any pre-flash check fails, abort before any flash writes occur. Then stream the remaining firmware in 1024-byte chunks, feeding the signature verifier, streaming SHA-256 (`OTAError::Sha256Mismatch`), and the task watchdog.
+12. **Finalise and reboot** — persist `_lastCheckedChannel` if changed, wait 2 seconds for EventBus event propagation, execute `_preRebootHook` if set, flush `AUDIT_SYNC`, and call `esp_restart()` into `BootMode::Normal` on the newly flashed partition.
+
+Any error or timeout inside `BootMode::OtaMaintenance` calls `failMaintenanceBoot_()`, which persists an `OtaBootResult` (`Failed`, `WifiTimeout`, or `UploadTimeout`) in `RTC_NOINIT_ATTR`, flushes `AUDIT_SYNC`, and calls `esp_restart()` back to `BootMode::Normal`, where `OTAUpdateManager::begin()` consumes it into `OTAState::Error` / `lastError`.
 
 **Request count summary:**
 
@@ -141,17 +151,15 @@ executes the following pipeline:
 
 ### 3.2.1 Two-Step Check → Confirm → Install Flow
 
-For interactive updates (Web Portal and MCP), the framework supports a non-flashing check before downloading or flashing:
+For interactive updates (Web Portal and MCP), the framework supports a non-flashing check before entering maintenance boot:
 
-1. **Check (`checkForUpdate()`):** Fetches and verifies `manifest.json` + `manifest.json.sig`, checks anti-rollback `securityVersion`, compares SemVer (plus implicit channel changes), and verifies a `BOARD_ID` asset exists. If an update is available, it populates `AvailableUpdateInfo` (`version`, `channel`, `securityVersion`, `size`, `releaseNotesUrl`) and returns to `OTAState::Idle` without starting a download or flash.
+1. **Check (`checkForUpdate()`):** Fetches and verifies `manifest.json` + `manifest.json.sig`, checks anti-rollback `securityVersion`, compares SemVer (plus implicit channel changes), and verifies a `BOARD_ID` asset exists. If an update is available, it populates `AvailableUpdateInfo` (`version`, `channel`, `securityVersion`, `size`, `releaseNotesUrl`) and returns to `OTAState::Idle` without rebooting or flashing.
 2. **Inspect:** Callers read `hasUpdateAvailable()` / `getAvailableUpdateInfo()`, `GET /api/ota`, `POST /api/ota` (`{"action": "status"}`), or MCP `ota_get_status` (`update_available`, `available_version`, `available_channel`, `available_security_version`, `available_size`, `available_release_notes_url`).
-3. **Confirm Install:** The portal renders `#ota-available-panel` with version, release notes link (when configured), channel, security version, size, and **Confirm Install**, which dispatches `POST /api/ota` (`{"action": "install"}`) to run `performUpdate()`. Direct one-step updates (`checkGithub` and `ota_trigger_update`) remain supported.
+3. **Confirm Install:** The portal renders `#ota-available-panel` with version, release notes link (when configured), channel, security version, size, and **Confirm Install**, which dispatches `POST /api/ota` (`{"action": "install"}`). In `BootMode::Normal`, this arms `OtaBootState::armPullUpdate()`, returns `HTTP 202 {"status": "rebooting_for_ota"}`, and restarts into `BootMode::OtaMaintenance` to download, verify, and flash. Direct one-step updates (`checkGithub` and `ota_trigger_update`) remain supported via the same maintenance-boot handoff.
 
 ### 3.3 Post-Reboot Self-Test
 
-After reboot, the new firmware enters **pending verification** state. The
-`Application` hub runs the full boot sequence (Steps 1–17), and only at
-**Step 17b** calls `markAppValid()`. This blessing barrier covers:
+After flashing completes, the device reboots into `BootMode::Normal` on the new firmware in **pending verification** state. `OTAUpdateManager::markAppValid()` is intentionally a no-op during `BootMode::OtaMaintenance` so a stripped-down maintenance boot can never bless an unverified image or `Golden` config manifest. Only in `BootMode::Normal`, after the full `Application` boot sequence (Steps 1–17) and consumer setup succeed, does the application call `otaManager.markAppValid()`. This blessing barrier covers:
 
 - Display hardware bootstrap
 - EventBus, LittleFS mount, FrameworkConfig
@@ -178,9 +186,9 @@ Downstream applications can customize automatic OTA scheduling and defer automat
       return appState->isBusy(); // true = defer automatic boot/daily OTA
   }, &myAppState);
   ```
-  - Consulted in `tick()` before automatic boot and daily scheduled checks, and again inside `performUpdateTask()` immediately before starting download/flash on automatic tasks.
+  - Consulted in `tick()` before automatic boot and daily scheduled checks, inside `performUpdateTask()` before download/flash on automatic tasks, and on `POST /api/ota {"action": "prepareUpload"}` (returns `HTTP 409` `code: "ota_deferred"` if vetoed).
   - When the callback returns `true`, automatic checks defer cleanly in `OTAState::Idle` without setting `OTAState::Error` or recording a failure.
-  - **Manual Bypass:** Explicit user/agent actions (`checkForUpdate()`, `performUpdate()`, `POST /api/ota/check`, `POST /api/ota` `install`/`checkGithub`, `handleSignedUpload()`, `ota_check_now`, `ota_trigger_update`) bypass the deferral callback.
+  - **Manual Bypass:** Explicit pull-OTA user/agent actions (`checkForUpdate()`, `performUpdate()`, `POST /api/ota/check`, `POST /api/ota` `install`/`checkGithub`, `ota_check_now`, `ota_trigger_update`) bypass the deferral callback.
 - **Boot-Default Setters (`setDefaultAutoCheck`, `setDefaultCheckOnBoot`):** Set the consumer's factory defaults for `autoCheck` and `checkOnBoot` before `ConfigManager::beginAll()`. Honored by `applyDefaults()`, `resetConfig()`, schema v5→v6 migration, and `applyConfig()` when keys are absent, while explicit persisted JSON keys continue to take precedence.
 - **Scheduled-Check Error Recovery:** `tick()` permits automatic boot and daily checks from both `OTAState::Idle` and `OTAState::Error`, clearing `_lastOtaError` when a scheduled check fires so a transient network or download failure never permanently wedges future daily checks.
 
@@ -627,27 +635,36 @@ The CI pipeline or local build produces unsigned binaries; the human operator si
 
 | Method | Route | Body | Description |
 |--------|-------|------|-------------|
-| `GET` | `/api/ota` | — | Health check: `{ "status": "ready" }`, `update_available`, `available_*` metadata (when available), and `release_notes_url` (when `otaReleaseNotesUrl` is set) |
+| `GET` | `/api/ota` | — | Readiness & maintenance status: `{ "status": "ready" }`, `update_available`, `available_*` metadata, `otaMaintenanceMode` (`bool`), `otaBootIntent` (`"none"` / `"pull"` / `"upload"`), `uploadWindowRemainingSec`, `lastError` (when set), and `release_notes_url` (when configured) |
 | `POST` | `/api/ota/check` | — | Non-flashing manifest check; returns `update_available`, `available_version`, `channel`, `security_version`, `size`, `release_notes_url` (HTTP 409 if busy, HTTP 500 on fetch/verify error) |
 | `POST` | `/api/ota` | `{ "action": "check" }` | Alias for `POST /api/ota/check` |
-| `POST` | `/api/ota` | `{ "action": "install" }` | Start download + verify + flash (`performUpdate()`) after interactive check confirmation |
-| `POST` | `/api/ota` | `{ "action": "checkGithub" }` | Legacy/one-step check + perform update if available |
-| `POST` | `/api/ota` | `{ "action": "status" }` | Returns state, version, channel, boardId, autoCheck, checkOnBoot, updatesEnabled, checkHour, dram/stack info, progress, `update_available` + `available_*`, `release_notes_url` (when configured), and `lastError` |
+| `POST` | `/api/ota` | `{ "action": "install" }` | Arms `PullUpdate` maintenance boot (`202 {"status":"rebooting_for_ota"}` when cached, or checks manifest first) and restarts into `BootMode::OtaMaintenance` |
+| `POST` | `/api/ota` | `{ "action": "checkGithub" }` | Legacy/one-step check + maintenance-boot handoff if an update is available |
+| `POST` | `/api/ota` | `{ "action": "prepareUpload" }` | Checks `_deferralCheck`, arms `UploadWindow` (carrying active `AuthManager` session token if any), returns `202 {"status":"rebooting_for_upload","timeoutSec":120}` + restarts (or `200 {"status":"ready","otaMaintenanceMode":true}` if already in `UploadWindow`) |
+| `POST` | `/api/ota` | `{ "action": "status" }` | Returns state, version, channel, boardId, autoCheck, checkOnBoot, updatesEnabled, checkHour, dram/stack info, progress, `update_available` + `available_*`, `otaMaintenanceMode`, `otaBootIntent`, `uploadWindowRemainingSec`, `release_notes_url`, and `lastError` |
 | `POST` | `/api/ota` | `{ "action": "setChannel", "channel": "<ch>" }` | Change update channel (`stable`, `beta`, `rc`, `dev`; HTTP 400 otherwise) |
 | `POST` | `/api/ota` | `{ "action": "rollback", "confirm": "ROLLBACK" }` | Rollback to previous firmware |
-| `POST` | `/api/ota` | `{ "action": "markValid" }` | Bless the running firmware |
-| `POST` | `/api/ota/upload` | Multipart (`firmware-*.bin` + `firmware-*.bin.sig`) | Stream-upload and verify a signed firmware image directly from the portal |
+| `POST` | `/api/ota` | `{ "action": "markValid" }` | Bless the running firmware (no-op in `BootMode::OtaMaintenance`) |
+| `POST` | `/api/ota/upload` | Multipart (`firmware-*.bin` + `firmware-*.bin.sig`) | Stream-upload and verify a signed firmware image (requires `BootMode::OtaMaintenance`; returns `HTTP 409` `code: "ota_boot_required"` in `BootMode::Normal`) |
 
 ### Manual Signed Upload (`POST /api/ota/upload`)
 
+- **Normal-Boot Upload Gate (`HTTP 409`):** `BootMode::Normal` never erases or writes flash partitions. Calling `POST /api/ota/upload` directly in `BootMode::Normal` drains the multipart stream cleanly without calling `Update.begin()` and returns **HTTP `409 Conflict`**:
+  ```json
+  {"status":"error","code":"ota_boot_required","msg":"Call POST /api/ota {\"action\":\"prepareUpload\"} first"}
+  ```
+- **Web Portal Automation (`ota.js`):** Clicking **Upload Firmware** executes the 3-step flow automatically while keeping the selected `.bin` and `.sig` `File` objects in browser memory:
+  1. `POST /api/ota {"action":"prepareUpload"}` (preserves active browser session token across reboot via `OtaBootState`).
+  2. Poll `GET /api/ota` every 1000 ms (up to 30 s) until `otaMaintenanceMode === true`.
+  3. Stream multipart `POST /api/ota/upload` via `XMLHttpRequest` inside the 120 s `UploadWindow`.
 - **Dynamic upload limit (`IWebContributor`):** `OTAUpdateManager` overrides `getApiPrefix()` (`"/api/ota"`, capped at `getMaxPostBody()` = `4096` bytes for JSON control calls) and `getUploadPath()` (`"/api/ota/upload"`). `WebServerManager` exempts `getUploadPath()` from the small JSON cap and enforces `getMaxUploadSize()` (`0` = server dynamic partition-aware limit `min(ESP.getFreeSketchSpace() + 4096, 4 MiB)`, fallback `2 MiB`), preventing spurious HTTP `413` rejections on firmware binaries larger than 2 MiB.
-- **Upload lifecycle & fail-closed checks:**
+- **Upload lifecycle & fail-closed checks (in `BootMode::OtaMaintenance`):**
   1. Rejects concurrent OTA activity with HTTP `409` (`_uploadConflict`).
   2. Requires `FrameworkConfig::otaPublicKey != nullptr` unless `OTA_ALLOW_UNSIGNED` is defined at build time (HTTP `400` fail-closed).
   3. Validates the ESP32 `0xE9` magic byte on the first firmware chunk (HTTP `400` on mismatch).
-  4. Waits for `DeepStackExecutor::awaitAllIdle()`, emits `ApplicationEvents::OTA_PREPARING` (`preparing = true`), calls `Update.begin(UPDATE_SIZE_UNKNOWN)`, and streams chunks simultaneously into `MbedTLSSignatureVerifier::update()` and `Update.write()` while publishing progress every `>= 64 KB`.
-  5. After all multipart parts arrive, `finaliseSignedUpload()` requires a non-empty `.sig` field (HTTP `400` if missing when keyed) and runs `MbedTLSSignatureVerifier::verify()`. Invalid signatures call `Update.abort()`, publish `OTA_PREPARING` (`preparing = false`), and return HTTP `403`. Valid signatures snapshot Active→Previous config, call `Update.end(true)`, emit `OTA_PROGRESS` (`complete = true`, `success = true`), return HTTP `200`, and reboot.
-  6. **Clean retry reset:** At `index == 0` of a subsequent upload, `handleSignedUpload()` resets `_uploadAborted`, `_uploadLastReportedBytes`, and any prior `OTAState::Error` / stale `Update` session before checking `_uploadAborted`, so one rejected upload never permanently bricks subsequent retries.
+  4. Calls `Update.begin(UPDATE_SIZE_UNKNOWN)` and streams chunks simultaneously into `MbedTLSSignatureVerifier::update()` and `Update.write()` while publishing `ota.progress` every `>= 64 KB` and resetting the `120 s` idle window (`OTA_MAINT_UPLOAD_WINDOW_MS`) and `30 s` chunk-stall timer.
+  5. After all multipart parts arrive, `finaliseSignedUpload()` requires a non-empty `.sig` field (HTTP `400` if missing when keyed) and runs `MbedTLSSignatureVerifier::verify()`. Invalid signatures call `Update.abort()` and return HTTP `403`. Valid signatures call `ConfigManifest::snapshotActiveToPrevious()`, `Update.end(true)`, emit `OTA_PROGRESS` (`complete = true`, `success = true`), return HTTP `200`, and reboot into `BootMode::Normal`.
+  6. **Failure / Timeout Recovery:** Any upload rejection, 30 s mid-upload stall, or 120 s idle window expiry calls `failMaintenanceBoot_()`, persisting `OtaBootResult` (`Failed` or `UploadTimeout`) and `AUDIT_SYNC` before rebooting back to `BootMode::Normal`, where `OTAUpdateManager::begin()` exposes the error in `lastError` / `OTAState::Error`.
 
 ### MCP Tools (`IMCPContributor`)
 
@@ -723,37 +740,14 @@ Events are published:
 
 > **Subscriber Lifetime Note:** Payloads passed into `EventCallback` are only valid for the duration of the callback invocation. Subscribers that defer work to `tick()` or another task must copy the fields before returning (see [Event Bus §2](event-bus.md#2-payload-lifetime-rule)).
 
-### 13.3 OTA Memory Preparation Events (`ota.preparing`, #230)
+### 13.3 Dedicated OTA Maintenance Boot & Cross-Reboot Observability (`#341`)
 
-Before allocating the firmware TLS client or opening the flash partition, `OTAUpdateManager` coordinates heavy subsystems via `ApplicationEvents::OTA_PREPARING` (`"ota.preparing"`):
+Runtime `ApplicationEvents::OTA_PREPARING` and `BLEOtaMode::Pause` / `FullTeardown` were removed and replaced by **Dedicated OTA Maintenance Boot (`BootMode::OtaMaintenance`)**:
 
-```cpp
-// no-compile: payload definition from Application.hpp (under WITH_OTA)
-namespace ApplicationEvents {
-    constexpr const char* OTA_PREPARING = "ota.preparing";
-    struct OtaPreparingPayload {
-        bool preparing; // true = release heavy resources; false = aborted/failed (resume)
-    };
-}
-```
-
-- **Emission lifecycle:**
-  - `preparing = true` is published once an update is confirmed: in `performUpdateTask()` after manifest/anti-rollback checks succeed and before opening the firmware TLS stream, and in `handleSignedUpload()` after key and `0xE9` header checks succeed and before calling `Update.begin()`. Early rejections (invalid magic, missing key, no update available) do not emit `OTA_PREPARING`.
-  - `preparing = false` is published if the OTA cycle aborts or fails before reboot so subsystems can resume normal operation.
-- **`DataManager` coordination:**
-  - `DataManager::setEventBus()` subscribes to `ApplicationEvents::OTA_PREPARING` (and unsubscribes cleanly when replaced or cleared to `nullptr`).
-  - While `isOtaPaused()` is `true`, `DataManager` skips scheduled `IDataSource::fetchUpdate()` passes (`executeLoop()`) and queued background jobs (`drainJobs()`), and releases its idle `FrameworkSecureClient` (`releaseIdleClients_()`) to free TLS DRAM. When `preparing = false` arrives, `DataManager` clears the pause flag and recreates TLS clients on demand.
-- **`BLEManager` coordination (`BLEOtaMode::Pause` vs `BLEOtaMode::FullTeardown`):**
-  - `BLEManager` receives `OTA_PREPARING` (and `OTA_PROGRESS` as fallback) via atomic flags consumed in `BLEManager::tick()`. Behaviour is configured in `BLEConfig` (`/mod/ble.json`) or via `setOtaMode()` / `setOtaTeardownThresholdBytes()`:
-
-| `otaMode` (`BLEOtaMode`) | Condition | Action on `preparing = true` | Action on OTA Abort (`preparing = false`) |
-|---|---|---|---|
-| `"pause"` (`Pause`, default) | Always | Calls `pause("ota")` (`State::Paused`); stops advertising/scanning, keeps NimBLE initialized | Calls `resume()` (`State::Active`) |
-| `"full_teardown"` (`FullTeardown`) | `dram_free >= otaTeardownThresholdBytes` (default `81920`) | Falls back to `pause("ota")` (`State::Paused`) | Calls `resume()` (`State::Active`) |
-| `"full_teardown"` (`FullTeardown`) | `dram_free < otaTeardownThresholdBytes` (or threshold `== 0`) | Shuts down BLE worker, calls `BLEStack::deinit()` and `esp_bt_mem_release(ESP_BT_MODE_BTDM)` (`State::Disabled`, `isOtaBtMemReleased() == true`) | Does **not** re-init BLE; triggers safe recovery reboot (`esp_restart()`, `wasOtaRecoveryRebootTriggered() == true`) |
-
-> [!WARNING]
-> Once `esp_bt_mem_release(ESP_BT_MODE_BTDM)` releases Bluetooth controller DRAM (~69 KB), ESP-IDF cannot re-initialize the controller without a chip reset. `BLEManager` blocks subsequent `Idle → Starting` transitions in `tick()` and triggers `esp_restart()` on OTA abort so the device never gets stuck without Bluetooth or crashes trying to re-init NimBLE.
+- **Pre-`setup()` one-shot mailbox (`OtaBootState`):** `OtaBootState::latchEarly()` validates `esp_reset_reason() == ESP_RST_SW`, magic words, schema version, and IEEE CRC-32, copies `OtaBootRequest` into BSS RAM, and immediately zeroes `RTC_NOINIT_ATTR` so any crash, brownout, or watchdog reset automatically returns to `BootMode::Normal`.
+- **Early BT DRAM release (`bleInUse()`):** In `modules/BLEManager/BLEStack.cpp`, `extern "C" bool bleInUse(void)` returns `!OtaBootState::latchEarly().isOtaMaintenance()`, causing `initArduino()` to free ~35–40 KB of BT controller DRAM before `setup()` begins. `BLEManager::begin()` stays `State::Disabled` and `DataManager::begin()` skips creating its background worker task or TLS client.
+- **Minimal service allowlist (`IOtaMaintenanceModule`):** `Application::registerModule<T>()` admits only `IOtaMaintenanceModule` services (plus `IBootReporter` / `IStatusReporter`), while display modules continue receiving `ota.progress` events to render update progress.
+- **Cross-reboot error reporting (`OtaBootResult`):** Any maintenance-boot failure (`Failed`), 45 s Wi-Fi STA timeout (`WifiTimeout`), or 120 s upload window expiry (`UploadTimeout`) persists `OtaBootResult` in `RTC_NOINIT_ATTR` and reboots into `BootMode::Normal`. `OTAUpdateManager::begin()` calls `OtaBootState::consumeResult()`, transitions to `OTAState::Error`, and surfaces `_lastOtaError` in `GET /api/ota`, `POST /api/ota {"action":"status"}`, and the Web Portal.
 
 ---
 
