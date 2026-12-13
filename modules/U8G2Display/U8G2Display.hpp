@@ -93,6 +93,7 @@
 #include "interfaces/IMCPContributor.hpp"
 #include "IDisplayBoard.hpp"
 #include "interfaces/IDisplayModule.hpp"
+#include "interfaces/IOtaMaintenanceModule.hpp"
 #ifndef UNIT_TEST
 #include "PngWriter.h"
 #endif
@@ -198,7 +199,7 @@ namespace U8G2DisplayEvents {
  * Subscribes to EventBus topics "ota.progress" and "display.message" for
  * runtime integration with other framework modules.
  */
-class U8G2DisplayModule : public ITickable, public IConfigurable, public IWebContributor, public IMCPContributor, public IDisplayModule {
+class U8G2DisplayModule : public ITickable, public IConfigurable, public IWebContributor, public IMCPContributor, public IDisplayModule, public IOtaMaintenanceModule {
 public:
     // -------------------------------------------------------------------------
     // Construction & Lifecycle

@@ -15,6 +15,8 @@
  * - Application:                The framework hub class (register modules, lifecycle)
  * - FrameworkConfig:            Boot-phase configuration struct
  * - AppState:                   Lifecycle phase enum (BOOTING → RUNNING)
+ * - BootMode:                   Boot operating mode enum (Normal / OtaMaintenance)
+ * - IOtaMaintenanceModule:      Compile-time tag interface for OTA Maintenance Boot allowlist
  * - ITickable:                  Interface — periodic tick contract
  * - IConfigurable:              Interface — ConfigManager gateway config contract
  * - IDataSource:                Interface — background data fetch contract
@@ -47,9 +49,11 @@
 
 // Core framework headers — order matters for dependency resolution
 #include "types/AppState.hpp"
+#include "types/BootMode.hpp"
 #include "types/FrameworkConfig.hpp"
 
 // Interface contracts
+#include "interfaces/IOtaMaintenanceModule.hpp"
 #include "interfaces/ITickable.hpp"
 #include "interfaces/IConfigurable.hpp"
 #include "interfaces/IDataSource.hpp"

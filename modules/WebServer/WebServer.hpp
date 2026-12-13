@@ -72,6 +72,7 @@
 
 #include "interfaces/IWebContributor.hpp"
 #include "interfaces/ITickable.hpp"
+#include "interfaces/IOtaMaintenanceModule.hpp"
 
 // Forward declaration — avoids pulling AuthManager.hpp into every translation unit
 class AuthManager;
@@ -87,7 +88,7 @@ class WifiManager;
  * - HTTP-open mode: all routes on port 80 via _httpServer (pre-PR-24 behavior)
  * - TLS mode: all routes on port 443 via _httpsServer + redirect on port 80
  */
-class WebServerManager : public ITickable, public IWebContributor {
+class WebServerManager : public ITickable, public IWebContributor, public IOtaMaintenanceModule {
 public:
     /**
      * @brief Construct the WebServerManager with HTTP server on port 80.

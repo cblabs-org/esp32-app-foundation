@@ -4,7 +4,7 @@ wo_id: WO-341.1
 pr_id: PR-341
 title: Early RTC_NOINIT OtaBootState mailbox and Application maintenance boot allowlist
 complexity: architect
-status: PENDING
+status: COMPLETED
 allowed_files:
 - include/AppFoundation.h
 - include/types/BootMode.hpp
@@ -58,7 +58,53 @@ verification_command: python3 scripts/check_newlib_printf.py && python3 scripts/
 max_attempts: 5
 max_structural_failures: 2
 spec_hash: 68ed871224f550fa708da9d2b6042cfbf70aa6a8b21f6707b8e48eb189d0b4be
-completion: null
+completion:
+  status: COMPLETED
+  attempt_num: 1
+  receipt_id: rcpt_0e1c9fd237c9
+  commit_sha: 1ae54714bdac9b0c9533e76b76632eb8b536d185
+  files_modified:
+  - include/AppFoundation.h
+  - include/interfaces/IOtaMaintenanceModule.hpp
+  - include/types/BootMode.hpp
+  - lib/DisplayServiceHelper/DisplayServiceHelper.cpp
+  - lib/DisplayServiceHelper/library.json
+  - lib/OtaBootState/OtaBootState.cpp
+  - lib/OtaBootState/OtaBootState.hpp
+  - lib/OtaBootState/library.json
+  - modules/Application/Application.cpp
+  - modules/Application/Application.hpp
+  - modules/Application/library.json
+  - modules/AuditModule/AuditModule.hpp
+  - modules/AuthManager/AuthManager.cpp
+  - modules/AuthManager/AuthManager.hpp
+  - modules/AuthManager/library.json
+  - modules/ButtonModule/ButtonModule.cpp
+  - modules/ButtonModule/library.json
+  - modules/ConfigManager/ConfigManager.hpp
+  - modules/EncoderModule/EncoderModule.cpp
+  - modules/EncoderModule/library.json
+  - modules/HomeAssistant/HomeAssistant.cpp
+  - modules/HomeAssistant/library.json
+  - modules/KeyManager/KeyManager.hpp
+  - modules/LVGLDisplay/LVGLDisplay.hpp
+  - modules/MCPServer/MCPServer.cpp
+  - modules/MCPServer/library.json
+  - modules/OTAUpdateManager/OTAUpdateManager.hpp
+  - modules/OTAUpdateManager/library.json
+  - modules/TimeManager/TimeManager.hpp
+  - modules/U8G2Display/U8G2Display.hpp
+  - modules/WebServer/WebServer.hpp
+  - modules/WifiManager/WifiManager.hpp
+  - test/stubs/platform/esp_system.h
+  - test/test_unit/test_application/test_application.cpp
+  - test/test_unit/test_otaBootState/test_otaBootState.cpp
+  verification_summary: 'python3 scripts/check_newlib_printf.py && python3 scripts/lint_includes.py
+    && pytest scripts/tests/: ============================= 226 passed in 2.17s =============================='
+  out_of_scope_findings: []
+  escalation_request: null
+  decisions_made: []
+  dead_ends: []
 ---
 
 # WO-341.1 — Early RTC_NOINIT OtaBootState mailbox and Application maintenance boot allowlist
@@ -171,3 +217,20 @@ You are executing `WO-341.1` on branch `feat/pr-341-ota-maintenance-boot` for `P
 
 ## Completion Report
 <!-- Populated by pa_wo_verify / pa-engineer -->
+Status: `COMPLETED` (verified by PA after `pa-engineer` implementation)
+
+### Implemented Scope
+All 35 `allowed_files` for `WO-341.1` have been implemented:
+- `include/types/BootMode.hpp`, `include/interfaces/IOtaMaintenanceModule.hpp`, `include/AppFoundation.h`
+- `test/stubs/platform/esp_system.h` (`esp_reset_reason_t`, `esp_reset_reason()`, `stub_set_reset_reason()`, `RTC_NOINIT_ATTR`)
+- `lib/OtaBootState/` (`library.json`, `OtaBootState.hpp`, `OtaBootState.cpp` — `RTC_NOINIT_ATTR` mailbox, IEEE CRC-32, `ESP_RST_SW` check, immediate one-shot disarm, `OtaBootResult` persistence)
+- `modules/Application/Application.hpp`, `modules/Application/Application.cpp`, `modules/Application/library.json` (early `BootMode` latch, `IOtaMaintenanceModule` / `IBootReporter` / `IStatusReporter` filtering in `registerModule<T>()`, skipping `DataManager`, `DataSourceWebContributor`, and `AppTabContributor` in `OtaMaintenance`, keeping `ApplicationEvents::OTA_PREPARING` intact)
+- `modules/AuthManager/AuthManager.hpp`, `modules/AuthManager/AuthManager.cpp`, `modules/AuthManager/library.json` (`copySessionToken()`, `restoreSessionToken()`, session continuity in `begin()`)
+- Allowlist `: public IOtaMaintenanceModule` added to `WifiManager`, `ConfigManager`, `KeyManager`, `WebServerManager`, `OTAUpdateManager`, `TimeManager`, `AuditModule`, `LVGLDisplayModule`, `U8G2DisplayModule`
+- Early-return maintenance-boot guards added to `MCPServer`, `HomeAssistantModule`, `ButtonModule`, `EncoderModule`, and `DisplayServiceHelper` + `"OtaBootState": "*"` in all 8 `library.json` files
+- Unit tests added in `test/test_unit/test_otaBootState/test_otaBootState.cpp` and `test/test_unit/test_application/test_application.cpp`
+
+### Verification Run
+- `python3 scripts/check_newlib_printf.py && python3 scripts/lint_includes.py && pytest scripts/tests/`: **PASSED** (0 printf violations, 0 include/boundary violations, 226 pytest passed).
+- `pio_test` (`native`: `test_unit/test_otaBootState`, `test_unit/test_application`, `test_unit/test_bleManager`, `test_unit/test_otaUpdateManager`, `test_unit/test_dataManager`, `test_unit/test_mcpServer`): **PASSED** (all 6 suites passed via `pio-antigravity_pio`).
+- `pio_build` (`esp32s3nano`): **PASSED** (RAM: 61224 bytes, Flash: 1386471 bytes).

@@ -41,6 +41,7 @@
 // ConfigManager is needed for saveModuleConfig() in generateAndStoreCert().
 #include "ConfigManager.hpp"
 #include "ConfigRoot.hpp"
+#include "OtaBootState.hpp"
 
 #include <mbedtls/asn1write.h>
 #include <mbedtls/oid.h>
@@ -112,8 +113,45 @@ static const char* LOCK_ICON_SVG =
 void AuthManager::begin(ConfigManager* configManager, KeyManager* keyManager) {
     _configManager = configManager;
     _keyManager    = keyManager;
+    const auto& boot = OtaBootState::latchEarly();
+    if (boot.isOtaMaintenance() &&
+        boot.intent == OtaBootIntent::UploadWindow &&
+        boot.hasSessionToken) {
+        restoreSessionToken(boot.sessionToken);
+        OtaBootState::clearLatchedSessionToken();
+    }
     ESP_LOGI(TAG, "AuthManager initialised (WO2 — full auth implementation)");
     ESP_LOGI(TAG, "AuthManager initialised (WO3 — cert generation enabled)");
+}
+
+bool AuthManager::copySessionToken(uint8_t out[16]) const {
+    if (!out) {
+        return false;
+    }
+    if (!_isSessionActive()) {
+        memset(out, 0, 16);
+        return false;
+    }
+    memcpy(out, _sessionToken, 16);
+    return true;
+}
+
+void AuthManager::restoreSessionToken(const uint8_t in[16]) {
+    if (!in) {
+        return;
+    }
+    bool nonZero = false;
+    for (size_t i = 0; i < 16; ++i) {
+        if (in[i] != 0) {
+            nonZero = true;
+            break;
+        }
+    }
+    if (!nonZero) {
+        return;
+    }
+    memcpy(_sessionToken, in, 16);
+    ESP_LOGI(TAG, "Restored portal session token across OTA UploadWindow maintenance reboot");
 }
 
 // ===========================================================================

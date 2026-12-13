@@ -83,6 +83,7 @@
 #include "interfaces/ITickable.hpp"
 #include "interfaces/IMCPContributor.hpp"
 #include "interfaces/IPreconditionContributor.hpp"
+#include "interfaces/IOtaMaintenanceModule.hpp"
 #include "utils/Periodic.hpp"
 
 // ---------------------------------------------------------------------------
@@ -182,7 +183,7 @@ static constexpr uint32_t OTA_TASK_DRAM_HEADROOM_BYTES = 8192; ///< Ota Task Dra
  *   - updatesEnabled     (bool):      Master kill-switch for applying firmware updates
  *   - learnedManifestUrl (char[256]): Learned manifest URL from last verified manifest
  */
-class OTAUpdateManager : public IWebContributor, public IConfigurable, public ITickable, public IMCPContributor, public IPreconditionContributor {
+class OTAUpdateManager : public IWebContributor, public IConfigurable, public ITickable, public IMCPContributor, public IPreconditionContributor, public IOtaMaintenanceModule {
 public:
     /**
      * @brief Default constructor.

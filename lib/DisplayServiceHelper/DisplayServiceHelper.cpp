@@ -16,6 +16,7 @@
 #include <PsychicHttp.h>
 #include "../../modules/MCPServer/MCPToolRegistry.hpp"
 #include "utils/BufferStream.h"
+#include "OtaBootState.hpp"
 #include <mbedtls/base64.h>
 #include <vector>
 #include <cstring>
@@ -57,6 +58,11 @@ void DisplayServiceHelper::registerBrightnessRoute(PsychicHttpServer& server) {
 }
 
 bool DisplayServiceHelper::capturePNGToStream(BufferStream& stream) {
+    if (OtaBootState::latchEarly().isOtaMaintenance()) {
+        ESP_LOGI("DisplayService", "OTA Maintenance Boot: skipping DeepStackExecutor PNG capture");
+        return false;
+    }
+
     _executor.begin();
     if (_executor.available()) {
         bool ok = false;

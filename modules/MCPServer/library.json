@@ -2,6 +2,9 @@
   "name": "MCPServer",
   "version": "0.1.0",
   "description": "Model Context Protocol server for device tool exposure",
+  "dependencies": {
+    "OtaBootState": "*"
+  },
   "build": {
     "flags": [
       "-I../../include"

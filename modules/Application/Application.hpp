@@ -51,6 +51,7 @@
 #include <type_traits>
 #include "platform/LogShim.h"
 #include "types/AppState.hpp"
+#include "types/BootMode.hpp"
 #include "types/FrameworkConfig.hpp"
 #include "utils/Periodic.hpp"
 #include "interfaces/ITickable.hpp"
@@ -61,6 +62,8 @@
 #include "interfaces/IMCPContributor.hpp"
 #include "interfaces/IBootReporter.hpp"
 #include "interfaces/IPreconditionContributor.hpp"
+#include "interfaces/IOtaMaintenanceModule.hpp"
+#include "OtaBootState.hpp"
 #include "events/AppConfiguringPayload.hpp"
 #include "events/PreconditionHealthPayload.hpp"
 #include "events/DataSourceHealthPayload.hpp"
@@ -283,6 +286,14 @@ public:
     template<typename T>
     bool registerModule(T* module) {
         if (!module) return false;
+        if (_bootMode == BootMode::OtaMaintenance) {
+            if constexpr (!std::is_base_of_v<IOtaMaintenanceModule, T> &&
+                          !std::is_base_of_v<IBootReporter, T> &&
+                          !std::is_base_of_v<IStatusReporter, T>) {
+                ESP_LOGI("Application", "OTA Maintenance Boot: skipping non-allowlisted module");
+                return false;
+            }
+        }
         bool any = false;
         if constexpr (std::is_base_of_v<ITickable, T>)        { registerTickable(module);              any = true; }
         if constexpr (std::is_base_of_v<IConfigurable, T>)    { registerConfigurable(module);          any = true; }
@@ -429,6 +440,18 @@ public:
      */
     AppState getState() const;
 
+    /**
+     * @brief Query the latched device boot operating mode.
+     * @return BootMode::Normal or BootMode::OtaMaintenance.
+     */
+    BootMode getBootMode() const { return _bootMode; }
+
+    /**
+     * @brief Query whether the device is running in Dedicated OTA Maintenance Boot.
+     * @return true if BootMode::OtaMaintenance was latched on this boot.
+     */
+    bool isOtaMaintenanceBoot() const { return _bootMode == BootMode::OtaMaintenance; }
+
 private:
     // -------------------------------------------------------------------------
     // Private lifecycle helpers
@@ -485,8 +508,9 @@ private:
     // Member variables
     // -------------------------------------------------------------------------
 
-    AppState       _state   = AppState::Boot;    ///< Current lifecycle phase
-    bool           _locked  = false;             ///< True once _compactAndLock() has been called
+    AppState       _state    = AppState::Boot;    ///< Current lifecycle phase
+    BootMode       _bootMode = OtaBootState::latchEarly().bootMode; ///< Latched boot operating mode
+    bool           _locked   = false;             ///< True once _compactAndLock() has been called
     // Note on const-correctness (M-04): _config cannot be declared const because
     // Application::begin() assigns it post-construction. Const-correctness is
     // enforced through the public API: begin() accepts const FrameworkConfig&,
@@ -590,7 +614,7 @@ private:
     // Precondition web contributor — exposes GET /api/preconditions snapshot
     // and POST /api/preconditions/retry endpoint.
     // -------------------------------------------------------------------------
-    struct PreconditionWebContributor : public IWebContributor {
+    struct PreconditionWebContributor : public IWebContributor, public IOtaMaintenanceModule {
         Application* app = nullptr;
         /** @brief Register routes. */
         void        registerRoutes(PsychicHttpServer& server) override;

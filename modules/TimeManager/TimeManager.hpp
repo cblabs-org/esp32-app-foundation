@@ -66,6 +66,7 @@
 #include "interfaces/ITickable.hpp"
 #include "interfaces/IConfigurable.hpp"
 #include "interfaces/IWebContributor.hpp"
+#include "interfaces/IOtaMaintenanceModule.hpp"
 
 // Forward declarations — avoids circular includes
 class ConfigManager;
@@ -102,7 +103,7 @@ enum class DhcpTzSource {
  * for persistent timezone/NTP server and DHCP opt-in configuration via ConfigManager.
  * Implements IWebContributor for the "Time" sub-pill in the portal.
  */
-class TimeManager : public ITickable, public IConfigurable, public IWebContributor {
+class TimeManager : public ITickable, public IConfigurable, public IWebContributor, public IOtaMaintenanceModule {
 public:
     /// Maximum SNTP server slots inspected for DHCP Option 42 and fallback preservation.
     static constexpr size_t MAX_SNTP_SLOTS = 3;

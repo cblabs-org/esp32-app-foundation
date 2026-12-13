@@ -12,6 +12,7 @@
 #include "ButtonModule.hpp"
 #include "modules/Application/Application.hpp"
 #include "modules/MCPServer/MCPToolRegistry.hpp"
+#include "OtaBootState.hpp"
 #include <map>
 #include <cstring>
 #include <new>
@@ -110,6 +111,11 @@ bool ButtonModule::removeButton(const char* id) {
 }
 
 void ButtonModule::begin(Application& app) {
+    if (app.isOtaMaintenanceBoot() || OtaBootState::latchEarly().isOtaMaintenance()) {
+        ESP_LOGI(TAG, "OTA Maintenance Boot: skipping ButtonModule initialization");
+        return;
+    }
+
     _bus = &app.getEventBus();
     if (!_eventQueue) {
         _eventQueue = xQueueCreate(QUEUE_DEPTH, sizeof(ButtonEvent));

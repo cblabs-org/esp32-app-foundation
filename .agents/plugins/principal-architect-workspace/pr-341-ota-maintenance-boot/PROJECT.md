@@ -64,9 +64,9 @@ work_orders:
   slug: wo1-ota-boot-state-and-app-manifest
   title: Early RTC_NOINIT OtaBootState mailbox and Application maintenance boot allowlist
   complexity: architect
-  status: PENDING
-  attempts: 0
-  commit_sha: null
+  status: COMPLETED
+  attempts: 1
+  commit_sha: 1ae54714bdac9b0c9533e76b76632eb8b536d185
 - id: WO-341.2
   slug: wo2-ble-cleanup-and-early-release
   title: Early BT DRAM release and removal of runtime BLE/DataManager OTA teardown

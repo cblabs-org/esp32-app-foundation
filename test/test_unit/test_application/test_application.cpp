@@ -32,6 +32,9 @@
 #include "interfaces/IMCPContributor.hpp"
 #include "MCPToolRegistry.hpp"
 #include "events/AppConfiguringPayload.hpp"
+#include "OtaBootState.hpp"
+#include <esp_system.h>
+#include <cstring>
 
 // =============================================================================
 // Mock implementations
@@ -922,6 +925,161 @@ TEST_F(RedactorPreconditionContributorTest, SaturatedFormatting) {
     char buf[128] = {};
     st->describe(st->rawStatus.cause, buf, sizeof(buf), st->context);
     EXPECT_STREQ(buf, "Redactor registry saturated (16/16 secrets, 3 rejected)");
+}
+
+// =============================================================================
+// Dedicated OTA Maintenance Boot — Allowlist & Session Continuity Tests
+// =============================================================================
+
+namespace {
+
+class MockAllowedTickable : public ITickable, public IOtaMaintenanceModule {
+public:
+    int tickCount = 0;
+    void tick(uint32_t /*currentMillis*/) override { ++tickCount; }
+};
+
+class MockExcludedPreconditionContributor : public IPreconditionContributor {
+public:
+    bool registered = false;
+    void registerPreconditions(IPreconditionRegistry& /*registry*/) override {
+        registered = true;
+    }
+};
+
+class MockBootReporter : public IBootReporter {
+public:
+    bool beginEarlyCalled = false;
+    bool beginEarly() override {
+        beginEarlyCalled = true;
+        return true;
+    }
+    void reportStatus(const char* /*message*/, float /*progress*/ = -1.0f) override {}
+    void reportError(const char* /*errorMessage*/) override {}
+    void clearStatus() override {}
+};
+
+class OtaMaintenanceBootTest : public ::testing::Test {
+protected:
+    void SetUp() override {
+        stub_set_reset_reason(ESP_RST_POWERON);
+        OtaBootState::resetForTesting();
+    }
+    void TearDown() override {
+        stub_set_reset_reason(ESP_RST_POWERON);
+        OtaBootState::resetForTesting();
+    }
+};
+
+} // namespace
+
+TEST_F(OtaMaintenanceBootTest, NormalBootDefaultMode) {
+    Application app;
+    EXPECT_EQ(app.getBootMode(), BootMode::Normal);
+    EXPECT_FALSE(app.isOtaMaintenanceBoot());
+}
+
+TEST_F(OtaMaintenanceBootTest, AllowlistAdmitsMaintenanceAndReportersAndSkipsExcluded) {
+    OtaBootState::resetForTesting();
+    stub_set_reset_reason(ESP_RST_SW);
+    ASSERT_TRUE(OtaBootState::armPullUpdate("beta", "v1.2.3"));
+
+    Application app;
+    ASSERT_EQ(app.getBootMode(), BootMode::OtaMaintenance);
+    ASSERT_TRUE(app.isOtaMaintenanceBoot());
+
+    MockAllowedTickable allowedTickable;
+    MockBootReporter bootReporter;
+    MockStatusReporter statusReporter;
+
+    MockTickable excludedTickable;
+    MockWebContributor excludedWeb;
+    MockMcpContributor excludedMcp;
+    MockDataSource excludedDataSource;
+    MockExcludedPreconditionContributor excludedPrecond;
+
+    EXPECT_TRUE(app.registerModule(&allowedTickable));
+    EXPECT_TRUE(app.registerModule(&bootReporter));
+    EXPECT_TRUE(app.registerModule(&statusReporter));
+
+    EXPECT_FALSE(app.registerModule(&excludedTickable));
+    EXPECT_FALSE(app.registerModule(&excludedWeb));
+    EXPECT_FALSE(app.registerModule(&excludedMcp));
+    EXPECT_FALSE(app.registerModule(&excludedDataSource));
+    EXPECT_FALSE(app.registerModule(&excludedPrecond));
+
+    EXPECT_FALSE(excludedPrecond.registered);
+    EXPECT_TRUE(app.getMcpContributors().empty());
+
+    FrameworkConfig cfg;
+    ASSERT_TRUE(app.begin(cfg));
+    EXPECT_TRUE(bootReporter.beginEarlyCalled);
+
+    app.tick();
+    EXPECT_GT(allowedTickable.tickCount, 0);
+    EXPECT_EQ(excludedTickable.tickCount, 0);
+}
+
+TEST_F(OtaMaintenanceBootTest, SkipsDataManagerAndNonMaintenanceWebContributors) {
+    OtaBootState::resetForTesting();
+    stub_set_reset_reason(ESP_RST_SW);
+    ASSERT_TRUE(OtaBootState::armPullUpdate("stable", "v1.0.0"));
+
+    Application app;
+    ASSERT_TRUE(app.isOtaMaintenanceBoot());
+
+    FrameworkConfig cfg;
+    ASSERT_TRUE(app.begin(cfg));
+
+    bool hasPreconditionsRoute = false;
+    bool hasDataSourcesRoute = false;
+    for (const auto& route : app.getWebServerManager().getServer().routes) {
+        if (route.uri == "/api/preconditions") {
+            hasPreconditionsRoute = true;
+        }
+        if (route.uri == "/api/data/sources") {
+            hasDataSourcesRoute = true;
+        }
+    }
+
+    EXPECT_TRUE(hasPreconditionsRoute);
+    EXPECT_FALSE(hasDataSourcesRoute);
+    EXPECT_EQ(app.getDataManager().getSourceCount(), 0u);
+}
+
+TEST_F(OtaMaintenanceBootTest, AuthSessionContinuityAcrossUploadWindow) {
+    const uint8_t token[16] = {
+        0x10, 0x20, 0x30, 0x40, 0x50, 0x60, 0x70, 0x80,
+        0x90, 0xA0, 0xB0, 0xC0, 0xD0, 0xE0, 0xF0, 0x01
+    };
+
+    // Negative checks before arming.
+    {
+        Application normalApp;
+        uint8_t out[16] = {};
+        EXPECT_FALSE(normalApp.getAuthManager().copySessionToken(out));
+        const uint8_t zeros[16] = {};
+        normalApp.getAuthManager().restoreSessionToken(zeros);
+        EXPECT_FALSE(normalApp.getAuthManager().copySessionToken(out));
+        normalApp.getAuthManager().restoreSessionToken(nullptr);
+        EXPECT_FALSE(normalApp.getAuthManager().copySessionToken(out));
+    }
+
+    OtaBootState::resetForTesting();
+    stub_set_reset_reason(ESP_RST_SW);
+    ASSERT_TRUE(OtaBootState::armUploadWindow(token, true));
+
+    Application app;
+    ASSERT_TRUE(app.isOtaMaintenanceBoot());
+    FrameworkConfig cfg;
+    ASSERT_TRUE(app.begin(cfg));
+
+    uint8_t restored[16] = {};
+    EXPECT_TRUE(app.getAuthManager().copySessionToken(restored));
+    EXPECT_EQ(std::memcmp(restored, token, 16), 0);
+
+    // Latched session token should have been scrubbed after AuthManager consumed it.
+    EXPECT_FALSE(OtaBootState::latchEarly().hasSessionToken);
 }
 
 // =============================================================================
