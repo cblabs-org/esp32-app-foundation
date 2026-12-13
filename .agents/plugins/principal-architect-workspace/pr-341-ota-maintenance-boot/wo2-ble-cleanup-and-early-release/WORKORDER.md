@@ -4,7 +4,7 @@ wo_id: WO-341.2
 pr_id: PR-341
 title: Early BT DRAM release and removal of runtime BLE/DataManager OTA teardown
 complexity: architect
-status: PENDING
+status: COMPLETED
 allowed_files:
 - modules/BLEManager/BLETypes.hpp
 - modules/BLEManager/BLEStack.hpp
@@ -35,7 +35,30 @@ verification_command: python3 scripts/check_newlib_printf.py && python3 scripts/
 max_attempts: 5
 max_structural_failures: 2
 spec_hash: 821199f9a3f3229e7d50de12f51a2169d7504f64c0bd49ca1fd8b4dc1313c4b6
-completion: null
+completion:
+  status: COMPLETED
+  attempt_num: 1
+  receipt_id: rcpt_2ff3e52fa4b0
+  commit_sha: d79b5d2477d53be5107d4e24ba4cd291ae2cb842
+  files_modified:
+  - modules/BLEManager/BLEManager.cpp
+  - modules/BLEManager/BLEManager.hpp
+  - modules/BLEManager/BLESerialization.cpp
+  - modules/BLEManager/BLEStack.cpp
+  - modules/BLEManager/BLEStack.hpp
+  - modules/BLEManager/BLETypes.hpp
+  - modules/BLEManager/library.json
+  - modules/DataManager/DataManager.cpp
+  - modules/DataManager/DataManager.hpp
+  - modules/DataManager/library.json
+  - test/test_unit/test_bleManager/test_bleManager.cpp
+  - test/test_unit/test_dataManager/test_main.cpp
+  verification_summary: 'python3 scripts/check_newlib_printf.py && python3 scripts/lint_includes.py
+    && pytest scripts/tests/: ============================= 226 passed in 1.86s =============================='
+  out_of_scope_findings: []
+  escalation_request: null
+  decisions_made: []
+  dead_ends: []
 ---
 
 # WO-341.2 — Early BT DRAM release and removal of runtime BLE/DataManager OTA teardown
@@ -107,3 +130,23 @@ You are executing `WO-341.2` on branch `feat/pr-341-ota-maintenance-boot` for `P
 
 ## Completion Report
 <!-- Populated by pa_wo_verify / pa-engineer -->
+
+### Implementation Summary (pa-engineer, pending PA PlatformIO & receipt verification)
+- **`BLEStack` (`modules/BLEManager/BLEStack.hpp`, `modules/BLEManager/BLEStack.cpp`):**
+  - Included `"OtaBootState.hpp"` and wired `extern "C" bool bleInUse(void)` to `!OtaBootState::latchEarly().isOtaMaintenance()`.
+  - Converted `_initialized` to `std::atomic<bool>`, kept `btMemReleased(BT_MODE_BLE)` and `!_initialized.load(...)` guards in `init()` and `getOwnAddress()` (including native stubs).
+  - Implemented `#340` Central-client connect hygiene: `_abortCentralOps`, `_activeCentralConnHandle`, `abortActiveCentralOps()` (using `ble_gap_conn_cancel()`, `ble_gap_disc_cancel()`, `ble_gap_terminate(handle, BLE_ERR_REM_USER_CONN_TERM)`), `clearCentralAbort()`, `setConnectTimeout(5000)`, `setConnectRetries(0)`, and `_abortCentralOps` checks in `executeCentralConnect()`.
+  - Hardened `BLEStack::deinit()` to detach server callbacks (`advertiseOnDisconnect(false)`, `setCallbacks(nullptr, false)`) before `NimBLEDevice::deinit(true)` and clear `s_serverCallbacks`, `s_clients`, and `s_hostQueue` afterwards.
+- **`BLETypes`, `BLESerialization`, & `BLEManager` (`modules/BLEManager/BLETypes.hpp`, `BLESerialization.cpp`, `BLEManager.hpp`, `BLEManager.cpp`, `library.json`):**
+  - Removed `BLEOtaMode`, `otaMode`, `otaTeardownThresholdBytes`, `setOtaMode()`, `setOtaTeardownThresholdBytes()`, `isOtaBtMemReleased()`, `wasOtaRecoveryRebootTriggered()`, `performOtaFullTeardown_()`, `triggerOtaRecoveryReboot_()`, `WorkerCommand::Type::Shutdown`, and `OTA_PREPARING`/`OTA_PROGRESS` subscriptions and handlers.
+  - Added `BLEManager::getStack()` and guarded `NimBLEDevice::getAddress()` in `BLESerialization.cpp` with `mgr.getStack().isInitialized()`.
+  - Updated `BLEManager::begin()` and `BLEManager::tick()` to keep BLE in `State::Disabled` without spawning `ble_worker`, registering DIS, or initializing `BLEStack` when `OtaBootState::latchEarly().isOtaMaintenance()` is true.
+  - Wired `pause()` and `forget()` to `_stack.abortActiveCentralOps()` (and `resume()` / non-paused `Forget` completion on `ble_worker` to `clearCentralAbort()`).
+  - Silently ignored legacy `"otaMode"` and `"otaTeardownThresholdBytes"` keys in `applyConfig()` and omitted them from `serializeConfig()`.
+  - Added `"OtaBootState": "*"` to `modules/BLEManager/library.json`.
+- **`DataManager` (`modules/DataManager/DataManager.hpp`, `DataManager.cpp`, `library.json`):**
+  - Added `"OtaBootState": "*"` to `modules/DataManager/library.json`, included `"OtaBootState.hpp"` in `DataManager.cpp`, and guarded `DataManager::begin()` to skip initialization in `BootMode::OtaMaintenance`.
+  - Removed `_onOtaPreparing`, `_otaPaused`, `isOtaPaused()`, `setOtaPausedForTesting()`, `releaseIdleClients_()`, and `ApplicationEvents::OTA_PREPARING` subscriptions.
+- **Unit Tests (`test/test_unit/test_bleManager/test_bleManager.cpp`, `test/test_unit/test_dataManager/test_main.cpp`):**
+  - Removed obsolete `BLEOtaMode::FullTeardown` and `OTA_PREPARING` tests and added tests for `OtaMaintenance` boot skipping/disabling (`BLEManager::begin()`, `tick()`, `DataManager::begin()`) and legacy config key ignoring.
+- **Checks Executed:** `python3 scripts/check_newlib_printf.py && python3 scripts/lint_includes.py && pytest scripts/tests/` passed (`check_newlib_printf: OK`, `lint_includes: OK`, `226 passed` in `pytest`). `pio_test`, `pio_build`, and `pa_wo_verify` were not available in this subagent session and remain for the Principal Architect to execute.

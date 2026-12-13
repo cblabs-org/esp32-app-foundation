@@ -12,6 +12,7 @@
 #include "DataManager.hpp"
 #include "EventBus.hpp"
 #include "Application.hpp"
+#include "OtaBootState.hpp"
 #include "platform/LogShim.h"
 #include <algorithm>
 #include <new>
@@ -139,12 +140,6 @@ DataManager::DataManager() : _registryMutex(nullptr), _workerTask(nullptr) {
 }
 
 DataManager::~DataManager() {
-#ifdef WITH_OTA
-    if (_eventBus != nullptr && _otaPreparingSubscribed) {
-        _eventBus->unsubscribe(ApplicationEvents::OTA_PREPARING, _onOtaPreparing, this);
-        _otaPreparingSubscribed = false;
-    }
-#endif
     // Stop worker task first — it may be inside drainJobs()/executeLoop()
     if (_workerTask) {
         vTaskDelete(_workerTask);
@@ -175,68 +170,35 @@ DataManager::~DataManager() {
 }
 
 void DataManager::setEventBus(EventBus* bus) {
-#ifdef WITH_OTA
-    if (_eventBus != nullptr && _otaPreparingSubscribed) {
-        _eventBus->unsubscribe(ApplicationEvents::OTA_PREPARING, _onOtaPreparing, this);
-        _otaPreparingSubscribed = false;
-    }
-#endif
     _eventBus = bus;
-#ifdef WITH_OTA
-    if (_eventBus != nullptr) {
-        _otaPreparingSubscribed = _eventBus->subscribe(
-            ApplicationEvents::OTA_PREPARING, _onOtaPreparing, this);
-    }
-#endif
 }
-
-#ifdef WITH_OTA
-void DataManager::_onOtaPreparing(const char* /*topic*/, const void* payload, void* ctx) {
-    auto* self = static_cast<DataManager*>(ctx);
-    if (!self || !payload) return;
-    const auto* p = static_cast<const ApplicationEvents::OtaPreparingPayload*>(payload);
-    self->_otaPaused.store(p->preparing);
-    if (self->_workerTask) {
-        xTaskNotifyGive(self->_workerTask);
-    }
-    ESP_LOGI(TAG, "OTA preparing=%d — background fetches %s",
-             p->preparing ? 1 : 0, p->preparing ? "paused" : "resumed");
-}
-#endif
 
 #ifdef ESP_PLATFORM
-void DataManager::releaseIdleClients_() {
-    if (_secureClient) {
-        _secureClient->stop();
-        delete _secureClient;
-        _secureClient = nullptr;
-        ESP_LOGI(TAG, "Released idle FrameworkSecureClient for OTA headroom");
-    }
-    if (_plainClient) {
-        _plainClient->stop();
-    }
-}
-
 void DataManager::ensureClients_() {
     if (!_secureClient) {
         _secureClient = new (std::nothrow) FrameworkSecureClient();
         if (_secureClient) {
             _secureClient->useDefaultCertBundle();
-            ESP_LOGI(TAG, "Recreated FrameworkSecureClient after OTA resume");
+            ESP_LOGI(TAG, "Allocated FrameworkSecureClient");
         } else {
-            ESP_LOGE(TAG, "Failed to recreate FrameworkSecureClient after OTA resume");
+            ESP_LOGE(TAG, "Failed to allocate FrameworkSecureClient");
         }
     }
     if (!_plainClient) {
         _plainClient = new (std::nothrow) WiFiClient();
         if (!_plainClient) {
-            ESP_LOGE(TAG, "Failed to recreate WiFiClient after OTA resume");
+            ESP_LOGE(TAG, "Failed to allocate WiFiClient");
         }
     }
 }
 #endif
 
 void DataManager::begin() {
+    if (OtaBootState::latchEarly().isOtaMaintenance()) {
+        ESP_LOGI(TAG, "OTA Maintenance Boot: DataManager skipped");
+        return;
+    }
+
     _jobQueue = xQueueCreate(JOB_QUEUE_DEPTH, sizeof(DataJobEntry*));
     if (!_jobQueue) {
         ESP_LOGE(TAG, "Failed to create job queue");
@@ -314,12 +276,6 @@ size_t DataManager::getQueuedJobCount() const {
 }
 
 void DataManager::drainJobs(bool urgentOnly) {
-    if (_otaPaused.load()) {
-#ifdef ESP_PLATFORM
-        releaseIdleClients_();
-#endif
-        return;
-    }
     if (!_jobQueue) return;
 
     // Snapshot current queue depth to bound this drain pass (F8).
@@ -689,13 +645,6 @@ void DataManager::workerTaskLoop(void* param) {
 }
 
 void DataManager::executeLoop() {
-    if (_otaPaused.load()) {
-#ifdef ESP_PLATFORM
-        releaseIdleClients_();
-#endif
-        return;
-    }
-
     // NOTE: _appRunning is deliberately NOT a blanket early return.
     //
     // It used to be, and that silently voided two guarantees. A source that backs

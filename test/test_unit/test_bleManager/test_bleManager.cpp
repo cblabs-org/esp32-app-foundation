@@ -14,13 +14,26 @@
 #include <gtest/gtest.h>
 #include "EventBus.hpp"
 #include "BLEManager.hpp"
+#include "OtaBootState.hpp"
 #include "interfaces/IPreconditionRegistry.hpp"
 #include <ArduinoJson.h>
-#include <esp_bt.h>
-#include <esp_heap_caps.h>
 #include <esp_system.h>
 #include <map>
 #include <string>
+
+// Matches the #ifdef UNIT_TEST mock Application in BLEManager.cpp so tests can
+// invoke BLEManager::begin(Application&) without pulling in Application.hpp.
+class Application {
+public:
+    AppState getState() const { return _state; }
+    void setState(AppState s) { _state = s; }
+    EventBus& getEventBus() { return _bus; }
+    const char* getManufacturer() const { return "CB Labs"; }
+    const char* getAppName() const { return "ESP32 App Foundation"; }
+private:
+    AppState _state = AppState::Running;
+    EventBus _bus;
+};
 
 namespace {
     class DummyServiceProvider : public IBLEServiceProvider {
@@ -314,72 +327,6 @@ TEST(BLEManagerTest, PreconditionFaultOnProviderFailure) {
     status = reg._registered["BLE Stack"].evaluate();
     EXPECT_FALSE(status.met);
     EXPECT_EQ(status.cause, Cause::InternalError);
-}
-
-TEST(BLEManagerTest, OtaProgressHandlingFallback) {
-    BLEManager mgr;
-    mgr.setStateForTesting(BLEManager::State::Active);
-
-    // Initial state Active
-    EXPECT_EQ(mgr.getState(), BLEManager::State::Active);
-
-    // 1. First OTA progress event (!complete) -> pauses stack on tick
-    mgr.handleOtaProgressForTesting(false, false);
-    mgr.tick(0);
-    EXPECT_EQ(mgr.getState(), BLEManager::State::Paused);
-
-    // 2. Duplicate progress events do not churn
-    mgr.handleOtaProgressForTesting(false, false);
-    mgr.tick(0);
-    EXPECT_EQ(mgr.getState(), BLEManager::State::Paused);
-
-    // 3. Complete and failure -> resumes stack on tick
-    mgr.handleOtaProgressForTesting(true, false);
-    mgr.tick(0);
-    EXPECT_EQ(mgr.getState(), BLEManager::State::Active);
-
-    // 4. Another OTA starts -> pauses stack
-    mgr.handleOtaProgressForTesting(false, false);
-    mgr.tick(0);
-    EXPECT_EQ(mgr.getState(), BLEManager::State::Paused);
-
-    // 5. Complete and success -> leaves stack paused (reboot pending)
-    mgr.handleOtaProgressForTesting(true, true);
-    mgr.tick(0);
-    EXPECT_EQ(mgr.getState(), BLEManager::State::Paused);
-}
-
-TEST(BLEManagerTest, OtaFailureDoesNotResumeAdminPause) {
-    BLEManager mgr;
-    mgr.setStateForTesting(BLEManager::State::Active);
-    EXPECT_EQ(mgr.getState(), BLEManager::State::Active);
-
-    // 1. Administrative pause (not initiated by OTA -> _otaPaused == false)
-    mgr.pause("admin");
-    EXPECT_EQ(mgr.getState(), BLEManager::State::Paused);
-
-    // 2. Direct OTA failure event -> must NOT resume administrative pause
-    mgr.handleOtaProgressForTesting(true, false);
-    mgr.tick(0);
-    EXPECT_EQ(mgr.getState(), BLEManager::State::Paused);
-
-    // 3. Non-terminal progress followed by OTA failure while administratively paused -> stays Paused
-    mgr.handleOtaProgressForTesting(false, false);
-    mgr.tick(0);
-    EXPECT_EQ(mgr.getState(), BLEManager::State::Paused);
-    mgr.handleOtaProgressForTesting(true, false);
-    mgr.tick(0);
-    EXPECT_EQ(mgr.getState(), BLEManager::State::Paused);
-
-    // 4. Resume administratively, then verify OTA-initiated pause still resumes on failure
-    mgr.resume();
-    EXPECT_EQ(mgr.getState(), BLEManager::State::Active);
-    mgr.handleOtaProgressForTesting(false, false);
-    mgr.tick(0);
-    EXPECT_EQ(mgr.getState(), BLEManager::State::Paused);
-    mgr.handleOtaProgressForTesting(true, false);
-    mgr.tick(0);
-    EXPECT_EQ(mgr.getState(), BLEManager::State::Active);
 }
 
 TEST(BLEManagerTest, CoexistenceDiscoveryRunningOnly) {
@@ -677,191 +624,92 @@ TEST(BLEManagerTest, ScanResultClampsServiceUUIDCount) {
 }
 
 // ---------------------------------------------------------------------------
-// #230: OTA Memory Preparation (Pause vs FullTeardown + Recovery Reboot)
+// #341: Dedicated OTA Maintenance Boot & Legacy Config Compatibility
 // ---------------------------------------------------------------------------
 
-class BLEManagerOtaTest : public ::testing::Test {
+class BLEManagerOtaMaintenanceTest : public ::testing::Test {
 protected:
     void SetUp() override {
-        stub_reset_heap_caps();
-        stub_reset_bt_mem_release_count();
-        stub_reset_esp_restart_count();
+        OtaBootState::resetForTesting();
+        stub_set_reset_reason(ESP_RST_POWERON);
     }
 
     void TearDown() override {
-        stub_reset_heap_caps();
-        stub_reset_bt_mem_release_count();
-        stub_reset_esp_restart_count();
+        OtaBootState::resetForTesting();
+        stub_set_reset_reason(ESP_RST_POWERON);
     }
 };
 
-TEST_F(BLEManagerOtaTest, ConfigRoundTrip_OtaModeAndThreshold) {
+TEST_F(BLEManagerOtaMaintenanceTest, BeginInOtaMaintenanceBootLeavesBleDisabled) {
+    ASSERT_TRUE(OtaBootState::armUploadWindow(nullptr, false));
+    stub_set_reset_reason(ESP_RST_SW);
+    ASSERT_TRUE(OtaBootState::latchEarly().isOtaMaintenance());
+
+    Application app;
     BLEManager mgr;
+    MockPreconditionRegistry reg;
 
-    EXPECT_EQ(mgr.getConfig().otaMode, BLEOtaMode::Pause);
-    EXPECT_EQ(mgr.getConfig().otaTeardownThresholdBytes, 81920u);
-
-    {
-        JsonDocument inDoc;
-        JsonObject inObj = inDoc.to<JsonObject>();
-        inObj["otaMode"] = "full_teardown";
-        inObj["otaTeardownThresholdBytes"] = 65536u;
-        mgr.applyConfig(inObj);
-
-        EXPECT_EQ(mgr.getConfig().otaMode, BLEOtaMode::FullTeardown);
-        EXPECT_EQ(mgr.getConfig().otaTeardownThresholdBytes, 65536u);
-
-        JsonDocument outDoc;
-        JsonObject outObj = outDoc.to<JsonObject>();
-        mgr.serializeConfig(outObj);
-        EXPECT_STREQ(outObj["otaMode"] | "", "full_teardown");
-        EXPECT_EQ(outObj["otaTeardownThresholdBytes"].as<uint32_t>(), 65536u);
-    }
-
-    {
-        JsonDocument inDoc;
-        JsonObject inObj = inDoc.to<JsonObject>();
-        inObj["otaMode"] = "pause";
-        inObj["otaTeardownThresholdBytes"] = 49152u;
-        mgr.applyConfig(inObj);
-
-        EXPECT_EQ(mgr.getConfig().otaMode, BLEOtaMode::Pause);
-        EXPECT_EQ(mgr.getConfig().otaTeardownThresholdBytes, 49152u);
-
-        JsonDocument outDoc;
-        JsonObject outObj = outDoc.to<JsonObject>();
-        mgr.serializeConfig(outObj);
-        EXPECT_STREQ(outObj["otaMode"] | "", "pause");
-        EXPECT_EQ(outObj["otaTeardownThresholdBytes"].as<uint32_t>(), 49152u);
-    }
-
-    mgr.resetConfig();
-    EXPECT_EQ(mgr.getConfig().otaMode, BLEOtaMode::Pause);
-    EXPECT_EQ(mgr.getConfig().otaTeardownThresholdBytes, 81920u);
-
-    JsonDocument resetDoc;
-    JsonObject resetObj = resetDoc.to<JsonObject>();
-    mgr.serializeConfig(resetObj);
-    EXPECT_STREQ(resetObj["otaMode"] | "", "pause");
-    EXPECT_EQ(resetObj["otaTeardownThresholdBytes"].as<uint32_t>(), 81920u);
-}
-
-TEST_F(BLEManagerOtaTest, OtaPreparing_PauseModePausesWithoutBtReleaseAndResumes) {
-    BLEManager mgr;
-    mgr.setAppStateForTesting(AppState::Running);
-    mgr.tick(0);
-    ASSERT_EQ(mgr.getState(), BLEManager::State::Active);
-
-    mgr.setOtaMode(BLEOtaMode::Pause);
-    stub_set_free_internal_dram(40000);
-
-    mgr.handleOtaPreparingForTesting(true);
-    mgr.tick(10);
-    EXPECT_EQ(mgr.getState(), BLEManager::State::Paused);
-    EXPECT_EQ(stub_bt_mem_release_count(), 0);
-    EXPECT_FALSE(mgr.isOtaBtMemReleased());
-    EXPECT_EQ(stub_esp_restart_count(), 0);
-
-    mgr.handleOtaPreparingForTesting(false);
-    mgr.tick(20);
-    EXPECT_EQ(mgr.getState(), BLEManager::State::Active);
-    EXPECT_EQ(stub_bt_mem_release_count(), 0);
-    EXPECT_EQ(stub_esp_restart_count(), 0);
-}
-
-TEST_F(BLEManagerOtaTest, OtaPreparing_FullTeardownAboveThresholdFallsBackToPause) {
-    BLEManager mgr;
-    mgr.setAppStateForTesting(AppState::Running);
-    mgr.tick(0);
-    ASSERT_EQ(mgr.getState(), BLEManager::State::Active);
-
-    mgr.setOtaMode(BLEOtaMode::FullTeardown);
-    mgr.setOtaTeardownThresholdBytes(81920);
-    stub_set_free_internal_dram(120000);
-
-    mgr.handleOtaPreparingForTesting(true);
-    mgr.tick(10);
-    EXPECT_EQ(mgr.getState(), BLEManager::State::Paused);
-    EXPECT_EQ(stub_bt_mem_release_count(), 0);
-    EXPECT_FALSE(mgr.isOtaBtMemReleased());
-    EXPECT_EQ(stub_esp_restart_count(), 0);
-
-    mgr.handleOtaPreparingForTesting(false);
-    mgr.tick(20);
-    EXPECT_EQ(mgr.getState(), BLEManager::State::Active);
-    EXPECT_EQ(stub_bt_mem_release_count(), 0);
-    EXPECT_EQ(stub_esp_restart_count(), 0);
-}
-
-TEST_F(BLEManagerOtaTest, OtaPreparing_FullTeardownBelowThresholdReleasesBtMemAndRecoveryReboots) {
-    BLEManager mgr;
-    mgr.setAppStateForTesting(AppState::Running);
-    mgr.tick(0);
-    ASSERT_EQ(mgr.getState(), BLEManager::State::Active);
-    ASSERT_TRUE(mgr.isAdvertising());
-
-    mgr.setOtaMode(BLEOtaMode::FullTeardown);
-    mgr.setOtaTeardownThresholdBytes(81920);
-    stub_set_free_internal_dram(50000);
-
-    mgr.handleOtaPreparingForTesting(true);
-    mgr.tick(10);
-
-    EXPECT_EQ(stub_bt_mem_release_count(), 1);
-    EXPECT_TRUE(mgr.isOtaBtMemReleased());
+    mgr.begin(app);
     EXPECT_EQ(mgr.getState(), BLEManager::State::Disabled);
+    EXPECT_FALSE(mgr.getStack().isInitialized());
+    EXPECT_FALSE(mgr.hasWorkerTaskForTesting());
     EXPECT_FALSE(mgr.isAdvertising());
-    EXPECT_FALSE(mgr.wasOtaRecoveryRebootTriggered());
-    EXPECT_EQ(stub_esp_restart_count(), 0);
 
-    // Subsequent ticks must NOT re-initialize the BLE stack or resume advertising
+    // Subsequent ticks must keep BLE Disabled and never initialize the stack
+    mgr.tick(0);
     mgr.tick(100);
-    mgr.tick(200);
     EXPECT_EQ(mgr.getState(), BLEManager::State::Disabled);
+    EXPECT_FALSE(mgr.getStack().isInitialized());
     EXPECT_FALSE(mgr.isAdvertising());
-    EXPECT_EQ(stub_bt_mem_release_count(), 1);
 
-    // Even if forced to Idle, _otaBtMemReleased guards against Idle -> Starting/Active
+    // Even if forced to Idle, tick() guards against initializing BLEStack in OtaMaintenance
     mgr.setStateForTesting(BLEManager::State::Idle);
-    mgr.tick(250);
+    mgr.tick(200);
     EXPECT_EQ(mgr.getState(), BLEManager::State::Idle);
-    EXPECT_FALSE(mgr.isAdvertising());
+    EXPECT_FALSE(mgr.getStack().isInitialized());
+
     mgr.setStateForTesting(BLEManager::State::Disabled);
-
-    // OTA abort (preparing=false) must trigger safe recovery reboot without resuming
-    mgr.handleOtaPreparingForTesting(false);
-    mgr.tick(300);
-    EXPECT_EQ(mgr.getState(), BLEManager::State::Disabled);
-    EXPECT_FALSE(mgr.isAdvertising());
-    EXPECT_TRUE(mgr.wasOtaRecoveryRebootTriggered());
-    EXPECT_EQ(stub_esp_restart_count(), 1);
-
-    // Guarded against duplicate recovery reboot
-    mgr.handleOtaPreparingForTesting(false);
-    mgr.tick(400);
-    EXPECT_EQ(stub_esp_restart_count(), 1);
+    mgr.registerPreconditions(reg);
+    ASSERT_TRUE(reg._registered.find("BLE Stack") != reg._registered.end());
+    auto status = reg._registered["BLE Stack"].evaluate();
+    EXPECT_FALSE(status.met);
+    EXPECT_EQ(status.cause, Cause::Unavailable);
 }
 
-TEST_F(BLEManagerOtaTest, OtaProgressFailure_AfterFullTeardownTriggersRecoveryRebootOnce) {
+TEST_F(BLEManagerOtaMaintenanceTest, BeginInNormalBootInitializesOnTick) {
+    ASSERT_FALSE(OtaBootState::latchEarly().isOtaMaintenance());
+
+    Application app;
     BLEManager mgr;
-    mgr.setAppStateForTesting(AppState::Running);
+    mgr.begin(app);
+    EXPECT_EQ(mgr.getState(), BLEManager::State::Idle);
+    EXPECT_FALSE(mgr.getStack().isInitialized());
+
     mgr.tick(0);
-    ASSERT_EQ(mgr.getState(), BLEManager::State::Active);
+    EXPECT_EQ(mgr.getState(), BLEManager::State::Active);
+    EXPECT_TRUE(mgr.getStack().isInitialized());
+    EXPECT_TRUE(mgr.isAdvertising());
+}
 
-    mgr.setOtaMode(BLEOtaMode::FullTeardown);
-    mgr.setOtaTeardownThresholdBytes(81920);
-    stub_set_free_internal_dram(50000);
+TEST_F(BLEManagerOtaMaintenanceTest, LegacyOtaConfigKeysAreIgnoredAndNotSerialized) {
+    BLEManager mgr;
 
-    mgr.handleOtaPreparingForTesting(true);
-    mgr.tick(10);
-    ASSERT_TRUE(mgr.isOtaBtMemReleased());
-    ASSERT_EQ(stub_bt_mem_release_count(), 1);
-    ASSERT_EQ(mgr.getState(), BLEManager::State::Disabled);
+    JsonDocument inDoc;
+    JsonObject inObj = inDoc.to<JsonObject>();
+    inObj["enabled"] = false;
+    inObj["otaDisconnectPeers"] = false;
+    inObj["otaMode"] = "full_teardown";
+    inObj["otaTeardownThresholdBytes"] = 0;
+    mgr.applyConfig(inObj);
 
-    // Terminal OTA failure via ota.progress triggers safe recovery reboot
-    mgr.handleOtaProgressForTesting(true, false);
-    mgr.tick(20);
-    EXPECT_EQ(mgr.getState(), BLEManager::State::Disabled);
-    EXPECT_TRUE(mgr.wasOtaRecoveryRebootTriggered());
-    EXPECT_EQ(stub_esp_restart_count(), 1);
+    EXPECT_FALSE(mgr.getConfig().enabled);
+    EXPECT_FALSE(mgr.getConfig().otaDisconnectPeers);
+
+    JsonDocument outDoc;
+    JsonObject outObj = outDoc.to<JsonObject>();
+    mgr.serializeConfig(outObj);
+    EXPECT_FALSE(outObj["enabled"].as<bool>());
+    EXPECT_FALSE(outObj["otaDisconnectPeers"].as<bool>());
+    EXPECT_TRUE(outObj["otaMode"].isNull());
+    EXPECT_TRUE(outObj["otaTeardownThresholdBytes"].isNull());
 }

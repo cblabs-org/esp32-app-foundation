@@ -71,9 +71,9 @@ work_orders:
   slug: wo2-ble-cleanup-and-early-release
   title: Early BT DRAM release and removal of runtime BLE/DataManager OTA teardown
   complexity: architect
-  status: PENDING
-  attempts: 0
-  commit_sha: null
+  status: COMPLETED
+  attempts: 1
+  commit_sha: d79b5d2477d53be5107d4e24ba4cd291ae2cb842
 - id: WO-341.3
   slug: wo3-ota-maintenance-driver-and-portal
   title: OTAUpdateManager maintenance boot driver, 409 Normal-boot upload gate, and

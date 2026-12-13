@@ -25,10 +25,8 @@
 #ifdef WITH_BLE
 
 #include "framework_version.h"
+#include "OtaBootState.hpp"
 #include <esp_mac.h>
-#include <esp_bt.h>
-#include <esp_heap_caps.h>
-#include <esp_system.h>
 
 #if defined(ESP_PLATFORM)
 #include <Arduino.h>
@@ -55,20 +53,6 @@ private:
     AppState _state = AppState::Running;
     EventBus _bus;
 };
-namespace ApplicationEvents {
-    constexpr const char* OTA_PROGRESS = "ota.progress";
-    struct OtaProgressPayload {
-        float progress;
-        const char* status;
-        bool complete;
-        bool success;
-    };
-
-    constexpr const char* OTA_PREPARING = "ota.preparing";
-    struct OtaPreparingPayload {
-        bool preparing;
-    };
-}
 #endif
 
 #include "interfaces/IPreconditionRegistry.hpp"
@@ -165,6 +149,9 @@ void BLEManager::centralWorkerTask(void* arg) {
                     // R9: Only do BLE stack work on the worker task.
                     // Registry, events, provider callbacks, and persistence run on the main loop.
                     mgr->_stack.executeCentralForget(cmd.providerId, cmd.addr);
+                    if (!mgr->_isPaused.load(std::memory_order_acquire)) {
+                        mgr->_stack.clearCentralAbort();
+                    }
                     // Send a DeviceForgotten message to the main loop
                     BLEQueueMessage forgetMsg;
                     forgetMsg.type = BLEQueueMessage::Type::DeviceForgotten;
@@ -192,10 +179,6 @@ void BLEManager::centralWorkerTask(void* arg) {
                 case BLEManager::WorkerCommand::Type::StopDiscovery:
                     mgr->_stack.stopDiscovery();
                     break;
-                case BLEManager::WorkerCommand::Type::Shutdown:
-                    mgr->_workerExited.store(true, std::memory_order_release);
-                    vTaskDelete(nullptr);
-                    return;
             }
         }
     }
@@ -266,6 +249,16 @@ void BLEManager::setDefaultAdvertisedName(const char* name) {
 }
 
 void BLEManager::begin(Application& app) {
+    if (OtaBootState::latchEarly().isOtaMaintenance()) {
+        auto guard = lockState();
+        _state = State::Disabled;
+        _app = &app;
+        _eventBus = &app.getEventBus();
+        _locked = true;
+        ESP_LOGI(TAG, "OTA Maintenance Boot: BLE disabled (BT controller memory released)");
+        return;
+    }
+
     // Issue #232: auto-wire advertised name from app identity.
     // If the consumer already called setDefaultAdvertisedName(), honour that.
     // Otherwise, use the app name (which the consumer set via app.setAppName()).
@@ -282,7 +275,6 @@ void BLEManager::begin(Application& app) {
     // Y6: Worker task needs RTOS scheduler — create here, not in constructor
 #if defined(ESP_PLATFORM)
     if (_workerQueue && !_workerTask) {
-        _workerExited.store(false, std::memory_order_release);
         // Y6: 6 KB stack — NimBLE connect + service discovery + onClientReadyWorker need headroom
         xTaskCreate(centralWorkerTask, "ble_worker", 6144, this, 5, reinterpret_cast<TaskHandle_t*>(&_workerTask));
     }
@@ -307,66 +299,6 @@ void BLEManager::begin(Application& app) {
     _eventBus = &app.getEventBus();
     _locked = true;
     ESP_LOGI(TAG, "BLEManager wired to Application. Providers locked.");
-
-#ifdef WITH_OTA
-    if (_eventBus) {
-        _eventBus->subscribe(ApplicationEvents::OTA_PROGRESS, _onOtaProgress, this);
-        _eventBus->subscribe(ApplicationEvents::OTA_PREPARING, _onOtaPreparing, this);
-    }
-#endif
-}
-
-#ifdef WITH_OTA
-void BLEManager::_onOtaProgress(const char* /*topic*/, const void* payload, void* ctx) {
-    auto* self = static_cast<BLEManager*>(ctx);
-    if (!payload || !self) return;
-
-    // Ring-buffered ota.progress payload is stable across async esp_event dispatch;
-    // hand off completion flags to atomics immediately for tick() processing.
-    const auto* ota = static_cast<const ApplicationEvents::OtaProgressPayload*>(payload);
-    self->handleOtaProgress(ota->complete, ota->success);
-}
-
-void BLEManager::_onOtaPreparing(const char* /*topic*/, const void* payload, void* ctx) {
-    auto* self = static_cast<BLEManager*>(ctx);
-    if (!payload || !self) return;
-
-    // Ring-buffered ota.preparing payload is stable across async esp_event dispatch;
-    // hand off preparing flag to atomics immediately for tick() processing.
-    const auto* prep = static_cast<const ApplicationEvents::OtaPreparingPayload*>(payload);
-    self->handleOtaPreparing(prep->preparing);
-}
-#endif
-
-void BLEManager::handleOtaProgress(bool complete, bool success) {
-    // Atomic esp_event -> tick() handoff; no BLE calls happen in event callback context.
-    _otaComplete.store(complete, std::memory_order_relaxed);
-    _otaSuccess.store(success, std::memory_order_relaxed);
-    _pendingOtaEvent.store(true, std::memory_order_release);
-}
-
-void BLEManager::handleOtaProgressForTesting(bool complete, bool success) {
-    handleOtaProgress(complete, success);
-}
-
-void BLEManager::handleOtaPreparing(bool preparing) {
-    // Atomic esp_event -> tick() handoff; no BLE calls happen in event callback context.
-    _otaPreparingFlag.store(preparing, std::memory_order_relaxed);
-    _pendingOtaPreparing.store(true, std::memory_order_release);
-}
-
-void BLEManager::handleOtaPreparingForTesting(bool preparing) {
-    handleOtaPreparing(preparing);
-}
-
-void BLEManager::setOtaMode(BLEOtaMode mode) {
-    auto guard = lockState();
-    _config.otaMode = mode;
-}
-
-void BLEManager::setOtaTeardownThresholdBytes(uint32_t bytes) {
-    auto guard = lockState();
-    _config.otaTeardownThresholdBytes = bytes;
 }
 
 
@@ -590,6 +522,10 @@ bool BLEManager::forget(const char* providerId) {
     _deviceRegistry.remove(providerId);
     _configDirty = true;
 
+    // Abort any in-flight central connect/scan/security ops so ble_worker
+    // processes Forget immediately without stalling behind a 5s+ timeout (#340).
+    _stack.abortActiveCentralOps();
+
     xQueueSend(static_cast<QueueHandle_t>(_workerQueue), &cmd, 0);
 
     return true;
@@ -677,8 +613,12 @@ void BLEManager::refreshAdvertising() {
 void BLEManager::pause(const char* reason) {
     if (_state == State::Active) {
         _state = State::Paused;
+        _isPaused.store(true, std::memory_order_release);
         _pauseReason = reason ? reason : "administrative";
         ESP_LOGI(TAG, "BLE stack paused: %s", _pauseReason.c_str());
+
+        // Cancel any in-flight central connect/scan/security ops (#340)
+        _stack.abortActiveCentralOps();
 
         // Stop advertising while paused
         _stack.stopAdvertising();
@@ -721,14 +661,11 @@ void BLEManager::pause(const char* reason) {
 }
 
 void BLEManager::resume() {
-    if (_otaBtMemReleased) {
-        ESP_LOGW(TAG, "Cannot resume BLE after permanent BT controller memory release");
-        return;
-    }
     if (_state == State::Paused) {
         _state = State::Active;
+        _isPaused.store(false, std::memory_order_release);
         _pauseReason.clear();
-        _otaPaused = false;
+        _stack.clearCentralAbort();
         ESP_LOGI(TAG, "BLE stack resumed");
 
         publishState(_state, "resumed");
@@ -753,54 +690,6 @@ void BLEManager::resume() {
     }
 }
 
-
-void BLEManager::performOtaFullTeardown_() {
-    ESP_LOGW(TAG, "Performing full BLE teardown for OTA DRAM headroom (mode=FullTeardown)");
-    if (_state == State::Active) {
-        pause("ota");
-    }
-
-#if defined(ESP_PLATFORM)
-    if (_workerTask != nullptr && _workerQueue != nullptr) {
-        WorkerCommand cmd{};
-        cmd.type = WorkerCommand::Type::Shutdown;
-        if (xQueueSend(static_cast<QueueHandle_t>(_workerQueue), &cmd, 0) == pdTRUE) {
-            uint32_t waitedMs = 0;
-            while (!_workerExited.load(std::memory_order_acquire) && waitedMs < 500) {
-                delay(10);
-                waitedMs += 10;
-            }
-            if (!_workerExited.load(std::memory_order_acquire)) {
-                ESP_LOGW(TAG, "BLE worker task did not exit within 500ms; forcing delete");
-                vTaskDelete(static_cast<TaskHandle_t>(_workerTask));
-            }
-        } else {
-            ESP_LOGW(TAG, "Failed to enqueue Shutdown to BLE worker task; forcing delete");
-            vTaskDelete(static_cast<TaskHandle_t>(_workerTask));
-        }
-        _workerTask = nullptr;
-    }
-#endif
-
-    _state = State::Disabled;
-    _otaPaused = true;
-    _stack.deinit();
-    esp_bt_mem_release(ESP_BT_MODE_BTDM);
-
-    _otaBtMemReleased = true;
-    publishState(_state, "ota_teardown");
-    ESP_LOGW(TAG, "Full BLE teardown complete — BT controller DRAM released");
-}
-
-void BLEManager::triggerOtaRecoveryReboot_() {
-    ESP_LOGE(TAG, "OTA aborted after permanent BT controller memory release — triggering safe recovery reboot");
-    _otaRecoveryRebootTriggered = true;
-#if defined(ESP_PLATFORM)
-    delay(100);
-#endif
-    esp_restart();
-}
-
 // -----------------------------------------------------------------------------
 // Periodic Update Hook (ITickable)
 // -----------------------------------------------------------------------------
@@ -820,67 +709,10 @@ void BLEManager::tick(uint32_t /*currentMillis*/) {
     // 1. Drain incoming messages from FreeRTOS queue (host -> main loop)
     dispatchQueueEvents();
 
-    // 1.5 Process pending OTA preparing / progress events (RFC #225 rev 2 §6.1, PROJECT.md D8, #230)
-    if (_pendingOtaPreparing.exchange(false, std::memory_order_acq_rel)) {
-        bool preparing = _otaPreparingFlag.load(std::memory_order_relaxed);
-        if (preparing) {
-            if (!_otaBtMemReleased) {
-                size_t freeDram = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
-                if (_config.otaMode == BLEOtaMode::FullTeardown &&
-                    (_config.otaTeardownThresholdBytes == 0 || freeDram < _config.otaTeardownThresholdBytes)) {
-                    performOtaFullTeardown_();
-                } else if (!_otaPaused && _state == State::Active) {
-                    _otaPaused = true;
-                    pause("ota");
-                }
-            }
-        } else {
-            if (_otaBtMemReleased) {
-                if (!_otaRecoveryRebootTriggered) {
-                    triggerOtaRecoveryReboot_();
-                }
-            } else if (_otaPaused) {
-                _otaPaused = false;
-                resume();
-            }
-        }
-    }
-
-    if (_pendingOtaEvent.exchange(false, std::memory_order_acq_rel)) {
-        // Consumes atomic flags handed off from ring-buffered ota.progress delivery
-        // on the esp_event task. Only pauses when Active and only resumes pauses
-        // initiated by OTA (_otaPaused == true).
-        bool complete = _otaComplete.load(std::memory_order_relaxed);
-        bool success = _otaSuccess.load(std::memory_order_relaxed);
-
-        if (!complete) {
-            if (!_otaPaused && !_otaBtMemReleased) {
-                size_t freeDram = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
-                if (_config.otaMode == BLEOtaMode::FullTeardown &&
-                    (_config.otaTeardownThresholdBytes == 0 || freeDram < _config.otaTeardownThresholdBytes)) {
-                    performOtaFullTeardown_();
-                } else if (_state == State::Active) {
-                    _otaPaused = true;
-                    pause("ota");
-                }
-            }
-        } else {
-            if (!success) {
-                if (_otaBtMemReleased) {
-                    if (!_otaRecoveryRebootTriggered) {
-                        triggerOtaRecoveryReboot_();
-                    }
-                } else if (_otaPaused) {
-                    _otaPaused = false;
-                    resume();
-                }
-            }
-            // on complete && success, do nothing (the device reboots)
-        }
-    }
-
     // 2. Lifecycle state machine progression (RFC §6.1, PROJECT.md D7)
-    if (_state == State::Idle && !_otaBtMemReleased && (_app != nullptr || _hasAppStateForTesting)) {
+    if (_state == State::Idle &&
+        !OtaBootState::latchEarly().isOtaMaintenance() &&
+        (_app != nullptr || _hasAppStateForTesting)) {
         AppState appState = getEffectiveAppState();
         bool startNow = (appState == AppState::Running) ||
                         (appState == AppState::Configuring && _config.advertiseInConfiguring);
@@ -1437,20 +1269,8 @@ void BLEManager::applyConfig(const JsonObject& root) {
 
     _config.slowRetryMs                = root["slowRetryMs"] | _config.slowRetryMs;
     _config.otaDisconnectPeers         = root["otaDisconnectPeers"] | _config.otaDisconnectPeers;
-    if (root["otaMode"].is<const char*>()) {
-        const char* modeStr = root["otaMode"].as<const char*>();
-        if (modeStr != nullptr) {
-            if (strcmp(modeStr, "FullTeardown") == 0 ||
-                strcmp(modeStr, "full_teardown") == 0 ||
-                strcmp(modeStr, "fullTeardown") == 0) {
-                _config.otaMode = BLEOtaMode::FullTeardown;
-            } else if (strcmp(modeStr, "Pause") == 0 ||
-                       strcmp(modeStr, "pause") == 0) {
-                _config.otaMode = BLEOtaMode::Pause;
-            }
-        }
-    }
-    _config.otaTeardownThresholdBytes  = root["otaTeardownThresholdBytes"] | _config.otaTeardownThresholdBytes;
+    // Legacy "otaMode" and "otaTeardownThresholdBytes" keys from /mod/ble.json
+    // are silently ignored for backwards config compatibility (#341).
 
     // O5: Apply reconnect schedule to all active policies
     for (auto& kv : _reconnectPolicies) {
@@ -1500,8 +1320,6 @@ void BLEManager::serializeConfig(JsonObject& root) const {
 
     root["slowRetryMs"]                = _config.slowRetryMs;
     root["otaDisconnectPeers"]         = _config.otaDisconnectPeers;
-    root["otaMode"]                    = (_config.otaMode == BLEOtaMode::FullTeardown) ? "full_teardown" : "pause";
-    root["otaTeardownThresholdBytes"]  = _config.otaTeardownThresholdBytes;
 
     JsonObject devs = root["devices"].to<JsonObject>();
     _deviceRegistry.serialize(devs);

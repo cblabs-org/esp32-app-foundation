@@ -266,12 +266,6 @@ public:
      */
     void setSimulatedTimeMs(uint32_t timeMs) { _simulatedTimeMs = timeMs; }
 
-    /** @brief Returns true when background fetches and jobs are paused for OTA. */
-    bool isOtaPaused() const { return _otaPaused.load(); }
-
-    /** @brief Test helper to override OTA pause state directly in unit tests. */
-    void setOtaPausedForTesting(bool paused) { _otaPaused.store(paused); }
-
     /** @brief Test helper returning true when the TLS client is allocated (ESP_PLATFORM only). */
     bool hasSecureClientForTest() const {
 #ifdef ESP_PLATFORM
@@ -356,14 +350,7 @@ private:
 #ifdef ESP_PLATFORM
     FrameworkSecureClient* _secureClient = nullptr;
     WiFiClient* _plainClient = nullptr;
-    void releaseIdleClients_();
     void ensureClients_();
-#endif
-
-    std::atomic<bool> _otaPaused{false};
-#ifdef WITH_OTA
-    bool _otaPreparingSubscribed = false;
-    static void _onOtaPreparing(const char* topic, const void* payload, void* ctx);
 #endif
 
     /** @brief Worker Task Loop. */

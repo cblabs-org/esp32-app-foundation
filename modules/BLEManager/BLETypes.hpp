@@ -36,16 +36,8 @@ enum class BLEManagerState : uint8_t {
     Idle,         ///< Stack initialized but waiting for application start conditions
     Starting,     ///< Initializing hardware stack, GATT server, and advertising
     Active,       ///< Normal operational state
-    Paused,       ///< Temporarily paused (e.g. during OTA download)
+    Paused,       ///< Temporarily paused (e.g. during administrative maintenance)
     Error         ///< Stack failed to initialize or encountered fatal error
-};
-
-/**
- * @brief Configurable BLE behaviour when an OTA update prepares to allocate TLS/flash buffers.
- */
-enum class BLEOtaMode : uint8_t {
-    Pause = 0,     ///< Pause advertising/scanning and disconnect peers; keep NimBLE initialized
-    FullTeardown   ///< Deinit NimBLE + release BT controller DRAM when internal DRAM < threshold
 };
 
 /**
