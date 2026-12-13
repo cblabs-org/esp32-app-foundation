@@ -40,6 +40,57 @@ prs:
   - pio-manager
   status: GRADUATED
   github_pr: null
+- id: PR-341
+  slug: pr-341-ota-maintenance-boot
+  title: 'feat(ota,boot,ble): unified Dedicated OTA Maintenance Boot replacing runtime
+    BLE teardown (Resolves #341, #340)'
+  branch: feat/pr-341-ota-maintenance-boot
+  base_branch: main
+  depends_on: []
+  allowed_modules:
+  - include/AppFoundation.h
+  - include/types/BootMode.hpp
+  - include/interfaces/IOtaMaintenanceModule.hpp
+  - include/portal_assets/ota_js.hpp
+  - lib/DisplayServiceHelper/
+  - lib/OtaBootState/
+  - modules/Application/
+  - modules/WifiManager/
+  - modules/AuthManager/
+  - modules/ConfigManager/
+  - modules/KeyManager/
+  - modules/WebServer/
+  - modules/OTAUpdateManager/
+  - modules/TimeManager/
+  - modules/AuditModule/
+  - modules/LVGLDisplay/
+  - modules/U8G2Display/
+  - modules/BLEManager/
+  - modules/DataManager/
+  - modules/MCPServer/
+  - modules/HomeAssistant/
+  - modules/ButtonModule/
+  - modules/EncoderModule/
+  - test/stubs/
+  - test/test_unit/test_otaBootState/
+  - test/test_unit/test_application/
+  - test/test_unit/test_otaUpdateManager/
+  - test/test_unit/test_bleManager/
+  - test/test_unit/test_dataManager/
+  - test/test_hardware/test_ble_ota/
+  - test/web/
+  - docs/developer/adr/adr-ota-maintenance-boot.md
+  - docs/developer/ota-update-system.md
+  - docs/developer/bluetooth.md
+  - docs/developer/ota-e2e-test-plan.md
+  - docs/developer/architecture-overview.md
+  - docs/developer/performance-guide.md
+  required_skills:
+  - embedded-systems
+  - framework-expert
+  - pio-antigravity
+  status: PLANNED
+  github_pr: null
 ---
 
 # DHCP NTP (Option 42) & DHCP Timezone (RFC 4833 Options 100/101)
