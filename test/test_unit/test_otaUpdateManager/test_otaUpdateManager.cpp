@@ -17,6 +17,7 @@
 #include "Application.hpp"
 
 #include "OTAUpdateManager.hpp"
+#include "OtaBootState.hpp"
 #include "MCPToolRegistry.hpp"
 #include "interfaces/IPreconditionRegistry.hpp"
 #include "../test_helpers/MockTabRegistry.hpp"
@@ -24,6 +25,7 @@
 #include <HTTPClient.h>
 #include <Preferences.h>
 #include <esp_ota_ops.h>
+#include <esp_system.h>
 #include <atomic>
 #include <cstdio>
 #include <cstring>
@@ -44,6 +46,9 @@ protected:
         _mockOtaOpsState() = MockOtaOpsState{};
         HTTPClient::resetMocks();
         setMockMillis(0);
+        stub_set_reset_reason(ESP_RST_POWERON);
+        stub_reset_esp_restart_count();
+        OtaBootState::resetForTesting();
         std::remove("test/tmp/mod/ota.json");
         std::remove("test/tmp/config_manifest.json");
     }
@@ -53,6 +58,9 @@ protected:
         _mockOtaOpsState() = MockOtaOpsState{};
         HTTPClient::resetMocks();
         setMockMillis(0);
+        stub_set_reset_reason(ESP_RST_POWERON);
+        stub_reset_esp_restart_count();
+        OtaBootState::resetForTesting();
         std::remove("test/tmp/mod/ota.json");
         std::remove("test/tmp/config_manifest.json");
     }
@@ -348,9 +356,25 @@ const PsychicHttpServer::Route* findRoute(const PsychicHttpServer& server, const
     return nullptr;
 }
 
+void enterMaintenanceUploadWindowForTest() {
+    OtaBootState::resetForTesting();
+    stub_set_reset_reason(ESP_RST_SW);
+    ASSERT_TRUE(OtaBootState::armUploadWindow());
+    ASSERT_TRUE(OtaBootState::latchEarly().isOtaMaintenance());
+}
+
+void enterMaintenancePullUpdateForTest(const char* channel = "stable",
+                                       const char* expectedVersion = "v1.2.0") {
+    OtaBootState::resetForTesting();
+    stub_set_reset_reason(ESP_RST_SW);
+    ASSERT_TRUE(OtaBootState::armPullUpdate(channel, expectedVersion));
+    ASSERT_TRUE(OtaBootState::latchEarly().isOtaMaintenance());
+}
+
 } // namespace
 
 TEST_F(OtaUpdateManagerTest, ManualUpload_ResetAbortedOnRetry_AndClearsStaleSig) {
+    enterMaintenanceUploadWindowForTest();
     Application app;
     FrameworkConfig cfg;
     cfg.otaPublicKey = kTestPemKey;
@@ -393,6 +417,7 @@ TEST_F(OtaUpdateManagerTest, ManualUpload_ResetAbortedOnRetry_AndClearsStaleSig)
 }
 
 TEST_F(OtaUpdateManagerTest, ManualUpload_RejectsConcurrentPullOtaWith409) {
+    enterMaintenanceUploadWindowForTest();
     Application app;
     FrameworkConfig cfg;
     cfg.otaPublicKey = kTestPemKey;
@@ -419,6 +444,7 @@ TEST_F(OtaUpdateManagerTest, ManualUpload_RejectsConcurrentPullOtaWith409) {
 }
 
 TEST_F(OtaUpdateManagerTest, ManualUpload_PublishesLifecycleEventsSnapshotsConfigAndRunsHook) {
+    enterMaintenanceUploadWindowForTest();
     Application app;
     FrameworkConfig cfg;
     cfg.otaPublicKey = kTestPemKey;
@@ -736,6 +762,7 @@ void enqueueSignedManifest(const std::string& manifestJson,
 } // namespace
 
 TEST_F(OtaUpdateManagerTest, ProgressRingBuffer_PreservesEightNonTerminalAndTerminalSlots) {
+    enterMaintenanceUploadWindowForTest();
     Application app;
     FrameworkConfig cfg;
     cfg.otaPublicKey = kTestPemKey;
@@ -818,6 +845,7 @@ TEST_F(OtaUpdateManagerTest, ProgressRingBuffer_PreservesEightNonTerminalAndTerm
 }
 
 TEST_F(OtaUpdateManagerTest, ProgressThrottling_SuppressesSmallFastDeltasAndPublishesThresholds) {
+    enterMaintenanceUploadWindowForTest();
     Application app;
     FrameworkConfig cfg;
     cfg.otaPublicKey = kTestPemKey;
@@ -898,6 +926,7 @@ TEST_F(OtaUpdateManagerTest, ProgressThrottling_SuppressesSmallFastDeltasAndPubl
 }
 
 TEST_F(OtaUpdateManagerTest, Concurrency_ThreadSafeStateAndStatusReadsDuringUpload) {
+    enterMaintenanceUploadWindowForTest();
     Application app;
     FrameworkConfig cfg;
     cfg.otaPublicKey = kTestPemKey;
@@ -1302,17 +1331,29 @@ TEST_F(OtaUpdateManagerTest, DeferralCheck_BootAndDailyDefersThenProceedsAndManu
         EXPECT_TRUE(rObj["update_available"].as<bool>());
         EXPECT_EQ(ctx.calls, 0);
 
-        // Manual signed upload bypasses deferral
-        MockOtaHttpRequest upReq("/api/ota/upload", HTTP_POST, "", 64);
-        uint8_t sig[256];
-        std::memset(sig, 0xEE, sizeof(sig));
-        uint8_t bin[16] = {0xE9, 0x01, 0x02};
-        EXPECT_EQ(manualMgr.handleSignedUpload(&upReq, String("f.sig"), 0, sig, sizeof(sig), true), ESP_OK);
-        EXPECT_EQ(manualMgr.handleSignedUpload(&upReq, String("f.bin"), 0, bin, sizeof(bin), true), ESP_OK);
-        PsychicResponse upRes;
-        EXPECT_EQ(manualMgr.finaliseSignedUpload(&upRes), ESP_OK);
-        EXPECT_EQ(std::get<0>(upRes.sentResponses[0]), 200);
-        EXPECT_EQ(ctx.calls, 0);
+        // Manual signed upload executes in UploadWindow maintenance boot and bypasses deferral
+        {
+            enterMaintenanceUploadWindowForTest();
+            Application maintApp;
+            ASSERT_TRUE(maintApp.begin(cfg));
+            OTAUpdateManager uploadMgr;
+            uploadMgr.begin(maintApp);
+            uploadMgr.setDeferralCheck(deferCb, &ctx);
+
+            MockOtaHttpRequest upReq("/api/ota/upload", HTTP_POST, "", 64);
+            uint8_t sig[256];
+            std::memset(sig, 0xEE, sizeof(sig));
+            uint8_t bin[16] = {0xE9, 0x01, 0x02};
+            EXPECT_EQ(uploadMgr.handleSignedUpload(&upReq, String("f.sig"), 0, sig, sizeof(sig), true), ESP_OK);
+            EXPECT_EQ(uploadMgr.handleSignedUpload(&upReq, String("f.bin"), 0, bin, sizeof(bin), true), ESP_OK);
+            PsychicResponse upRes;
+            EXPECT_EQ(uploadMgr.finaliseSignedUpload(&upRes), ESP_OK);
+            EXPECT_EQ(std::get<0>(upRes.sentResponses[0]), 200);
+            EXPECT_EQ(ctx.calls, 0);
+
+            OtaBootState::resetForTesting();
+            stub_set_reset_reason(ESP_RST_POWERON);
+        }
 
         // performUpdate(), POST checkGithub, POST install, and MCP ota_trigger_update all bypass deferral
         OTAUpdateManager mPerform;
@@ -1471,81 +1512,383 @@ TEST_F(OtaUpdateManagerTest, ScheduledCheck_RecoversFromErrorAtScheduledHour) {
     EXPECT_EQ(manager.getLastOtaError(), nullptr);
 }
 
-TEST_F(OtaUpdateManagerTest, ManualUpload_OtaPreparingFiresOnBeginAndResumesOnAbort) {
+TEST_F(OtaUpdateManagerTest, NormalBoot_DirectUploadRejectedWith409AndNoFlashWrite) {
     Application app;
     FrameworkConfig cfg;
     cfg.otaPublicKey = kTestPemKey;
     ASSERT_TRUE(app.begin(cfg));
+    ASSERT_FALSE(app.isOtaMaintenanceBoot());
     manager.begin(app);
 
-    std::vector<bool> preparingEvents;
-    app.getEventBus().subscribe(ApplicationEvents::OTA_PREPARING,
-        [](const char* /*topic*/, const void* payload, void* ctx) {
-            auto* list = static_cast<std::vector<bool>*>(ctx);
-            const auto* ev = static_cast<const ApplicationEvents::OtaPreparingPayload*>(payload);
-            ASSERT_NE(ev, nullptr);
-            list->push_back(ev->preparing);
-        }, &preparingEvents);
-
     MockOtaHttpRequest req("/api/ota/upload", HTTP_POST, "", 1024);
-    uint8_t goodBin[16] = {0xE9, 0x01, 0x02, 0x03};
-
-    // Passing magic + key checks calls Update.begin() and emits OTA_PREPARING(true)
-    EXPECT_EQ(manager.handleSignedUpload(&req, String("firmware.bin"), 0, goodBin, sizeof(goodBin), true), ESP_OK);
-    EXPECT_EQ(manager.getState(), OTAState::Downloading);
-    ASSERT_EQ(preparingEvents.size(), 1u);
-    EXPECT_TRUE(preparingEvents[0]);
-
-    // Missing signature fails in finaliseSignedUpload() and emits OTA_PREPARING(false)
-    PsychicResponse failResp;
-    EXPECT_EQ(manager.finaliseSignedUpload(&failResp), ESP_FAIL);
-    ASSERT_EQ(failResp.sentResponses.size(), 1u);
-    EXPECT_EQ(std::get<0>(failResp.sentResponses[0]), 400);
-    EXPECT_EQ(manager.getState(), OTAState::Error);
-    ASSERT_EQ(preparingEvents.size(), 2u);
-    EXPECT_FALSE(preparingEvents[1]);
-
-    // A subsequent valid upload re-emits OTA_PREPARING(true) before flash write
     uint8_t sig[256];
     std::memset(sig, 0xCC, sizeof(sig));
+    uint8_t goodBin[16] = {0xE9, 0x01, 0x02, 0x03};
+
+    // Chunks drain cleanly without entering Downloading/Error or touching flash
     EXPECT_EQ(manager.handleSignedUpload(&req, String("firmware.sig"), 0, sig, sizeof(sig), true), ESP_OK);
     EXPECT_EQ(manager.handleSignedUpload(&req, String("firmware.bin"), 0, goodBin, sizeof(goodBin), true), ESP_OK);
-    ASSERT_EQ(preparingEvents.size(), 3u);
-    EXPECT_TRUE(preparingEvents[2]);
+    EXPECT_EQ(manager.getState(), OTAState::Idle);
+    EXPECT_EQ(manager.getLastOtaError(), nullptr);
 
-    PsychicResponse okResp;
-    EXPECT_EQ(manager.finaliseSignedUpload(&okResp), ESP_OK);
-    ASSERT_EQ(okResp.sentResponses.size(), 1u);
-    EXPECT_EQ(std::get<0>(okResp.sentResponses[0]), 200);
-    EXPECT_EQ(manager.getState(), OTAState::Complete);
+    PsychicResponse resp;
+    EXPECT_EQ(manager.finaliseSignedUpload(&resp), ESP_OK);
+    ASSERT_EQ(resp.sentResponses.size(), 1u);
+    EXPECT_EQ(std::get<0>(resp.sentResponses[0]), 409);
+
+    JsonDocument doc;
+    ASSERT_EQ(deserializeJson(doc, std::get<2>(resp.sentResponses[0])), DeserializationError::Ok);
+    EXPECT_STREQ(doc["status"] | "", "error");
+    EXPECT_STREQ(doc["code"] | "", "ota_boot_required");
+    EXPECT_EQ(stub_esp_restart_count(), 0);
 }
 
-TEST_F(OtaUpdateManagerTest, ManualUpload_InvalidMagicDoesNotFireOtaPreparing) {
+TEST_F(OtaUpdateManagerTest, PrepareUpload_ArmsUploadWindowWithSessionAndTriggersRestart) {
     Application app;
     FrameworkConfig cfg;
     cfg.otaPublicKey = kTestPemKey;
     ASSERT_TRUE(app.begin(cfg));
     manager.begin(app);
 
-    std::vector<bool> preparingEvents;
-    app.getEventBus().subscribe(ApplicationEvents::OTA_PREPARING,
-        [](const char* /*topic*/, const void* payload, void* ctx) {
-            auto* list = static_cast<std::vector<bool>*>(ctx);
-            const auto* ev = static_cast<const ApplicationEvents::OtaPreparingPayload*>(payload);
-            ASSERT_NE(ev, nullptr);
-            list->push_back(ev->preparing);
-        }, &preparingEvents);
+    const uint8_t token[16] = {
+        0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88,
+        0x99, 0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0xFF, 0x10
+    };
+    app.getAuthManager().restoreSessionToken(token);
 
-    MockOtaHttpRequest req("/api/ota/upload", HTTP_POST, "", 1024);
-    uint8_t badBin[16] = {0x00, 0x01, 0x02, 0x03};
-    EXPECT_EQ(manager.handleSignedUpload(&req, String("firmware.bin"), 0, badBin, sizeof(badBin), true), ESP_OK);
-    EXPECT_EQ(manager.getState(), OTAState::Error);
+    PsychicHttpServer server(80);
+    manager.registerRoutes(server);
+    const auto* postRoute = findRoute(server, "/api/ota", HTTP_POST);
+    ASSERT_NE(postRoute, nullptr);
 
-    PsychicResponse resp;
-    EXPECT_EQ(manager.finaliseSignedUpload(&resp), ESP_FAIL);
-    ASSERT_EQ(resp.sentResponses.size(), 1u);
-    EXPECT_EQ(std::get<0>(resp.sentResponses[0]), 400);
-    EXPECT_TRUE(preparingEvents.empty());
+    // 1. Deferral veto blocks prepareUpload with 409 and no restart
+    bool shouldDefer = true;
+    manager.setDeferralCheck([](void* ctx) -> bool { return *static_cast<bool*>(ctx); }, &shouldDefer);
+    {
+        MockOtaHttpRequest req("/api/ota", HTTP_POST, "{\"action\":\"prepareUpload\"}");
+        PsychicResponse res;
+        EXPECT_EQ(postRoute->handler(&req, &res), ESP_OK);
+        ASSERT_EQ(res.sentResponses.size(), 1u);
+        EXPECT_EQ(std::get<0>(res.sentResponses[0]), 409);
+        EXPECT_EQ(stub_esp_restart_count(), 0);
+    }
+
+    // 2. Allowed prepareUpload arms UploadWindow with active session token and restarts
+    shouldDefer = false;
+    {
+        MockOtaHttpRequest req("/api/ota", HTTP_POST, "{\"action\":\"prepareUpload\"}");
+        PsychicResponse res;
+        EXPECT_EQ(postRoute->handler(&req, &res), ESP_OK);
+        ASSERT_EQ(res.sentResponses.size(), 1u);
+        EXPECT_EQ(std::get<0>(res.sentResponses[0]), 202);
+        JsonDocument doc;
+        ASSERT_EQ(deserializeJson(doc, std::get<2>(res.sentResponses[0])), DeserializationError::Ok);
+        EXPECT_STREQ(doc["status"] | "", "rebooting_for_upload");
+        EXPECT_EQ(doc["timeoutSec"].as<uint32_t>(), 120u);
+        EXPECT_EQ(stub_esp_restart_count(), 1);
+    }
+
+    // Simulate SW reboot and verify UploadWindow + session token latched
+    OtaBootState::simulateRebootKeepRtcForTesting();
+    stub_set_reset_reason(ESP_RST_SW);
+    const auto& latched = OtaBootState::latchEarly();
+    EXPECT_TRUE(latched.isOtaMaintenance());
+    EXPECT_EQ(latched.intent, OtaBootIntent::UploadWindow);
+    EXPECT_TRUE(latched.hasSessionToken);
+    EXPECT_EQ(std::memcmp(latched.sessionToken, token, 16), 0);
+
+    // 3. Calling prepareUpload while already in UploadWindow returns 200 ready and refreshes window
+    Application maintApp;
+    ASSERT_TRUE(maintApp.begin(cfg));
+    OTAUpdateManager maintMgr;
+    setMockMillis(5000);
+    maintMgr.begin(maintApp);
+    PsychicHttpServer maintServer(80);
+    maintMgr.registerRoutes(maintServer);
+    const auto* maintPost = findRoute(maintServer, "/api/ota", HTTP_POST);
+    ASSERT_NE(maintPost, nullptr);
+
+    setMockMillis(65000);
+    {
+        MockOtaHttpRequest req("/api/ota", HTTP_POST, "{\"action\":\"prepareUpload\"}");
+        PsychicResponse res;
+        EXPECT_EQ(maintPost->handler(&req, &res), ESP_OK);
+        ASSERT_EQ(res.sentResponses.size(), 1u);
+        EXPECT_EQ(std::get<0>(res.sentResponses[0]), 200);
+        JsonDocument doc;
+        ASSERT_EQ(deserializeJson(doc, std::get<2>(res.sentResponses[0])), DeserializationError::Ok);
+        EXPECT_STREQ(doc["status"] | "", "ready");
+        EXPECT_TRUE(doc["otaMaintenanceMode"].as<bool>());
+        EXPECT_EQ(stub_esp_restart_count(), 1);
+    }
+}
+
+TEST_F(OtaUpdateManagerTest, NormalBoot_PullOtaTaskAndCachedInstallHandoff) {
+    Application app;
+    FrameworkConfig cfg;
+    cfg.otaManifestUrl = "https://example.com/manifest.json";
+    cfg.otaPublicKey = kTestPemKey;
+    ASSERT_TRUE(app.begin(cfg));
+    manager.begin(app);
+
+    // 1. Manifest up-to-date in Normal boot -> returns Idle with zero reboot
+    enqueueSignedManifest(buildTestManifestJson("v0.0.0", 1, 500000));
+    manager.runUpdateTaskForTesting();
+    EXPECT_EQ(manager.getState(), OTAState::Idle);
+    EXPECT_EQ(stub_esp_restart_count(), 0);
+
+    // 1b. Newer manifest vetoed by deferral callback on auto-check -> returns Idle with zero reboot
+    bool shouldDefer = true;
+    manager.setDeferralCheck([](void* ctx) -> bool { return *static_cast<bool*>(ctx); }, &shouldDefer);
+    enqueueSignedManifest(buildTestManifestJson("v2.3.4", 2, 654321));
+    // Simulate boot auto-check without deferral at tick() time, then deferral active in task
+    shouldDefer = false;
+    manager.tick(10);
+    ASSERT_EQ(manager.getState(), OTAState::Checking);
+    shouldDefer = true;
+    manager.runUpdateTaskForTesting();
+    EXPECT_EQ(manager.getState(), OTAState::Idle);
+    EXPECT_EQ(stub_esp_restart_count(), 0);
+    manager.setDeferralCheck(nullptr, nullptr);
+
+    // 2. Newer manifest available -> Normal boot arms PullUpdate and restarts (no flash write)
+    enqueueSignedManifest(buildTestManifestJson("v2.3.4", 2, 654321));
+    manager.runUpdateTaskForTesting();
+    EXPECT_EQ(stub_esp_restart_count(), 1);
+
+    OtaBootState::simulateRebootKeepRtcForTesting();
+    stub_set_reset_reason(ESP_RST_SW);
+    const auto& latched1 = OtaBootState::latchEarly();
+    EXPECT_TRUE(latched1.isOtaMaintenance());
+    EXPECT_EQ(latched1.intent, OtaBootIntent::PullUpdate);
+    EXPECT_STREQ(latched1.channel, "stable");
+    EXPECT_STREQ(latched1.expectedVersion, "v2.3.4");
+
+    // 3. Cached install via POST /api/ota {"action":"install"} after check returns 202 + restarts
+    OtaBootState::resetForTesting();
+    stub_set_reset_reason(ESP_RST_POWERON);
+    stub_reset_esp_restart_count();
+
+    Application app2;
+    ASSERT_TRUE(app2.begin(cfg));
+    OTAUpdateManager mgr2;
+    mgr2.begin(app2);
+    PsychicHttpServer server(80);
+    mgr2.registerRoutes(server);
+    const auto* checkRoute = findRoute(server, "/api/ota/check", HTTP_POST);
+    const auto* postRoute = findRoute(server, "/api/ota", HTTP_POST);
+    ASSERT_NE(checkRoute, nullptr);
+    ASSERT_NE(postRoute, nullptr);
+
+    enqueueSignedManifest(buildTestManifestJson("v3.0.0", 3, 700000));
+    {
+        MockOtaHttpRequest req("/api/ota/check", HTTP_POST);
+        PsychicResponse res;
+        EXPECT_EQ(checkRoute->handler(&req, &res), ESP_OK);
+        ASSERT_EQ(res.sentResponses.size(), 1u);
+        EXPECT_EQ(std::get<0>(res.sentResponses[0]), 200);
+        ASSERT_TRUE(mgr2.hasUpdateAvailable());
+    }
+    {
+        MockOtaHttpRequest req("/api/ota", HTTP_POST, "{\"action\":\"install\"}");
+        PsychicResponse res;
+        EXPECT_EQ(postRoute->handler(&req, &res), ESP_OK);
+        ASSERT_EQ(res.sentResponses.size(), 1u);
+        EXPECT_EQ(std::get<0>(res.sentResponses[0]), 202);
+        JsonDocument doc;
+        ASSERT_EQ(deserializeJson(doc, std::get<2>(res.sentResponses[0])), DeserializationError::Ok);
+        EXPECT_STREQ(doc["status"] | "", "rebooting_for_ota");
+        EXPECT_EQ(stub_esp_restart_count(), 1);
+    }
+
+    OtaBootState::simulateRebootKeepRtcForTesting();
+    stub_set_reset_reason(ESP_RST_SW);
+    const auto& latched2 = OtaBootState::latchEarly();
+    EXPECT_TRUE(latched2.isOtaMaintenance());
+    EXPECT_EQ(latched2.intent, OtaBootIntent::PullUpdate);
+    EXPECT_STREQ(latched2.expectedVersion, "v3.0.0");
+}
+
+TEST_F(OtaUpdateManagerTest, MaintenanceBoot_MarkAppValidSuppressedAndStatusExposed) {
+    enterMaintenanceUploadWindowForTest();
+    Application app;
+    FrameworkConfig cfg;
+    cfg.otaPublicKey = kTestPemKey;
+    ASSERT_TRUE(app.begin(cfg));
+
+    // Seed Active schema and elevated stored sec_ver — markAppValid() in maintenance
+    // must neither rollback nor snapshot Active -> Golden.
+    app.getConfigManager().getManifest().updateActive("ota", 6);
+    app.getConfigManager().getManifest().updateGolden("ota", 0);
+    Preferences prefs;
+    ASSERT_TRUE(prefs.begin("ota_security", false));
+    prefs.putUInt("sec_ver", static_cast<uint32_t>(SECURITY_VERSION) + 5u);
+    prefs.end();
+
+    setMockMillis(1000);
+    manager.begin(app);
+    manager.markAppValid();
+    EXPECT_EQ(_mockOtaOpsState().setBootPartitionCalls, 0);
+    EXPECT_EQ(app.getConfigManager().getManifest().getGoldenVersion("ota"), 0);
+    EXPECT_EQ(stub_esp_restart_count(), 0);
+
+    PsychicHttpServer server(80);
+    manager.registerRoutes(server);
+    const auto* getRoute = findRoute(server, "/api/ota", HTTP_GET);
+    ASSERT_NE(getRoute, nullptr);
+
+    // At t = 21000 ms (20s elapsed since 1000 ms), 100 s remain in UploadWindow
+    setMockMillis(21000);
+    MockOtaHttpRequest req("/api/ota", HTTP_GET);
+    PsychicResponse res;
+    EXPECT_EQ(getRoute->handler(&req, &res), ESP_OK);
+    ASSERT_EQ(res.sentResponses.size(), 1u);
+    EXPECT_EQ(std::get<0>(res.sentResponses[0]), 200);
+
+    JsonDocument doc;
+    ASSERT_EQ(deserializeJson(doc, std::get<2>(res.sentResponses[0])), DeserializationError::Ok);
+    EXPECT_TRUE(doc["otaMaintenanceMode"].as<bool>());
+    EXPECT_STREQ(doc["otaBootIntent"] | "", "upload");
+    EXPECT_EQ(doc["uploadWindowRemainingSec"].as<uint32_t>(), 100u);
+}
+
+TEST_F(OtaUpdateManagerTest, MaintenanceBoot_WifiTimeoutUploadTimeoutAndPullErrorsPersistOutcome) {
+    // 1. PullUpdate 45s Wi-Fi timeout -> writes WifiTimeout + esp_restart()
+    {
+        enterMaintenancePullUpdateForTest("stable", "v1.2.0");
+        Application app;
+        FrameworkConfig cfg;
+        cfg.otaManifestUrl = "https://example.com/manifest.json";
+        cfg.otaPublicKey = kTestPemKey;
+        ASSERT_TRUE(app.begin(cfg));
+
+        OTAUpdateManager pullMgr;
+        setMockMillis(1000);
+        pullMgr.begin(app);
+        pullMgr.setWifiConnectedOverrideForTesting(true, false);
+
+        pullMgr.tick(45999);
+        EXPECT_EQ(stub_esp_restart_count(), 0);
+
+        pullMgr.tick(46000);
+        EXPECT_EQ(stub_esp_restart_count(), 1);
+
+        stub_set_reset_reason(ESP_RST_SW);
+        OtaBootOutcome outcome = OtaBootOutcome::None;
+        int16_t errCode = 0;
+        char msg[80] = {};
+        ASSERT_TRUE(OtaBootState::consumeResult(outcome, errCode, msg, sizeof(msg)));
+        EXPECT_EQ(outcome, OtaBootOutcome::WifiTimeout);
+        EXPECT_STREQ(msg, "OTA boot: Wi-Fi connection timed out");
+    }
+
+    // 2. UploadWindow 120s idle timeout -> writes UploadTimeout + esp_restart()
+    {
+        stub_reset_esp_restart_count();
+        enterMaintenanceUploadWindowForTest();
+        Application app;
+        FrameworkConfig cfg;
+        cfg.otaPublicKey = kTestPemKey;
+        ASSERT_TRUE(app.begin(cfg));
+
+        OTAUpdateManager uploadMgr;
+        setMockMillis(2000);
+        uploadMgr.begin(app);
+
+        uploadMgr.tick(121999);
+        EXPECT_EQ(stub_esp_restart_count(), 0);
+
+        uploadMgr.tick(122000);
+        EXPECT_EQ(stub_esp_restart_count(), 1);
+
+        stub_set_reset_reason(ESP_RST_SW);
+        OtaBootOutcome outcome = OtaBootOutcome::None;
+        int16_t errCode = 0;
+        char msg[80] = {};
+        ASSERT_TRUE(OtaBootState::consumeResult(outcome, errCode, msg, sizeof(msg)));
+        EXPECT_EQ(outcome, OtaBootOutcome::UploadTimeout);
+        EXPECT_STREQ(msg, "OTA upload window expired without upload");
+    }
+
+    // 3. PullUpdate error in performUpdateTask() -> writes Failed + esp_restart(), consumed in Normal begin()
+    {
+        stub_reset_esp_restart_count();
+        enterMaintenancePullUpdateForTest("stable", "v1.2.0");
+        Application app;
+        FrameworkConfig cfg;
+        cfg.otaManifestUrl = "https://example.com/manifest.json";
+        cfg.otaPublicKey = kTestPemKey;
+        ASSERT_TRUE(app.begin(cfg));
+
+        OTAUpdateManager pullErrMgr;
+        pullErrMgr.begin(app);
+        HTTPClient::enqueueMockResponse("https://example.com/manifest.json", {500, "", "", -1, true});
+        pullErrMgr.runUpdateTaskForTesting();
+        EXPECT_EQ(stub_esp_restart_count(), 1);
+
+        // Simulate SW reboot back into Normal boot
+        OtaBootState::simulateRebootKeepRtcForTesting();
+        stub_set_reset_reason(ESP_RST_SW);
+        Application normalApp;
+        ASSERT_FALSE(normalApp.isOtaMaintenanceBoot());
+        ASSERT_TRUE(normalApp.begin(cfg));
+
+        OTAUpdateManager normalMgr;
+        normalMgr.begin(normalApp);
+        EXPECT_EQ(normalMgr.getState(), OTAState::Error);
+        ASSERT_NE(normalMgr.getLastOtaError(), nullptr);
+        EXPECT_STREQ(normalMgr.getLastOtaError(), "Manifest fetch/verify failed for all URLs");
+
+        PsychicHttpServer server(80);
+        normalMgr.registerRoutes(server);
+        const auto* getRoute = findRoute(server, "/api/ota", HTTP_GET);
+        ASSERT_NE(getRoute, nullptr);
+        MockOtaHttpRequest req("/api/ota", HTTP_GET);
+        PsychicResponse res;
+        EXPECT_EQ(getRoute->handler(&req, &res), ESP_OK);
+        JsonDocument doc;
+        ASSERT_EQ(deserializeJson(doc, std::get<2>(res.sentResponses[0])), DeserializationError::Ok);
+        EXPECT_FALSE(doc["otaMaintenanceMode"].as<bool>());
+        EXPECT_STREQ(doc["otaBootIntent"] | "", "none");
+        EXPECT_EQ(doc["uploadWindowRemainingSec"].as<uint32_t>(), 0u);
+        EXPECT_STREQ(doc["lastError"] | "", "Manifest fetch/verify failed for all URLs");
+
+        // Outcome consumption is strictly one-shot: a subsequent begin() stays Idle
+        OTAUpdateManager secondMgr;
+        secondMgr.begin(normalApp);
+        EXPECT_EQ(secondMgr.getState(), OTAState::Idle);
+        EXPECT_EQ(secondMgr.getLastOtaError(), nullptr);
+    }
+
+    // 4. UploadWindow missing-signature failure writes Failed OtaBootResult + esp_restart()
+    {
+        stub_reset_esp_restart_count();
+        enterMaintenanceUploadWindowForTest();
+        Application app;
+        FrameworkConfig cfg;
+        cfg.otaPublicKey = kTestPemKey;
+        ASSERT_TRUE(app.begin(cfg));
+
+        OTAUpdateManager upFailMgr;
+        upFailMgr.begin(app);
+        MockOtaHttpRequest req("/api/ota/upload", HTTP_POST, "", 64);
+        uint8_t bin[16] = {0xE9, 0x01, 0x02};
+        EXPECT_EQ(upFailMgr.handleSignedUpload(&req, String("firmware.bin"), 0, bin, sizeof(bin), true), ESP_OK);
+        PsychicResponse res;
+        EXPECT_EQ(upFailMgr.finaliseSignedUpload(&res), ESP_FAIL);
+        ASSERT_EQ(res.sentResponses.size(), 1u);
+        EXPECT_EQ(std::get<0>(res.sentResponses[0]), 400);
+        EXPECT_EQ(stub_esp_restart_count(), 1);
+
+        stub_set_reset_reason(ESP_RST_SW);
+        OtaBootOutcome outcome = OtaBootOutcome::None;
+        int16_t errCode = 0;
+        char msg[80] = {};
+        ASSERT_TRUE(OtaBootState::consumeResult(outcome, errCode, msg, sizeof(msg)));
+        EXPECT_EQ(outcome, OtaBootOutcome::Failed);
+        EXPECT_EQ(errCode, 400);
+        EXPECT_STREQ(msg, "Signature file required");
+    }
 }
 
 TEST_F(OtaUpdateManagerTest, RegisterMCPTools_UsesStaticRawSchemasAndValidTriggerSchema) {
@@ -1631,6 +1974,7 @@ TEST_F(OtaUpdateManagerTest, IsUploadStallTimedOut_SignedDiffAndWraparound) {
 }
 
 TEST_F(OtaUpdateManagerTest, ManualUpload_TickWithStaleCurrentMillis_DoesNotAbortUpload) {
+    enterMaintenanceUploadWindowForTest();
     Application app;
     FrameworkConfig cfg;
     cfg.otaPublicKey = kTestPemKey;
@@ -1673,6 +2017,7 @@ TEST_F(OtaUpdateManagerTest, ManualUpload_TickWithStaleCurrentMillis_DoesNotAbor
 }
 
 TEST_F(OtaUpdateManagerTest, ManualUpload_RealStallTimeout_TrailingSigDoesNotResetSessionOrWipeError) {
+    enterMaintenanceUploadWindowForTest();
     Application app;
     FrameworkConfig cfg;
     cfg.otaPublicKey = kTestPemKey;
@@ -1709,6 +2054,7 @@ TEST_F(OtaUpdateManagerTest, ManualUpload_RealStallTimeout_TrailingSigDoesNotRes
 }
 
 TEST_F(OtaUpdateManagerTest, ManualUpload_AbandonedDeadTcpTimeout_NewUploadWithSigFirstSucceeds) {
+    enterMaintenanceUploadWindowForTest();
     Application app;
     FrameworkConfig cfg;
     cfg.otaPublicKey = kTestPemKey;

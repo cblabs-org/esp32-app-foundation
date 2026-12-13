@@ -79,9 +79,9 @@ work_orders:
   title: OTAUpdateManager maintenance boot driver, 409 Normal-boot upload gate, and
     Web Portal ota.js automation
   complexity: architect
-  status: PENDING
-  attempts: 0
-  commit_sha: null
+  status: COMPLETED
+  attempts: 1
+  commit_sha: 4388e8ca7745c8263dfedaa73227befa21b0a7d0
 - id: WO-341.4
   slug: wo4-adr-docs-and-hardware-tests
   title: Architecture Decision Record, developer docs sync, hardware test update,

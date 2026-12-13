@@ -175,6 +175,12 @@ let mockTimeConfig = {
   localTime:      '2026-06-03T22:00:00',
 };
 
+let mockOtaState = {
+  otaMaintenanceMode:       false,
+  otaBootIntent:            'none',
+  uploadWindowRemainingSec: 0,
+};
+
 // ── Helpers ──────────────────────────────────────────────────────────
 
 /** Send a JSON response with the given status code. */
@@ -287,6 +293,13 @@ async function handleApiRoute(req, res) {
   }
 
   // ── OTA ──────────────────────────────────────────────────────────
+  if (method === 'GET' && url === '/api/ota') {
+    return jsonResponse(res, 200, {
+      status: 'ready',
+      update_available: false,
+      ...mockOtaState,
+    });
+  }
   if (method === 'POST' && url === '/api/ota') {
     const body = await collectBody(req);
     let action = '';
@@ -294,13 +307,47 @@ async function handleApiRoute(req, res) {
     if (action === 'checkGithub') {
       return jsonResponse(res, 200, { msg: 'Update check started' });
     }
+    if (action === 'prepareUpload') {
+      if (mockOtaState.otaMaintenanceMode && mockOtaState.otaBootIntent === 'upload') {
+        mockOtaState.uploadWindowRemainingSec = 120;
+        return jsonResponse(res, 200, { status: 'ready', otaMaintenanceMode: true });
+      }
+      mockOtaState = {
+        otaMaintenanceMode:       true,
+        otaBootIntent:            'upload',
+        uploadWindowRemainingSec: 120,
+      };
+      return jsonResponse(res, 202, { status: 'rebooting_for_upload', timeoutSec: 120 });
+    }
     if (action === 'status') {
-      return jsonResponse(res, 200, { state: 'idle', lastError: '' });
+      return jsonResponse(res, 200, {
+        state: 'idle',
+        lastError: '',
+        ...mockOtaState,
+      });
     }
     if (action === 'rollback') {
       return jsonResponse(res, 200, { status: 'rolling back' });
     }
     return jsonResponse(res, 200, { status: 'ok' });
+  }
+  if (method === 'POST' && url === '/api/ota/upload') {
+    if (!mockOtaState.otaMaintenanceMode) {
+      return jsonResponse(res, 409, {
+        status: 'error',
+        code:   'ota_boot_required',
+        msg:    'Call POST /api/ota {"action":"prepareUpload"} first',
+      });
+    }
+    mockOtaState = {
+      otaMaintenanceMode:       false,
+      otaBootIntent:            'none',
+      uploadWindowRemainingSec: 0,
+    };
+    return jsonResponse(res, 200, {
+      status: 'ok',
+      msg:    'Firmware verified and flashed — rebooting',
+    });
   }
   if (method === 'POST' && url === '/update') {
     return jsonResponse(res, 200, { status: 'ok' });

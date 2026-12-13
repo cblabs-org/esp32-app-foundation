@@ -5,7 +5,7 @@ pr_id: PR-341
 title: OTAUpdateManager maintenance boot driver, 409 Normal-boot upload gate, and
   Web Portal ota.js automation
 complexity: architect
-status: PENDING
+status: COMPLETED
 allowed_files:
 - modules/Application/Application.hpp
 - modules/OTAUpdateManager/OTAUpdateManager.hpp
@@ -32,7 +32,26 @@ verification_command: python3 scripts/check_newlib_printf.py && python3 scripts/
 max_attempts: 5
 max_structural_failures: 2
 spec_hash: 1bdeff75c68879e11156aeeba03d6525cef9fc74eca54a3938bb768c2d393c34
-completion: null
+completion:
+  status: COMPLETED
+  attempt_num: 1
+  receipt_id: rcpt_fa33f4a7346e
+  commit_sha: 4388e8ca7745c8263dfedaa73227befa21b0a7d0
+  files_modified:
+  - modules/Application/Application.hpp
+  - modules/OTAUpdateManager/OTAUpdateManager.cpp
+  - modules/OTAUpdateManager/OTAUpdateManager.hpp
+  - modules/OTAUpdateManager/web/ota.js
+  - test/test_unit/test_otaUpdateManager/test_otaUpdateManager.cpp
+  - test/web/server.js
+  - test/web/tests/ota.spec.ts
+  verification_summary: 'python3 scripts/check_newlib_printf.py && python3 scripts/lint_includes.py
+    && pytest scripts/tests/ && python3 scripts/run_web_tests.py: [web-tests] All
+    web tests passed (104 passed)'
+  out_of_scope_findings: []
+  escalation_request: null
+  decisions_made: []
+  dead_ends: []
 ---
 
 # WO-341.3 — OTAUpdateManager maintenance boot driver, 409 Normal-boot upload gate, and Web Portal ota.js automation
@@ -129,3 +148,22 @@ You are executing `WO-341.3` on branch `feat/pr-341-ota-maintenance-boot` for `P
 
 ## Completion Report
 <!-- Populated by pa_wo_verify / pa-engineer -->
+
+Implemented `WO-341.3` within the Strict Boundary Box (`pio-antigravity_pio` and `pa-daemon_pa` MCP tools are not enabled in this subagent session; YAML frontmatter left at `status: PENDING` / `completion: null` for PA verification and `pa_wo_verify`):
+
+- **Removed `OTA_PREPARING` (`modules/Application/Application.hpp`, `modules/OTAUpdateManager/OTAUpdateManager.{hpp,cpp}`):** Removed `ApplicationEvents::OTA_PREPARING`, `OtaPreparingPayload`, `#else` sentinels, `OTAPreparingEvent`, `OTA_PREPARING_RING_SIZE`, `_preparingRing`, `_otaPreparingActive`, `publishPreparing_()`, and the `delay(150)` teardown settle.
+- **OTA Maintenance Boot Lifecycle (`modules/OTAUpdateManager/OTAUpdateManager.{hpp,cpp}`):**
+  - `begin()` wires `_authManager`, latches `OtaBootState::latchEarly()`, audits maintenance entry (`PullUpdate`/`UploadWindow`), and in `BootMode::Normal` consumes `OtaBootState::consumeResult()` into `_lastBootErrorMsg`, `_lastOtaError`, and `OTAState::Error`.
+  - `markAppValid()` returns immediately in `BootMode::OtaMaintenance` without blessing firmware or snapshotting Golden config.
+  - `performUpdateTask()` runs manifest-check-only in `BootMode::Normal` (arming `OtaBootState::armPullUpdate()` + `esp_restart()` only when an update is confirmed and not deferred); in `BootMode::OtaMaintenance`, ignores `_silentCheck`, downloads/verifies/flashes, and routes all failure/no-update/deferral paths through `failMaintenanceBoot_()` (`OtaBootState::writeResult()` + `AUDIT_SYNC` + `esp_restart()`).
+  - `tick()` enforces `OTA_MAINT_WIFI_TIMEOUT_MS` (45 s `WifiTimeout`) for `PullUpdate`, `OTA_MAINT_UPLOAD_WINDOW_MS` (120 s `UploadTimeout`) for idle `UploadWindow`, and `OtaBootOutcome::Failed` + `esp_restart()` on 30 s upload chunk stall in maintenance boot.
+  - REST `/api/ota`: cached `install` in Normal boot arms `PullUpdate` and returns `202 {"status":"rebooting_for_ota"}` + `esp_restart()`; new `prepareUpload` action checks busy/`_deferralCheck` (`409`), returns `200` if already in `UploadWindow`, or arms `UploadWindow` with `AuthManager::copySessionToken()` and returns `202 {"status":"rebooting_for_upload","timeoutSec":120}` + `esp_restart()`; `GET /api/ota` and `POST /api/ota status` expose `otaMaintenanceMode`, `otaBootIntent`, and `uploadWindowRemainingSec` (plus `lastError` on `GET /api/ota`).
+  - `/api/ota/upload` (`handleSignedUpload()` + `finaliseSignedUpload()`): fails closed with `HTTP 409` (`code: "ota_boot_required"`) at the top in `BootMode::Normal`, snapshots `ConfigManifest` `Active -> Previous` at `index == 0` before `Update.begin()`, and persists `OtaBootOutcome::Failed` + `esp_restart()` on upload failures in maintenance boot.
+- **Web Portal & Assets (`modules/OTAUpdateManager/web/ota.js`, `include/portal_assets/ota_js.hpp`):** Updated `#btn-ota-upload` to call `POST /api/ota {"action":"prepareUpload"}`, poll `GET /api/ota` every 1000 ms (tolerating transient reboot errors up to 30 s) until `otaMaintenanceMode === true && otaBootIntent === 'upload'`, and then submit the `POST /api/ota/upload` XHR; regenerated `include/portal_assets/ota_js.hpp` via `python3 scripts/portalBuilder.py`.
+- **Unit & Web Tests (`test/test_unit/test_otaUpdateManager/test_otaUpdateManager.cpp`, `test/web/server.js`, `test/web/tests/ota.spec.ts`):** Updated upload tests for `UploadWindow`, replaced `OTA_PREPARING` tests with Normal-boot `409` gate, `prepareUpload` session continuity/deferral, Pull-OTA handoff, `markAppValid()` suppression, 45 s Wi-Fi / 120 s upload timeouts, and `OtaBootResult` consumption tests; updated web mock server and Playwright tests.
+- **Checks run after final edit:**
+  - `python3 scripts/check_newlib_printf.py`: exit 0 (`0 violations`)
+  - `python3 scripts/lint_includes.py`: exit 0
+  - `pytest scripts/tests/`: exit 0 (`226 passed`)
+  - `python3 scripts/run_web_tests.py`: exit 0 (`104 passed`, including `node --test ble_lifecycle.test.js` + Playwright suite)
+  - Pending PA execution: `pio_test` (`native`), `pio_build` (`esp32s3nano_ble_ota`), and `pa_wo_verify` (`WO-341.3`).
