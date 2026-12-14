@@ -258,3 +258,4 @@ static LVGLDisplayModule displayModule(adapter, &branding, &my_logo);
 3. For U8G2: optionally subclass `IU8G2SystemScreens` if overriding default system screens.
 4. For LVGL: fork the LVGL Pro design folder, preserve `sys_*` subjects, add `app_*` subjects.
 5. Pass branding and logo pointers into the display module constructor in your `main.cpp`.
+6. For the web portal: drop `favicon.svg`, `favicon.ico`, `icon-192.png`, `icon-512.png`, and optional `brand-icon.svg` / `manifest.webmanifest` in your app's `web/` directory (see [Extending the Web Portal §4.1](extending-the-web-portal.md#41-consumer-portal-branding-icons--favicons-web) and [`template-app/web/BRANDING.md`](../../template-app/web/BRANDING.md)).

@@ -330,6 +330,9 @@ bool Application::begin(const FrameworkConfig& config) {
     if (_appStylesheet) {
         _webServerManager.setAppStylesheet(_appStylesheet);
     }
+    if (_brandIcon) {
+        _webServerManager.setBrandIcon(_brandIcon);
+    }
     if (_config.otaReleaseNotesUrl != nullptr && _config.otaReleaseNotesUrl[0] != '\0') {
         _webServerManager.setReleaseNotesUrl(_config.otaReleaseNotesUrl);
     }

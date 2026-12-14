@@ -185,6 +185,7 @@ private:
     std::atomic<bool> _restartRequested{false}; ///< True if a device restart has been requested
     const char*  _appName = nullptr;     ///< Runtime-settable app name for /api/app response
     const char*  _appStylesheet = nullptr; ///< Optional CSS path for portal branding
+    const char*  _brandIcon = nullptr;   ///< Optional header brand icon override or "" to suppress
     const char*  _releaseNotesUrl = nullptr; ///< Optional release notes URL template for /api/system response
 
     size_t       _httpStackSize      = BOARD_HTTP_STACK_SIZE;      ///< Configured task stack size
@@ -218,6 +219,35 @@ public:
      * @param path  Pointer to a string with static lifetime (e.g. "/app.css").
      */
     void setAppStylesheet(const char* path) { _appStylesheet = path; }
+
+    /**
+     * @brief Set an optional header brand icon path or opt out with "".
+     *
+     * By default (`nullptr`), `/api/app` auto-detects compiled consumer assets
+     * in precedence order: `brand-icon.svg` -> `favicon.svg` -> `icon-192.png`.
+     * Pass `""` to suppress the header icon while keeping favicons/PWA tags,
+     * or pass a custom URL path to override the header icon.
+     *
+     * @note Must be called before begin() — the value is captured by copy
+     *       into route handlers at begin() time.
+     *
+     * @param path  Pointer to a string with static lifetime (or nullptr).
+     */
+    void setBrandIcon(const char* path) { _brandIcon = path; }
+
+    /** @brief Return the configured brand icon override (nullptr if auto-detected). */
+    const char* getBrandIcon() const { return _brandIcon; }
+
+    /**
+     * @brief Resolve the header brand icon URL for `/api/app`.
+     *
+     * Applies explicit override/suppression first (`""` returns nullptr), then
+     * falls back across compiled-in assets: `brand-icon.svg` -> `favicon.svg` -> `icon-192.png`.
+     */
+    static const char* resolveBrandIcon(const char* overridePath,
+                                        bool hasBrandIconSvg,
+                                        bool hasFaviconSvg,
+                                        bool hasIcon192Png);
 
     /**
      * @brief Set an optional release notes URL template returned by /api/system.

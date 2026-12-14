@@ -8,6 +8,7 @@ build/
 *.elf
 *.bin
 *.map
+include/portal_assets/
 sdkconfig
 sdkconfig.*
 !sdkconfig.defaults

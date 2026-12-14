@@ -39,7 +39,7 @@ not from memory:
 > a container div on a `tab-changed` event. New UI should follow that fragment
 > pattern and the four-tier save policy (toast vs. reboot-overlay feedback).
 
-No logo asset exists in the sources — see **Brand** below.
+The framework ships no built-in logo asset (text-only by default), while consumer apps may supply `web/` branding icons — see **Brand** below.
 
 ---
 
@@ -152,11 +152,22 @@ preferences screen, not a website.
 
 ## BRAND
 
-**There is no logo.** The sources ship no logo/mark asset. The product identity
-is purely typographic: the name **"ESP32 App Foundation"** is set in the system
-sans at `1.5rem / 800`, tight `-0.5px` tracking, in `--primary` (blue), top-left
-in the header. Downstream products rebrand by overriding the title text and the
-`--primary` token. Do **not** invent or draw a logo. See `guidelines/brand-*`.
+**Text-only framework default with optional consumer brand icons.** The framework
+itself ships no logo/mark asset: by default, the product identity is purely
+typographic — **"ESP32 App Foundation"** set in the system sans at
+`1.5rem / 800`, tight `-0.5px` tracking, in `--primary` (blue), top-left in
+the header. Never invent a framework logo.
+
+**Consumer icon conventions (`web/`):** Consuming applications can drop icons
+into their own `web/` folder and `scripts/portalBuilder.py` + `WebServerManager`
+auto-serve them from PROGMEM with deterministic ETags and expose them via
+`GET /api/app`:
+- `brand-icon.svg` *(optional)* — dedicated `24–28px` header brand icon next to `#portal-title`.
+- `favicon.svg` — scalable tab icon and automatic header-icon fallback when `brand-icon.svg` is absent.
+- `favicon.ico` — legacy tab fallback (omitted apps return `204 No Content`, zero `404`s).
+- `icon-192.png` / `icon-512.png` — `apple-touch-icon`, PWA install icons, and final `192px` header fallback (`brand-icon.svg` → `favicon.svg` → `icon-192.png`).
+- `manifest.webmanifest` *(optional)* — auto-linked `<link rel="manifest">` (never auto-links `/manifest.json`).
+- **Contrast & opt-out:** Design SVG/PNG icons on a self-contained rounded tile or high-contrast badge so they read cleanly on both light (`#ffffff`) and dark (`#121212`) portal headers. Use `app.setBrandIcon("")` in C++ to suppress the header icon while keeping favicons. See `guidelines/brand-*`.
 
 ---
 
@@ -235,5 +246,8 @@ completeness against the source, not invented.
 
 The portal is built to be reskinned. To brand it for a product: override
 `--primary` (and `--primary-hover`, `--primary-alpha`), swap the header title
-text, and optionally adjust `--card-bg`/`--border`. Because every fragment reads
-the semantic tokens, that reskins the entire portal with no component changes.
+text (`app.setAppName()`), drop `web/favicon.svg`, `favicon.ico`, `icon-192.png`,
+`icon-512.png` (and optional `brand-icon.svg` / `manifest.webmanifest`) into your
+consumer `web/` directory, and optionally adjust `--card-bg`/`--border`. Because
+every fragment reads the semantic tokens, that reskins the entire portal with no
+component changes.

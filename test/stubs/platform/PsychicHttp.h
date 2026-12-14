@@ -25,6 +25,7 @@ typedef int esp_err_t;
 class PsychicResponse {
 public:
     std::vector<std::tuple<int, std::string, std::string>> sentResponses;
+    std::vector<std::pair<std::string, std::string>> headers;
 
     virtual esp_err_t send(int code, const char* contentType, const char* content) {
         sentResponses.emplace_back(code, contentType ? contentType : "", content ? content : "");
@@ -53,14 +54,27 @@ public:
         return ESP_OK;
     }
     virtual esp_err_t send() {
-        sentResponses.emplace_back(200, "", "");
+        sentResponses.emplace_back(_pendingCode, _pendingContentType, _pendingContent);
         return ESP_OK;
     }
-    virtual void setContent(const uint8_t* content, size_t len) { (void)content; (void)len; }
-    virtual void setContentType(const char* type) { (void)type; }
-    virtual void setCode(int code) { (void)code; }
-    virtual void addHeader(const char* name, const char* value) { (void)name; (void)value; }
+    virtual void setContent(const uint8_t* content, size_t len) {
+        _pendingContent = (content && len > 0)
+            ? std::string(reinterpret_cast<const char*>(content), len)
+            : std::string();
+    }
+    virtual void setContentType(const char* type) { _pendingContentType = type ? type : ""; }
+    virtual void setCode(int code) { _pendingCode = code; }
+    virtual void addHeader(const char* name, const char* value) {
+        if (name) {
+            headers.emplace_back(name, value ? value : "");
+        }
+    }
     virtual esp_err_t redirect(const char* url) { (void)url; return ESP_OK; }
+
+private:
+    int _pendingCode = 200;
+    std::string _pendingContentType;
+    std::string _pendingContent;
 };
 
 class PsychicWebParameter {
