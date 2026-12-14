@@ -54,7 +54,7 @@
     body.portal-ready #loading-splash {
       display: none;
     }
-    body:not(.portal-ready) #portal-title { visibility: hidden; }
+    body:not(.portal-ready) .top-bar__brand { visibility: hidden; }
   </style>
   <link rel="stylesheet" href="app.css">
 </head>
@@ -73,8 +73,11 @@
     <!-- Top Bar: App name + theme toggle                                    -->
     <!-- ================================================================== -->
     <header class="top-bar">
-      <h2 id="portal-title">ESP32 App Foundation</h2>
-      <div style="display: flex; gap: 8px; align-items: center;">
+      <div class="top-bar__brand">
+        <img id="portal-brand-icon" class="top-bar__brand-icon" width="28" height="28" alt="" aria-hidden="true" hidden>
+        <h2 id="portal-title">ESP32 App Foundation</h2>
+      </div>
+      <div class="top-bar__actions">
         <button class="theme-btn" id="credits-btn" title="Credits & Info">
           <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <circle cx="12" cy="12" r="10"/>

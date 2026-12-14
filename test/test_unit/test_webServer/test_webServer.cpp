@@ -403,6 +403,217 @@ TEST(WebServerManagerTest, BodySizeMiddlewareExemptsOtaUploadButCapsOtaJsonEndpo
     }
 }
 
+namespace {
+
+const PsychicHttpServer::Route* findRoute(const PsychicHttpServer& server,
+                                          const char* uri,
+                                          int method = HTTP_GET) {
+    for (const auto& route : server.routes) {
+        if (route.uri == uri && route.method == method) {
+            return &route;
+        }
+    }
+    return nullptr;
+}
+
+int findRouteIndex(const PsychicHttpServer& server,
+                   const char* uri,
+                   int method = HTTP_GET) {
+    for (size_t i = 0; i < server.routes.size(); ++i) {
+        if (server.routes[i].uri == uri && server.routes[i].method == method) {
+            return static_cast<int>(i);
+        }
+    }
+    return -1;
+}
+
+class MockFaviconOverrideContributor : public IWebContributor {
+public:
+    void registerRoutes(PsychicHttpServer& server) override {
+        server.on("/favicon.ico", HTTP_GET, [](PsychicRequest* /*req*/, PsychicResponse* res) {
+            return res->send(200, "image/x-icon", "legacy");
+        });
+    }
+    void registerTabs(ITabRegistry& /*registry*/) override {}
+};
+
+} // namespace
+
+TEST(WebServerManagerTest, ResolveBrandIcon_PrecedenceOverrideAndSuppression) {
+    // Auto-detect precedence: brand-icon.svg -> favicon.svg -> icon-192.png -> nullptr
+    EXPECT_STREQ(WebServerManager::resolveBrandIcon(nullptr, true, true, true), "/brand-icon.svg");
+    EXPECT_STREQ(WebServerManager::resolveBrandIcon(nullptr, false, true, true), "/favicon.svg");
+    EXPECT_STREQ(WebServerManager::resolveBrandIcon(nullptr, false, false, true), "/icon-192.png");
+    EXPECT_EQ(WebServerManager::resolveBrandIcon(nullptr, false, false, false), nullptr);
+
+    // Explicit custom override wins regardless of compiled assets
+    EXPECT_STREQ(WebServerManager::resolveBrandIcon("/custom.svg", true, true, true), "/custom.svg");
+    EXPECT_STREQ(WebServerManager::resolveBrandIcon("/custom.svg", false, false, false), "/custom.svg");
+
+    // Empty string "" suppresses header icon even when assets are compiled in
+    EXPECT_EQ(WebServerManager::resolveBrandIcon("", true, true, true), nullptr);
+    EXPECT_EQ(WebServerManager::resolveBrandIcon("", false, true, false), nullptr);
+}
+
+TEST(WebServerManagerTest, ApiApp_OmitsBrandingFieldsWhenTextOnly) {
+    WebServerManager manager;
+    manager.setAppName("Text Only App");
+    manager.begin({});
+
+    const auto* route = findRoute(manager.getServer(), "/api/app");
+    ASSERT_NE(route, nullptr);
+
+    MockBodyLimitRequest req("/api/app", HTTP_GET, 0);
+    PsychicResponse res;
+    ASSERT_EQ(route->handler(&req, &res), ESP_OK);
+    ASSERT_EQ(res.sentResponses.size(), 1u);
+    EXPECT_EQ(std::get<0>(res.sentResponses[0]), 200);
+    EXPECT_EQ(std::get<1>(res.sentResponses[0]), "application/json");
+
+    JsonDocument doc;
+    ASSERT_EQ(deserializeJson(doc, std::get<2>(res.sentResponses[0])), DeserializationError::Ok);
+    EXPECT_STREQ(doc["name"].as<const char*>(), "Text Only App");
+    EXPECT_FALSE(doc["brand_icon"].is<const char*>());
+    EXPECT_FALSE(doc["favicon_svg"].is<const char*>());
+    EXPECT_FALSE(doc["favicon_ico"].is<const char*>());
+    EXPECT_FALSE(doc["apple_touch_icon"].is<const char*>());
+    EXPECT_FALSE(doc["manifest"].is<const char*>());
+    EXPECT_FALSE(doc["stylesheet"].is<const char*>());
+}
+
+TEST(WebServerManagerTest, ApiApp_SetBrandIconOverrideAndSuppression) {
+    {
+        WebServerManager manager;
+        manager.setBrandIcon("/custom-logo.svg");
+        manager.begin({});
+
+        const auto* route = findRoute(manager.getServer(), "/api/app");
+        ASSERT_NE(route, nullptr);
+        MockBodyLimitRequest req("/api/app", HTTP_GET, 0);
+        PsychicResponse res;
+        ASSERT_EQ(route->handler(&req, &res), ESP_OK);
+
+        JsonDocument doc;
+        ASSERT_EQ(deserializeJson(doc, std::get<2>(res.sentResponses[0])), DeserializationError::Ok);
+        EXPECT_STREQ(doc["brand_icon"].as<const char*>(), "/custom-logo.svg");
+    }
+
+    {
+        WebServerManager manager;
+        manager.setBrandIcon("");
+        manager.begin({});
+
+        const auto* route = findRoute(manager.getServer(), "/api/app");
+        ASSERT_NE(route, nullptr);
+        MockBodyLimitRequest req("/api/app", HTTP_GET, 0);
+        PsychicResponse res;
+        ASSERT_EQ(route->handler(&req, &res), ESP_OK);
+
+        JsonDocument doc;
+        ASSERT_EQ(deserializeJson(doc, std::get<2>(res.sentResponses[0])), DeserializationError::Ok);
+        EXPECT_FALSE(doc["brand_icon"].is<const char*>());
+    }
+}
+
+TEST(WebServerManagerTest, Application_SetBrandIconPropagatesToWebServerManager) {
+    Application app;
+    EXPECT_EQ(app.getBrandIcon(), nullptr);
+
+    app.setAppName("Branded App");
+    app.setBrandIcon("/app-brand.svg");
+    EXPECT_STREQ(app.getBrandIcon(), "/app-brand.svg");
+
+    FrameworkConfig cfg;
+    ASSERT_TRUE(app.begin(cfg));
+    EXPECT_STREQ(app.getWebServerManager().getBrandIcon(), "/app-brand.svg");
+
+    const auto* route = findRoute(app.getWebServerManager().getServer(), "/api/app");
+    ASSERT_NE(route, nullptr);
+    MockBodyLimitRequest req("/api/app", HTTP_GET, 0);
+    PsychicResponse res;
+    ASSERT_EQ(route->handler(&req, &res), ESP_OK);
+
+    JsonDocument doc;
+    ASSERT_EQ(deserializeJson(doc, std::get<2>(res.sentResponses[0])), DeserializationError::Ok);
+    EXPECT_STREQ(doc["name"].as<const char*>(), "Branded App");
+    EXPECT_STREQ(doc["brand_icon"].as<const char*>(), "/app-brand.svg");
+}
+
+TEST(WebServerManagerTest, FaviconIcoFallback_Returns204AfterContributors) {
+    {
+        WebServerManager manager;
+        manager.begin({});
+
+        const auto* route = findRoute(manager.getServer(), "/favicon.ico");
+        ASSERT_NE(route, nullptr);
+
+        MockBodyLimitRequest req("/favicon.ico", HTTP_GET, 0);
+        PsychicResponse res;
+        ASSERT_EQ(route->handler(&req, &res), ESP_OK);
+        ASSERT_EQ(res.sentResponses.size(), 1u);
+        EXPECT_EQ(std::get<0>(res.sentResponses[0]), 204);
+        EXPECT_TRUE(std::get<2>(res.sentResponses[0]).empty());
+    }
+
+    // Legacy consumer route registered via IWebContributor must precede framework fallback
+    {
+        WebServerManager manager;
+        MockFaviconOverrideContributor legacyContributor;
+        manager.begin({&legacyContributor});
+
+        const int firstIdx = findRouteIndex(manager.getServer(), "/favicon.ico");
+        ASSERT_GE(firstIdx, 0);
+        MockBodyLimitRequest req("/favicon.ico", HTTP_GET, 0);
+        PsychicResponse res;
+        ASSERT_EQ(manager.getServer().routes[firstIdx].handler(&req, &res), ESP_OK);
+        ASSERT_EQ(res.sentResponses.size(), 1u);
+        EXPECT_EQ(std::get<0>(res.sentResponses[0]), 200);
+        EXPECT_EQ(std::get<2>(res.sentResponses[0]), "legacy");
+    }
+}
+
+TEST(WebServerManagerTest, StaticAssetsAndApiApp_PassGlobalAuthMiddleware) {
+    AuthManager auth;
+    JsonDocument authCfg;
+    authCfg["enabled"] = true;
+    authCfg["passwordSet"] = true;
+    auth.applyConfig(authCfg.as<JsonObject>());
+    auth.setAPMode(false);
+
+    WebServerManager manager;
+    manager.begin({}, &auth, nullptr);
+
+    // Non-/api/ icon/PWA paths and /api/app pass through without auth
+    const char* publicPaths[] = {
+        "/favicon.svg",
+        "/favicon.ico",
+        "/icon-192.png",
+        "/icon-512.png",
+        "/brand-icon.svg",
+        "/manifest.webmanifest",
+        "/api/app",
+    };
+    for (const char* path : publicPaths) {
+        MockBodyLimitRequest req(path, HTTP_GET, 0);
+        PsychicResponse res;
+        bool reached = false;
+        runMiddlewareChain(manager.getServer(), &req, &res, reached);
+        EXPECT_TRUE(reached) << "Expected public pass-through for " << path;
+        EXPECT_TRUE(res.sentResponses.empty());
+    }
+
+    // Protected API route still enforces 401
+    {
+        MockBodyLimitRequest req("/api/config", HTTP_GET, 0);
+        PsychicResponse res;
+        bool reached = false;
+        runMiddlewareChain(manager.getServer(), &req, &res, reached);
+        EXPECT_FALSE(reached);
+        ASSERT_EQ(res.sentResponses.size(), 1u);
+        EXPECT_EQ(std::get<0>(res.sentResponses[0]), 401);
+    }
+}
+
 int main(int argc, char** argv) {
     PsychicHttpServer::lastMaxBodySize = 4096;
     ::testing::InitGoogleTest(&argc, argv);

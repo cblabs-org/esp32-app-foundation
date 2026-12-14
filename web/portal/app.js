@@ -188,6 +188,7 @@ document.addEventListener('DOMContentLoaded', function() {
   var bottomNav = document.getElementById('bottom-nav');
   var pillBar = document.getElementById('pill-bar');
   var portalTitle = document.getElementById('portal-title');
+  var portalBrandIcon = document.getElementById('portal-brand-icon');
 
   // =========================================================================
   // 1. Theme Management
@@ -725,7 +726,7 @@ document.addEventListener('DOMContentLoaded', function() {
   async function fetchAppInfoAndStyles() {
     try {
       _appInfo = await window.apiFetch('/api/app');
-      applyAppTitle();
+      applyAppBranding();
     } catch (err) {
       console.warn('Failed to fetch /api/app');
       return;
@@ -754,6 +755,12 @@ document.addEventListener('DOMContentLoaded', function() {
     }
   }
 
+  function applyAppBranding() {
+    applyAppTitle();
+    applyBrandIcon(_appInfo);
+    applyHeadBrandingLinks(_appInfo);
+  }
+
   function applyAppTitle() {
     if (_appInfo && _appInfo.name) {
       portalTitle.textContent = _appInfo.name;
@@ -761,6 +768,51 @@ document.addEventListener('DOMContentLoaded', function() {
       var loginTitle = document.getElementById('login-title');
       if (loginTitle) loginTitle.textContent = _appInfo.name;
     }
+  }
+
+  function applyBrandIcon(info) {
+    if (!portalBrandIcon) return;
+    var iconUrl = info && info.brand_icon ? String(info.brand_icon) : '';
+    if (iconUrl) {
+      portalBrandIcon.onerror = function() {
+        portalBrandIcon.hidden = true;
+        portalBrandIcon.removeAttribute('src');
+      };
+      portalBrandIcon.src = iconUrl;
+      portalBrandIcon.hidden = false;
+    } else {
+      portalBrandIcon.onerror = null;
+      portalBrandIcon.hidden = true;
+      portalBrandIcon.removeAttribute('src');
+    }
+  }
+
+  function upsertHeadLink(key, rel, href, type) {
+    var existing = document.head.querySelector('link[data-portal-brand="' + key + '"]');
+    if (!href) {
+      if (existing) existing.remove();
+      return;
+    }
+    var link = existing || document.createElement('link');
+    link.setAttribute('data-portal-brand', key);
+    link.rel = rel;
+    if (type) {
+      link.type = type;
+    } else {
+      link.removeAttribute('type');
+    }
+    link.href = href;
+    if (!existing) {
+      document.head.appendChild(link);
+    }
+  }
+
+  function applyHeadBrandingLinks(info) {
+    if (!info) return;
+    upsertHeadLink('favicon-svg', 'icon', info.favicon_svg || '', 'image/svg+xml');
+    upsertHeadLink('favicon-ico', 'icon', info.favicon_ico || '', '');
+    upsertHeadLink('apple-touch-icon', 'apple-touch-icon', info.apple_touch_icon || '', '');
+    upsertHeadLink('manifest', 'manifest', info.manifest || '', '');
   }
 
   // =========================================================================

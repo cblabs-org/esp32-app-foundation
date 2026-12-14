@@ -10,7 +10,7 @@ const NAV = [
 ];
 const PILLS = { system: ['Status', 'Time', 'OTA', 'Keys', 'MCP', 'Backup'], security: ['Password', 'TLS'] };
 
-function Portal() {
+function Portal({ brandIcon = null, appName = 'ESP32 App Foundation' }) {
   const [tab, setTab] = React.useState('wifi');
   const [pill, setPill] = React.useState('Status');
   const [theme, setTheme] = React.useState('light');
@@ -44,10 +44,15 @@ function Portal() {
       }}>
         {/* scrollable content */}
         <div style={{ flex: 1, overflowY: 'auto', padding: '1rem 1rem 90px' }}>
-          <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
-            <h2 style={{ margin: 0, fontSize: 'var(--text-h2)', fontWeight: 'var(--weight-heavy)', letterSpacing: 'var(--tracking-title)', color: 'var(--primary)' }}>
-              ESP32 App Foundation
-            </h2>
+          <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', marginBottom: '1.5rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.625rem', minWidth: 0, flex: 1 }}>
+              {brandIcon && (
+                <img src={brandIcon} alt="" aria-hidden="true" style={{ width: 28, height: 28, borderRadius: 6, objectFit: 'contain', flexShrink: 0, display: 'block' }} />
+              )}
+              <h2 style={{ margin: 0, fontSize: 'var(--text-h2)', fontWeight: 'var(--weight-heavy)', letterSpacing: 'var(--tracking-title)', color: 'var(--primary)' }}>
+                {appName}
+              </h2>
+            </div>
             <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
               <button onClick={() => setCredits(true)} title="Credits & Info" style={iconBtn}>
                 <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>

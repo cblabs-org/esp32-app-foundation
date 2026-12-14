@@ -72,6 +72,9 @@ void setup() {
 
     // TODO: Change "My Application" to your app name
     app.setAppName("My Application");
+    // Optional: override the auto-detected portal header icon (web/brand-icon.svg
+    // -> web/favicon.svg -> web/icon-192.png), or pass "" to show text only.
+    // app.setBrandIcon("");
 
     // Wire up dependencies the module needs
     myApp.setConfigManager(&app.getConfigManager());
