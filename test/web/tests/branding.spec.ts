@@ -158,10 +158,18 @@ test.describe('Consumer Portal Branding', () => {
     expect(titleBox).not.toBeNull();
     expect(iconBox!.x + iconBox!.width).toBeLessThanOrEqual(titleBox!.x + 1);
 
-    // Verify injected <head> link tags and absence of /manifest.json
-    await expect(page.locator('head link[data-portal-brand="favicon-svg"]')).toHaveAttribute('href', '/favicon.svg');
-    await expect(page.locator('head link[data-portal-brand="favicon-svg"]')).toHaveAttribute('type', 'image/svg+xml');
-    await expect(page.locator('head link[data-portal-brand="favicon-ico"]')).toHaveAttribute('href', '/favicon.ico');
+    // Verify injected <head> link tags (ICO before SVG with sizes="any") and absence of /manifest.json
+    const faviconIcoLink = page.locator('head link[data-portal-brand="favicon-ico"]');
+    const faviconSvgLink = page.locator('head link[data-portal-brand="favicon-svg"]');
+    await expect(faviconIcoLink).toHaveAttribute('href', '/favicon.ico');
+    expect(await faviconIcoLink.getAttribute('sizes')).toBeNull();
+    await expect(faviconSvgLink).toHaveAttribute('href', '/favicon.svg');
+    await expect(faviconSvgLink).toHaveAttribute('type', 'image/svg+xml');
+    await expect(faviconSvgLink).toHaveAttribute('sizes', 'any');
+    const iconLinkOrder = await page.locator('head link[rel="icon"]').evaluateAll(
+      links => links.map(link => link.getAttribute('data-portal-brand'))
+    );
+    expect(iconLinkOrder).toEqual(['favicon-ico', 'favicon-svg']);
     await expect(page.locator('head link[data-portal-brand="apple-touch-icon"]')).toHaveAttribute('href', '/icon-192.png');
     await expect(page.locator('head link[data-portal-brand="manifest"]')).toHaveAttribute('href', '/manifest.webmanifest');
     expect(await page.locator('head link[href="/manifest.json"]').count()).toBe(0);

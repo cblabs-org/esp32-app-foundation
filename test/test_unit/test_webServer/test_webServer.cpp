@@ -539,6 +539,30 @@ TEST(WebServerManagerTest, Application_SetBrandIconPropagatesToWebServerManager)
     EXPECT_STREQ(doc["brand_icon"].as<const char*>(), "/app-brand.svg");
 }
 
+TEST(WebServerManagerTest, Application_SetBrandIconOptOutPropagatesToWebServerManager) {
+    Application app;
+    app.setAppName("Opt-Out App");
+    app.setBrandIcon("");
+    ASSERT_NE(app.getBrandIcon(), nullptr);
+    EXPECT_STREQ(app.getBrandIcon(), "");
+
+    FrameworkConfig cfg;
+    ASSERT_TRUE(app.begin(cfg));
+    ASSERT_NE(app.getWebServerManager().getBrandIcon(), nullptr);
+    EXPECT_STREQ(app.getWebServerManager().getBrandIcon(), "");
+
+    const auto* route = findRoute(app.getWebServerManager().getServer(), "/api/app");
+    ASSERT_NE(route, nullptr);
+    MockBodyLimitRequest req("/api/app", HTTP_GET, 0);
+    PsychicResponse res;
+    ASSERT_EQ(route->handler(&req, &res), ESP_OK);
+
+    JsonDocument doc;
+    ASSERT_EQ(deserializeJson(doc, std::get<2>(res.sentResponses[0])), DeserializationError::Ok);
+    EXPECT_STREQ(doc["name"].as<const char*>(), "Opt-Out App");
+    EXPECT_FALSE(doc["brand_icon"].is<const char*>());
+}
+
 TEST(WebServerManagerTest, FaviconIcoFallback_Returns204AfterContributors) {
     {
         WebServerManager manager;

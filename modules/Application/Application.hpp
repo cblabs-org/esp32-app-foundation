@@ -204,6 +204,12 @@ public:
      * Defaults to `nullptr` (auto-detect compiled consumer icon assets in
      * `web/`: `brand-icon.svg` -> `favicon.svg` -> `icon-192.png`). Pass `""`
      * to hide the header icon while keeping favicons/PWA tags.
+     *
+     * @note Must be called before `begin()` — forwarded to
+     *       `WebServerManager::setBrandIcon()` and captured into `/api/app`
+     *       route handlers at `begin()` time.
+     *
+     * @param path  Pointer to a string with static lifetime (or nullptr).
      */
     void setBrandIcon(const char* path) { _brandIcon = path; }
 

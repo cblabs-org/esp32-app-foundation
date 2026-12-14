@@ -787,7 +787,7 @@ document.addEventListener('DOMContentLoaded', function() {
     }
   }
 
-  function upsertHeadLink(key, rel, href, type) {
+  function upsertHeadLink(key, rel, href, type, sizes) {
     var existing = document.head.querySelector('link[data-portal-brand="' + key + '"]');
     if (!href) {
       if (existing) existing.remove();
@@ -801,6 +801,11 @@ document.addEventListener('DOMContentLoaded', function() {
     } else {
       link.removeAttribute('type');
     }
+    if (sizes) {
+      link.setAttribute('sizes', sizes);
+    } else {
+      link.removeAttribute('sizes');
+    }
     link.href = href;
     if (!existing) {
       document.head.appendChild(link);
@@ -809,10 +814,12 @@ document.addEventListener('DOMContentLoaded', function() {
 
   function applyHeadBrandingLinks(info) {
     if (!info) return;
-    upsertHeadLink('favicon-svg', 'icon', info.favicon_svg || '', 'image/svg+xml');
-    upsertHeadLink('favicon-ico', 'icon', info.favicon_ico || '', '');
-    upsertHeadLink('apple-touch-icon', 'apple-touch-icon', info.apple_touch_icon || '', '');
-    upsertHeadLink('manifest', 'manifest', info.manifest || '', '');
+    // Emit ICO before SVG (with sizes="any") so modern browsers prefer SVG
+    // while legacy browsers fall back to /favicon.ico.
+    upsertHeadLink('favicon-ico', 'icon', info.favicon_ico || '', '', '');
+    upsertHeadLink('favicon-svg', 'icon', info.favicon_svg || '', 'image/svg+xml', 'any');
+    upsertHeadLink('apple-touch-icon', 'apple-touch-icon', info.apple_touch_icon || '', '', '');
+    upsertHeadLink('manifest', 'manifest', info.manifest || '', '', '');
   }
 
   // =========================================================================
