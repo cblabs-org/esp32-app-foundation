@@ -599,11 +599,13 @@ OTAUpdateManager::CheckCallResult OTAUpdateManager::runCheckForUpdate_() {
 
     bool executeInline = false;
     uint32_t mySeq = 0;
+    uint32_t waitTimeoutMs = OTA_CHECK_TIMEOUT_MS;
     TaskHandle_t workerHandle = nullptr;
 
     {
         std::lock_guard<std::recursive_mutex> lock(_stateMutex);
         strlcpy(callResult.channel, _channel, sizeof(callResult.channel));
+        waitTimeoutMs = _checkTimeoutMs;
 
         OTAState curState = _state.load();
         if (_uploadInProgress.load() ||
@@ -646,23 +648,17 @@ OTAUpdateManager::CheckCallResult OTAUpdateManager::runCheckForUpdate_() {
         _state.store(OTAState::Checking);
         workerHandle = _taskHandle;
 
+        bool forceInline = false;
 #ifdef UNIT_TEST
-        if (!_testAsyncWorkerMode || xTaskGetCurrentTaskHandle() == workerHandle) {
-            executeInline = true;
-        } else {
-            _testDoneSem.take(0);
-            _workerOp = WorkerOp::Check;
-            mySeq     = ++_checkDispatchedSeq;
-        }
-#else
-        if (xTaskGetCurrentTaskHandle() == workerHandle) {
+        forceInline = _inlineCheckForTesting;
+#endif
+        if (forceInline || xTaskGetCurrentTaskHandle() == workerHandle) {
             executeInline = true;
         } else {
             xSemaphoreTake(_checkDoneSem, 0);
             _workerOp = WorkerOp::Check;
             mySeq     = ++_checkDispatchedSeq;
         }
-#endif
     }
 
     auto collectCompletedLocked = [&](bool available) {
@@ -678,54 +674,29 @@ OTAUpdateManager::CheckCallResult OTAUpdateManager::runCheckForUpdate_() {
     if (executeInline) {
         struct InlineBusyGuard {
             OTAUpdateManager& mgr;
+            bool committed = false;
             ~InlineBusyGuard() {
-                std::lock_guard<std::recursive_mutex> lock(mgr._stateMutex);
-                mgr._workerBusy.store(false);
+                if (!committed) {
+                    std::lock_guard<std::recursive_mutex> lock(mgr._stateMutex);
+                    mgr._workerBusy.store(false);
+                }
             }
         } busyGuard{*this};
 
-        bool available = checkForUpdateImpl_();
-        std::lock_guard<std::recursive_mutex> lock(_stateMutex);
-        _workerBusy.store(false);
-        collectCompletedLocked(available);
+        CheckOutcome outcome = checkForUpdateImpl_();
+        {
+            std::lock_guard<std::recursive_mutex> lock(_stateMutex);
+            commitCheckOutcomeLocked_(outcome);
+            _workerBusy.store(false);
+            busyGuard.committed = true;
+            collectCompletedLocked(outcome.available);
+        }
         return callResult;
     }
 
     ESP_LOGI(TAG, "Dispatching OTA manifest check to ota_worker (seq=%u)", (unsigned)mySeq);
-#ifdef UNIT_TEST
-    {
-        std::lock_guard<std::mutex> nlock(_testNotifyMutex);
-        _testPendingNotifyCount++;
-        _testNotifyCv.notify_all();
-    }
-#endif
     xTaskNotifyGive(workerHandle);
 
-#ifdef UNIT_TEST
-    const uint32_t waitTimeoutMs = _testCheckTimeoutMs;
-    const auto deadlineStart = std::chrono::steady_clock::now();
-    for (;;) {
-        auto elapsedMs = static_cast<uint32_t>(
-            std::chrono::duration_cast<std::chrono::milliseconds>(
-                std::chrono::steady_clock::now() - deadlineStart).count());
-        if (elapsedMs >= waitTimeoutMs) {
-            break;
-        }
-        const uint32_t remaining = waitTimeoutMs - elapsedMs;
-        const bool taken = _testDoneSem.take(remaining);
-        {
-            std::lock_guard<std::recursive_mutex> lock(_stateMutex);
-            if (_checkCompletedSeq == mySeq) {
-                collectCompletedLocked(_checkResult);
-                return callResult;
-            }
-        }
-        if (!taken) {
-            break;
-        }
-    }
-#else
-    const uint32_t waitTimeoutMs = OTA_CHECK_TIMEOUT_MS;
     const uint32_t deadlineStart = static_cast<uint32_t>(millis());
     for (;;) {
         uint32_t elapsed = static_cast<uint32_t>(millis()) - deadlineStart;
@@ -749,7 +720,6 @@ OTAUpdateManager::CheckCallResult OTAUpdateManager::runCheckForUpdate_() {
             break;
         }
     }
-#endif
 
     // Timeout path — re-check under _stateMutex in case ota_worker completed at the boundary.
     {
@@ -774,10 +744,18 @@ OTAUpdateManager::CheckCallResult OTAUpdateManager::runCheckForUpdate_() {
     return callResult;
 }
 
-bool OTAUpdateManager::checkForUpdateImpl_() {
+void OTAUpdateManager::commitCheckOutcomeLocked_(const CheckOutcome& outcome) {
+    _availableUpdate = outcome.available ? outcome.info : AvailableUpdateInfo{};
+    _lastOtaError.store(outcome.error);
+    _state.store(outcome.targetState);
+}
+
+OTAUpdateManager::CheckOutcome OTAUpdateManager::checkForUpdateImpl_() {
+    CheckOutcome outcome{};
     if (_config == nullptr) {
         ESP_LOGE(TAG, "checkForUpdateImpl_() called before begin() — returning false");
-        return false;
+        outcome.targetState = OTAState::Idle;
+        return outcome;
     }
 
     char channelBuf[sizeof(_channel)];
@@ -794,35 +772,25 @@ bool OTAUpdateManager::checkForUpdateImpl_() {
     std::unique_ptr<OTAManifest> manifest(new (std::nothrow) OTAManifest{});
     if (!manifest) {
         ESP_LOGE(TAG, "checkForUpdate(): failed to allocate OTAManifest on heap");
-        {
-            std::lock_guard<std::recursive_mutex> lock(_stateMutex);
-            _availableUpdate = AvailableUpdateInfo{};
-            _lastOtaError.store("Manifest allocation failed");
-            _state.store(OTAState::Error);
-        }
-        return false;
+        outcome.targetState = OTAState::Error;
+        outcome.error       = "Manifest allocation failed";
+        return outcome;
     }
 
-    if (!fetchAndVerifyManifest_(*manifest)) {
-        {
-            std::lock_guard<std::recursive_mutex> lock(_stateMutex);
-            _availableUpdate = AvailableUpdateInfo{};
-            _state.store(OTAState::Error);
-        }
-        return false;
+    const char* fetchError = nullptr;
+    if (!fetchAndVerifyManifest_(*manifest, &fetchError)) {
+        outcome.targetState = OTAState::Error;
+        outcome.error       = (fetchError != nullptr) ? fetchError : "Manifest fetch/verify failed for all URLs";
+        return outcome;
     }
 
     const OTAChannel* channel = findChannel(*manifest, channelBuf);
     if (channel == nullptr) {
         ESP_LOGW(TAG, "Channel '%s' not found in manifest (channels=%d) — no update for this channel",
                  channelBuf, manifest->channelCount);
-        {
-            std::lock_guard<std::recursive_mutex> lock(_stateMutex);
-            _availableUpdate = AvailableUpdateInfo{};
-            _lastOtaError.store(nullptr);
-            _state.store(OTAState::Idle);
-        }
-        return false;
+        outcome.targetState = OTAState::Idle;
+        outcome.error       = nullptr;
+        return outcome;
     }
 
     uint32_t storedSecVer = getStoredSecurityVersion();
@@ -830,13 +798,9 @@ bool OTAUpdateManager::checkForUpdateImpl_() {
         ESP_LOGE(TAG, "SECURITY ABORT: Manifest securityVersion %u < stored %u — rejecting rollback",
                  (unsigned)channel->securityVersion, (unsigned)storedSecVer);
         AUDIT("ota", "security_rollback_blocked", nullptr, channel->version);
-        {
-            std::lock_guard<std::recursive_mutex> lock(_stateMutex);
-            _availableUpdate = AvailableUpdateInfo{};
-            _lastOtaError.store("Security version rollback rejected");
-            _state.store(OTAState::Error);
-        }
-        return false;
+        outcome.targetState = OTAState::Error;
+        outcome.error       = "Security version rollback rejected";
+        return outcome;
     }
 
     FirmwareVersion local = { VERSION_MAJOR, VERSION_MINOR, VERSION_PATCH,
@@ -852,7 +816,6 @@ bool OTAUpdateManager::checkForUpdateImpl_() {
         bool saveLastChecked = false;
         {
             std::lock_guard<std::recursive_mutex> lock(_stateMutex);
-            _availableUpdate = AvailableUpdateInfo{};
             if (strcmp(_lastCheckedChannel, channelBuf) != 0) {
                 strlcpy(_lastCheckedChannel, channelBuf, sizeof(_lastCheckedChannel));
                 saveLastChecked = true;
@@ -861,25 +824,18 @@ bool OTAUpdateManager::checkForUpdateImpl_() {
         if (saveLastChecked && _configManager != nullptr) {
             _configManager->saveModuleConfig(static_cast<IConfigurable*>(this));
         }
-        {
-            std::lock_guard<std::recursive_mutex> lock(_stateMutex);
-            _lastOtaError.store(nullptr);
-            _state.store(OTAState::Idle);
-        }
-        return false;
+        outcome.targetState = OTAState::Idle;
+        outcome.error       = nullptr;
+        return outcome;
     }
 
     const OTAAsset* asset = findAssetForBoard(*channel, BOARD_ID);
     if (asset == nullptr) {
         ESP_LOGE(TAG, "No asset for board '%s' in channel '%s' (assets=%d)",
                  BOARD_ID, channelBuf, channel->assetCount);
-        {
-            std::lock_guard<std::recursive_mutex> lock(_stateMutex);
-            _availableUpdate = AvailableUpdateInfo{};
-            _lastOtaError.store("No firmware asset for this board in manifest");
-            _state.store(OTAState::Error);
-        }
-        return false;
+        outcome.targetState = OTAState::Error;
+        outcome.error       = "No firmware asset for this board in manifest";
+        return outcome;
     }
 
     AvailableUpdateInfo info{};
@@ -891,15 +847,13 @@ bool OTAUpdateManager::checkForUpdateImpl_() {
     buildReleaseNotesUrl_(_config->otaReleaseNotesUrl, channel->version,
                           info.releaseNotesUrl, sizeof(info.releaseNotesUrl));
 
-    {
-        std::lock_guard<std::recursive_mutex> lock(_stateMutex);
-        _availableUpdate = info;
-        _lastOtaError.store(nullptr);
-        _state.store(OTAState::Idle);
-    }
     ESP_LOGI(TAG, "Update available: %s (channel='%s', secVer=%u, size=%u)",
              info.version, info.channel, (unsigned)info.securityVersion, (unsigned)info.size);
-    return true;
+    outcome.available   = true;
+    outcome.info        = info;
+    outcome.targetState = OTAState::Idle;
+    outcome.error       = nullptr;
+    return outcome;
 }
 
 /**
@@ -963,13 +917,6 @@ void OTAUpdateManager::performUpdate() {
     // The task was created with xTaskCreateWithCaps(MALLOC_CAP_INTERNAL) in
     // begin(). Its DRAM stack is reused for every OTA check; no per-cycle
     // heap allocation occurs here.
-#ifdef UNIT_TEST
-    {
-        std::lock_guard<std::mutex> nlock(_testNotifyMutex);
-        _testPendingNotifyCount++;
-        _testNotifyCv.notify_all();
-    }
-#endif
     xTaskNotifyGive(_taskHandle);
 }
 
@@ -993,18 +940,13 @@ void OTAUpdateManager::runPendingWorkerOp_() {
     }
 
     if (op == WorkerOp::Check) {
-        bool res = checkForUpdateImpl_();
+        CheckOutcome outcome = checkForUpdateImpl_();
         {
             std::lock_guard<std::recursive_mutex> lock(_stateMutex);
-            _checkResult       = res;
+            commitCheckOutcomeLocked_(outcome);
+            _checkResult       = outcome.available;
             _checkCompletedSeq = checkSeq;
-            if (_state.load() != OTAState::Error) {
-                _lastOtaError.store(nullptr);
-            }
             _workerBusy.store(false);
-#ifdef UNIT_TEST
-            _testDoneSem.give();
-#endif
             if (_checkDoneSem != nullptr) {
                 xSemaphoreGive(_checkDoneSem);
             }
@@ -1777,7 +1719,10 @@ static bool downloadRawFile_(const char* url, const char* token, const char* use
  * After successful verification: if manifest.manifestUrl differs from
  * the current _learnedManifestUrl, update and persist via config save.
  */
-bool OTAUpdateManager::fetchAndVerifyManifest_(OTAManifest& manifest) {
+bool OTAUpdateManager::fetchAndVerifyManifest_(OTAManifest& manifest, const char** outError) {
+    if (outError != nullptr) {
+        *outError = nullptr;
+    }
     const FrameworkConfig& cfg = *_config;
     const char* token = cfg.otaToken ? cfg.otaToken : "";
 
@@ -1806,9 +1751,13 @@ bool OTAUpdateManager::fetchAndVerifyManifest_(OTAManifest& manifest) {
 
     if (urlCount == 0) {
         ESP_LOGE(TAG, "fetchAndVerifyManifest_: no manifest URLs configured");
-        _state.store(OTAState::Error);
-        _lastOtaError.store("No manifest URL configured");
-        publishProgress(0.0f, "No manifest URL configured", true, false);
+        if (outError != nullptr) {
+            *outError = "No manifest URL configured";
+        } else {
+            _state.store(OTAState::Error);
+            _lastOtaError.store("No manifest URL configured");
+            publishProgress(0.0f, "No manifest URL configured", true, false);
+        }
         return false;
     }
 
@@ -1913,9 +1862,13 @@ bool OTAUpdateManager::fetchAndVerifyManifest_(OTAManifest& manifest) {
 
     // --- All URLs exhausted — fail-closed ---
     ESP_LOGE(TAG, "fetchAndVerifyManifest_: all manifest URL attempts exhausted — aborting");
-    _state.store(OTAState::Error);
-    _lastOtaError.store("Manifest fetch/verify failed for all URLs");
-    publishProgress(0.0f, "Manifest fetch failed", true, false);
+    if (outError != nullptr) {
+        *outError = "Manifest fetch/verify failed for all URLs";
+    } else {
+        _state.store(OTAState::Error);
+        _lastOtaError.store("Manifest fetch/verify failed for all URLs");
+        publishProgress(0.0f, "Manifest fetch failed", true, false);
+    }
     return false;
 
 }

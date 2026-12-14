@@ -78,11 +78,6 @@
 #include <freertos/semphr.h>
 #include <atomic>
 #include <mutex>
-#ifdef UNIT_TEST
-#include <chrono>
-#include <condition_variable>
-#endif
-
 
 #include "interfaces/IWebContributor.hpp"
 #include "interfaces/IConfigurable.hpp"
@@ -639,11 +634,19 @@ private:
         char channel[16] = "";
     };
 
+    struct CheckOutcome {
+        bool available = false;
+        AvailableUpdateInfo info{};
+        OTAState targetState = OTAState::Idle;
+        const char* error = nullptr;
+    };
+
     WorkerOp          _workerOp           = WorkerOp::None; // Pending op for ota_worker (guarded by _stateMutex)
     std::atomic<bool> _workerBusy{false};                   // True while ota_worker owns Check or Update
     bool              _checkResult        = false;          // Last WorkerOp::Check result (guarded by _stateMutex)
     uint32_t          _checkDispatchedSeq = 0;              // Monotonic Check dispatch sequence
     uint32_t          _checkCompletedSeq  = 0;              // Monotonic Check completion sequence
+    uint32_t          _checkTimeoutMs     = OTA_CHECK_TIMEOUT_MS; // Overridable in UNIT_TEST under _stateMutex
 
     // -------------------------------------------------------------------------
     // FreeRTOS task plumbing
@@ -666,10 +669,18 @@ private:
     void runPendingWorkerOp_();
 
     /**
-     * @brief Perform manifest fetch, signature verification, and version evaluation on ota_worker.
-     * @return true if an installable update is available, false otherwise.
+     * @brief Commit CheckOutcome to _availableUpdate, _lastOtaError, and _state.
+     * Caller MUST hold _stateMutex.
      */
-    bool checkForUpdateImpl_();
+    void commitCheckOutcomeLocked_(const CheckOutcome& outcome);
+
+    /**
+     * @brief Perform manifest fetch, signature verification, and version evaluation on ota_worker.
+     *
+     * Returns the computed CheckOutcome without mutating _availableUpdate, _state,
+     * or _lastOtaError so the caller can commit all state atomically under _stateMutex.
+     */
+    CheckOutcome checkForUpdateImpl_();
 
     /**
      * @brief Dispatch or run a non-flashing manifest check and snapshot outcome atomically.
@@ -740,68 +751,21 @@ public:
         std::lock_guard<std::recursive_mutex> lock(_stateMutex);
         return _taskHandle;
     }
-    void setAsyncWorkerModeForTesting(bool enabled, uint32_t checkTimeoutMs = OTA_CHECK_TIMEOUT_MS) {
+    void setInlineCheckForTesting(bool enabled) {
         std::lock_guard<std::recursive_mutex> lock(_stateMutex);
-        _testAsyncWorkerMode = enabled;
-        _testCheckTimeoutMs = checkTimeoutMs;
-        {
-            std::lock_guard<std::mutex> nlock(_testNotifyMutex);
-            _testPendingNotifyCount = 0;
-        }
-        _testDoneSem.reset();
+        _inlineCheckForTesting = enabled;
     }
-    bool waitForWorkerNotifyForTesting(uint32_t timeoutMs) {
-        std::unique_lock<std::mutex> lock(_testNotifyMutex);
-        bool ok = _testNotifyCv.wait_for(
-            lock, std::chrono::milliseconds(timeoutMs),
-            [this] { return _testPendingNotifyCount > 0; });
-        if (ok) {
-            --_testPendingNotifyCount;
-        }
-        return ok;
+    void setCheckTimeoutMsForTesting(uint32_t checkTimeoutMs) {
+        std::lock_guard<std::recursive_mutex> lock(_stateMutex);
+        _checkTimeoutMs = checkTimeoutMs;
     }
     bool isWorkerBusyForTesting() const {
         return _workerBusy.load();
     }
 private:
-    struct TestBinarySemaphore {
-        std::mutex mtx;
-        std::condition_variable cv;
-        bool given = false;
-
-        void reset() {
-            std::lock_guard<std::mutex> lock(mtx);
-            given = false;
-        }
-        void give() {
-            std::lock_guard<std::mutex> lock(mtx);
-            given = true;
-            cv.notify_all();
-        }
-        bool take(uint32_t timeoutMs) {
-            std::unique_lock<std::mutex> lock(mtx);
-            if (timeoutMs == 0) {
-                bool wasGiven = given;
-                given = false;
-                return wasGiven;
-            }
-            bool ok = cv.wait_for(lock, std::chrono::milliseconds(timeoutMs),
-                                  [this] { return given; });
-            if (ok) {
-                given = false;
-            }
-            return ok;
-        }
-    };
-
     bool _wifiOverrideEnabledForTesting = false;
     bool _wifiOverrideConnectedForTesting = true;
-    bool _testAsyncWorkerMode = false;
-    uint32_t _testCheckTimeoutMs = OTA_CHECK_TIMEOUT_MS;
-    TestBinarySemaphore _testDoneSem;
-    std::mutex _testNotifyMutex;
-    std::condition_variable _testNotifyCv;
-    uint32_t _testPendingNotifyCount = 0;
+    bool _inlineCheckForTesting = true;
 #endif
 
     /**
@@ -817,9 +781,12 @@ private:
      * current learned URL, update _learnedManifestUrl and persist via config.
      *
      * @param manifest [out] Parsed OTAManifest struct (populated on success).
-     * @return true on success, false on failure (error state set internally).
+     * @param outError [out] Optional error output. When non-null, failures set *outError
+     *                       without mutating _state, _lastOtaError, or publishing progress
+     *                       so the caller can commit worker state atomically under _stateMutex.
+     * @return true on success, false on failure.
      */
-    bool fetchAndVerifyManifest_(OTAManifest& manifest);
+    bool fetchAndVerifyManifest_(OTAManifest& manifest, const char** outError = nullptr);
 
     /**
      * @brief Shared REST handler for POST /api/ota/check and POST /api/ota { "action": "check" }.

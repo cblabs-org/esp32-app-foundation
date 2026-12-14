@@ -4,9 +4,9 @@
 /**
  * @brief Stub: correct paired destructor for xTaskCreateWithCaps().
  *
- * On hardware, this frees the heap_caps-allocated task stack. In native
- * builds there is no caps allocator, so this is a no-op. Tasks created
- * by the xTaskCreateWithCaps stub run synchronously and return; no real
- * stack memory to free.
+ * Delegates to vTaskDelete(), which is a no-op for legacy sentinel handles and
+ * cleanly stops/joins real StubTaskControl worker threads when enabled.
  */
-inline void vTaskDeleteWithCaps(TaskHandle_t xTaskToDelete) {}
+inline void vTaskDeleteWithCaps(TaskHandle_t xTaskToDelete) {
+    vTaskDelete(xTaskToDelete);
+}
