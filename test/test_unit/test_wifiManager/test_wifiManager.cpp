@@ -462,8 +462,22 @@ TEST(WifiPreconditionContributorTest, RegistersSingleStartupPrecondition) {
     EXPECT_EQ(engine.getPreconditionCount(), 1);
     const PreconditionState* state = engine.getStateByName(PreconditionNames::WIFI_STATION);
     EXPECT_NE(state, nullptr);
-    EXPECT_EQ(state->role, PreconditionRole::Startup);
+    EXPECT_EQ(state->role, PreconditionRole::Both);
     EXPECT_EQ(state->resolvedEdgeCount, 0);
+
+    // Operational role & disabled mode
+    PreconditionEngine opEngine;
+    contributor.setRole(PreconditionRole::Operational);
+    contributor.setDisabled(true);
+    contributor.registerPreconditions(opEngine);
+    EXPECT_TRUE(opEngine.resolveEdges());
+    opEngine.tick(1000);
+    const PreconditionState* opState = opEngine.getStateByName(PreconditionNames::WIFI_STATION);
+    ASSERT_NE(opState, nullptr);
+    EXPECT_EQ(opState->role, PreconditionRole::Operational);
+    EXPECT_FALSE(opState->rawStatus.met);
+    EXPECT_EQ(opState->rawStatus.cause, Cause::Unavailable);
+    EXPECT_EQ(opState->severity, Severity::Inactive);
 }
 
 TEST(WifiPreconditionContributorTest, EvaluationAndDescriptions) {
@@ -1115,6 +1129,293 @@ TEST_F(WifiProvisioningTest, CopyAccessorsAndTestConnectionNullGuard) {
     std::string ipOut;
     EXPECT_FALSE(wifi.testConnection(nullptr, "pass", ipOut));
     EXPECT_FALSE(wifi.testConnection("", "pass", ipOut));
+}
+
+// ---------------------------------------------------------------------------
+// Issue #238: Silent Link-Loss Gateway Ping Watchdog & Issue #345 Coexistence
+// ---------------------------------------------------------------------------
+
+struct LinkLossCounter {
+    int connected = 0;
+    int disconnected = 0;
+    int linkLoss = 0;
+    static void onConn(const char*, const void*, void* ctx) { static_cast<LinkLossCounter*>(ctx)->connected++; }
+    static void onDisc(const char*, const void*, void* ctx) { static_cast<LinkLossCounter*>(ctx)->disconnected++; }
+    static void onLoss(const char*, const void*, void* ctx) { static_cast<LinkLossCounter*>(ctx)->linkLoss++; }
+};
+
+class WifiLinkLossTest : public ::testing::Test {
+protected:
+    void SetUp() override {
+        WiFi.resetTestStubs();
+    }
+    void TearDown() override {
+        WiFi.resetTestStubs();
+    }
+};
+
+TEST_F(WifiLinkLossTest, HealthyIcmpAndTransientRecoveryStayReady) {
+    WifiManager wifi;
+    EventBus bus;
+    LinkLossCounter counts;
+    bus.subscribe(WifiEvents::WIFI_CONNECTED, &LinkLossCounter::onConn, &counts);
+    bus.subscribe(WifiEvents::WIFI_DISCONNECTED, &LinkLossCounter::onDisc, &counts);
+    bus.subscribe(WifiEvents::WIFI_LINK_LOSS, &LinkLossCounter::onLoss, &counts);
+    wifi.setEventBus(&bus);
+
+    JsonDocument doc;
+    JsonObject sec = doc.to<JsonObject>();
+    sec["ssid"] = "HomeNet";
+    wifi.applyConfig(sec);
+
+    wifi.begin();
+    wifi.tick(0);
+    wifi.tick(2500); // Init -> StaConnecting -> Ready on first StaConnecting tick (stub WL_CONNECTED)
+    wifi.tick(3000);
+    EXPECT_TRUE(wifi.isReady());
+    EXPECT_EQ(counts.connected, 1);
+
+    // Initial probe fires at 3000 + LINK_PROBE_INITIAL_DELAY_MS (2000) = 5000
+    wifi.tick(5000);
+    ASSERT_TRUE(wifi.isPingInFlightForTesting());
+    wifi.simulatePingSuccessForTesting();
+    wifi.tick(5100);
+    EXPECT_TRUE(wifi.isGatewayIcmpSupportedForTesting());
+    EXPECT_EQ(wifi.getPingConsecutiveFailuresForTesting(), 0);
+    EXPECT_EQ(counts.linkLoss, 0);
+
+    // Two transient failures followed by recovery must reset failures and stay Ready
+    uint32_t t = 5100 + WifiManager::LINK_PROBE_INTERVAL_MS;
+    wifi.tick(t);
+    ASSERT_TRUE(wifi.isPingInFlightForTesting());
+    wifi.simulatePingTimeoutForTesting();
+    wifi.tick(t + 100);
+    EXPECT_EQ(wifi.getPingConsecutiveFailuresForTesting(), 1);
+
+    t += 100 + WifiManager::LINK_PROBE_RETRY_DELAY_MS;
+    wifi.tick(t);
+    ASSERT_TRUE(wifi.isPingInFlightForTesting());
+    wifi.simulatePingTimeoutForTesting();
+    wifi.tick(t + 100);
+    EXPECT_EQ(wifi.getPingConsecutiveFailuresForTesting(), 2);
+
+    t += 100 + WifiManager::LINK_PROBE_RETRY_DELAY_MS;
+    wifi.tick(t);
+    ASSERT_TRUE(wifi.isPingInFlightForTesting());
+    wifi.simulatePingSuccessForTesting();
+    wifi.tick(t + 100);
+    EXPECT_EQ(wifi.getPingConsecutiveFailuresForTesting(), 0);
+    EXPECT_EQ(counts.linkLoss, 0);
+    EXPECT_TRUE(wifi.isReady());
+}
+
+TEST_F(WifiLinkLossTest, ThreeConsecutiveTimeoutsTriggerLinkLossAndSettleGuard) {
+    WifiManager wifi;
+    EventBus bus;
+    LinkLossCounter counts;
+    bus.subscribe(WifiEvents::WIFI_CONNECTED, &LinkLossCounter::onConn, &counts);
+    bus.subscribe(WifiEvents::WIFI_DISCONNECTED, &LinkLossCounter::onDisc, &counts);
+    bus.subscribe(WifiEvents::WIFI_LINK_LOSS, &LinkLossCounter::onLoss, &counts);
+    wifi.setEventBus(&bus);
+
+    JsonDocument doc;
+    JsonObject sec = doc.to<JsonObject>();
+    sec["ssid"] = "HomeNet";
+    wifi.applyConfig(sec);
+
+    wifi.begin();
+    wifi.tick(0);
+    wifi.tick(2500);
+    wifi.tick(3000);
+    // Establish ICMP works on this association
+    wifi.tick(5000);
+    wifi.simulatePingSuccessForTesting();
+    wifi.tick(5100);
+    EXPECT_TRUE(wifi.isGatewayIcmpSupportedForTesting());
+
+    // Now simulate router silently dropping client (3 consecutive timeouts)
+    uint32_t t = 5100 + WifiManager::LINK_PROBE_INTERVAL_MS;
+    for (int i = 0; i < 3; ++i) {
+        wifi.tick(t);
+        ASSERT_TRUE(wifi.isPingInFlightForTesting());
+        wifi.simulatePingTimeoutForTesting();
+        t += 100;
+        wifi.tick(t);
+        t += WifiManager::LINK_PROBE_RETRY_DELAY_MS;
+    }
+
+    EXPECT_EQ(counts.linkLoss, 1);
+    EXPECT_EQ(counts.disconnected, 1);
+    EXPECT_EQ(WiFi.disconnect_call_count, 2); // 1 in begin() + 1 in triggerSilentLinkLoss_
+    EXPECT_FALSE(wifi.isReady());
+    EXPECT_FALSE(wifi.isGatewayPingSessionActiveForTesting());
+
+    // Even if WL_CONNECTED stays stale for a tick right after async disconnect,
+    // StaBackoff settle guard must NOT immediately bounce back to Ready!
+    wifi.tick(t - WifiManager::LINK_PROBE_RETRY_DELAY_MS + 100);
+    EXPECT_FALSE(wifi.isReady());
+    EXPECT_EQ(counts.connected, 1);
+
+    // Driver processes disconnect, then re-associates after settle window
+    WiFi.stub_status = WL_DISCONNECTED;
+    wifi.tick(t - WifiManager::LINK_PROBE_RETRY_DELAY_MS + 200);
+    EXPECT_FALSE(wifi.isReady());
+
+    WiFi.stub_status = WL_CONNECTED;
+    wifi.tick(t - WifiManager::LINK_PROBE_RETRY_DELAY_MS + 1500);
+    EXPECT_TRUE(wifi.isReady());
+    EXPECT_EQ(counts.connected, 2);
+}
+
+TEST_F(WifiLinkLossTest, IcmpBlockingGatewayDisablesProbeWithoutFalseReconnect) {
+    WifiManager wifi;
+    EventBus bus;
+    LinkLossCounter counts;
+    bus.subscribe(WifiEvents::WIFI_DISCONNECTED, &LinkLossCounter::onDisc, &counts);
+    bus.subscribe(WifiEvents::WIFI_LINK_LOSS, &LinkLossCounter::onLoss, &counts);
+    wifi.setEventBus(&bus);
+
+    JsonDocument doc;
+    JsonObject sec = doc.to<JsonObject>();
+    sec["ssid"] = "CorpNet";
+    wifi.applyConfig(sec);
+
+    wifi.begin();
+    wifi.tick(0);
+    wifi.tick(2500);
+    wifi.tick(3000);
+
+    // Gateway never answers ICMP from the very start of the association
+    uint32_t t = 5000;
+    for (int i = 0; i < 3; ++i) {
+        wifi.tick(t);
+        ASSERT_TRUE(wifi.isPingInFlightForTesting());
+        wifi.simulatePingTimeoutForTesting();
+        t += 100;
+        wifi.tick(t);
+        t += WifiManager::LINK_PROBE_RETRY_DELAY_MS;
+    }
+
+    EXPECT_TRUE(wifi.isPingDisabledForSessionForTesting());
+    EXPECT_FALSE(wifi.isGatewayPingSessionActiveForTesting());
+    EXPECT_EQ(counts.linkLoss, 0);
+    EXPECT_EQ(counts.disconnected, 0);
+    EXPECT_TRUE(wifi.isReady());
+}
+
+TEST_F(WifiLinkLossTest, AuthExpireIsConnectedDesyncAndOtaMaintenanceMode) {
+    // 1. AuthExpire Arduino bug: WiFi.status() == WL_CONNECTED but isConnected() == false
+    {
+        WifiManager wifi;
+        EventBus bus;
+        LinkLossCounter counts;
+        bus.subscribe(WifiEvents::WIFI_DISCONNECTED, &LinkLossCounter::onDisc, &counts);
+        wifi.setEventBus(&bus);
+
+        JsonDocument doc;
+        JsonObject sec = doc.to<JsonObject>();
+        sec["ssid"] = "HomeNet";
+        wifi.applyConfig(sec);
+
+        wifi.begin();
+        wifi.tick(0);
+        wifi.tick(2500);
+        wifi.tick(3000);
+        EXPECT_TRUE(wifi.isReady());
+
+        WiFi.stub_is_connected = false; // Simulate esp_netif cleared bits while status() stays WL_CONNECTED
+        wifi.tick(4000);
+        EXPECT_EQ(counts.disconnected, 1);
+        wifi.tick(15000); // > STA_LINK_LOSS_GRACE_MS -> leaves Ready to retry
+        EXPECT_FALSE(wifi.isReady());
+    }
+
+    // 2. OtaMaintenance mode suppresses gateway ping entirely
+    {
+        WiFi.resetTestStubs();
+        WifiManager wifi;
+        wifi.setOtaMaintenanceMode(true);
+
+        JsonDocument doc;
+        JsonObject sec = doc.to<JsonObject>();
+        sec["ssid"] = "HomeNet";
+        wifi.applyConfig(sec);
+
+        wifi.begin();
+        wifi.tick(0);
+        wifi.tick(2500);
+        wifi.tick(3000);
+        wifi.tick(5000);
+        wifi.tick(70000);
+        EXPECT_FALSE(wifi.isGatewayPingSessionActiveForTesting());
+        EXPECT_FALSE(wifi.isPingInFlightForTesting());
+    }
+}
+
+TEST_F(WifiLinkLossTest, RadioCoexistenceWindowAndAsyncScanSelfHeal) {
+    WifiManager wifi;
+    JsonDocument doc;
+    JsonObject sec = doc.to<JsonObject>();
+    sec["ssid"] = "HomeNet";
+    wifi.applyConfig(sec);
+
+    WiFi.stub_status = WL_DISCONNECTED;
+    wifi.begin();
+    wifi.tick(0);
+    wifi.tick(2500); // Starts StaConnecting (attempt 1 -> 15 s coex cap)
+    EXPECT_TRUE(wifi.isRadioContending());
+
+    wifi.tick(10000);
+    EXPECT_TRUE(wifi.isRadioContending());
+
+    wifi.tick(18000); // Past 15 s cap, still within 30 s StaConnecting
+    EXPECT_FALSE(wifi.isRadioContending());
+
+    wifi.tick(33000); // Timed out -> StaBackoff
+    EXPECT_FALSE(wifi.isRadioContending());
+
+    // Advance past 5 s backoff -> attempt 2 (retry -> 10 s coex cap)
+    wifi.tick(39000);
+    EXPECT_TRUE(wifi.isRadioContending());
+    wifi.tick(50000); // Past 10 s cap
+    EXPECT_FALSE(wifi.isRadioContending());
+
+    // Connected -> Ready, not contending
+    WiFi.stub_status = WL_CONNECTED;
+    wifi.tick(51000);
+    EXPECT_TRUE(wifi.isReady());
+    EXPECT_FALSE(wifi.isRadioContending());
+
+    // Active WiFi scan stops ping and marks radio contending until scanComplete != WIFI_SCAN_RUNNING
+    wifi.tick(53000);
+    EXPECT_TRUE(wifi.isPingInFlightForTesting());
+
+    WiFi.stub_scan_complete = WIFI_SCAN_FAILED;
+    PsychicHttpServer server;
+    wifi.registerRoutes(server);
+    PsychicHttpRequestCallback scanHandler = nullptr;
+    for (const auto& r : server.routes) {
+        if (r.uri == "/api/wifi/scan") scanHandler = r.handler;
+    }
+    ASSERT_NE(scanHandler, nullptr);
+    class DummyReq : public PsychicRequest {};
+    class DummyResp : public PsychicResponse {
+    public:
+        esp_err_t send(int, const char*, const char*) override { return ESP_OK; }
+    };
+    DummyReq req;
+    DummyResp resp;
+    WiFi.stub_scan_complete = WIFI_SCAN_FAILED;
+    scanHandler(&req, &resp);
+    WiFi.stub_scan_complete = WIFI_SCAN_RUNNING;
+    wifi.tick(53100);
+    EXPECT_TRUE(wifi.isRadioContending());
+    EXPECT_FALSE(wifi.isGatewayPingSessionActiveForTesting());
+
+    // Simulate browser tab closed before polling results -> tick self-heals when scanComplete != RUNNING
+    WiFi.stub_scan_complete = 0;
+    wifi.tick(54000);
+    EXPECT_FALSE(wifi.isRadioContending());
 }
 
 int main(int argc, char **argv) {

@@ -359,4 +359,36 @@ TEST(BLEManagerCentralTest, DeviceForgottenDoesNotRestartAdvertisingWhenPaused) 
     EXPECT_FALSE(mgr.isAdvertising());
 }
 
+TEST(BLEManagerCentralTest, CentralOnlyInConfiguringDefersPeripheralAdvertisingUntilRunning) {
+    BLEManager mgr;
+    WO9DummyClientProvider cli;
+    ASSERT_TRUE(mgr.registerClientProvider(&cli));
+    mgr.setAdvertiseInConfiguring(false);
+    mgr.setAllowCentralInConfiguring(true);
+    mgr.setAppStateForTesting(AppState::Configuring);
+    mgr.setStateForTesting(BLEManager::State::Idle);
+
+    // Enters Active in Configuring without peripheral advertising
+    mgr.tick(100);
+    EXPECT_EQ(mgr.getState(), BLEManager::State::Active);
+    EXPECT_FALSE(mgr.isAdvertising());
+    EXPECT_TRUE(mgr.startDiscovery("wo9_cli", 5000));
+
+    // Pair while inhibited stores device cleanly without bypassing ScanInhibit
+    BLEPeerAddress addr;
+    ASSERT_TRUE(BLEPeerAddress::parse("55:66:77:88:99:AA", BLEPeerAddress::Type::Public, addr));
+    {
+        auto inhibit = mgr.inhibitScanning("wifi_coex");
+        EXPECT_TRUE(mgr.pair("wo9_cli", addr, "TestHR"));
+        BLEStoredDevice stored;
+        EXPECT_TRUE(mgr.getStoredDevice("wo9_cli", stored));
+        EXPECT_STREQ(stored.name, "TestHR");
+    }
+
+    // Transitioning to Running starts peripheral advertising automatically
+    mgr.setAppStateForTesting(AppState::Running);
+    mgr.tick(200);
+    EXPECT_TRUE(mgr.isAdvertising());
+}
+
 

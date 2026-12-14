@@ -56,6 +56,10 @@
 #include <DNSServer.h>
 #include <ESPmDNS.h>
 #include "esp_wifi.h"
+#ifdef ESP_PLATFORM
+#include "ping/ping_sock.h"
+#include "lwip/ip_addr.h"
+#endif
 
 #include "platform/LogShim.h"
 #include "Redactor.h"
@@ -69,6 +73,25 @@ static constexpr size_t BODY_LIMIT_WIFI_FORGET  = 256;  // 256 B for forget
 
 // --- Maximum networks returned by scan ---
 static constexpr int MAX_SCAN_RESULTS = 15;
+
+static uint32_t packIpv4(const IPAddress& ip) {
+    return static_cast<uint32_t>(ip[0]) |
+           (static_cast<uint32_t>(ip[1]) << 8) |
+           (static_cast<uint32_t>(ip[2]) << 16) |
+           (static_cast<uint32_t>(ip[3]) << 24);
+}
+
+struct WifiManager::SyncRadioOpGuard {
+    WifiManager& self;
+    explicit SyncRadioOpGuard(WifiManager& wm) : self(wm) {
+        self._syncRadioOps.fetch_add(1, std::memory_order_acq_rel);
+    }
+    ~SyncRadioOpGuard() {
+        self._syncRadioOps.fetch_sub(1, std::memory_order_acq_rel);
+    }
+    SyncRadioOpGuard(const SyncRadioOpGuard&) = delete;
+    SyncRadioOpGuard& operator=(const SyncRadioOpGuard&) = delete;
+};
 
 struct WifiManager::ProvisioningGuard {
     WifiManager& self;
@@ -101,6 +124,7 @@ WifiManager::WifiManager() : _wifiDisconnectTimer(0) {
 }
 
 WifiManager::~WifiManager() {
+    stopGatewayPing_();
     // std::unique_ptr automatically handles deallocation of _dnsServer
 }
 
@@ -108,8 +132,12 @@ WifiManager::~WifiManager() {
  * @brief transitionTo helper to log and reset timers.
  */
 void WifiManager::transitionTo(WiFiState newState, uint32_t now) {
+    if (newState != WiFiState::Ready) {
+        stopGatewayPing_();
+    }
     _currentState.store(newState);
     _stateTimer.reset(now);
+    updateRadioCoexState_(now);
 }
 
 void WifiManager::clearPendingSsid() {
@@ -301,6 +329,13 @@ void WifiManager::copyAPSSID(char* buf, size_t len) const {
 
 void WifiManager::begin() {
     // Config is already loaded by ConfigManager::beginAll() calling applyConfig()
+    stopGatewayPing_();
+    _gatewaySupportsIcmp = false;
+    _pingDisabledForSession = false;
+    _pingConsecutiveFailures = 0;
+    _awaitingDisconnectClear = false;
+    _disconnectSettleUntil = 0;
+    _asyncScanInProgress.store(false, std::memory_order_release);
 
     _lastApiRequestTime.store(millis());
     // Prepare for tick-based init
@@ -396,6 +431,12 @@ void WifiManager::onStaConnected(uint32_t now) {
     _connectionRetries = 0;
     _fallbackApSuppressed = false;
     _wifiDisconnectTimer.setInterval(0); // Reset downtime tracker
+    _gatewaySupportsIcmp = false;
+    _pingDisabledForSession = false;
+    _pingConsecutiveFailures = 0;
+    _awaitingDisconnectClear = false;
+    _disconnectSettleUntil = 0;
+    _nextPingDueMs = now + LINK_PROBE_INITIAL_DELAY_MS;
     updateMyUrl();
 
     // Initialise mDNS with the device hostname (issue #232)
@@ -428,6 +469,7 @@ void WifiManager::onStaConnected(uint32_t now) {
  * login.
  */
 void WifiManager::startAccessPoint(uint32_t now) {
+    stopGatewayPing_();
     const bool fallback = hasCredentials();
     ESP_LOGI(TAG, "Starting Access Point (Captive Portal, %s)...",
              fallback ? "fallback AP+STA, auth enforced" : "first-boot setup");
@@ -476,6 +518,13 @@ void WifiManager::stopAccessPoint() {
  * All WiFi.* calls happen here, on the main loop.
  */
 void WifiManager::tick(uint32_t currentMillis) {
+    // Self-heal async scan tracking in case the browser stops polling /api/wifi/scan.
+    if (_asyncScanInProgress.load(std::memory_order_acquire) &&
+        WiFi.scanComplete() != WIFI_SCAN_RUNNING) {
+        _asyncScanInProgress.store(false, std::memory_order_release);
+    }
+    updateRadioCoexState_(currentMillis);
+
     // --- Handle deferred restart (set by connect/forget handlers) ---
     if (_restartRequested.load()) {
         _restarting.store(true);
@@ -499,11 +548,14 @@ void WifiManager::tick(uint32_t currentMillis) {
     if (!isProvisioningOrRestarting() && _reconnectRequested.load()) {
         _reconnectRequested.store(false);
         ESP_LOGI(TAG, "Executing deferred reconnect with new credentials...");
+        stopGatewayPing_();
         stopAccessPoint();
         WiFi.disconnect(true);
         WiFi.mode(WIFI_OFF);
         _connectionRetries = 0;
         _fallbackApSuppressed = false;
+        _awaitingDisconnectClear = false;
+        _disconnectSettleUntil = 0;
         _wifiDisconnectTimer.setInterval(0);
         transitionTo(WiFiState::Init, currentMillis);
         return;
@@ -565,11 +617,18 @@ void WifiManager::tick(uint32_t currentMillis) {
             break;
 
         case WiFiState::StaBackoff:
-            if (isProvisioningOrRestarting()) {
+            if (isProvisioningOrRestarting() || _syncRadioOps.load(std::memory_order_acquire) > 0) {
                 break;
             }
-            // The driver may still re-associate on its own during the wait.
-            if (WiFi.status() == WL_CONNECTED) {
+            if (_awaitingDisconnectClear && (WiFi.status() != WL_CONNECTED || !WiFi.isConnected())) {
+                _awaitingDisconnectClear = false;
+            }
+            // The driver may still re-associate on its own during the wait,
+            // but ignore stale WL_CONNECTED until async disconnect settles.
+            if (!_awaitingDisconnectClear &&
+                (int32_t)(currentMillis - _disconnectSettleUntil) >= 0 &&
+                WiFi.status() == WL_CONNECTED &&
+                WiFi.isConnected()) {
                 onStaConnected(currentMillis);
                 break;
             }
@@ -580,7 +639,8 @@ void WifiManager::tick(uint32_t currentMillis) {
                          (unsigned)(FALLBACK_AP_DELAY_MS / 1000));
                 startAccessPoint(currentMillis);
             }
-            if (currentMillis - _stateTimer.getLastFire() >= staRetryDelayMs(_connectionRetries)) {
+            if ((int32_t)(currentMillis - _disconnectSettleUntil) >= 0 &&
+                currentMillis - _stateTimer.getLastFire() >= staRetryDelayMs(_connectionRetries)) {
                 startStaAttempt(currentMillis);
             }
             break;
@@ -608,7 +668,16 @@ void WifiManager::tick(uint32_t currentMillis) {
                     ESP_LOGW(TAG, "AP Mode inactive for 1 hour. Shutting down AP to save power.");
                     transitionTo(WiFiState::Shutdown, currentMillis);
                 }
-            } else if (WiFi.status() != WL_CONNECTED) {
+            } else if (_syncRadioOps.load(std::memory_order_acquire) > 0 || isProvisioningOrRestarting()) {
+                // Pause STA disconnect/probe evaluation while credential test or sync scan owns the radio.
+                if (_pingInFlight) {
+                    _pingIgnoreResult = true;
+                }
+                if (_pingHandle != nullptr) {
+                    stopGatewayPing_();
+                }
+            } else if (WiFi.status() != WL_CONNECTED || !WiFi.isConnected()) {
+                stopGatewayPing_();
                 // STA link lost. If this is the first tick since disconnection,
                 // start the downtime tracker and notify subscribers.
                 if (_wifiDisconnectTimer.getInterval() == 0) {
@@ -629,6 +698,8 @@ void WifiManager::tick(uint32_t currentMillis) {
                 // Re-associated within the grace period: pair the earlier
                 // WIFI_DISCONNECTED with WIFI_CONNECTED.
                 onStaConnected(currentMillis);
+            } else {
+                tickGatewayPing_(currentMillis);
             }
             break;
 
@@ -759,6 +830,7 @@ void WifiManager::registerMCPTools(MCPToolRegistry& registry) {
     registry.addTool("wifi_scan_networks", "Force a WiFi scan and return discovered networks",
         [](void* context, JsonObject& args, JsonObject& result) {
             WifiManager* self = static_cast<WifiManager*>(context);
+            SyncRadioOpGuard radioGuard(*self);
             if (self->_isAPMode.load()) {
                 WiFi.mode(WIFI_AP_STA);
             }
@@ -884,6 +956,7 @@ esp_err_t WifiManager::handleScan(PsychicRequest* request, PsychicResponse* resp
             WiFi.mode(WIFI_AP_STA);
         }
         ESP_LOGI(TAG, "Starting async WiFi scan...");
+        _asyncScanInProgress.store(true, std::memory_order_release);
 #if defined(WITH_BLE)
         // Use 120ms max channel time when coexistence with BLE is active to prevent radio starvation
         WiFi.scanNetworks(true, false, false, 120);
@@ -968,6 +1041,7 @@ esp_err_t WifiManager::handleScan(PsychicRequest* request, PsychicResponse* resp
 
     // --- Free scan memory ---
     WiFi.scanDelete();
+    _asyncScanInProgress.store(false, std::memory_order_release);
 
     // NOTE: We intentionally stay in AP_STA mode after scanning.
     // Switching back to WIFI_AP reinitializes the AP interface and
@@ -1290,6 +1364,7 @@ bool WifiManager::testConnection(const char* ssid, const char* pass, std::string
         ESP_LOGW(TAG, "WIFI_TEST: Missing SSID");
         return false;
     }
+    SyncRadioOpGuard radioGuard(*this);
     ESP_LOGI(TAG, "WIFI_TEST: Starting connection test...");
     char storedSsid[sizeof(_wifiSsid)];
     char storedPass[sizeof(_wifiPass)];
@@ -1368,9 +1443,216 @@ void WifiManager::updateMyUrl() {
  */
 bool WifiManager::isWifiPersistentError() const {
     // The fallback AP (credentials stored) does not mask an STA outage.
-    if (isSetupMode() || (WiFi.status() == WL_CONNECTED)) return false;
+    if (isSetupMode() || (WiFi.status() == WL_CONNECTED && WiFi.isConnected())) return false;
     if (_wifiDisconnectTimer.getInterval() == 0) return false;
     
     // Over 3 minutes of continuous disconnection
     return (_wifiDisconnectTimer.getInterval() > 0 && (millis() - _wifiDisconnectTimer.getLastFire() > 180000));
 }
+
+bool WifiManager::ensurePingSession_(uint32_t gwIp) {
+    if (_pingHandle != nullptr && _pingTargetIp == gwIp && _pingCtx.active.load(std::memory_order_acquire)) {
+        return true;
+    }
+    stopGatewayPing_();
+    _pingTargetIp = gwIp;
+
+#ifdef ESP_PLATFORM
+    esp_ping_config_t cfg = ESP_PING_DEFAULT_CONFIG();
+    cfg.count = 1; // Single-shot per tick trigger so esp_ping never sleeps 60 s in vTaskDelayUntil
+    cfg.interval_ms = 0;
+    cfg.timeout_ms = LINK_PROBE_TIMEOUT_MS;
+    cfg.data_size = 32;
+    const IPAddress gw = WiFi.gatewayIP();
+    IP_ADDR4(&cfg.target_addr, gw[0], gw[1], gw[2], gw[3]);
+
+    esp_ping_callbacks_t cbs{};
+    cbs.cb_args = &_pingCtx;
+    cbs.on_ping_success = [](esp_ping_handle_t /*hdl*/, void* args) {
+        auto* ctx = static_cast<PingCallbackCtx*>(args);
+        if (!ctx || !ctx->active.load(std::memory_order_acquire)) return;
+        ctx->outcome.store(static_cast<uint8_t>(PingOutcome::Success), std::memory_order_release);
+    };
+    cbs.on_ping_timeout = [](esp_ping_handle_t /*hdl*/, void* args) {
+        auto* ctx = static_cast<PingCallbackCtx*>(args);
+        if (!ctx || !ctx->active.load(std::memory_order_acquire)) return;
+        ctx->outcome.store(static_cast<uint8_t>(PingOutcome::Timeout), std::memory_order_release);
+    };
+    cbs.on_ping_end = nullptr;
+
+    esp_ping_handle_t hdl = nullptr;
+    if (esp_ping_new_session(&cfg, &cbs, &hdl) != ESP_OK || hdl == nullptr) {
+        ESP_LOGW(TAG, "esp_ping_new_session failed for gateway %s", gw.toString().c_str());
+        return false;
+    }
+    _pingHandle = static_cast<void*>(hdl);
+#endif
+    _pingCtx.outcome.store(static_cast<uint8_t>(PingOutcome::Pending), std::memory_order_release);
+    _pingCtx.active.store(true, std::memory_order_release);
+    return true;
+}
+
+void WifiManager::stopGatewayPing_() {
+    _pingCtx.active.store(false, std::memory_order_release);
+    _pingCtx.outcome.store(static_cast<uint8_t>(PingOutcome::Pending), std::memory_order_release);
+    _pingInFlight = false;
+    _pingIgnoreResult = false;
+    _pingTargetIp = 0;
+
+#ifdef ESP_PLATFORM
+    if (_pingHandle != nullptr) {
+        esp_ping_handle_t hdl = static_cast<esp_ping_handle_t>(_pingHandle);
+        _pingHandle = nullptr;
+        esp_ping_stop(hdl);
+        esp_ping_delete_session(hdl);
+    }
+#endif
+}
+
+void WifiManager::tickGatewayPing_(uint32_t now) {
+    if (_otaMaintenanceMode.load(std::memory_order_acquire) ||
+        _isAPMode.load() ||
+        _pingDisabledForSession ||
+        isProvisioningOrRestarting()) {
+        if (_pingCtx.active.load(std::memory_order_acquire) || _pingHandle != nullptr) {
+            stopGatewayPing_();
+        }
+        return;
+    }
+
+    if (_asyncScanInProgress.load(std::memory_order_acquire) ||
+        _syncRadioOps.load(std::memory_order_acquire) > 0 ||
+        WiFi.scanComplete() == WIFI_SCAN_RUNNING) {
+        if (_pingInFlight) {
+            _pingIgnoreResult = true;
+        }
+        if (_pingCtx.active.load(std::memory_order_acquire) || _pingHandle != nullptr) {
+            stopGatewayPing_();
+        }
+        return;
+    }
+
+    if (_pingInFlight) {
+        uint8_t outcome = _pingCtx.outcome.load(std::memory_order_acquire);
+        if (outcome == static_cast<uint8_t>(PingOutcome::Pending)) {
+            if ((uint32_t)(now - _pingStartedMs) <= (LINK_PROBE_TIMEOUT_MS + 2000u)) {
+                return;
+            }
+            outcome = static_cast<uint8_t>(PingOutcome::Timeout);
+        }
+
+        _pingInFlight = false;
+        _pingCtx.outcome.store(static_cast<uint8_t>(PingOutcome::Pending), std::memory_order_release);
+
+        if (_pingIgnoreResult) {
+            _pingIgnoreResult = false;
+            _nextPingDueMs = now + LINK_PROBE_INTERVAL_MS;
+            return;
+        }
+
+        if (outcome == static_cast<uint8_t>(PingOutcome::Success)) {
+            _gatewaySupportsIcmp = true;
+            _pingConsecutiveFailures = 0;
+            _nextPingDueMs = now + LINK_PROBE_INTERVAL_MS;
+            return;
+        }
+
+        if (_pingConsecutiveFailures < 255) {
+            ++_pingConsecutiveFailures;
+        }
+        if (_pingConsecutiveFailures >= LINK_PROBE_MAX_FAILURES) {
+            if (!_gatewaySupportsIcmp) {
+                ESP_LOGI(TAG, "Gateway does not respond to ICMP — disabling silent link-loss probe for this association");
+                _pingDisabledForSession = true;
+                stopGatewayPing_();
+            } else {
+                triggerSilentLinkLoss_(now);
+            }
+            return;
+        }
+
+        _nextPingDueMs = now + LINK_PROBE_RETRY_DELAY_MS;
+        return;
+    }
+
+    if ((int32_t)(now - _nextPingDueMs) < 0) {
+        return;
+    }
+
+    const IPAddress gw = WiFi.gatewayIP();
+    const IPAddress local = WiFi.localIP();
+    const uint32_t gwIp = packIpv4(gw);
+    const uint32_t localIp = packIpv4(local);
+    if (gwIp == 0 || gwIp == localIp) {
+        _nextPingDueMs = now + LINK_PROBE_INTERVAL_MS;
+        return;
+    }
+
+    if (!ensurePingSession_(gwIp)) {
+        _nextPingDueMs = now + LINK_PROBE_INTERVAL_MS;
+        return;
+    }
+
+    _pingIgnoreResult = false;
+    _pingCtx.outcome.store(static_cast<uint8_t>(PingOutcome::Pending), std::memory_order_release);
+    _pingInFlight = true;
+    _pingStartedMs = now;
+
+#ifdef ESP_PLATFORM
+    if (esp_ping_start(static_cast<esp_ping_handle_t>(_pingHandle)) != ESP_OK) {
+        _pingInFlight = false;
+        stopGatewayPing_();
+        _nextPingDueMs = now + LINK_PROBE_INTERVAL_MS;
+    }
+#endif
+}
+
+void WifiManager::triggerSilentLinkLoss_(uint32_t now) {
+    stopGatewayPing_();
+    ESP_LOGW(TAG, "Silent WiFi link loss detected (gateway unreachable after %u consecutive ICMP timeouts) — reconnecting",
+             (unsigned)LINK_PROBE_MAX_FAILURES);
+
+    const bool firstDown = (_wifiDisconnectTimer.getInterval() == 0);
+    markStaDown(now);
+    if (_eventBus) {
+        _eventBus->publish(WifiEvents::WIFI_LINK_LOSS);
+        if (firstDown) {
+            _eventBus->publish(WifiEvents::WIFI_DISCONNECTED);
+        }
+    }
+
+#ifdef ESP_PLATFORM
+    esp_wifi_disconnect();
+#else
+    WiFi.disconnect(false, false);
+#endif
+
+    _connectionRetries = 1;
+    _awaitingDisconnectClear = true;
+    _disconnectSettleUntil = now + DISCONNECT_SETTLE_MS;
+    transitionTo(WiFiState::StaBackoff, now);
+}
+
+void WifiManager::updateRadioCoexState_(uint32_t now) {
+    if (_currentState.load(std::memory_order_acquire) == WiFiState::StaConnecting) {
+        const uint32_t elapsed = now - _stateTimer.getLastFire();
+        const bool active = elapsed < staCoexInhibitWindowMs(_connectionRetries);
+        _staCoexActive.store(active, std::memory_order_release);
+    } else {
+        _staCoexActive.store(false, std::memory_order_release);
+    }
+}
+
+#ifdef UNIT_TEST
+void WifiManager::simulatePingSuccessForTesting() {
+    if (_pingCtx.active.load(std::memory_order_acquire)) {
+        _pingCtx.outcome.store(static_cast<uint8_t>(PingOutcome::Success), std::memory_order_release);
+    }
+}
+
+void WifiManager::simulatePingTimeoutForTesting() {
+    if (_pingCtx.active.load(std::memory_order_acquire)) {
+        _pingCtx.outcome.store(static_cast<uint8_t>(PingOutcome::Timeout), std::memory_order_release);
+    }
+}
+#endif

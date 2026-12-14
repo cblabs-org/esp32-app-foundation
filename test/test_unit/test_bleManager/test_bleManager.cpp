@@ -713,3 +713,57 @@ TEST_F(BLEManagerOtaMaintenanceTest, LegacyOtaConfigKeysAreIgnoredAndNotSerializ
     EXPECT_TRUE(outObj["otaMode"].isNull());
     EXPECT_TRUE(outObj["otaTeardownThresholdBytes"].isNull());
 }
+
+TEST(BLEManagerTest, ConfiguringPoliciesAndWifiCoexScanInhibit) {
+    BLEManager mgr;
+    DummyClientProvider cli;
+    ASSERT_TRUE(mgr.registerClientProvider(&cli));
+
+    // Store a device before starting so reconnect policy activates
+    BLEPeerAddress addr;
+    ASSERT_TRUE(BLEPeerAddress::parse("AA:BB:CC:DD:EE:11", BLEPeerAddress::Type::Public, addr));
+    JsonDocument cfgDoc;
+    JsonObject cfgObj = cfgDoc.to<JsonObject>();
+    JsonObject devs = cfgObj["devices"].to<JsonObject>();
+    JsonObject dev = devs["dummy_cli"].to<JsonObject>();
+    dev["address"] = "AA:BB:CC:DD:EE:11";
+    dev["addressType"] = "Public";
+    dev["name"] = "HRStrap";
+    mgr.applyConfig(cfgObj);
+
+    // Enable both peripheral & central in Configuring
+    mgr.setAdvertiseInConfiguring(true);
+    mgr.setAllowCentralInConfiguring(true);
+    mgr.setAppStateForTesting(AppState::Configuring);
+    mgr.setStateForTesting(BLEManager::State::Idle);
+
+    // Need _app or _hasAppStateForTesting -> setAppStateForTesting sets _hasAppStateForTesting = true
+    mgr.tick(100);
+    EXPECT_EQ(mgr.getState(), BLEManager::State::Active);
+    EXPECT_TRUE(mgr.isAdvertising());
+
+    // Discovery and reconnect policy both work in Configuring
+    BLEReconnectPolicy pol;
+    ASSERT_TRUE(mgr.getReconnectPolicy("dummy_cli", pol));
+    EXPECT_NE(pol.phase(), BLEReconnectPolicy::Phase::Idle);
+    EXPECT_TRUE(mgr.startDiscovery("dummy_cli", 5000));
+    EXPECT_TRUE(mgr.isDiscoveryActive());
+
+    // WiFi radio contention automatically acquires ScanInhibit, cancels discovery,
+    // suspends reconnect policy, and leaves peripheral advertising intact.
+    mgr.setWifiRadioContendingForTesting(true);
+    mgr.tick(200);
+    EXPECT_EQ(mgr.getScanInhibitCount(), 1u);
+    EXPECT_FALSE(mgr.isDiscoveryActive());
+    EXPECT_TRUE(mgr.isAdvertising());
+    ASSERT_TRUE(mgr.getReconnectPolicy("dummy_cli", pol));
+    EXPECT_TRUE(pol.isSuspended());
+
+    // Clearing WiFi contention releases ScanInhibit and resumes reconnect policy
+    mgr.setWifiRadioContendingForTesting(false);
+    mgr.tick(300);
+    EXPECT_EQ(mgr.getScanInhibitCount(), 0u);
+    ASSERT_TRUE(mgr.getReconnectPolicy("dummy_cli", pol));
+    EXPECT_FALSE(pol.isSuspended());
+    EXPECT_TRUE(mgr.startDiscovery("dummy_cli", 5000));
+}

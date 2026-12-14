@@ -112,6 +112,7 @@ public:
         std::string           advertisedName              = "ESP32";
         bool                  nameSuffix                  = true;
         bool                  advertiseInConfiguring      = false;
+        bool                  allowCentralInConfiguring   = false;
         uint8_t               maxPeripheralConnections    = 3;
         BLEConnParams         peripheralPreferredConnParams = { 12, 24, 0, 400 }; // 15-30ms, 4s
         BLEConnParams         centralConnParams           = { 24, 60, 0, 600 };    // 30-75ms, 6s
@@ -154,6 +155,30 @@ public:
      * @param name  App-supplied default (static lifetime or copied before return).
      */
     void setDefaultAdvertisedName(const char* name);
+
+    /**
+     * @brief Set the factory-default advertiseInConfiguring policy (zero-heap, GRAVE-05).
+     *        Call before app.begin(); preserved across resetConfig().
+     */
+    void setDefaultAdvertiseInConfiguring(bool enable);
+
+    /**
+     * @brief Set the factory-default allowCentralInConfiguring policy (zero-heap, GRAVE-05).
+     *        Call before app.begin(); preserved across resetConfig().
+     */
+    void setDefaultAllowCentralInConfiguring(bool enable);
+
+    /**
+     * @brief Runtime override for advertiseInConfiguring (takes effect immediately,
+     *        even if an existing /mod/ble.json was already loaded on flash).
+     */
+    void setAdvertiseInConfiguring(bool enable);
+
+    /**
+     * @brief Runtime override for allowCentralInConfiguring (takes effect immediately,
+     *        even if an existing /mod/ble.json was already loaded on flash).
+     */
+    void setAllowCentralInConfiguring(bool enable);
 
     /**
      * @brief Wire application hub and lock provider registration.
@@ -295,6 +320,11 @@ public:
     void setEventBusForTesting(EventBus* bus) {
         _eventBus = bus;
     }
+    /** @brief Inject WiFi radio contention state for native unit tests. */
+    void setWifiRadioContendingForTesting(bool contending) {
+        _hasWifiRadioContendingForTesting = true;
+        _wifiRadioContendingForTesting = contending;
+    }
 
 
     // --- ITickable Interface ---
@@ -347,14 +377,21 @@ private:
     void dispatchQueueEvents();
     void publishState(State state, const char* reason);
     void publishReady();
+    bool isPeripheralAllowed_(AppState appState) const;
+    bool isCentralAllowed_(AppState appState) const;
+    bool isWifiRadioContending_() const;
 
     BLEConfig                          _config;
     std::string                        _defaultAdvertisedName = "ESP32"; ///< App-supplied factory default (issue #232)
+    bool                               _defaultAdvertiseInConfiguring = false;
+    bool                               _defaultAllowCentralInConfiguring = false;
     State                              _state = State::Disabled;
     bool                               _locked = false;
     Application*                       _app = nullptr;
     AppState                           _appStateForTesting = AppState::Boot;
     bool                               _hasAppStateForTesting = false;
+    bool                               _hasWifiRadioContendingForTesting = false;
+    bool                               _wifiRadioContendingForTesting = false;
     EventBus*                          _eventBus = nullptr;
 
     BLEStack                           _stack;
@@ -379,6 +416,8 @@ private:
     bool                               _gattStarted = false;
     bool                               _providerRegistrationFault = false;
     std::atomic<uint32_t>              _scanInhibitCount{0};  // O1: thread-safe for cross-task inhibit
+    ScanInhibit                        _wifiCoexInhibit;      // Declared after _stateMutex so destruction order is safe
+    bool                               _wifiCoexInhibitActive = false;
     std::string                        _pauseReason;
 
     // WO-9: Set (under _stateMutex) whenever config changes while locked; the

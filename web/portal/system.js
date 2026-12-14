@@ -251,9 +251,10 @@
         return;
       }
 
-      const allMet = items.every(p => p.met);
-      const unmetCount = items.filter(p => !p.met).length;
-      const hasUnmetStartup = items.some(p => !p.met && (p.role === 'Startup' || p.role === 'Both'));
+      const activeItems = items.filter(p => p.severity !== 'Inactive');
+      const allMet = activeItems.every(p => p.met);
+      const unmetCount = activeItems.filter(p => !p.met).length;
+      const hasUnmetStartup = activeItems.some(p => !p.met && (p.role === 'Startup' || p.role === 'Both'));
       const ragDotEl = document.getElementById('sys-preconditions-rag-dot');
 
       if (summaryEl) {

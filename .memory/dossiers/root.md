@@ -17,6 +17,9 @@
 ### [docseed-112d8dc2] **Framework:** `arduino, espidf` (dual-framework — see §2)
 `invariant · kind: semantic · anchors: platformio.ini · source_doc: docs/developer/build-system.md · evidence: doc:docs/developer/build-system.md`
 
+### [docseed-145b23ef] Stream multipart `POST /api/ota/upload` via `XMLHttpRequest` inside the 120 s `UploadWindow`.
+`invariant · kind: semantic · anchors: .github/workflows/ci.yml · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
+
 ### [docseed-1978b8cf] If this was the compiled-in URL → abort the check (fail-closed)
 `invariant · kind: semantic · anchors: .github/workflows/ci.yml · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
 
@@ -28,12 +31,6 @@
 
 ### [docseed-1e5e92de] **Release changelog preparation** — Populated `CHANGELOG.md:10-90` (`[1.0.0-beta.1]`) covering framework capabilities and changes since `v0.0.12-beta.4`. **`🟠 TRACED`**
 `invariant · kind: semantic · anchors: CHANGELOG.md:10-90 · source_doc: docs/release-audits/v1.0.0-beta.1.md · evidence: doc:docs/release-audits/v1.0.0-beta.1.md`
-
-### [docseed-1f32208f] **Version comparison** — compare the manifest channel version against the running firmware version (or allow implicit downgrade when `_channel != _lastCheckedChannel`). If no update, stop here (2 HTTP requests total).
-`invariant · kind: semantic · anchors: .github/workflows/ci.yml · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
-
-### [docseed-253cbf1d] **Config snapshot** — `snapshotActiveToPrevious()` (see [§9. Config Lifecycle](#9-config-lifecycle))
-`invariant · kind: semantic · anchors: .github/workflows/ci.yml · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
 
 ### [docseed-2984d75e] **Axis 1: Availability Flag (Compile-Time)** — Governed by preprocessor defines in `platformio.ini` (e.g., `-D WITH_HOMEASSISTANT`, `-D WITH_DISPLAY_U8G2`). When the flag is off, `#ifdef` guards exclude the module's headers and compilation units entirely, preserving binary flash and RAM space.
 `invariant · kind: semantic · anchors: platformio.ini · source_doc: docs/developer/using-optional-modules.md · evidence: doc:docs/developer/using-optional-modules.md`
@@ -49,9 +46,6 @@
 
 ### [docseed-3581db6a] Stable GitHub Releases are NOT marked as pre-release.
 `invariant · kind: semantic · anchors: .agents/rules/03-versioning.md · source_doc: docs/developer/versioning-policy.md · evidence: doc:docs/developer/versioning-policy.md`
-
-### [docseed-3a74e62e] **Upload lifecycle & fail-closed checks:**
-`invariant · kind: semantic · anchors: .github/workflows/ci.yml · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
 
 ### [docseed-3d81c44b] **Build-Time Validation**: The framework contract validator (`board_contract.h`) verifies required symbols at compile-time and echoes the target board details to the compiler console without silent fallbacks.
 `contract · kind: semantic · anchors: platformio.ini · source_doc: docs/developer/custom-boards.md · evidence: doc:docs/developer/custom-boards.md`
@@ -98,6 +92,9 @@
 ### [docseed-4e5a339e] Click **Generate token** and copy the token immediately
 `invariant · kind: semantic · anchors: .github/workflows/ci.yml · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
 
+### [docseed-4e7147bd] **Check (`checkForUpdate()`):** Fetches and verifies `manifest.json` + `manifest.json.sig`, checks anti-rollback `securityVersion`, compares SemVer (plus implicit channel changes), and verifies a `BOARD_ID` asset exists. If an update is available, it populates `AvailableUpdateInfo` (`version`, `channel`, `securityVersion`, `size`, `releaseNotesUrl`) and returns to `OTAState::Idle` without reboo...
+`invariant · kind: semantic · anchors: .github/workflows/ci.yml · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
+
 ### [docseed-4e783691] **Betas stay on `v1.0.0-beta.N`.** Each beta-worthy merge gets the next `beta.N` (`next_version.py --channel beta`), not a new PATCH.
 `invariant · kind: semantic · anchors: .agents/rules/03-versioning.md · source_doc: docs/developer/versioning-policy.md · evidence: doc:docs/developer/versioning-policy.md`
 
@@ -140,17 +137,11 @@
 ### [docseed-653330f9] **Workers (tier 3)** implement one work order each, inside its boundary, and report back. The Principal Architect verifies, integrates and opens the pull request; the human merges.
 `invariant · kind: semantic · anchors: .agents/rules, .agents/skills, .agents/hooks.json, .agents/scripts · source_doc: docs/developer/ai-native-development.md · evidence: doc:docs/developer/ai-native-development.md`
 
-### [docseed-6567fb26] **Verify manifest signature** (Gate 1) — download `manifest.json.sig`, verify the detached RSA-2048 signature. If verification fails on the learned URL, fall back to the compiled-in URL. If both fail, abort (fail-closed).
-`invariant · kind: semantic · anchors: .github/workflows/ci.yml · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
-
 ### [docseed-69669435] With non-terminal progress throttling: non-terminal `ota.progress` events publish when progress changes by **≥ 2%** (`0.02f`) **or** **≥ 250 ms** have elapsed since the previous publish; initial `0%` events, status string transitions, and terminal `complete == true` events always publish immediately without throttling
 `invariant · kind: semantic · anchors: .github/workflows/ci.yml · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
 
 ### [docseed-6ab253da] **Static version flags** — version is hardcoded because `inject_version.py` is not run for the native environment (no git tag lookup needed at test time)
 `invariant · kind: semantic · anchors: platformio.ini · source_doc: docs/developer/build-system.md · evidence: doc:docs/developer/build-system.md`
-
-### [docseed-6b934bc8] **Confirm Install:** The portal renders `#ota-available-panel` with version, release notes link (when configured), channel, security version, size, and **Confirm Install**, which dispatches `POST /api/ota` (`{"action": "install"}`) to run `performUpdate()`. Direct one-step updates (`checkGithub` and `ota_trigger_update`) remain supported.
-`invariant · kind: semantic · anchors: .github/workflows/ci.yml · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
 
 ### [docseed-6ec4e12d] **Initialize git repository** with proper `.gitignore`
 `invariant · kind: semantic · anchors: .gitignore · source_doc: docs/archive/comparative_analysis_report.md · evidence: doc:docs/archive/comparative_analysis_report.md`
@@ -167,6 +158,12 @@
 ### [docseed-724ce706] A **Principal Architect (tier 2)** breaks a pull request into work orders, each with a strict boundary of files and behaviour, and records the plan in `PROJECT.md`. The human approves that decomposition explicitly, and the approval is recorded in the project's status log.
 `invariant · kind: semantic · anchors: .agents/rules, .agents/skills, .agents/hooks.json, .agents/scripts · source_doc: docs/developer/ai-native-development.md · evidence: doc:docs/developer/ai-native-development.md`
 
+### [docseed-7576a068] **Web Portal Automation (`ota.js`):** Clicking **Upload Firmware** executes the 3-step flow automatically while keeping the selected `.bin` and `.sig` `File` objects in browser memory:
+`invariant · kind: semantic · anchors: .github/workflows/ci.yml · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
+
+### [docseed-76c6223f] Poll `GET /api/ota` every 1000 ms (up to 30 s) until `otaMaintenanceMode === true`.
+`invariant · kind: semantic · anchors: .github/workflows/ci.yml · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
+
 ### [docseed-7784d8f1] **No** version literals may appear in `platformio.ini` build flags (except the static `native` env fallback which cannot read git at test time).
 `invariant · kind: semantic · anchors: platformio.ini · source_doc: docs/developer/versioning-policy.md · evidence: doc:docs/developer/versioning-policy.md`
 
@@ -176,14 +173,8 @@
 ### [docseed-7a4270fa] **Display pin assignments** — SPI pin mappings for the attached OLED/LCD display
 `invariant · kind: semantic · anchors: platformio.ini · source_doc: docs/developer/build-system.md · evidence: doc:docs/developer/build-system.md`
 
-### [docseed-7b590055] Waits for `DeepStackExecutor::awaitAllIdle()`, emits `ApplicationEvents::OTA_PREPARING` (`preparing = true`), calls `Update.begin(UPDATE_SIZE_UNKNOWN)`, and streams chunks simultaneously into `MbedTLSSignatureVerifier::update()` and `Update.write()` while publishing progress every `>= 64 KB`.
-`invariant · kind: semantic · anchors: .github/workflows/ci.yml · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
-
 ### [docseed-832df90c] Beta tags replace all `dev` tags for that patch — once a beta is cut, subsequent in-flight work targets the **next** patch's `dev` series.
 `invariant · kind: semantic · anchors: .agents/rules/03-versioning.md · source_doc: docs/developer/versioning-policy.md · evidence: doc:docs/developer/versioning-policy.md`
-
-### [docseed-88a4d1a9] **Fetch `.sig`** (Gate 2) — download the firmware signature file from the absolute URL in the manifest
-`invariant · kind: semantic · anchors: .github/workflows/ci.yml · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
 
 ### [docseed-895ca885] **Dev builds run ahead on `v1.0.1-dev.N`**, because a dev tag must sort above the open beta. Bench devices on the `dev` channel therefore never "upgrade" back down to a beta.
 `invariant · kind: semantic · anchors: .agents/rules/03-versioning.md · source_doc: docs/developer/versioning-policy.md · evidence: doc:docs/developer/versioning-policy.md`
@@ -211,9 +202,6 @@
 
 ### [docseed-9e2ed576] `manifestUrl` — self-referencing URL; device stores this for future migration (see [§4.1.2](#412-manifest-url-resilience))
 `contract · kind: semantic · anchors: .github/workflows/ci.yml · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
-
-### [docseed-aa587918] **Init verifier** — load the RSA public key into `MbedTLSSignatureVerifier`
-`invariant · kind: semantic · anchors: .github/workflows/ci.yml · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
 
 ### [docseed-b1085fb1] After promotion the normal per-PR PATCH rule resumes: the next beta is `v1.0.1-beta.1`, and dev moves on to `v1.0.2-dev.N` once that beta exists.
 `invariant · kind: semantic · anchors: .agents/rules/03-versioning.md · source_doc: docs/developer/versioning-policy.md · evidence: doc:docs/developer/versioning-policy.md`
@@ -281,14 +269,14 @@
 ### [docseed-d9abf684] Do not trust any field from the response
 `invariant · kind: semantic · anchors: .github/workflows/ci.yml · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
 
+### [docseed-db04e088] Calls `Update.begin(UPDATE_SIZE_UNKNOWN)` and streams chunks simultaneously into `MbedTLSSignatureVerifier::update()` and `Update.write()` while publishing `ota.progress` every `>= 64 KB` and resetting the `120 s` idle window (`OTA_MAINT_UPLOAD_WINDOW_MS`) and `30 s` chunk-stall timer.
+`invariant · kind: semantic · anchors: .github/workflows/ci.yml · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
+
 ### [docseed-dd94eaf0] `keys/public_key.pem` — embed in your firmware via a `const char[]`
 `invariant · kind: semantic · anchors: .github/workflows/ci.yml · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
 
 ### [docseed-e031fce3] A new stable tag supersedes all beta and dev tags for that patch.
 `invariant · kind: semantic · anchors: .agents/rules/03-versioning.md · source_doc: docs/developer/versioning-policy.md · evidence: doc:docs/developer/versioning-policy.md`
-
-### [docseed-e1a5c50b] **Guard checks** — firmware updates enabled? `otaManifestUrl` (compiled-in or learned) configured?
-`invariant · kind: semantic · anchors: .github/workflows/ci.yml · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
 
 ### [docseed-e2a76a41] `QUESTIONS.md` — open questions waiting for a human answer
 `invariant · kind: semantic · anchors: .agents/rules, .agents/skills, .agents/hooks.json, .agents/scripts · source_doc: docs/developer/ai-native-development.md · evidence: doc:docs/developer/ai-native-development.md`
@@ -301,9 +289,6 @@
 
 ### [docseed-e55176f6] Beta builds are published as GitHub pre-releases via `deploy_release.py` **after hardware validation**. Tagging a beta does not automatically deploy it — build, flash, and validate on hardware first, then deploy when satisfied.
 `invariant · kind: semantic · anchors: .agents/rules/03-versioning.md · source_doc: docs/developer/versioning-policy.md · evidence: doc:docs/developer/versioning-policy.md`
-
-### [docseed-e9eda339] **Finalise and reboot** — persist `_lastCheckedChannel` if changed, wait 2 seconds for EventBus event propagation, execute `_preRebootHook` if set, and call `ESP.restart()`
-`invariant · kind: semantic · anchors: .github/workflows/ci.yml · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
 
 ### [docseed-ee041458] **Library dependencies** — `ArduinoJson`, `PsychicHttp`, `U8g2`
 `invariant · kind: semantic · anchors: platformio.ini · source_doc: docs/developer/build-system.md · evidence: doc:docs/developer/build-system.md`
@@ -335,14 +320,8 @@
 ### [docseed-fa687e76] Asset URLs are **absolute** — no GitHub URL construction needed on-device
 `contract · kind: semantic · anchors: .github/workflows/ci.yml · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
 
-### [docseed-fadcb85a] **Check (`checkForUpdate()`):** Fetches and verifies `manifest.json` + `manifest.json.sig`, checks anti-rollback `securityVersion`, compares SemVer (plus implicit channel changes), and verifies a `BOARD_ID` asset exists. If an update is available, it populates `AvailableUpdateInfo` (`version`, `channel`, `securityVersion`, `size`, `releaseNotesUrl`) and returns to `OTAState::Idle` without start...
-`invariant · kind: semantic · anchors: .github/workflows/ci.yml · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
-
 ### [docseed-fc14a4a8] T2's S3 partition table declares SubType `spiffs` but the codebase uses `LittleFS` — this will cause a filesystem mount failure on the S3 target. T2's 17 explicit `-I` flags in `platformio.ini` is also a maintenance hazard; adding a new module requires updating 3 environment sections.
 `invariant · kind: semantic · anchors: platformio.ini · source_doc: docs/archive/comparative_analysis_report.md · evidence: doc:docs/archive/comparative_analysis_report.md`
-
-### [docseed-ffb6eb08] After all multipart parts arrive, `finaliseSignedUpload()` requires a non-empty `.sig` field (HTTP `400` if missing when keyed) and runs `MbedTLSSignatureVerifier::verify()`. Invalid signatures call `Update.abort()`, publish `OTA_PREPARING` (`preparing = false`), and return HTTP `403`. Valid signatures snapshot Active→Previous config, call `Update.end(true)`, emit `OTA_PROGRESS` (`complete =...
-`invariant · kind: semantic · anchors: .github/workflows/ci.yml · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
 
 ## Ruled out, failure signatures and gotchas
 
@@ -400,16 +379,7 @@
 ### [seed-c306fd66] The `pre_build_test` hook in the `crowpanel-128-rotary` environment runs Playwright browser E2E tests as part of `pio run`. This caused the MCP build task to appear "stuck" and report a false-negative diagnostic while Playwright tests ran. The firmware compilation itself succeeded cleanly.
 `ruled-out · kind: episodic`
 
-### [docseed-00ab0068] **Clean retry reset:** At `index == 0` of a subsequent upload, `handleSignedUpload()` resets `_uploadAborted`, `_uploadLastReportedBytes`, and any prior `OTAState::Error` / stale `Update` session before checking `_uploadAborted`, so one rejected upload never permanently bricks subsequent retries.
-`failure-signature · kind: procedural · anchors: .github/workflows/ci.yml · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
-
-### [docseed-0727ac95] **Manual Bypass:** Explicit user/agent actions (`checkForUpdate()`, `performUpdate()`, `POST /api/ota/check`, `POST /api/ota` `install`/`checkGithub`, `handleSignedUpload()`, `ota_check_now`, `ota_trigger_update`) bypass the deferral callback.
-`failure-signature · kind: procedural · anchors: .github/workflows/ci.yml · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
-
 ### [docseed-1c9d70ab] **Payload Size:** The GitHub releases API returns massive JSON payloads (often >100KB) containing verbose metadata for all release assets. The ESP32 cannot reliably buffer or stream-parse this without risking heap exhaustion or `JSON Parse Error: IncompleteInput` crashes.
-`failure-signature · kind: procedural · anchors: .github/workflows/ci.yml · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
-
-### [docseed-1f3e4813] Consulted in `tick()` before automatic boot and daily scheduled checks, and again inside `performUpdateTask()` immediately before starting download/flash on automatic tasks.
 `failure-signature · kind: procedural · anchors: .github/workflows/ci.yml · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
 
 ### [docseed-2c162af6] **Runtime Deferral Veto (`setDeferralCheck`):** Registers a GRAVE-05 raw function pointer + opaque context (`bool (*)(void* ctx)`, no `std::function`):
@@ -422,6 +392,12 @@
 `failure-signature · kind: procedural · anchors: .github/workflows/ci.yml · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
 
 ### [docseed-9bceeac4] **Scheduled-Check Error Recovery:** `tick()` permits automatic boot and daily checks from both `OTAState::Idle` and `OTAState::Error`, clearing `_lastOtaError` when a scheduled check fires so a transient network or download failure never permanently wedges future daily checks.
+`failure-signature · kind: procedural · anchors: .github/workflows/ci.yml · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
+
+### [docseed-ad09d16e] Consulted in `tick()` before automatic boot and daily scheduled checks, inside `performUpdateTask()` before download/flash on automatic tasks, and on `POST /api/ota {"action": "prepareUpload"}` (returns `HTTP 409` `code: "ota_deferred"` if vetoed).
+`failure-signature · kind: procedural · anchors: .github/workflows/ci.yml · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
+
+### [docseed-b3b61438] **Manual Bypass:** Explicit pull-OTA user/agent actions (`checkForUpdate()`, `performUpdate()`, `POST /api/ota/check`, `POST /api/ota` `install`/`checkGithub`, `ota_check_now`, `ota_trigger_update`) bypass the deferral callback.
 `failure-signature · kind: procedural · anchors: .github/workflows/ci.yml · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
 
 ### [docseed-f622ea8a] When the callback returns `true`, automatic checks defer cleanly in `OTAState::Idle` without setting `OTAState::Error` or recording a failure.

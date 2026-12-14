@@ -165,12 +165,42 @@ public:
     // Lifecycle
     // -------------------------------------------------------------------------
 
-    /**
-     * @brief Prevent the framework from rendering the default "App" bottom-nav tab.
+    /** @brief Prevent the framework from rendering the default "App" bottom-nav tab.
      * Use this if your application registers its own top-level navigation tab.
      * Must be called before `begin()`.
      */
     void disableDefaultAppTab() { _enableDefaultAppTab = false; }
+
+    /**
+     * @brief Configure the lifecycle role of the built-in WiFi Station precondition.
+     *
+     * Default is PreconditionRole::Both (blocks boot until WiFi connects and regresses
+     * to Configuring on sustained outage). Local-first apps (e.g., BLE devices) can
+     * set PreconditionRole::Operational so Application enters Running immediately
+     * offline and stays Running across router outages, while WifiManager and cloud
+     * features still operate normally when WiFi is available.
+     *
+     * Must be called before `begin()`.
+     */
+    void setWifiPreconditionRole(PreconditionRole role) { _wifiPreconditionRole = role; }
+
+    /** @brief Return the configured WiFi Station precondition role. */
+    PreconditionRole getWifiPreconditionRole() const { return _wifiPreconditionRole; }
+
+    /**
+     * @brief Disable WiFi and the HTTP Web Portal for WiFi-free deployments
+     *        (e.g. BLE-only or serial-only devices).
+     *
+     * Skips WifiManager and WebServerManager initialization and registers
+     * PreconditionNames::WIFI_STATION as PreconditionRole::Operational with
+     * Cause::Unavailable (Severity::Inactive) so dependent edges resolve cleanly.
+     * Ignored during BootMode::OtaMaintenance so OTA recovery retains WiFi access.
+     * Must be called before `begin()`.
+     */
+    void disableWifi() { _wifiDisabled = true; }
+
+    /** @brief Return true if WiFi was disabled via disableWifi(). */
+    bool isWifiDisabled() const { return _wifiDisabled; }
 
     /** @brief Set the application name displayed in the portal title bar. */
     void setAppName(const char* name) { _appName = name; }
@@ -610,6 +640,9 @@ private:
     };
     AppTabContributor _appTabContributor;  ///< Contributes "App" top-level nav tab
     bool _enableDefaultAppTab = true;      ///< Guard for default App tab registration
+    PreconditionRole _wifiPreconditionRole = PreconditionRole::Both; ///< Lifecycle role for WIFI_STATION
+    bool _wifiDisabled = false;            ///< Guard to disable WiFi/WebServer for WiFi-free apps
+    bool _pendingInitialRunningEvent = false; ///< Deferred APP_RUNNING publish for Boot -> Running
     const char* _appName = nullptr;        ///< Runtime-settable application name (overrides APP_TITLE)
     const char* _manufacturer = nullptr;   ///< Runtime-settable manufacturer name (defaults to "CB Labs")
     const char* _appStylesheet = nullptr;  ///< Optional CSS path for portal branding

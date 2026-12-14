@@ -231,29 +231,35 @@ bool Application::begin(const FrameworkConfig& config) {
 
     // --- Step 7: Inject dependencies and register framework modules ---
     // Dependency injection wires up core services before registration or boot.
-    _wifiManager.setConfigManager(&_configManager);
-    _wifiManager.setKeyManager(&_keyManager);
-    _wifiManager.setEventBus(&_eventBus);
+    const bool wifiEnabled = !_wifiDisabled || isOtaMaintenanceBoot();
     _authManager.begin(&_configManager, &_keyManager);
 
-
-
     // --- Module registration (auto-detects all interfaces per module) ---
-    registerModule(&_wifiManager);        // ITickable + IConfigurable + IWebContributor + IMCPContributor
-    registerModule(&_authManager);        // IConfigurable + IWebContributor
     registerModule(&_configManager);      // IWebContributor + IMCPContributor
     registerModule(&_keyManager);         // IWebContributor + IMCPContributor
-    _preconditionWebContributor.app = this;
-    registerModule(&_preconditionWebContributor); // IWebContributor
 
-    if (!isOtaMaintenanceBoot()) {
-        _dataSourceWebContributor.app = this;
-        registerModule(&_dataSourceWebContributor); // IWebContributor
-    }
+    if (wifiEnabled) {
+        _wifiManager.setConfigManager(&_configManager);
+        _wifiManager.setKeyManager(&_keyManager);
+        _wifiManager.setEventBus(&_eventBus);
+        _wifiManager.setOtaMaintenanceMode(isOtaMaintenanceBoot());
 
-    registerModule(&_webServerManager);   // ITickable + IWebContributor (Status tab)
-    if (_enableDefaultAppTab && !isOtaMaintenanceBoot()) {
-        registerModule(&_appTabContributor);  // IWebContributor
+        registerModule(&_wifiManager);        // ITickable + IConfigurable + IWebContributor + IMCPContributor
+        registerModule(&_authManager);        // IConfigurable + IWebContributor
+        _preconditionWebContributor.app = this;
+        registerModule(&_preconditionWebContributor); // IWebContributor
+
+        if (!isOtaMaintenanceBoot()) {
+            _dataSourceWebContributor.app = this;
+            registerModule(&_dataSourceWebContributor); // IWebContributor
+        }
+
+        registerModule(&_webServerManager);   // ITickable + IWebContributor (Status tab)
+        if (_enableDefaultAppTab && !isOtaMaintenanceBoot()) {
+            registerModule(&_appTabContributor);  // IWebContributor
+        }
+    } else {
+        ESP_LOGI(TAG, "WiFi disabled by app configuration — skipping WifiManager and WebServerManager");
     }
 
 #ifdef WITH_AUDIT
@@ -261,6 +267,8 @@ bool Application::begin(const FrameworkConfig& config) {
     registerModule(&auditModule);
 #endif
 
+    _wifiPrecondition.setRole(_wifiPreconditionRole);
+    _wifiPrecondition.setDisabled(!wifiEnabled);
     _wifiPrecondition.registerPreconditions(_preconditionEngine);
     _redactorPrecondition.registerPreconditions(_preconditionEngine);
 
@@ -278,33 +286,37 @@ bool Application::begin(const FrameworkConfig& config) {
     // --- Step 10: WifiManager.begin() ---
     // Now has persisted SSID/hostname from ConfigManager (step 8), or the
     // factory default seeded by resetConfig() (from setDefaultHostname()).
-    _wifiManager.begin();
-    ESP_LOGI(TAG, "WiFi setup initiated");
+    if (wifiEnabled) {
+        _wifiManager.begin();
+        ESP_LOGI(TAG, "WiFi setup initiated");
 
-    // Wire the TLS certificate hostname from the application name (sanitised)
-    _authManager.setCertHostname(sanitiseHostname(getAppName()).c_str());
+        // Wire the TLS certificate hostname from the application name (sanitised)
+        _authManager.setCertHostname(sanitiseHostname(getAppName()).c_str());
 
-    // Sync the AuthManager AP-mode bypass with WifiManager. The bypass applies
-    // ONLY to first-boot setup (AP up and no stored credentials). A fallback AP
-    // raised during an STA outage on a configured device keeps portal auth
-    // enforced (#236). Re-evaluated whenever the AP starts and whenever STA
-    // connects (which also tears any fallback AP down), so it is never left
-    // true once credentials exist.
-    _eventBus.subscribe(WifiEvents::WIFI_AP_STARTED,
-        [](const char* /*topic*/, const void* /*payload*/, void* ctx) {
-            auto* self = static_cast<Application*>(ctx);
-            const bool setup = self->_wifiManager.isSetupMode();
-            self->_authManager.setAPMode(setup);
-            ESP_LOGI(TAG, "AP started (%s) — AuthManager auth bypass %s",
-                     setup ? "setup" : "fallback", setup ? "enabled" : "NOT enabled");
-        }, this);
-    _eventBus.subscribe(WifiEvents::WIFI_CONNECTED,
-        [](const char* /*topic*/, const void* /*payload*/, void* ctx) {
-            auto* self = static_cast<Application*>(ctx);
-            self->_authManager.setAPMode(self->_wifiManager.isSetupMode());
-        }, this);
+        // Sync the AuthManager AP-mode bypass with WifiManager. The bypass applies
+        // ONLY to first-boot setup (AP up and no stored credentials). A fallback AP
+        // raised during an STA outage on a configured device keeps portal auth
+        // enforced (#236). Re-evaluated whenever the AP starts and whenever STA
+        // connects (which also tears any fallback AP down), so it is never left
+        // true once credentials exist.
+        _eventBus.subscribe(WifiEvents::WIFI_AP_STARTED,
+            [](const char* /*topic*/, const void* /*payload*/, void* ctx) {
+                auto* self = static_cast<Application*>(ctx);
+                const bool setup = self->_wifiManager.isSetupMode();
+                self->_authManager.setAPMode(setup);
+                ESP_LOGI(TAG, "AP started (%s) — AuthManager auth bypass %s",
+                         setup ? "setup" : "fallback", setup ? "enabled" : "NOT enabled");
+            }, this);
+        _eventBus.subscribe(WifiEvents::WIFI_CONNECTED,
+            [](const char* /*topic*/, const void* /*payload*/, void* ctx) {
+                auto* self = static_cast<Application*>(ctx);
+                self->_authManager.setAPMode(self->_wifiManager.isSetupMode());
+            }, this);
 
-    _statusReporter->reportStatus("WiFi initialized", 0.55f);
+        _statusReporter->reportStatus("WiFi initialized", 0.55f);
+    } else {
+        _statusReporter->reportStatus("WiFi disabled", 0.55f);
+    }
 
     // --- Step 11: (Removed — TimeManager extracted to explicit composition) ---
 
@@ -325,19 +337,23 @@ bool Application::begin(const FrameworkConfig& config) {
     // --- Step 14: (Merged into Step 7 module registration) ---
 
     // --- Step 15: WebServerManager begin() ---
-    _authManager.setAPMode(_wifiManager.isSetupMode());
-    _webServerManager.setAppName(getAppName());
-    if (_appStylesheet) {
-        _webServerManager.setAppStylesheet(_appStylesheet);
+    if (wifiEnabled) {
+        _authManager.setAPMode(_wifiManager.isSetupMode());
+        _webServerManager.setAppName(getAppName());
+        if (_appStylesheet) {
+            _webServerManager.setAppStylesheet(_appStylesheet);
+        }
+        if (_brandIcon) {
+            _webServerManager.setBrandIcon(_brandIcon);
+        }
+        if (_config.otaReleaseNotesUrl != nullptr && _config.otaReleaseNotesUrl[0] != '\0') {
+            _webServerManager.setReleaseNotesUrl(_config.otaReleaseNotesUrl);
+        }
+        _webServerManager.begin(_webContributors, &_authManager, &_wifiManager);
+        _statusReporter->reportStatus("Web portal starting...", 0.90f);
+    } else {
+        _statusReporter->reportStatus("Local services starting...", 0.90f);
     }
-    if (_brandIcon) {
-        _webServerManager.setBrandIcon(_brandIcon);
-    }
-    if (_config.otaReleaseNotesUrl != nullptr && _config.otaReleaseNotesUrl[0] != '\0') {
-        _webServerManager.setReleaseNotesUrl(_config.otaReleaseNotesUrl);
-    }
-    _webServerManager.begin(_webContributors, &_authManager, &_wifiManager);
-    _statusReporter->reportStatus("Web portal starting...", 0.90f);
 
 
 
@@ -365,9 +381,11 @@ bool Application::begin(const FrameworkConfig& config) {
     _statusReporter->clearStatus();
 
     // --- Step 20: Check preconditions → RUNNING or CONFIGURING ---
+    _pendingInitialRunningEvent = false;
     if (_preconditionEngine.allStartupMet()) {
         setState(AppState::Running);
         _onEnterRunning();
+        _pendingInitialRunningEvent = true; // Published on first tick() after post-begin() modules subscribe
         ESP_LOGI(TAG, "Boot sequence complete — all startup preconditions satisfied, entering RUNNING state");
     } else {
         setState(AppState::Configuring);
@@ -393,6 +411,11 @@ void Application::tick() {
 
     uint32_t currentMillis = millis();
     _preconditionEngine.tick(currentMillis);
+
+    if (_pendingInitialRunningEvent && _state == AppState::Running) {
+        _pendingInitialRunningEvent = false;
+        _eventBus.publish(ApplicationEvents::APP_RUNNING);
+    }
 
     // Extract once — Periodic::due() is consumable (returns true once, resets).
     bool throttleDue = _configuringPublishThrottle.due(currentMillis);
@@ -491,7 +514,7 @@ void Application::tick() {
                 _preconditionPayloads[i] = {state.name, state.dampedStatus.cause, state.severity, state.everMet, state.role};
                 _eventBus.publish(ApplicationEvents::PRECONDITION_HEALTH, &_preconditionPayloads[i]);
             }
-            if (_state == AppState::Running && (state.role == PreconditionRole::Startup || state.role == PreconditionRole::Both) && state.suppressed) {
+            if (_state == AppState::Running && state.role == PreconditionRole::Both && state.suppressed) {
                 ESP_LOGW(TAG, "Precondition '%s' suppressed — regressing to CONFIGURING", state.name);
                 setState(AppState::Configuring);
                 _publishConfiguringEvent(true);
