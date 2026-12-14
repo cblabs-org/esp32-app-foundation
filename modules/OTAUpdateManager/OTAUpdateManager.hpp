@@ -73,10 +73,11 @@
 
 #include <Arduino.h>
 #include <Stream.h>
+#include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
+#include <freertos/semphr.h>
 #include <atomic>
 #include <mutex>
-
 
 #include "interfaces/IWebContributor.hpp"
 #include "interfaces/IConfigurable.hpp"
@@ -168,6 +169,9 @@ static constexpr uint32_t OTA_MAINT_WIFI_TIMEOUT_MS = 45000u;
 /** Maximum idle time (ms) UploadWindow maintenance boot stays open without upload chunks. */
 static constexpr uint32_t OTA_MAINT_UPLOAD_WINDOW_MS = 120000u;
 
+/** Maximum time (ms) off-worker checkForUpdate() waits for ota_worker completion. */
+static constexpr uint32_t OTA_CHECK_TIMEOUT_MS = 35000u;
+
 // ---------------------------------------------------------------------------
 // OTA Update Manager
 // ---------------------------------------------------------------------------
@@ -195,11 +199,11 @@ public:
     OTAUpdateManager();
 
     /**
-     * @brief Destructor — deletes the persistent OTA worker task.
+     * @brief Destructor — deletes the persistent OTA worker task and sync semaphore.
      *
      * Calls vTaskDeleteWithCaps() to correctly free the DRAM-caps-allocated
-     * task stack created in begin(). Safe to call if begin() was never called
-     * (_taskHandle is nullptr).
+     * task stack created in begin(), then deletes _checkDoneSem. Safe to call
+     * if begin() was never called (_taskHandle and _checkDoneSem are nullptr).
      */
     ~OTAUpdateManager();
 
@@ -224,9 +228,10 @@ public:
     /**
      * @brief Check for a newer firmware version via manifest without downloading or flashing.
      *
-     * Fetches and verifies the signed manifest, resolves the configured channel,
-     * validates anti-rollback securityVersion, compares SemVer (and channel changes),
-     * verifies a board asset exists, and caches the result in _availableUpdate.
+     * Offloads manifest HTTPS/TLS fetch and RSA-2048 signature verification to
+     * the persistent 16 KB DRAM-stack ota_worker task and waits up to
+     * OTA_CHECK_TIMEOUT_MS for completion, preventing 8 KB httpd/loopTask stack
+     * overflow. Fails closed if ota_worker is unavailable.
      *
      * @return true if a new version is available, false otherwise.
      */
@@ -600,27 +605,87 @@ private:
     std::atomic<uint32_t> _maintBootEnteredMs{0};           ///< Maintenance boot / idle-window start timestamp
     bool                  _maintPullTriggered = false;      ///< True once PullUpdate boot launched performUpdate()
 
-    TaskHandle_t        _taskHandle        = nullptr; // FreeRTOS task handle for download
+    TaskHandle_t        _taskHandle        = nullptr; // FreeRTOS task handle for worker
+    SemaphoreHandle_t   _checkDoneSem      = nullptr; // Binary semaphore signaled on Check completion
     PreRebootHook       _preRebootHook     = nullptr; // Hook to execute before reboot
     void*               _preRebootHookCtx  = nullptr; // Context for pre-reboot hook
     DeferralCheckFn     _deferralCheck     = nullptr; // Consumer deferral veto callback (GRAVE-05)
     void*               _deferralCheckCtx  = nullptr; // Context for deferral veto callback
     AvailableUpdateInfo _availableUpdate{};           // Cached metadata from checkForUpdate()
 
+    enum class WorkerOp : uint8_t {
+        None,
+        Check,
+        Update,
+    };
+
+    enum class CheckDispatchStatus : uint8_t {
+        Completed,
+        Busy,
+        Error,
+        TimedOut,
+    };
+
+    struct CheckCallResult {
+        CheckDispatchStatus status = CheckDispatchStatus::Error;
+        bool available = false;
+        AvailableUpdateInfo info{};
+        const char* error = nullptr;
+        char channel[16] = "";
+    };
+
+    struct CheckOutcome {
+        bool available = false;
+        AvailableUpdateInfo info{};
+        OTAState targetState = OTAState::Idle;
+        const char* error = nullptr;
+    };
+
+    WorkerOp          _workerOp           = WorkerOp::None; // Pending op for ota_worker (guarded by _stateMutex)
+    std::atomic<bool> _workerBusy{false};                   // True while ota_worker owns Check or Update
+    bool              _checkResult        = false;          // Last WorkerOp::Check result (guarded by _stateMutex)
+    uint32_t          _checkDispatchedSeq = 0;              // Monotonic Check dispatch sequence
+    uint32_t          _checkCompletedSeq  = 0;              // Monotonic Check completion sequence
+    uint32_t          _checkTimeoutMs     = OTA_CHECK_TIMEOUT_MS; // Overridable in UNIT_TEST under _stateMutex
+
     // -------------------------------------------------------------------------
     // FreeRTOS task plumbing
     // -------------------------------------------------------------------------
 
     /**
-     * @brief Persistent FreeRTOS task loop — blocks on TaskNotify between checks.
+     * @brief Persistent FreeRTOS task loop — blocks on TaskNotify between ops.
      *
      * Created once in begin() and kept alive for the device lifetime. Each
-     * call to performUpdate() wakes this task via xTaskNotifyGive(). The task
-     * then runs performUpdateTask() and returns to blocking sleep.
+     * checkForUpdate() or performUpdate() wakes this task via xTaskNotifyGive(),
+     * executes the pending WorkerOp, and returns to blocking sleep.
      *
      * @param param Pointer to the OTAUpdateManager instance.
      */
     static void otaTaskLoop(void* param);
+
+    /**
+     * @brief Execute the currently queued WorkerOp (Check or Update) on ota_worker.
+     */
+    void runPendingWorkerOp_();
+
+    /**
+     * @brief Commit CheckOutcome to _availableUpdate, _lastOtaError, and _state.
+     * Caller MUST hold _stateMutex.
+     */
+    void commitCheckOutcomeLocked_(const CheckOutcome& outcome);
+
+    /**
+     * @brief Perform manifest fetch, signature verification, and version evaluation on ota_worker.
+     *
+     * Returns the computed CheckOutcome without mutating _availableUpdate, _state,
+     * or _lastOtaError so the caller can commit all state atomically under _stateMutex.
+     */
+    CheckOutcome checkForUpdateImpl_();
+
+    /**
+     * @brief Dispatch or run a non-flashing manifest check and snapshot outcome atomically.
+     */
+    CheckCallResult runCheckForUpdate_();
 
     /**
      * @brief Null out _taskHandle.
@@ -673,13 +738,34 @@ private:
 #ifdef UNIT_TEST
 public:
     void runUpdateTaskForTesting() { performUpdateTask(); }
+    void runPendingWorkerOpForTesting() { runPendingWorkerOp_(); }
     void setWifiConnectedOverrideForTesting(bool enabled, bool connected) {
         _wifiOverrideEnabledForTesting = enabled;
         _wifiOverrideConnectedForTesting = connected;
     }
+    void setTaskHandleForTesting(TaskHandle_t handle) {
+        std::lock_guard<std::recursive_mutex> lock(_stateMutex);
+        _taskHandle = handle;
+    }
+    TaskHandle_t getTaskHandleForTesting() const {
+        std::lock_guard<std::recursive_mutex> lock(_stateMutex);
+        return _taskHandle;
+    }
+    void setInlineCheckForTesting(bool enabled) {
+        std::lock_guard<std::recursive_mutex> lock(_stateMutex);
+        _inlineCheckForTesting = enabled;
+    }
+    void setCheckTimeoutMsForTesting(uint32_t checkTimeoutMs) {
+        std::lock_guard<std::recursive_mutex> lock(_stateMutex);
+        _checkTimeoutMs = checkTimeoutMs;
+    }
+    bool isWorkerBusyForTesting() const {
+        return _workerBusy.load();
+    }
 private:
     bool _wifiOverrideEnabledForTesting = false;
     bool _wifiOverrideConnectedForTesting = true;
+    bool _inlineCheckForTesting = true;
 #endif
 
     /**
@@ -695,9 +781,12 @@ private:
      * current learned URL, update _learnedManifestUrl and persist via config.
      *
      * @param manifest [out] Parsed OTAManifest struct (populated on success).
-     * @return true on success, false on failure (error state set internally).
+     * @param outError [out] Optional error output. When non-null, failures set *outError
+     *                       without mutating _state, _lastOtaError, or publishing progress
+     *                       so the caller can commit worker state atomically under _stateMutex.
+     * @return true on success, false on failure.
      */
-    bool fetchAndVerifyManifest_(OTAManifest& manifest);
+    bool fetchAndVerifyManifest_(OTAManifest& manifest, const char** outError = nullptr);
 
     /**
      * @brief Shared REST handler for POST /api/ota/check and POST /api/ota { "action": "check" }.

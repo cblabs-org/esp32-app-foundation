@@ -229,6 +229,24 @@ public:
     const char* getAppStylesheet() const { return _appStylesheet; }
 
     /**
+     * @brief Set an optional portal header brand icon path or opt out with "".
+     *
+     * Defaults to `nullptr` (auto-detect compiled consumer icon assets in
+     * `web/`: `brand-icon.svg` -> `favicon.svg` -> `icon-192.png`). Pass `""`
+     * to hide the header icon while keeping favicons/PWA tags.
+     *
+     * @note Must be called before `begin()` — forwarded to
+     *       `WebServerManager::setBrandIcon()` and captured into `/api/app`
+     *       route handlers at `begin()` time.
+     *
+     * @param path  Pointer to a string with static lifetime (or nullptr).
+     */
+    void setBrandIcon(const char* path) { _brandIcon = path; }
+
+    /** @brief Get the portal header brand icon override. Returns nullptr if auto-detected. */
+    const char* getBrandIcon() const { return _brandIcon; }
+
+    /**
      * @brief Execute the full framework boot sequence.
      *
      * Ordered steps:
@@ -628,6 +646,7 @@ private:
     const char* _appName = nullptr;        ///< Runtime-settable application name (overrides APP_TITLE)
     const char* _manufacturer = nullptr;   ///< Runtime-settable manufacturer name (defaults to "CB Labs")
     const char* _appStylesheet = nullptr;  ///< Optional CSS path for portal branding
+    const char* _brandIcon = nullptr;      ///< Optional portal header brand icon override/suppression
 
     // -------------------------------------------------------------------------
     // Precondition web contributor — exposes GET /api/preconditions snapshot

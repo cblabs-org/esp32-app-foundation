@@ -408,6 +408,25 @@ Wire up event listeners and fetch data from your API endpoints:
 })();
 ```
 
+### 4.1 Consumer Portal Branding Icons & Favicons (`web/`)
+
+Consumer applications can add branding icons, favicons, and an optional PWA manifest without writing any HTTP route boilerplate in C++:
+
+1. Place any of the supported files in your project's `web/` directory (see [`template-app/web/BRANDING.md`](../../template-app/web/BRANDING.md) for starter assets and regeneration commands):
+   - `web/favicon.svg` → served at `/favicon.svg` (`image/svg+xml`)
+   - `web/favicon.ico` → served at `/favicon.ico` (`image/x-icon`; returns `204 No Content` when omitted)
+   - `web/icon-192.png` → served at `/icon-192.png` (`image/png`, used as `<link rel="apple-touch-icon">`)
+   - `web/icon-512.png` → served at `/icon-512.png` (`image/png`)
+   - `web/brand-icon.svg` → optional dedicated header icon at `/brand-icon.svg` (when distinct from `favicon.svg`)
+   - `web/manifest.webmanifest` → optional `<link rel="manifest">` at `/manifest.webmanifest` (custom `web/manifest.json` files are left untouched for app-owned sub-pages)
+2. `scripts/portalBuilder.py` compiles them at build time into `<yourProject>/include/portal_assets/`, appends `<yourProject>/include` to SCons `CPPPATH`, and `WebServerManager` auto-registers the routes (after contributor routes) and advertises them on `GET /api/app`.
+3. The portal header displays the `24–28px` `#portal-brand-icon` beside `#portal-title` using precedence `brand-icon.svg` → `favicon.svg` → `icon-192.png` (or text-only with zero `404`s when absent). To override or suppress the header icon in C++ (`setup()`, before `app.begin()`):
+   ```cpp
+   Application app;
+   app.setBrandIcon("");              // Hide header icon while keeping favicons/PWA tags
+   // or app.setBrandIcon("/logo.svg"); // Custom header icon URL
+   ```
+
 ---
 
 ## 5. API Route Conventions
@@ -569,6 +588,7 @@ Certain routes must be accessible without authentication. The middleware maintai
 | Path Pattern | Reason |
 |:---|:---|
 | `/api/auth/login` | Client must be able to submit credentials to obtain a JWT |
+| `/api/app` | Portal title, stylesheet, and branding icon/favicon discovery load before login |
 | `/api/tabs` | Tab registry must load before authentication to render the login page |
 | Non-`/api/` paths | Static assets (`.html`, `.css`, `.js`, images) are served without auth |
 

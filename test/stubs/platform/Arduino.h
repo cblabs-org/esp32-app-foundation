@@ -10,6 +10,7 @@
 #ifndef U8X8_NO_HW_I2C
 #define U8X8_NO_HW_I2C
 #endif
+#include <atomic>
 #include <cstdint>
 #include <string>
 #include <cstring>
@@ -124,12 +125,12 @@ inline void convertToJson(const String& src, T dst) {
 
 inline void delay(uint32_t ms) { (void)ms; }
 inline float temperatureRead() { return 42.0f; }
-inline unsigned long& _arduinoMockMillis() {
-    static unsigned long v = 0;
+inline std::atomic<unsigned long>& _arduinoMockMillis() {
+    static std::atomic<unsigned long> v{0};
     return v;
 }
-inline void setMockMillis(unsigned long ms) { _arduinoMockMillis() = ms; }
-inline unsigned long millis() { return _arduinoMockMillis(); }
+inline void setMockMillis(unsigned long ms) { _arduinoMockMillis().store(ms); }
+inline unsigned long millis() { return _arduinoMockMillis().load(); }
 inline unsigned long micros() { return 0; }
 
 // GPIO stubs — no physical pins on native.
