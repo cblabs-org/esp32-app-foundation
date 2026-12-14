@@ -72,8 +72,6 @@ public:
     void tick(uint32_t nowMs);
     /** @brief All Startup Met. */
     bool allStartupMet() const;
-    /** @brief Get the app running. */
-    bool getAppRunning() const;
     /** @brief Get the precondition count. */
     size_t getPreconditionCount() const;
     /** @brief Get the state at. */

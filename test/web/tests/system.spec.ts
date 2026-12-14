@@ -289,6 +289,34 @@ test.describe('System Status Sub-pill', () => {
     await expect(retryBtn).toBeVisible();
   });
 
+  test('precondition health card excludes Inactive preconditions from unmet summary count', async ({ page }) => {
+    const withInactive = [
+      {
+        name: 'WiFi Station',
+        role: 'Operational',
+        met: false,
+        cause: 'Unavailable',
+        severity: 'Inactive',
+        everMet: false,
+        breaker: 'Closed',
+        suppressed: false,
+      },
+      {
+        name: 'BLE Stack',
+        role: 'Operational',
+        met: true,
+        cause: 'Met',
+        severity: 'Transient',
+        everMet: true,
+        breaker: 'Closed',
+        suppressed: false,
+      },
+    ];
+    await bootAndNavigateToStatus(page, MOCK_SYSTEM_GREEN, withInactive);
+    await expect(page.locator('#sys-preconditions-summary')).toContainText('All Healthy');
+    await expect(page.locator('#sys-preconditions-rag-dot')).toHaveAttribute('style', /success/);
+  });
+
   test('precondition retry button triggers POST /api/preconditions/retry', async ({ page }) => {
     let retryCalled = false;
     let retryPayload: any = null;

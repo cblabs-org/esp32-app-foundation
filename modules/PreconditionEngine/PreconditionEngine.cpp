@@ -142,17 +142,22 @@ void PreconditionEngine::tick(uint32_t nowMs) {
     }
     _lastTickMs = nowMs;
 
+    // Pass 1: evaluate every precondition's raw status first so dependency
+    // edges never observe a 1-tick registration-order lag at boot/runtime.
     for (size_t i = 0; i < _count; ++i) {
         auto& p = _preconditions[i];
-        
-        // Step 1: Evaluate the precondition's own function first.
         if (p.evaluate) {
             p.rawStatus = p.evaluate(p.context);
         } else {
             p.rawStatus = {false, Cause::InternalError};
         }
+    }
 
-        // Step 2: Walk edges and overlay dependency constraints.
+    // Pass 2: walk edges against Pass-1 raw statuses, derive severity,
+    // update damping/breaker, and compute dampedStatus.
+    for (size_t i = 0; i < _count; ++i) {
+        auto& p = _preconditions[i];
+
         bool dependencyUnmet = false;
         bool bindsToBecameUnmet = false;
 
@@ -160,11 +165,11 @@ void PreconditionEngine::tick(uint32_t nowMs) {
             uint8_t idx = p.resolvedEdges[e];
             EdgeKind kind = p.resolvedEdgeKinds[e];
             const auto& upstream = _preconditions[idx];
-            
+
             bool upstreamMet = upstream.rawStatus.met;
             bool wasMet = p.prevUpstreamMet[e];
             p.prevUpstreamMet[e] = upstreamMet;
-            
+
             if (kind == EdgeKind::Requires || kind == EdgeKind::BindsTo) {
                 if (!upstreamMet) {
                     dependencyUnmet = true;
@@ -176,12 +181,7 @@ void PreconditionEngine::tick(uint32_t nowMs) {
             }
         }
 
-        // Step 3: Override rawStatus based on dependency evaluation.
-        if (dependencyUnmet) {
-            p.rawStatus.met = false;
-            p.rawStatus.cause = Cause::DependencyUnmet;
-        }
-        if (bindsToBecameUnmet) {
+        if (dependencyUnmet || bindsToBecameUnmet) {
             p.rawStatus.met = false;
             p.rawStatus.cause = Cause::DependencyUnmet;
         }
@@ -301,10 +301,6 @@ bool PreconditionEngine::allStartupMet() const {
         }
     }
     return true;
-}
-
-bool PreconditionEngine::getAppRunning() const {
-    return allStartupMet();
 }
 
 size_t PreconditionEngine::getPreconditionCount() const {

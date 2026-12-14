@@ -41,14 +41,23 @@ public:
      */
     explicit WifiPreconditionContributor(const WifiManager& wifi) : _wifi(wifi) {}
 
+    /** @brief Configure lifecycle role for WIFI_STATION (default PreconditionRole::Both). */
+    void setRole(PreconditionRole role) { _role = role; }
+
+    /** @brief Configure whether WiFi is disabled by application configuration. */
+    void setDisabled(bool disabled) { _disabled = disabled; }
+
     /**
      * @brief Register the WiFi Station precondition with the registry.
      * @param reg Target IPreconditionRegistry instance.
      */
     void registerPreconditions(IPreconditionRegistry& reg) override {
-        reg.add(PreconditionNames::WIFI_STATION, PreconditionRole::Startup,
+        const PreconditionRole effectiveRole = _disabled ? PreconditionRole::Operational : _role;
+        reg.add(PreconditionNames::WIFI_STATION, effectiveRole,
             [](void* ctx) -> PreconditionStatus {
                 auto* self = static_cast<WifiPreconditionContributor*>(ctx);
+                if (self->_disabled)
+                    return {false, Cause::Unavailable};
                 if (self->_wifi.isReady() && !self->_wifi.getAPMode())
                     return {true, Cause::Met};
                 if (self->_wifi.getAPMode())
@@ -60,6 +69,9 @@ public:
             [](Cause c, char* buf, size_t len, void* ctx) {
                 auto* self = static_cast<WifiPreconditionContributor*>(ctx);
                 switch (c) {
+                    case Cause::Unavailable:
+                        snprintf(buf, len, "WiFi disabled by configuration");
+                        break;
                     case Cause::NotConfigured:
                         snprintf(buf, len, "Connect to the device WiFi to configure");
                         break;
@@ -89,4 +101,6 @@ public:
 
 private:
     const WifiManager& _wifi; ///< Reference to WifiManager
+    PreconditionRole _role = PreconditionRole::Both;
+    bool _disabled = false;
 };

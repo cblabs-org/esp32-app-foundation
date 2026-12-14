@@ -25,6 +25,7 @@ TEST(BLEConfigTest, DefaultsAndNamespace) {
     EXPECT_EQ(cfg.advertisedName, "ESP32");
     EXPECT_TRUE(cfg.nameSuffix);
     EXPECT_FALSE(cfg.advertiseInConfiguring);
+    EXPECT_FALSE(cfg.allowCentralInConfiguring);
     EXPECT_EQ(cfg.maxPeripheralConnections, 3);
     EXPECT_EQ(cfg.discoveryScan.intervalMs, 100);
     EXPECT_EQ(cfg.discoveryScan.windowMs, 50);
@@ -100,4 +101,41 @@ TEST(BLEConfigTest, ResetConfigRestoresAppDefaultName) {
 
     mgr.resetConfig();
     EXPECT_EQ(mgr.getConfig().advertisedName, "Foo");
+}
+
+TEST(BLEConfigTest, ConfiguringDefaultAndRuntimeSetters) {
+    BLEManager mgr;
+    mgr.setDefaultAdvertiseInConfiguring(true);
+    mgr.setDefaultAllowCentralInConfiguring(true);
+    EXPECT_TRUE(mgr.getConfig().advertiseInConfiguring);
+    EXPECT_TRUE(mgr.getConfig().allowCentralInConfiguring);
+
+    // Persisted JSON overrides factory defaults
+    JsonDocument docIn;
+    JsonObject objIn = docIn.to<JsonObject>();
+    objIn["advertiseInConfiguring"] = false;
+    objIn["allowCentralInConfiguring"] = false;
+    mgr.applyConfig(objIn);
+    EXPECT_FALSE(mgr.getConfig().advertiseInConfiguring);
+    EXPECT_FALSE(mgr.getConfig().allowCentralInConfiguring);
+
+    // Runtime setters override loaded config immediately
+    mgr.setAdvertiseInConfiguring(true);
+    mgr.setAllowCentralInConfiguring(true);
+    EXPECT_TRUE(mgr.getConfig().advertiseInConfiguring);
+    EXPECT_TRUE(mgr.getConfig().allowCentralInConfiguring);
+
+    // Serialization includes allowCentralInConfiguring
+    JsonDocument docOut;
+    JsonObject objOut = docOut.to<JsonObject>();
+    mgr.serializeConfig(objOut);
+    EXPECT_TRUE(objOut["advertiseInConfiguring"].as<bool>());
+    EXPECT_TRUE(objOut["allowCentralInConfiguring"].as<bool>());
+
+    // resetConfig() restores factory defaults
+    mgr.setAdvertiseInConfiguring(false);
+    mgr.setAllowCentralInConfiguring(false);
+    mgr.resetConfig();
+    EXPECT_TRUE(mgr.getConfig().advertiseInConfiguring);
+    EXPECT_TRUE(mgr.getConfig().allowCentralInConfiguring);
 }

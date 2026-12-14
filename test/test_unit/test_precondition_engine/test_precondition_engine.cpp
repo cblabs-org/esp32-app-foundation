@@ -344,6 +344,36 @@ TEST_F(PreconditionEngineTest, EdgeMisalignment) {
     EXPECT_NE(bState->rawStatus.cause, Cause::DependencyUnmet);
 }
 
+TEST_F(PreconditionEngineTest, TwoPassTickEliminatesRegistrationOrderLag) {
+    bool upstreamMet = true;
+    // Register dependent BEFORE upstream (mirrors consumer modules registering before WIFI_STATION)
+    Edge edges[] = {{"Upstream", EdgeKind::Requires}};
+    engine.add("Dependent", PreconditionRole::Operational, [](void*) {
+        return PreconditionStatus{true, Cause::Met};
+    }, nullptr, nullptr, edges, 1);
+    engine.add("Upstream", PreconditionRole::Operational, [](void* ctx) {
+        bool m = *static_cast<bool*>(ctx);
+        return PreconditionStatus{m, m ? Cause::Met : Cause::Connecting};
+    }, nullptr, &upstreamMet);
+
+    ASSERT_TRUE(engine.resolveEdges());
+
+    // First tick must observe Upstream == Met immediately without 1-tick lag
+    engine.tick(nowMs);
+    const PreconditionState* dep = engine.getStateByName("Dependent");
+    ASSERT_NE(dep, nullptr);
+    EXPECT_TRUE(dep->rawStatus.met);
+    EXPECT_EQ(dep->rawStatus.cause, Cause::Met);
+
+    // Flipping Upstream false must propagate on the exact same tick
+    upstreamMet = false;
+    nowMs += 1000;
+    engine.tick(nowMs);
+    dep = engine.getStateByName("Dependent");
+    EXPECT_FALSE(dep->rawStatus.met);
+    EXPECT_EQ(dep->rawStatus.cause, Cause::DependencyUnmet);
+}
+
 int main(int argc, char** argv) {
     ::testing::InitGoogleTest(&argc, argv);
     return RUN_ALL_TESTS();

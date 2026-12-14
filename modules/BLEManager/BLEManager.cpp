@@ -201,6 +201,8 @@ BLEManager::BLEManager() {
 }
 
 BLEManager::~BLEManager() {
+    _wifiCoexInhibit = ScanInhibit{};
+    _wifiCoexInhibitActive = false;
     if (_workerTask) {
         vTaskDelete(static_cast<TaskHandle_t>(_workerTask));
         _workerTask = nullptr;
@@ -246,6 +248,48 @@ void BLEManager::setDefaultAdvertisedName(const char* name) {
     if (name && name[0]) {
         _defaultAdvertisedName = name;
     }
+}
+
+void BLEManager::setDefaultAdvertiseInConfiguring(bool enable) {
+    _defaultAdvertiseInConfiguring = enable;
+    _config.advertiseInConfiguring = enable;
+}
+
+void BLEManager::setDefaultAllowCentralInConfiguring(bool enable) {
+    _defaultAllowCentralInConfiguring = enable;
+    _config.allowCentralInConfiguring = enable;
+}
+
+void BLEManager::setAdvertiseInConfiguring(bool enable) {
+    auto guard = lockState();
+    _config.advertiseInConfiguring = enable;
+}
+
+void BLEManager::setAllowCentralInConfiguring(bool enable) {
+    auto guard = lockState();
+    _config.allowCentralInConfiguring = enable;
+}
+
+bool BLEManager::isPeripheralAllowed_(AppState appState) const {
+    return (appState == AppState::Running) ||
+           (appState == AppState::Configuring && _config.advertiseInConfiguring);
+}
+
+bool BLEManager::isCentralAllowed_(AppState appState) const {
+    return (appState == AppState::Running) ||
+           (appState == AppState::Configuring && _config.allowCentralInConfiguring);
+}
+
+bool BLEManager::isWifiRadioContending_() const {
+    if (_hasWifiRadioContendingForTesting) {
+        return _wifiRadioContendingForTesting;
+    }
+#ifndef UNIT_TEST
+    if (_app) {
+        return _app->getWifiManager().isRadioContending();
+    }
+#endif
+    return false;
 }
 
 void BLEManager::begin(Application& app) {
@@ -361,9 +405,8 @@ bool BLEManager::getStoredDevice(const char* providerId, BLEStoredDevice& out) c
 // -----------------------------------------------------------------------------
 
 bool BLEManager::startDiscovery(const char* providerId, uint32_t durationMs) {
-    // Coexistence hardening: Running-only rule (RFC §6.1, RFC §9)
-    if (getEffectiveAppState() != AppState::Running) {
-        ESP_LOGW(TAG, "startDiscovery rejected: only allowed in AppState::Running");
+    if (!isCentralAllowed_(getEffectiveAppState())) {
+        ESP_LOGW(TAG, "startDiscovery rejected: central scanning not allowed in current AppState");
         return false;
     }
     if (_state != State::Active || _scanInhibitCount > 0 || _state == State::Paused || _discovery.active) {
@@ -486,11 +529,17 @@ bool BLEManager::pair(const char* providerId, const BLEPeerAddress& addr, const 
     // the httpd task holding _stateMutex) on a flash write here.
     _configDirty = true;
 
-    WorkerCommand cmd;
-    cmd.type = WorkerCommand::Type::Connect;
-    strncpy(cmd.providerId, providerId, sizeof(cmd.providerId) - 1);
-    cmd.addr = addr;
-    xQueueSend(static_cast<QueueHandle_t>(_workerQueue), &cmd, 0);
+    // Defer immediate connect if central ops are currently disallowed or scan-inhibited;
+    // BLEReconnectPolicy will initiate the connection once permitted/uninhibited.
+    if (_state == State::Active &&
+        isCentralAllowed_(getEffectiveAppState()) &&
+        _scanInhibitCount.load(std::memory_order_acquire) == 0) {
+        WorkerCommand cmd;
+        cmd.type = WorkerCommand::Type::Connect;
+        strncpy(cmd.providerId, providerId, sizeof(cmd.providerId) - 1);
+        cmd.addr = addr;
+        xQueueSend(static_cast<QueueHandle_t>(_workerQueue), &cmd, 0);
+    }
 
     return true;
 }
@@ -602,6 +651,7 @@ void BLEManager::refreshAdvertising() {
     }
 
     if (_state == State::Active &&
+        isPeripheralAllowed_(getEffectiveAppState()) &&
         BLEAdvertisingDecision::shouldAdvertise(_activeConnections.size(),
                                                 _config.maxPeripheralConnections,
                                                 false,
@@ -681,10 +731,11 @@ void BLEManager::resume() {
             }
         }
 
-        if (BLEAdvertisingDecision::shouldAdvertise(_activeConnections.size(),
-                                                _config.maxPeripheralConnections,
-                                                false,
-                                                _config.enabled)) {
+        if (isPeripheralAllowed_(getEffectiveAppState()) &&
+            BLEAdvertisingDecision::shouldAdvertise(_activeConnections.size(),
+                                                    _config.maxPeripheralConnections,
+                                                    false,
+                                                    _config.enabled)) {
             _stack.startAdvertising(_advPackResult, _config.peripheralPreferredConnParams);
         }
     }
@@ -709,13 +760,25 @@ void BLEManager::tick(uint32_t /*currentMillis*/) {
     // 1. Drain incoming messages from FreeRTOS queue (host -> main loop)
     dispatchQueueEvents();
 
+    // 1b. Sync transient WiFi/BLE coexistence ScanInhibit (level-triggered, #345).
+    // Pauses new central discovery/reconnect scans during bounded WiFi association/scan
+    // windows while leaving peripheral advertising and active connections untouched.
+    const bool wifiContending = isWifiRadioContending_();
+    if (wifiContending && !_wifiCoexInhibitActive) {
+        _wifiCoexInhibit = inhibitScanning("wifi_coex");
+        _wifiCoexInhibitActive = true;
+    } else if (!wifiContending && _wifiCoexInhibitActive) {
+        _wifiCoexInhibit = ScanInhibit{};
+        _wifiCoexInhibitActive = false;
+    }
+
     // 2. Lifecycle state machine progression (RFC §6.1, PROJECT.md D7)
+    const AppState effectiveAppState = getEffectiveAppState();
     if (_state == State::Idle &&
         !OtaBootState::latchEarly().isOtaMaintenance() &&
         (_app != nullptr || _hasAppStateForTesting)) {
-        AppState appState = getEffectiveAppState();
-        bool startNow = (appState == AppState::Running) ||
-                        (appState == AppState::Configuring && _config.advertiseInConfiguring);
+        const bool startNow = isPeripheralAllowed_(effectiveAppState) ||
+                              isCentralAllowed_(effectiveAppState);
 
 
         if (startNow) {
@@ -794,7 +857,8 @@ void BLEManager::tick(uint32_t /*currentMillis*/) {
             // O6: Always attempt to advertise — the packer already dropped the
             // offending element. Making the device undiscoverable is worse than
             // advertising without a missing UUID.
-            if (BLEAdvertisingDecision::shouldAdvertise(_activeConnections.size(),
+            if (isPeripheralAllowed_(effectiveAppState) &&
+                BLEAdvertisingDecision::shouldAdvertise(_activeConnections.size(),
                                                         _config.maxPeripheralConnections,
                                                         false,
                                                         _config.enabled)) {
@@ -806,8 +870,8 @@ void BLEManager::tick(uint32_t /*currentMillis*/) {
             publishState(_state, "ready");
             ESP_LOGI(TAG, "BLE stack active and ready.");
 
-            // Start reconnect policies for stored devices if in Running state
-            if (getEffectiveAppState() == AppState::Running) {
+            // Start reconnect policies for stored devices if central is allowed
+            if (isCentralAllowed_(effectiveAppState)) {
                 uint32_t nowMs = millis();
                 for (auto* p : _clientProviders) {
                     if (p) {
@@ -821,8 +885,19 @@ void BLEManager::tick(uint32_t /*currentMillis*/) {
         }
     }
 
-    // Ensure reconnect policies start once entering Running state
-    if (_state == State::Active && getEffectiveAppState() == AppState::Running) {
+    // Start deferred peripheral advertising once peripheral becomes allowed (e.g. Configuring -> Running)
+    if (_state == State::Active &&
+        isPeripheralAllowed_(effectiveAppState) &&
+        !_stack.isAdvertising() &&
+        BLEAdvertisingDecision::shouldAdvertise(_activeConnections.size(),
+                                                _config.maxPeripheralConnections,
+                                                false,
+                                                _config.enabled)) {
+        _stack.startAdvertising(_advPackResult, _config.peripheralPreferredConnParams);
+    }
+
+    // Ensure reconnect policies start once central operation is allowed
+    if (_state == State::Active && isCentralAllowed_(effectiveAppState)) {
         uint32_t nowMs = millis();
         for (auto* p : _clientProviders) {
             if (p) {
@@ -841,9 +916,9 @@ void BLEManager::tick(uint32_t /*currentMillis*/) {
         }
     }
 
-    // Drive Reconnect Policies (Running-only rule: RFC §6.1, RFC §9)
+    // Drive Reconnect Policies when central operation is allowed and uninhibited
     if (_state == State::Active &&
-        getEffectiveAppState() == AppState::Running &&
+        isCentralAllowed_(effectiveAppState) &&
         _scanInhibitCount == 0 &&
         !_discovery.active) {
         uint32_t nowMs = millis();
@@ -963,8 +1038,9 @@ void BLEManager::dispatchQueueEvents() {
                     if (p) p->onPeerDisconnected(msg.handle, msg.reason);
                 }
 
-                // Restart advertising if below cap and active
+                // Restart advertising if below cap, active, and allowed in current AppState
                 if (_state == State::Active &&
+                    isPeripheralAllowed_(getEffectiveAppState()) &&
                     BLEAdvertisingDecision::shouldAdvertise(_activeConnections.size(),
                                                             _config.maxPeripheralConnections,
                                                             false,
@@ -1175,6 +1251,7 @@ void BLEManager::dispatchQueueEvents() {
                 // ble_gap_adv_stop_no_lock() and does not resume peripheral advertising
                 // on BLE_HS_EPREEMPTED. Restart advertising when active and below cap.
                 if (_state == State::Active &&
+                    isPeripheralAllowed_(getEffectiveAppState()) &&
                     BLEAdvertisingDecision::shouldAdvertise(_activeConnections.size(),
                                                             _config.maxPeripheralConnections,
                                                             false,
@@ -1238,6 +1315,7 @@ void BLEManager::applyConfig(const JsonObject& root) {
     _config.advertisedName         = root["advertisedName"] | _config.advertisedName;
     _config.nameSuffix             = root["nameSuffix"] | _config.nameSuffix;
     _config.advertiseInConfiguring = root["advertiseInConfiguring"] | _config.advertiseInConfiguring;
+    _config.allowCentralInConfiguring = root["allowCentralInConfiguring"] | _config.allowCentralInConfiguring;
     _config.maxPeripheralConnections = root["maxPeripheralConnections"] | _config.maxPeripheralConnections;
 
     if (root["peripheralPreferredConnParams"].is<JsonObjectConst>()) {
@@ -1301,6 +1379,7 @@ void BLEManager::serializeConfig(JsonObject& root) const {
     root["advertisedName"]           = _config.advertisedName;
     root["nameSuffix"]               = _config.nameSuffix;
     root["advertiseInConfiguring"]   = _config.advertiseInConfiguring;
+    root["allowCentralInConfiguring"] = _config.allowCentralInConfiguring;
     root["maxPeripheralConnections"] = _config.maxPeripheralConnections;
 
     JsonObject pPref = root["peripheralPreferredConnParams"].to<JsonObject>();
@@ -1344,6 +1423,8 @@ void BLEManager::resetConfig() {
     // fallback. Restore the app-supplied factory default name instead of
     // silently reverting to "ESP32" on a config reset.
     _config.advertisedName = _defaultAdvertisedName;
+    _config.advertiseInConfiguring = _defaultAdvertiseInConfiguring;
+    _config.allowCentralInConfiguring = _defaultAllowCentralInConfiguring;
     _deviceRegistry.clear();
 }
 

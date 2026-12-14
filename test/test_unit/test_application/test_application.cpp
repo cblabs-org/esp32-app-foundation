@@ -1083,6 +1083,175 @@ TEST_F(OtaMaintenanceBootTest, AuthSessionContinuityAcrossUploadWindow) {
 }
 
 // =============================================================================
+// Issue #345: WiFi Operational/Disabled Roles, Boot->Running APP_RUNNING & Both Regression
+// =============================================================================
+
+namespace {
+class AppWifiRoleTestModule : public IPreconditionContributor {
+public:
+    PreconditionRole role = PreconditionRole::Startup;
+    bool met = true;
+    const Edge* edges = nullptr;
+    uint8_t edgeCount = 0;
+
+    void registerPreconditions(IPreconditionRegistry& reg) override {
+        reg.add("CustomGate", role,
+            [](void* ctx) -> PreconditionStatus {
+                auto* self = static_cast<AppWifiRoleTestModule*>(ctx);
+                return {self->met, self->met ? Cause::Met : Cause::Unreachable};
+            },
+            nullptr, this, edges, edgeCount);
+    }
+};
+} // namespace
+
+TEST(ApplicationWifiRoleTest, OperationalWifiEntersRunningAndPublishesAppRunningOnFirstTick) {
+    Application app;
+    app.setWifiPreconditionRole(PreconditionRole::Operational);
+
+    static const Edge wifiReqEdge[] = {{PreconditionNames::WIFI_STATION, EdgeKind::Requires}};
+    AppWifiRoleTestModule cloudMod;
+    cloudMod.role = PreconditionRole::Operational;
+    cloudMod.met = true;
+    cloudMod.edges = wifiReqEdge;
+    cloudMod.edgeCount = 1;
+    app.registerModule(&cloudMod);
+
+    FrameworkConfig cfg;
+    ASSERT_TRUE(app.begin(cfg));
+
+    // Must enter Running immediately even with unconfigured WiFi
+    EXPECT_EQ(app.getState(), AppState::Running);
+
+    // Subscribe AFTER app.begin() (just like display modules in main.cpp)
+    int appRunningCount = 0;
+    app.getEventBus().subscribe(ApplicationEvents::APP_RUNNING,
+        [](const char*, const void*, void* ctx) { (*static_cast<int*>(ctx))++; },
+        &appRunningCount);
+
+    app.tick();
+    EXPECT_EQ(appRunningCount, 1);
+
+    // Subsequent ticks must not re-emit initial APP_RUNNING
+    app.tick();
+    EXPECT_EQ(appRunningCount, 1);
+
+    // Dependent cloud precondition still sees WIFI_STATION DependencyUnmet
+    const PreconditionState* wifiState = app.getPreconditionEngine().getStateByName(PreconditionNames::WIFI_STATION);
+    const PreconditionState* cloudState = app.getPreconditionEngine().getStateByName("CustomGate");
+    ASSERT_NE(wifiState, nullptr);
+    ASSERT_NE(cloudState, nullptr);
+    EXPECT_EQ(wifiState->role, PreconditionRole::Operational);
+    EXPECT_FALSE(cloudState->rawStatus.met);
+    EXPECT_EQ(cloudState->rawStatus.cause, Cause::DependencyUnmet);
+}
+
+TEST(ApplicationWifiRoleTest, StartupDoesNotRegressWhileBothRegressesOnSuppression) {
+    // 1. Startup role: blocks initial boot, does NOT regress to Configuring on suppression
+    {
+        setMockMillis(0);
+        Application app;
+        app.setWifiPreconditionRole(PreconditionRole::Operational);
+        AppWifiRoleTestModule startupMod;
+        startupMod.role = PreconditionRole::Startup;
+        startupMod.met = true;
+        app.registerModule(&startupMod);
+
+        FrameworkConfig cfg;
+        ASSERT_TRUE(app.begin(cfg));
+        EXPECT_EQ(app.getState(), AppState::Configuring);
+
+        setMockMillis(1000);
+        app.tick();
+        EXPECT_EQ(app.getState(), AppState::Running);
+
+        // Drive suppression (>2000 penalty at 10/s -> >200s)
+        startupMod.met = false;
+        for (uint32_t t = 2000; t <= 260000; t += 1000) {
+            setMockMillis(t);
+            app.tick();
+        }
+        const PreconditionState* st = app.getPreconditionEngine().getStateByName("CustomGate");
+        ASSERT_NE(st, nullptr);
+        EXPECT_TRUE(st->suppressed);
+        EXPECT_EQ(app.getState(), AppState::Running);
+    }
+
+    // 2. Both role: blocks initial boot AND regresses to Configuring on suppression
+    {
+        setMockMillis(0);
+        Application app;
+        app.setWifiPreconditionRole(PreconditionRole::Operational);
+        AppWifiRoleTestModule bothMod;
+        bothMod.role = PreconditionRole::Both;
+        bothMod.met = true;
+        app.registerModule(&bothMod);
+
+        FrameworkConfig cfg;
+        ASSERT_TRUE(app.begin(cfg));
+        EXPECT_EQ(app.getState(), AppState::Configuring);
+
+        setMockMillis(1000);
+        app.tick();
+        EXPECT_EQ(app.getState(), AppState::Running);
+
+        bothMod.met = false;
+        for (uint32_t t = 2000; t <= 260000; t += 1000) {
+            setMockMillis(t);
+            app.tick();
+        }
+        const PreconditionState* st = app.getPreconditionEngine().getStateByName("CustomGate");
+        ASSERT_NE(st, nullptr);
+        EXPECT_TRUE(st->suppressed);
+        EXPECT_EQ(app.getState(), AppState::Configuring);
+    }
+    setMockMillis(0);
+}
+
+TEST(ApplicationWifiRoleTest, DisableWifiMarksStationUnavailableAndSkipsWebRoutes) {
+    setMockMillis(0);
+    Application app;
+    app.disableWifi();
+
+    FrameworkConfig cfg;
+    ASSERT_TRUE(app.begin(cfg));
+    EXPECT_EQ(app.getState(), AppState::Running);
+
+    int appRunningCount = 0;
+    app.getEventBus().subscribe(ApplicationEvents::APP_RUNNING,
+        [](const char*, const void*, void* ctx) { (*static_cast<int*>(ctx))++; },
+        &appRunningCount);
+
+    setMockMillis(100);
+    app.tick();
+    EXPECT_EQ(appRunningCount, 1);
+
+    const PreconditionState* wifiState = app.getPreconditionEngine().getStateByName(PreconditionNames::WIFI_STATION);
+    ASSERT_NE(wifiState, nullptr);
+    EXPECT_EQ(wifiState->role, PreconditionRole::Operational);
+    EXPECT_FALSE(wifiState->rawStatus.met);
+    EXPECT_EQ(wifiState->rawStatus.cause, Cause::Unavailable);
+    EXPECT_EQ(wifiState->severity, Severity::Inactive);
+    EXPECT_TRUE(app.getWebServerManager().getServer().routes.empty());
+    setMockMillis(0);
+}
+
+TEST_F(OtaMaintenanceBootTest, OperationalWifiRoleDoesNotBreakMaintenanceBoot) {
+    OtaBootState::resetForTesting();
+    stub_set_reset_reason(ESP_RST_SW);
+    ASSERT_TRUE(OtaBootState::armPullUpdate("stable", "v1.0.0"));
+
+    Application app;
+    app.setWifiPreconditionRole(PreconditionRole::Operational);
+    app.disableWifi(); // Ignored during OtaMaintenance so OTA recovery keeps WiFi
+    ASSERT_TRUE(app.isOtaMaintenanceBoot());
+
+    FrameworkConfig cfg;
+    ASSERT_TRUE(app.begin(cfg));
+    EXPECT_FALSE(app.getWebServerManager().getServer().routes.empty());
+}
+
+// =============================================================================
 // GoogleTest main entry point
 // =============================================================================
 

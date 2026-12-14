@@ -103,6 +103,7 @@ class EventBus;
 namespace WifiEvents {
     static constexpr const char* WIFI_CONNECTED    = "wifi.connected"; ///< Wifi Connected
     static constexpr const char* WIFI_DISCONNECTED = "wifi.disconnected"; ///< Wifi Disconnected
+    static constexpr const char* WIFI_LINK_LOSS    = "wifi.link_loss"; ///< Silent STA link loss detected by gateway ping (#238)
     static constexpr const char* WIFI_AP_STARTED   = "wifi.ap_started"; ///< Wifi Ap Started
 }
 
@@ -131,10 +132,10 @@ private:
     };
 
     // --- Connection policy timings (#236) ---
-    static constexpr uint32_t STA_ATTEMPT_TIMEOUT_MS   = 30000;    ///< Per-attempt STA connect timeout (30 s; 15 s was too short with BLE coex — dev.81)
-    static constexpr uint32_t STA_LINK_LOSS_GRACE_MS   = 10000;    ///< Grace after link loss before the first reconnect attempt
-    static constexpr uint32_t FALLBACK_AP_DELAY_MS     = 180000;   ///< Continuous STA downtime before the fallback AP starts (matches isWifiPersistentError())
-    static constexpr uint32_t AP_INACTIVITY_TIMEOUT_MS = 3600000;  ///< Portal inactivity before the AP is dropped
+    static constexpr uint32_t STA_ATTEMPT_TIMEOUT_MS     = 30000;    ///< Per-attempt STA connect timeout (30 s; 15 s was too short with BLE coex — dev.81)
+    static constexpr uint32_t STA_LINK_LOSS_GRACE_MS     = 10000;    ///< Grace after link loss before the first reconnect attempt
+    static constexpr uint32_t FALLBACK_AP_DELAY_MS       = 180000;   ///< Continuous STA downtime before the fallback AP starts (matches isWifiPersistentError())
+    static constexpr uint32_t AP_INACTIVITY_TIMEOUT_MS   = 3600000;  ///< Portal inactivity before the AP is dropped
 
     mutable FreeRTOSMutex _credMutex;        ///< Leaf mutex protecting credential & hostname buffers across Core 0 (httpd/MCP) and Core 1 (tick)
     FreeRTOSMutex _persistOpMutex;           ///< Serialises multi-step credential persistence/HTTP provisioning operations
@@ -157,6 +158,35 @@ private:
     std::atomic<bool> _restartRequested{false};       ///< Deferred restart flag (set by connect/forget, acted on by tick)
     std::atomic<bool> _restarting{false};             ///< Latched while tick() flushes HTTP response before esp_restart()
     std::atomic<bool> _provisioningInProgress{false}; ///< True while credential persistence & HTTP response are in flight
+    std::atomic<bool> _otaMaintenanceMode{false};     ///< True during BootMode::OtaMaintenance (disables gateway ping)
+
+    // --- Silent link-loss gateway ping state (#238) ---
+    enum class PingOutcome : uint8_t {
+        Pending = 0,
+        Success = 1,
+        Timeout = 2
+    };
+    struct PingCallbackCtx {
+        std::atomic<bool>    active{false};
+        std::atomic<uint8_t> outcome{0};
+    };
+    PingCallbackCtx _pingCtx;                         ///< Lock-free callback state (zero heap alloc)
+    void*    _pingHandle = nullptr;                   ///< Opaque esp_ping_handle_t (allocated in Ready STA only)
+    uint32_t _pingTargetIp = 0;                       ///< Gateway IPv4 bound to _pingHandle
+    bool     _pingInFlight = false;                   ///< True while a single-shot esp_ping probe is running
+    bool     _pingIgnoreResult = false;               ///< True if probe was cancelled by scan/test mid-flight
+    uint32_t _pingStartedMs = 0;                      ///< millis() when current probe started
+    uint32_t _nextPingDueMs = 0;                      ///< millis() when next probe may start
+    bool     _gatewaySupportsIcmp = false;            ///< Latched true once gateway answers at least one ICMP probe
+    bool     _pingDisabledForSession = false;         ///< Disabled for current association if gateway blocks ICMP
+    uint8_t  _pingConsecutiveFailures = 0;            ///< Consecutive probe timeouts
+    uint32_t _disconnectSettleUntil = 0;              ///< Settle deadline after non-blocking disconnect
+    bool     _awaitingDisconnectClear = false;        ///< True until WL_CONNECTED drops after async disconnect
+
+    // --- WiFi/BLE coexistence state (#345) ---
+    std::atomic<bool>    _staCoexActive{false};       ///< Bounded StaConnecting window active
+    std::atomic<bool>    _asyncScanInProgress{false}; ///< Async /api/wifi/scan in flight (self-healed in tick)
+    std::atomic<uint8_t> _syncRadioOps{0};            ///< Active synchronous radio ops (testConnection, MCP scan)
 
     ConfigManager* _configManager = nullptr; ///< Pointer to ConfigManager for save operations
     KeyManager* _keyManager = nullptr;       ///< Pointer to KeyManager for encrypted password storage
@@ -166,6 +196,8 @@ private:
 
     struct ProvisioningGuard;
     friend struct ProvisioningGuard;
+    struct SyncRadioOpGuard;
+    friend struct SyncRadioOpGuard;
 
     bool stageAndPersistCredentials(const char* ssid, const char* pass);
     void commitStagedCredentials(const char* pass);
@@ -199,6 +231,17 @@ private:
     void markStaDown(uint32_t now);
     /** @brief Milliseconds of continuous STA downtime (0 when not tracking). */
     uint32_t staDownMs(uint32_t now) const;
+
+    /** @brief Ensure single-shot esp_ping session exists for gateway IP. */
+    bool ensurePingSession_(uint32_t gwIp);
+    /** @brief Stop and delete active esp_ping session (frees socket and task). */
+    void stopGatewayPing_();
+    /** @brief Drive non-blocking gateway ICMP health probe while in Ready STA. */
+    void tickGatewayPing_(uint32_t now);
+    /** @brief Transition Ready -> StaBackoff cleanly on confirmed silent link loss. */
+    void triggerSilentLinkLoss_(uint32_t now);
+    /** @brief Update bounded WiFi/BLE coexistence window flag. */
+    void updateRadioCoexState_(uint32_t now);
 
     // --- RESTful API Handlers (PR-04a/WO1) ---
 
@@ -247,6 +290,18 @@ private:
     void scheduleRestart();
 
 public:
+    // --- Silent link-loss gateway ping timings (#238) ---
+    static constexpr uint32_t LINK_PROBE_INITIAL_DELAY_MS = 2000;    ///< Delay after STA connect before initial gateway probe
+    static constexpr uint32_t LINK_PROBE_INTERVAL_MS      = 60000;   ///< Steady-state gateway ICMP ping cadence in Ready STA
+    static constexpr uint32_t LINK_PROBE_TIMEOUT_MS       = 3000;    ///< Per-probe ICMP echo reply timeout
+    static constexpr uint32_t LINK_PROBE_RETRY_DELAY_MS   = 5000;    ///< Fast re-probe interval after a missed ping
+    static constexpr uint8_t  LINK_PROBE_MAX_FAILURES     = 3;       ///< Consecutive ping timeouts before declaring silent link loss
+    static constexpr uint32_t DISCONNECT_SETTLE_MS        = 1000;    ///< Non-blocking settle window after async disconnect before accepting WL_CONNECTED
+
+    // --- WiFi/BLE coexistence scan-inhibit windows (#345) ---
+    static constexpr uint32_t STA_COEX_INHIBIT_FIRST_MS   = 15000;   ///< Max BLE scan-inhibit window on initial STA attempt
+    static constexpr uint32_t STA_COEX_INHIBIT_RETRY_MS   = 10000;   ///< Max BLE scan-inhibit window on STA backoff retries
+
     /** @brief Construct a WifiManager instance. */
     WifiManager();
     ~WifiManager() override;
@@ -569,10 +624,49 @@ public:
      */
     const char* getMyUrl() const { return _myUrl; }
 
-    /**
-     * @brief Returns true if WiFi has been disconnected for a prolonged period
+    /** @brief Returns true if WiFi has been disconnected for a prolonged period
      * (e.g. 3 mins).
      * @return true if in persistent error state
      */
     bool isWifiPersistentError() const;
+
+    /**
+     * @brief Notify WifiManager whether device is running in Dedicated OTA Maintenance Boot.
+     *        Disables the esp_ping gateway watchdog to save internal DRAM and sockets.
+     */
+    void setOtaMaintenanceMode(bool enabled) {
+        _otaMaintenanceMode.store(enabled, std::memory_order_release);
+        if (enabled) {
+            stopGatewayPing_();
+        }
+    }
+
+    /**
+     * @brief Level-triggered indicator that WiFi radio operations contending with
+     *        BLE central scanning are currently active (bounded STA association window,
+     *        async portal scan, synchronous MCP scan, or credential test).
+     */
+    bool isRadioContending() const {
+        return _staCoexActive.load(std::memory_order_acquire) ||
+               _asyncScanInProgress.load(std::memory_order_acquire) ||
+               _syncRadioOps.load(std::memory_order_acquire) > 0;
+    }
+
+    /**
+     * @brief Compute bounded BLE scan-inhibit window for a StaConnecting attempt.
+     * @param failedAttempts Prior failed attempts (0 = initial attempt -> 15 s, >= 1 -> 10 s).
+     */
+    static uint32_t staCoexInhibitWindowMs(int failedAttempts) {
+        return (failedAttempts <= 0) ? STA_COEX_INHIBIT_FIRST_MS : STA_COEX_INHIBIT_RETRY_MS;
+    }
+
+#ifdef UNIT_TEST
+    void simulatePingSuccessForTesting();
+    void simulatePingTimeoutForTesting();
+    bool isGatewayPingSessionActiveForTesting() const { return _pingCtx.active.load(std::memory_order_acquire); }
+    bool isPingInFlightForTesting() const { return _pingInFlight; }
+    bool isGatewayIcmpSupportedForTesting() const { return _gatewaySupportsIcmp; }
+    bool isPingDisabledForSessionForTesting() const { return _pingDisabledForSession; }
+    uint8_t getPingConsecutiveFailuresForTesting() const { return _pingConsecutiveFailures; }
+#endif
 };
