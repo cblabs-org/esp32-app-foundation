@@ -150,7 +150,7 @@ void ScreensaverController::tick(unsigned long currentMs, U8G2& display, uint8_t
     unsigned long elapsed = currentMs - _lastActivityMs;
 
     if (!_diagLogged && elapsed >= (_dimTimeoutMs / 2)) {
-        ESP_LOGW(TAG, "Sleep diagnostic: elapsed=%lu timeout=%lu (50%% reached)",
+        ESP_LOGD(TAG, "Sleep diagnostic: elapsed=%lu timeout=%lu (50%% reached)",
                  elapsed, _dimTimeoutMs);
         _diagLogged = true;
     }
@@ -184,9 +184,9 @@ void ScreensaverController::_blank(U8G2& display) {
     // shuts down the DC-DC boost converter, unlike clearBuffer/sendBuffer
     // which only visually blanks while the controller keeps running.
     //
-    // Previously this crashed (TWDT) but the root cause was the tight main
-    // loop after blanking starving IDLE1 — not the SPI command itself.
-    // The vTaskDelay(33ms) in U8G2DisplayModule::tick() fixes that.
+    // Historically a tight main loop after blanking starved IDLE1 and triggered
+    // the TWDT; loop() now yields via delay(1) so IDLE1 stays fed without
+    // sleeping inside U8G2DisplayModule::tick().
     ESP_LOGI(TAG, "Display blanked (entering power save)");
     display.setPowerSave(1);
     _blanked = true;

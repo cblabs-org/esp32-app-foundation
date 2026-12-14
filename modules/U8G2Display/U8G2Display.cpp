@@ -281,12 +281,11 @@ void U8G2DisplayModule::tick(uint32_t currentMillis) {
         _eventBus->publish(isBlanked ? U8G2DisplayEvents::DISPLAY_SLEEP : U8G2DisplayEvents::DISPLAY_WAKE);
     }
     
-    // If sleeping, skip carousel and rendering.
-    // IMPORTANT: vTaskDelay ensures loopTask yields for ~1 frame even when blanked.
-    // Without this, tick() returns in microseconds (no rendering), loopTask spins
-    // at MHz speed, starves IDLE1 on CPU 1, and the Task Watchdog fires after 5s.
+    // If sleeping, skip carousel and rendering without blocking loopTask.
+    // loop() already yields via delay(1) to feed IDLE1/TWDT; sleeping here
+    // exceeded the 33 ms tick budget (34 ms with tick rounding) and throttled
+    // all other ITickable modules to ~28 Hz while blanked.
     if (isBlanked) {
-        vTaskDelay(pdMS_TO_TICKS(_targetFrameIntervalMs));
         return;
     }
 
