@@ -2,11 +2,11 @@
 
 ## Invariants & contracts
 
+### [docseed-535b800e] **Create download engine** — configure `OTADownloadEngine` (expected version, expected `size`, expected `sha256`, device User-Agent, progress callback, and rollover-safe 32-bit timeouts via `isTimeoutElapsed()`).
+`invariant · kind: semantic · anchors: lib/OTADownloadEngine/OTADownloadEngine.hpp · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
+
 ### [docseed-9005ed3e] **Gate 3 (`PROJECT_VER` & `esp_app_desc_t.version`):** At build time, `scripts/inject_version.py` writes `.pio/ota_project_ver.cmake` (`set(PROJECT_VER "<version>")`), which `CMakeLists.txt` includes before `project.cmake` so ESP-IDF embeds `BUILD_VERSION` in `esp_app_desc_t.version`. During download, `OTADownloadEngine::validateAppDescVersion()` buffers at least `288` bytes before any flash wr...
 `invariant · kind: semantic · anchors: scripts/inject_version.py, .pio/ota_project_ver.cmake, CMakeLists.txt, include/BUILD_VERSION.h, lib/OTADownloadEngine/OTADownloadEngine.hpp · source_doc: docs/developer/security.md · evidence: doc:docs/developer/security.md`
-
-### [docseed-ecc15c6d] **Create download engine** — configure `OTADownloadEngine` (expected version, expected `size`, expected `sha256`, device User-Agent, progress callback, and rollover-safe 32-bit timeouts via `isTimeoutElapsed()`)
-`invariant · kind: semantic · anchors: lib/OTADownloadEngine/OTADownloadEngine.hpp · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
 
 ## Ruled out, failure signatures and gotchas
 

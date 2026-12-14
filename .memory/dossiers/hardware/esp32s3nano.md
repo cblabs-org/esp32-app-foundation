@@ -8,7 +8,7 @@
 ### [docseed-1aadf235] **USB-flash Version A** (built from the initial release tag) into `app0` and start a **continuous serial monitor** at `115200` baud (keep logging across every reboot for the entire session).
 `invariant · kind: semantic · anchors: hardware/esp32s3nano/partitions.csv, sdkconfig.defaults · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`
 
-### [docseed-32489ca0] `POST /api/ota {"action":"status"}` reports `state: "idle"`, `boardId: "esp32s3nano_ble_ota"`, `dram_free_bytes`, and `dram_max_alloc_bytes`.
+### [docseed-48bbfc21] `POST /api/ota {"action":"status"}` reports `state: "idle"`, `boardId: "esp32s3nano_ble_ota"`, `otaMaintenanceMode: false`, `otaBootIntent: "none"`, `dram_free_bytes`, and `dram_max_alloc_bytes`.
 `invariant · kind: semantic · anchors: hardware/esp32s3nano/partitions.csv, sdkconfig.defaults · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`
 
 ### [docseed-750a1584] **Verify Rollback Guard on Fresh `app0`:**

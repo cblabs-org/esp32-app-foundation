@@ -47,6 +47,9 @@
 ### [docseed-3bd402a0] **`reportStatus(msg, progress)`:** Displays a one-line status string and optional progress fraction (`[0.0, 1.0]`; negative values indicate indeterminate progress).
 `invariant · kind: semantic · anchors: include/interfaces/IStatusReporter.hpp · source_doc: docs/design_specification.md · evidence: doc:docs/design_specification.md`
 
+### [docseed-4328503d] `include/interfaces/IOtaMaintenanceModule.hpp` (exported via `include/AppFoundation.h`) defines an empty non-virtual tag struct `struct IOtaMaintenanceModule {};` satisfying all three rules of [adr-interface-placement.md](adr-interface-placement.md).
+`contract · kind: semantic · anchors: include/interfaces/IOtaMaintenanceModule.hpp, include/AppFoundation.h · source_doc: docs/developer/adr/adr-ota-maintenance-boot.md · evidence: doc:docs/developer/adr/adr-ota-maintenance-boot.md`
+
 ### [docseed-43bfadad] **`deriveSeverity(Cause cause, bool everMet = false)`**: Maps cause and trust history to operational severity (e.g. `Unreachable` is `Transient` if previously connected, but `NeedsUser` if never connected).
 `invariant · kind: semantic · anchors: include/interfaces/IPrecondition.hpp · source_doc: docs/design_specification.md · evidence: doc:docs/design_specification.md`
 
@@ -73,6 +76,9 @@
 
 ### [docseed-70c98180] **"No display" needs no special macro** — it is simply *neither* `WITH_DISPLAY_*` flag set. Combined with MK-8's `NullStatusReporter`/`IBootReporter` fallback, a headless board boots silently for free (see [HC-7](#hc-7--boardnativeh-is-the-null-board)).
 `invariant · kind: semantic · anchors: include/interfaces/IBootReporter.hpp · source_doc: docs/archive/hardware-configuration-design.md · evidence: doc:docs/archive/hardware-configuration-design.md`
+
+### [docseed-713f0d1f] All extension interfaces from `include/interfaces/` (including [IOtaMaintenanceModule.hpp](../../include/interfaces/IOtaMaintenanceModule.hpp))
+`contract · kind: semantic · anchors: include/interfaces, include/interfaces/IOtaMaintenanceModule.hpp · source_doc: docs/developer/architecture-overview.md · evidence: doc:docs/developer/architecture-overview.md`
 
 ### [docseed-7367208a] **`PreconditionNames`**: Well-known constants (`WIFI_STATION`, `TIMEZONE`, `TIME_SYNC`).
 `invariant · kind: semantic · anchors: include/interfaces/IPrecondition.hpp · source_doc: docs/design_specification.md · evidence: doc:docs/design_specification.md`
@@ -127,9 +133,6 @@
 
 ### [docseed-bdf73403] `IBootReporter` → `registerBootReporter(module)`
 `invariant · kind: semantic · anchors: include/interfaces/IBootReporter.hpp · source_doc: docs/design_specification.md · evidence: doc:docs/design_specification.md`
-
-### [docseed-bf3ce7b8] All extension interfaces from `include/interfaces/`
-`contract · kind: semantic · anchors: include/interfaces · source_doc: docs/developer/architecture-overview.md · evidence: doc:docs/developer/architecture-overview.md`
 
 ### [docseed-c76cb0c8] `interfaces/` — Pure interface contracts (IDataSource, ITickable, etc.)
 `contract · kind: semantic · anchors: include/interfaces · source_doc: .agents/skills/framework-expert/SKILL.md · evidence: doc:.agents/skills/framework-expert/SKILL.md`

@@ -2,5 +2,42 @@
 
 ## Invariants & contracts
 
+### [docseed-525e9fe0] Returns **HTTP `400`** (NOT `413`), body contains `"Signature file required"`.
+`invariant · kind: semantic · anchors: modules/WebServer/WebServer.cpp, lib/ConfigManifest/ConfigManifest.hpp, include/BUILD_VERSION.h · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`
+
+### [docseed-78c8780f] Serial confirms `markAppValid()` succeeded (app blessed).
+`invariant · kind: semantic · anchors: modules/WebServer/WebServer.cpp, lib/ConfigManifest/ConfigManifest.hpp, include/BUILD_VERSION.h · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`
+
+### [docseed-7fca6f51] **HTTP Task Stack Must Remain Internal DRAM**: Never place the `httpd` task stack in PSRAM (`task_caps` must remain `MALLOC_CAP_INTERNAL`), because direct-upload OTA (`Update.write`) and LittleFS config saves execute directly on the `httpd` task thread.
+`invariant · kind: semantic · anchors: modules/WebServer/WebServer.hpp · source_doc: docs/developer/performance-guide.md · evidence: doc:docs/developer/performance-guide.md`
+
 ### [docseed-9a38a997] Group tabs with a `parent` key under the respective parent dropdown/view (e.g., nesting "Status" as a sub-pill under the "System" tab).
 `invariant · kind: semantic · anchors: modules/WebServer/WebServer.hpp, include/interfaces/IWebContributor.hpp · source_doc: docs/developer/extending-the-web-portal.md · evidence: doc:docs/developer/extending-the-web-portal.md`
+
+### [docseed-cd3156bb] `GET /api/ble/status` confirms BLE returned to `Active` / advertising.
+`invariant · kind: semantic · anchors: modules/WebServer/WebServer.cpp, lib/ConfigManifest/ConfigManifest.hpp, include/BUILD_VERSION.h · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`
+
+### [docseed-e6a3beee] BLE resumes cleanly; device remains on `app0` (`Version A`).
+`invariant · kind: semantic · anchors: modules/WebServer/WebServer.cpp, lib/ConfigManifest/ConfigManifest.hpp, include/BUILD_VERSION.h · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`
+
+### [docseed-f3b1ad21] Serial shows `Update.abort()` and `OTA preparing=0`.
+`invariant · kind: semantic · anchors: modules/WebServer/WebServer.cpp, lib/ConfigManifest/ConfigManifest.hpp, include/BUILD_VERSION.h · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`
+
+## Ruled out, failure signatures and gotchas
+
+### [docseed-885e0ee8] `POST /api/ota {"action":"status"}` reports `state: "error"` and `lastError`.
+`failure-signature · kind: procedural · anchors: modules/WebServer/WebServer.cpp, lib/ConfigManifest/ConfigManifest.hpp, include/BUILD_VERSION.h · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`
+
+## Procedures / Recipes
+
+### [docseed-52539f62] 1A — Negative: Missing Signature: `curl -i -F "firmware=@firmware-B.bin" http://$DEVICE_IP/api/ota/upload`
+`recipe · kind: procedural · anchors: modules/WebServer/WebServer.cpp, lib/ConfigManifest/ConfigManifest.hpp, include/BUILD_VERSION.h · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`
+
+### [docseed-8e7e9d9a] 1C — Positive: Immediate Valid Retry (`app0` → `app1`): `curl -i -F "firmware=@firmware-B.bin" -F "signature=@firmware-B.bin.sig" http://$DEVICE_IP/api/ota/upload`
+`recipe · kind: procedural · anchors: modules/WebServer/WebServer.cpp, lib/ConfigManifest/ConfigManifest.hpp, include/BUILD_VERSION.h · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`
+
+### [docseed-8fbbd8ed] 1D — Concurrency Guard (`HTTP 409`): `curl -i -X POST http://$DEVICE_IP/api/ota -H 'Content-Type: application/json' -d '{"action":"install"}'`
+`recipe · kind: procedural · anchors: modules/WebServer/WebServer.cpp, lib/ConfigManifest/ConfigManifest.hpp, include/BUILD_VERSION.h · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`
+
+### [docseed-b53becac] 1B — Negative: Corrupted Signature: `curl -i -F "firmware=@firmware-B.bin" -F "signature=@bad.sig" http://$DEVICE_IP/api/ota/upload`
+`recipe · kind: procedural · anchors: modules/WebServer/WebServer.cpp, lib/ConfigManifest/ConfigManifest.hpp, include/BUILD_VERSION.h · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`

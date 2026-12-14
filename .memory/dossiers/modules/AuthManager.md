@@ -14,6 +14,9 @@
 ### [docseed-1d85e04a] **Auth disabled:** Returns `true` unconditionally — open access.
 `invariant · kind: semantic · anchors: modules/AuthManager/AuthManager.hpp, modules/MCPServer/MCPServer.hpp · source_doc: docs/developer/security.md · evidence: doc:docs/developer/security.md`
 
+### [docseed-258828e4] `AuthManager::begin()` restores an active portal session's 16-byte `_sessionToken` across a `prepareUpload` reboot (`OtaBootIntent::UploadWindow`) and immediately scrubs the latched token via `OtaBootState::clearLatchedSessionToken()`.
+`invariant · kind: semantic · anchors: modules/AuthManager/AuthManager.hpp, lib/OtaBootState/OtaBootState.hpp · source_doc: docs/developer/adr/adr-ota-maintenance-boot.md · evidence: doc:docs/developer/adr/adr-ota-maintenance-boot.md`
+
 ### [docseed-30b08b74] **Auth enabled:** Validates the session cookie first (browser-based MCP access), then falls back to `Authorization: Bearer <token>` header validation (constant-time comparison).
 `invariant · kind: semantic · anchors: modules/AuthManager/AuthManager.hpp, modules/MCPServer/MCPServer.hpp · source_doc: docs/developer/security.md · evidence: doc:docs/developer/security.md`
 
@@ -25,6 +28,9 @@
 
 ### [docseed-6e7bc585] `managedBy`: Identifies the subsystem that registered the secret (e.g. `"WiFi"`, `"AuthManager"`).
 `invariant · kind: semantic · anchors: modules/AuthManager/AuthManager.hpp · source_doc: docs/design_specification.md · evidence: doc:docs/design_specification.md`
+
+### [docseed-6ee25b25] **Predictable memory & security invariants:** Every flash write runs with a virgin boot heap, zero BLE tasks, full `AuthManager` / `KeyManager` / RSA-2048 / SHA-256 / `SECURITY_VERSION` enforcement, and A/B blessing deferred strictly to `BootMode::Normal`.
+`invariant · kind: semantic · anchors: modules/AuthManager/AuthManager.hpp, modules/KeyManager/KeyManager.hpp, include/types/BootMode.hpp · source_doc: docs/developer/adr/adr-ota-maintenance-boot.md · evidence: doc:docs/developer/adr/adr-ota-maintenance-boot.md`
 
 ### [docseed-70c69835] **Storage:** DER-encoded at `/etc/server.key` and `/etc/server.crt`
 `invariant · kind: semantic · anchors: modules/AuthManager/AuthManager.hpp · source_doc: docs/developer/security.md · evidence: doc:docs/developer/security.md`

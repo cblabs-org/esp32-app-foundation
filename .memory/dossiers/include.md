@@ -14,6 +14,9 @@
 ### [docseed-8ede6777] **Observability & Logging**: Uses `#include "platform/LogShim.h"` and `ESP_LOGx(TAG, ...)` macros. Never uses raw `Serial.print()` or custom logging macros.
 `invariant · kind: semantic · anchors: include/platform/LogShim.h · source_doc: docs/design_specification.md · evidence: doc:docs/design_specification.md`
 
+### [docseed-93a3452c] **SPI XIP flash cache constraints:** Calling `esp_ota_write` disables the SPI flash/PSRAM XIP cache. All flash-writing task stacks (`ota_worker`, `httpd`, `Audit`, `loopTask`), ISRs, and NimBLE controller DMA must reside in internal DRAM simultaneously when BLE and OTA coexist in the same boot.
+`invariant · kind: semantic · anchors: include/Audit.h · source_doc: docs/developer/adr/adr-ota-maintenance-boot.md · evidence: doc:docs/developer/adr/adr-ota-maintenance-boot.md`
+
 ### [docseed-93aecf5a] **Early Boot Banner:** Log `BUILD_VERSION` and framework identifier to serial.
 `invariant · kind: semantic · anchors: include/BUILD_VERSION.h · source_doc: docs/design_specification.md · evidence: doc:docs/design_specification.md`
 
@@ -37,7 +40,7 @@
 ### [seed-93b450e6] Encountered a short detour where `TaskHandle_t _workerTask` was mistakenly removed from `DataManager.hpp` during refactoring, bringing down a batch of unit tests. It was quickly diagnosed and reverted.
 `ruled-out · kind: episodic · anchors: include/events/PreconditionHealthPayload.hpp`
 
-### [docseed-804ab9c7] **Download and flash** — download firmware from the absolute URL in the manifest. Buffer the initial bytes (`>= 288` bytes when expected version is set) to validate the ESP32 magic byte (`0xE9`) and `esp_app_desc_t.version` against `BUILD_VERSION` (injected at build time via CMake `PROJECT_VER`; Gate 3), plus expected `Content-Length` (`OTAError::SizeMismatch`). If any pre-flash check fails,...
+### [docseed-d4c0fc45] **Download and flash** — download firmware from the absolute URL in the manifest. Buffer the initial bytes (`>= 288` bytes when expected version is set) to validate the ESP32 magic byte (`0xE9`) and `esp_app_desc_t.version` against `BUILD_VERSION` (injected at build time via CMake `PROJECT_VER`; Gate 3), plus expected `Content-Length` (`OTAError::SizeMismatch`). If any pre-flash check fails,...
 `failure-signature · kind: procedural · anchors: include/BUILD_VERSION.h · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
 
 ## Decisions

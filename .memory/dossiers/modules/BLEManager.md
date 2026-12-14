@@ -2,6 +2,9 @@
 
 ## Invariants & contracts
 
+### [docseed-00fc940f] **Early BT DRAM release (`bleInUse()`):** In `modules/BLEManager/BLEStack.cpp`, `extern "C" bool bleInUse(void)` returns `!OtaBootState::latchEarly().isOtaMaintenance()`, causing `initArduino()` to free ~35–40 KB of BT controller DRAM before `setup()` begins. `BLEManager::begin()` stays `State::Disabled` and `DataManager::begin()` skips creating its background worker task or TLS client.
+`invariant · kind: semantic · anchors: modules/BLEManager/BLEStack.cpp, modules/BLEManager/BLEManager.hpp, modules/DataManager/DataManager.hpp · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
+
 ### [docseed-0a97ab20] **Optimization profiles**: Reference the framework-expert skill's BLE Memory Profiles section for four named profiles (balanced, peripheral-only, gateway, ultra-minimal).
 `invariant · kind: semantic · anchors: modules/BLEManager/BLEManager.hpp · source_doc: docs/developer/bluetooth.md · evidence: doc:docs/developer/bluetooth.md`
 
@@ -11,14 +14,20 @@
 ### [docseed-186b4da5] **WiFi vs BLE comparison**: WiFi costs similar DRAM (~55 KB) but can offload TX/RX buffers to PSRAM via `CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP=y`. BLE cannot. Running both simultaneously costs ~110 KB of internal DRAM.
 `invariant · kind: semantic · anchors: modules/BLEManager/BLEManager.hpp · source_doc: docs/developer/bluetooth.md · evidence: doc:docs/developer/bluetooth.md`
 
+### [docseed-1ab93a68] **Guard checks** — firmware updates enabled? `otaManifestUrl` (compiled-in or learned) configured?
+`invariant · kind: semantic · anchors: include/types/BootMode.hpp, modules/BLEManager/BLEManager.hpp, modules/DataManager/DataManager.hpp, include/interfaces/IOtaMaintenanceModule.hpp · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
+
 ### [docseed-1b7d7f83] `GET /api/ble/scan/results` — Retrieves discovered peripherals.
 `invariant · kind: semantic · anchors: modules/BLEManager/BLEManager.hpp · source_doc: docs/developer/bluetooth.md · evidence: doc:docs/developer/bluetooth.md`
 
-### [docseed-1d64f49a] **Pass Criteria:** `BLEManager` receives `OTA_PREPARING(false)` while in `TornDown` state and initiates a clean recovery reboot instead of hanging with BLE permanently dead; after reboot, `GET /api/ble/status` reports `Active`.
-`invariant · kind: semantic · anchors: modules/BLEManager/BLEManager.hpp · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`
-
-### [docseed-2792c83d] **Dedicated Background Worker**: Asynchronous operations that require blocking I/O (initiating central connections, GATT service discovery, pairing negotiation) run on a dedicated worker task (`centralWorkerTask`, 4KB stack, priority 3).
+### [docseed-2792c83d] **Dedicated Background Worker**: Asynchronous operations that require blocking I/O (initiating central connections, GATT service discovery, pairing negotiation) run on a dedicated worker task (`centralWorkerTask`, 6 KB stack, priority 5). Central connections enforce a bounded **5-second** connect timeout (`setConnectTimeout(5000)`, `setConnectRetries(0)`) in `BLEStack::executeCentralConnect()`,...
 `contract · kind: semantic · anchors: modules/BLEManager/BLEManager.hpp · source_doc: docs/developer/bluetooth.md · evidence: doc:docs/developer/bluetooth.md`
+
+### [docseed-27bdfa75] **OTA headroom (`BootMode::OtaMaintenance`)**: Firmware updates never run alongside an active NimBLE stack. On reboot into `BootMode::OtaMaintenance`, `bleInUse()` returns `false` inside `initArduino()` before `setup()`, releasing ~35–40 KB of BT controller DRAM directly into the fresh boot heap, and `BLEManager::begin()` exits immediately in `State::Disabled` (saving another ~30–35 KB of N...
+`invariant · kind: semantic · anchors: include/types/BootMode.hpp, modules/BLEManager/BLEManager.hpp · source_doc: docs/developer/bluetooth.md · evidence: doc:docs/developer/bluetooth.md`
+
+### [docseed-28312104] `checkForUpdate()` (manual check) or `performUpdate()` on `ota_worker` (`OTA_TASK_STACK_BYTES = 16384`, priority 5) runs **read-only manifest checks** (steps 1–5 below).
+`invariant · kind: semantic · anchors: include/types/BootMode.hpp, modules/BLEManager/BLEManager.hpp, modules/DataManager/DataManager.hpp, include/interfaces/IOtaMaintenanceModule.hpp · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
 
 ### [docseed-2ede8f22] **Upgrade boot telemetry (`🟢 MEASURED` on `esp32s3nano`):** Flashed `v1.0.0-dev.4` via `upload_firmware` only (preserving LittleFS `/keys.enc`, `/config/mod/*.json`, and Wi-Fi credentials); device booted from `app0`, connected STA to `<home-ssid>` (`<device-ip>`), started mDNS (`esp32-foundation.local`), synced NTP, entered `AppState::Running`, and served `/api/system` (`"firmware_version":...
 `invariant · kind: semantic · anchors: include/types/AppState.hpp, modules/BLEManager/BLEManager.hpp · source_doc: docs/release-audits/v1.0.0-beta.1.md · evidence: doc:docs/release-audits/v1.0.0-beta.1.md`
@@ -38,6 +47,9 @@
 ### [docseed-43a4c8f6] **Client Cards**: One card per registered `IBLEClientProvider` showing paired device identity, reconnect schedule phase (`Fast`, `Slow`, `Exhausted`), 1-click **Scan** button, interactive scan results table, and an armed 2-click **Forget** button.
 `invariant · kind: semantic · anchors: modules/BLEManager/BLEManager.hpp · source_doc: docs/developer/bluetooth.md · evidence: doc:docs/developer/bluetooth.md`
 
+### [docseed-456cd691] **Split code paths:** Supporting both `BLEOtaMode::Pause` and `BLEOtaMode::FullTeardown` (or conditional low-DRAM reboots) doubled OTA test surface and meant PSRAM development boards rarely exercised the DRAM-recovery path used on constrained non-PSRAM field boards.
+`invariant · kind: semantic · anchors: modules/BLEManager/BLEManager.hpp, modules/DataManager/DataManager.hpp · source_doc: docs/developer/adr/adr-ota-maintenance-boot.md · evidence: doc:docs/developer/adr/adr-ota-maintenance-boot.md`
+
 ### [docseed-4c763039] **Total BLE DRAM cost**: ~69 KB on ESP32-S3 (measured on v0.0.12-dev.65 sample app)
 `invariant · kind: semantic · anchors: modules/BLEManager/BLEManager.hpp · source_doc: docs/developer/bluetooth.md · evidence: doc:docs/developer/bluetooth.md`
 
@@ -50,16 +62,19 @@
 ### [docseed-555f953f] **Queue Protection**: If the FreeRTOS event queue between the host task and main loop fills up under extreme event bursts, dropped events increment a diagnostic counter exposed in `/api/ble/status` and on the web portal.
 `contract · kind: semantic · anchors: modules/BLEManager/BLEManager.hpp · source_doc: docs/developer/bluetooth.md · evidence: doc:docs/developer/bluetooth.md`
 
+### [docseed-5b07eb01] **Normal-runtime central client hygiene retained from PR `#342`:** `BLEStack` enforces bounded `NimBLEClient` connection attempts (`setConnectTimeout(5000)`, `setConnectRetries(0)`) and lock-free `abortActiveCentralOps()` during `BLEManager::forget()` / `pause()`.
+`invariant · kind: semantic · anchors: modules/BLEManager/BLEManager.hpp · source_doc: docs/developer/adr/adr-ota-maintenance-boot.md · evidence: doc:docs/developer/adr/adr-ota-maintenance-boot.md`
+
+### [docseed-5db0ed4e] **Runtime NimBLE teardown fragility (`#339`, `#340`, `#342`):** Reclaiming Bluetooth memory at runtime (`BLEOtaMode::FullTeardown` via `BLEStack::deinit()` / `NimBLEDevice::deinit()` / `esp_bt_mem_release()`) required hot-unplugging NimBLE across four concurrent execution contexts (`loopTask`, `ble_worker`, the Core 0 NimBLE host task, and `ota_worker` / `httpd`). Even with bounded connect time...
+`invariant · kind: semantic · anchors: modules/BLEManager/BLEManager.hpp, modules/DataManager/DataManager.hpp · source_doc: docs/developer/adr/adr-ota-maintenance-boot.md · evidence: doc:docs/developer/adr/adr-ota-maintenance-boot.md`
+
 ### [docseed-5f9fb2bb] **`AppState::Running` (2):** Normal operation. All startup preconditions are satisfied. Background data sources fetch on their declared schedules, and the display carousel cycles user boards.
 `invariant · kind: semantic · anchors: include/types/AppState.hpp, modules/BLEManager/BLEManager.hpp · source_doc: docs/design_specification.md · evidence: doc:docs/design_specification.md`
 
+### [docseed-6567fb26] **Verify manifest signature** (Gate 1) — download `manifest.json.sig`, verify the detached RSA-2048 signature. If verification fails on the learned URL, fall back to the compiled-in URL. If both fail, abort (fail-closed).
+`invariant · kind: semantic · anchors: include/types/BootMode.hpp, modules/BLEManager/BLEManager.hpp, modules/DataManager/DataManager.hpp, include/interfaces/IOtaMaintenanceModule.hpp · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
+
 ### [docseed-66f7c37c] Static DRAM (.bss/.data): only ~6.5 KB (most BLE cost is dynamic heap)
-`invariant · kind: semantic · anchors: modules/BLEManager/BLEManager.hpp · source_doc: docs/developer/bluetooth.md · evidence: doc:docs/developer/bluetooth.md`
-
-### [docseed-6b860d7d] Once `esp_bt_mem_release(ESP_BT_MODE_BTDM)` releases Bluetooth controller DRAM (~69 KB), ESP-IDF cannot re-initialize the controller without a chip reset. `BLEManager` blocks subsequent `Idle → Starting` transitions in `tick()` and triggers `esp_restart()` on OTA abort so the device never gets stuck without Bluetooth or crashes trying to re-init NimBLE.
-`invariant · kind: semantic · anchors: modules/BLEManager/BLEManager.hpp · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
-
-### [docseed-6dfb6cac] **BLE init crashes with WDT reset or EM_BASE_REG_LUT dump**: Root cause is Arduino's `initArduino()` releasing BT controller memory when `bleInUse()` returns false. The framework's `BLEStack.cpp` provides `extern "C" bool bleInUse(void) { return true; }` to prevent this. If you see this crash, verify the strong symbol override is present in your build. See H-G in the debugging history.
 `invariant · kind: semantic · anchors: modules/BLEManager/BLEManager.hpp · source_doc: docs/developer/bluetooth.md · evidence: doc:docs/developer/bluetooth.md`
 
 ### [docseed-6e75a5b2] **Scanning fails to start**: Check if `bleManager.inhibitScanning()` was called by a Wi-Fi task, or if the device is still in `AppState::Configuring`. Scanning is only permitted in `AppState::Running`.
@@ -79,6 +94,9 @@
 
 ### [docseed-956d70a4] **Legacy Advertising Only**: v1 utilizes standard 31-byte legacy advertising PDUs for universal compatibility with older smartphones and sensors. Extended advertising (BLE 5.0) is not supported.
 `invariant · kind: semantic · anchors: modules/BLEManager/BLEManager.hpp · source_doc: docs/developer/bluetooth.md · evidence: doc:docs/developer/bluetooth.md`
+
+### [docseed-9807b2ba] **Fetch `.sig`** (Gate 2) — download the firmware signature file from the absolute URL in the manifest.
+`invariant · kind: semantic · anchors: include/types/BootMode.hpp, modules/BLEManager/BLEManager.hpp, modules/DataManager/DataManager.hpp, include/interfaces/IOtaMaintenanceModule.hpp · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
 
 ### [docseed-9a1ac3db] **Boot Heap Reserve**: The framework guarantees that upon entering `AppState::RUNNING`, sufficient free DRAM is available to service concurrent WiFi networking, HTTP request dispatching, and TLS handshakes.
 `invariant · kind: semantic · anchors: include/types/AppState.hpp, modules/BLEManager/BLEManager.hpp · source_doc: docs/design_specification.md · evidence: doc:docs/design_specification.md`
@@ -113,29 +131,26 @@
 ### [docseed-c5d0267f] **`fetchesWhileConfiguring()`**: Returns `true` to allow polling while the framework is in `AppState::Configuring`. Required for data sources that back startup preconditions.
 `invariant · kind: semantic · anchors: include/types/AppState.hpp, modules/BLEManager/BLEManager.hpp · source_doc: docs/design_specification.md · evidence: doc:docs/design_specification.md`
 
+### [docseed-cb59c29a] **Init verifier** — load the RSA public key into `MbedTLSSignatureVerifier`.
+`invariant · kind: semantic · anchors: include/types/BootMode.hpp, modules/BLEManager/BLEManager.hpp, modules/DataManager/DataManager.hpp, include/interfaces/IOtaMaintenanceModule.hpp · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
+
 ### [docseed-cf16f747] **Timer staggering is NOT a coexistence mechanism.** Coexistence is dynamic hardware-level RF arbitration managed by the ESP32 MAC/PHY layer (`CONFIG_ESP_COEX_SW_COEXIST_ENABLE`). Staggering application timers only smooths FreeRTOS queue contention; it does not arbitrate radio packet collisions.
 `invariant · kind: semantic · anchors: modules/BLEManager/BLEManager.hpp · source_doc: docs/developer/bluetooth.md · evidence: doc:docs/developer/bluetooth.md`
-
-### [docseed-d0e5aa84] **OTA headroom**: Reference RFC #230 for temporary module unloading during OTA.
-`invariant · kind: semantic · anchors: modules/BLEManager/BLEManager.hpp · source_doc: docs/developer/bluetooth.md · evidence: doc:docs/developer/bluetooth.md`
-
-### [docseed-d6b66bc2] **`BLEManager` coordination (`BLEOtaMode::Pause` vs `BLEOtaMode::FullTeardown`):**
-`invariant · kind: semantic · anchors: modules/BLEManager/BLEManager.hpp · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
-
-### [docseed-d791f8af] `BLEManager` receives `OTA_PREPARING` (and `OTA_PROGRESS` as fallback) via atomic flags consumed in `BLEManager::tick()`. Behaviour is configured in `BLEConfig` (`/mod/ble.json`) or via `setOtaMode()` / `setOtaTeardownThresholdBytes()`:
-`invariant · kind: semantic · anchors: modules/BLEManager/BLEManager.hpp · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
 
 ### [docseed-e6bb6c34] Framework lifecycle and configuration types (`AppState.hpp`, `FrameworkConfig.hpp`, `FetchContext.hpp`)
 `contract · kind: semantic · anchors: include/types/AppState.hpp, modules/BLEManager/BLEManager.hpp, include/types/FrameworkConfig.hpp, include/types/FetchContext.hpp, modules/DataManager/DataManager.hpp · source_doc: docs/design_specification.md · evidence: doc:docs/design_specification.md`
 
-### [docseed-e9db11b8] Operational state enums ([AppState.hpp](../../include/types/AppState.hpp))
-`invariant · kind: semantic · anchors: include/types/AppState.hpp, modules/BLEManager/BLEManager.hpp · source_doc: docs/developer/architecture-overview.md · evidence: doc:docs/developer/architecture-overview.md`
+### [docseed-e99beb3c] **Early BT controller DRAM release:** In `modules/BLEManager/BLEStack.cpp`, `extern "C" bool bleInUse(void)` returns `!OtaBootState::latchEarly().isOtaMaintenance()`. Because Arduino's `initArduino()` calls `bleInUse()` before initializing the sketch heap, returning `false` releases the ~35–40 KB BT controller ROM data/BSS directly into the virgin boot heap pre-`setup()` without any runtime `...
+`invariant · kind: semantic · anchors: modules/BLEManager/BLEStack.cpp · source_doc: docs/developer/adr/adr-ota-maintenance-boot.md · evidence: doc:docs/developer/adr/adr-ota-maintenance-boot.md`
 
 ### [docseed-eaf5faa1] **Open GATT Model**: In v1, GATT services operate without required passkey authentication or MITM bonding. Sensitive application characteristics must implement application-level encryption or rely on physical proximity.
 `invariant · kind: semantic · anchors: modules/BLEManager/BLEManager.hpp · source_doc: docs/developer/bluetooth.md · evidence: doc:docs/developer/bluetooth.md`
 
 ### [docseed-edfe1929] **`Priority::Normal`**: Placed in scan response if space permits; dropped if full.
 `invariant · kind: semantic · anchors: modules/BLEManager/BLEManager.hpp · source_doc: docs/developer/bluetooth.md · evidence: doc:docs/developer/bluetooth.md`
+
+### [docseed-ef1994f1] Operational state enums ([AppState.hpp](../../include/types/AppState.hpp), [BootMode.hpp](../../include/types/BootMode.hpp))
+`invariant · kind: semantic · anchors: include/types/AppState.hpp, modules/BLEManager/BLEManager.hpp, include/types/BootMode.hpp · source_doc: docs/developer/architecture-overview.md · evidence: doc:docs/developer/architecture-overview.md`
 
 ### [docseed-f7537db2] `POST /api/ble/pair` — Pairs and stores a target device.
 `invariant · kind: semantic · anchors: modules/BLEManager/BLEManager.hpp · source_doc: docs/developer/bluetooth.md · evidence: doc:docs/developer/bluetooth.md`
@@ -145,6 +160,9 @@
 
 ### [docseed-fd684af9] **Remote client fails to connect**: Inspect device logs using nRF Connect. Verify that the client is requesting connection intervals within the preferred range (`minIntervalUnits = 24`, `maxIntervalUnits = 40`).
 `invariant · kind: semantic · anchors: modules/BLEManager/BLEManager.hpp · source_doc: docs/developer/bluetooth.md · evidence: doc:docs/developer/bluetooth.md`
+
+### [docseed-ff88c1b1] **Internal DRAM fragmentation on non-PSRAM boards:** After days or weeks of uptime, freeing scattered BLE/TLS allocations around live `httpd`, `lwIP`, and JSON heap blocks left internal DRAM fragmented. A contiguous 16 KB `ota_worker` stack or ~40–50 KB TLS handshake buffer could still fail allocation even when total free heap looked adequate.
+`invariant · kind: semantic · anchors: modules/BLEManager/BLEManager.hpp, modules/DataManager/DataManager.hpp · source_doc: docs/developer/adr/adr-ota-maintenance-boot.md · evidence: doc:docs/developer/adr/adr-ota-maintenance-boot.md`
 
 ## Ruled out, failure signatures and gotchas
 
@@ -167,6 +185,9 @@
 
 ### [docseed-260a132c] **Library Dependency**: Add `h2zero/esp-nimble-cpp@^2.1.0` to `lib_deps`.
 `recipe · kind: procedural · anchors: modules/BLEManager/BLEManager.hpp · source_doc: docs/developer/bluetooth.md · evidence: doc:docs/developer/bluetooth.md`
+
+### [docseed-36cbb6e3] **Removed runtime teardown complexity:** Deletes runtime `BLEManager::performOtaFullTeardown_()`, `WorkerCommand::Type::Shutdown`, OTA-triggered `NimBLEDevice::deinit()` / `esp_bt_mem_release(ESP_BT_MODE_BTDM)` calls, `BLEOtaMode` (`Pause` / `FullTeardown`), `otaTeardownThresholdBytes`, `ApplicationEvents::OTA_PREPARING`, and `DataManager` OTA pause/client-teardown logic (`BLEStack::deinit()` r...
+`recipe · kind: procedural · anchors: modules/BLEManager/BLEManager.hpp, modules/DataManager/DataManager.hpp · source_doc: docs/developer/adr/adr-ota-maintenance-boot.md · evidence: doc:docs/developer/adr/adr-ota-maintenance-boot.md`
 
 ### [docseed-76239f3a] **Preprocessor Flag**: Add `-D WITH_BLE` to `build_flags`.
 `recipe · kind: procedural · anchors: modules/BLEManager/BLEManager.hpp · source_doc: docs/developer/bluetooth.md · evidence: doc:docs/developer/bluetooth.md`

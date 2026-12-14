@@ -14,6 +14,9 @@
 ### [docseed-154065b4] **`resetConfig()`**: Resets all internal settings to hardcoded factory defaults.
 `contract · kind: semantic · anchors: include/interfaces/IConfigurable.hpp, modules/ConfigManager/ConfigManager.hpp · source_doc: docs/design_specification.md · evidence: doc:docs/design_specification.md`
 
+### [docseed-154471e1] `ConfigManifest::snapshotActiveToPrevious()` preserves all on-disk module slots read from `/config_manifest.json` even though consumer `IConfigurable`s are not loaded in RAM.
+`invariant · kind: semantic · anchors: lib/ConfigManifest/ConfigManifest.hpp, include/interfaces/IConfigurable.hpp, modules/ConfigManager/ConfigManager.hpp · source_doc: docs/developer/adr/adr-ota-maintenance-boot.md · evidence: doc:docs/developer/adr/adr-ota-maintenance-boot.md`
+
 ### [docseed-1f71d475] **`/config/mod/<namespace>.json`**: Persisted configuration file for each registered `IConfigurable` module (e.g. `/config/mod/wifi.json`, `/config/mod/myapp.json`).
 `invariant · kind: semantic · anchors: include/interfaces/IConfigurable.hpp, modules/ConfigManager/ConfigManager.hpp · source_doc: docs/developer/architecture-overview.md · evidence: doc:docs/developer/architecture-overview.md`
 
@@ -106,6 +109,9 @@
 
 ### [docseed-a320ff5a] **Adhere to the 10ms Budget:** Profile your `tick()` callback to ensure it returns within 10ms.
 `invariant · kind: semantic · anchors: include/interfaces/ITickable.hpp, include/interfaces/IConfigurable.hpp, modules/ConfigManager/ConfigManager.hpp, include/interfaces/IWebContributor.hpp · source_doc: docs/developer/creating-a-module.md · evidence: doc:docs/developer/creating-a-module.md`
+
+### [docseed-a62d0157] **Config snapshot** — `ConfigManifest::snapshotActiveToPrevious()` + `save()` (preserves all on-disk consumer slots from `/config_manifest.json` even though consumer `IConfigurable`s are not loaded in RAM; see [§9. Config Lifecycle](#9-config-lifecycle)).
+`invariant · kind: semantic · anchors: lib/ConfigManifest/ConfigManifest.hpp, include/interfaces/IConfigurable.hpp, modules/ConfigManager/ConfigManager.hpp · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
 
 ### [docseed-beaa26d2] **File Structure:** The configuration files are stored in JSON format. The framework manages a metadata key `_v` inside the JSON object to track the schema version of the stored data.
 `contract · kind: semantic · anchors: include/interfaces/IConfigurable.hpp, modules/ConfigManager/ConfigManager.hpp · source_doc: docs/developer/config-system.md · evidence: doc:docs/developer/config-system.md`

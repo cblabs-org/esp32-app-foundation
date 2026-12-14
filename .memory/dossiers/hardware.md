@@ -35,6 +35,9 @@
 ### [docseed-601ff6fb] **Inside `hardware/`** — co-located with the board pin definitions it reads.
 `invariant · kind: semantic · anchors: hardware · source_doc: docs/developer/adr/adr-adapters-placement.md · evidence: doc:docs/developer/adr/adr-adapters-placement.md`
 
+### [docseed-694dccb1] **NimBLE Must Remain Internal DRAM (`BootMode::Normal`)**: `hardware/_common/sdkconfig.ble.defaults` enforces `CONFIG_BT_NIMBLE_MEM_ALLOC_MODE_INTERNAL=y` so controller DMA and `s32c1i` atomics never touch PSRAM during normal operation.
+`invariant · kind: semantic · anchors: hardware/_common/sdkconfig.ble.defaults, include/types/BootMode.hpp · source_doc: docs/developer/performance-guide.md · evidence: doc:docs/developer/performance-guide.md`
+
 ### [docseed-8b8337e6] Reference examples of the pattern and conventions
 `contract · kind: semantic · anchors: platformio.ini, hardware/_common/board_contract.h · source_doc: docs/developer/custom-boards.md · evidence: doc:docs/developer/custom-boards.md`
 
@@ -67,9 +70,6 @@
 
 ### [docseed-eaa3c817] **Remove** the solder bridge that enables 8-bit mode (typically `BS1` bridged).
 `invariant · kind: semantic · anchors: hardware/_TEMPLATE/board.h, platformio.ini · source_doc: docs/developer/hardware-setup.md · evidence: doc:docs/developer/hardware-setup.md`
-
-### [docseed-ebd47d3a] **NimBLE Must Remain Internal DRAM**: `hardware/_common/sdkconfig.ble.defaults` enforces `CONFIG_BT_NIMBLE_MEM_ALLOC_MODE_INTERNAL=y` so controller DMA and `s32c1i` atomics never touch PSRAM.
-`invariant · kind: semantic · anchors: hardware/_common/sdkconfig.ble.defaults · source_doc: docs/developer/performance-guide.md · evidence: doc:docs/developer/performance-guide.md`
 
 ### [docseed-ee48b55d] **Photos wanted!** If you've built one of these, we'd love to include your wiring photo here. Open an issue with your image and we'll add it.
 `invariant · kind: semantic · anchors: hardware/_TEMPLATE/board.h, platformio.ini · source_doc: docs/developer/hardware-setup.md · evidence: doc:docs/developer/hardware-setup.md`

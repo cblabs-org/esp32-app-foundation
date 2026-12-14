@@ -1,5 +1,13 @@
 # modules/HomeAssistant
 
+## Invariants & contracts
+
+### [docseed-39293504] Consumer modules, `BLEManager` (`bleInUse()` returns `false` pre-`setup()`), `DataManager`, `MCPServer`, `HomeAssistantModule`, `ButtonModule`, `EncoderModule`, `DataSourceWebContributor`, `AppTabContributor`, and consumer preconditions/routes are skipped cleanly without modifying consumer `main.cpp`.
+`invariant · kind: semantic · anchors: modules/BLEManager/BLEManager.hpp, modules/DataManager/DataManager.hpp, modules/MCPServer/MCPServer.hpp, modules/HomeAssistant/HomeAssistant.hpp, modules/ButtonModule/ButtonModule.hpp, modules/EncoderModule/EncoderModule.hpp · source_doc: docs/developer/architecture-overview.md · evidence: doc:docs/developer/architecture-overview.md`
+
+### [docseed-3f6ec39f] Excluded optional framework subsystems (`BLEManager`, `DataManager`, `MCPServer`, `HomeAssistantModule`, `ButtonModule`, `EncoderModule`, `DisplayServiceHelper` screenshot worker) short-circuit initialization cleanly when `OtaBootState::latchEarly().isOtaMaintenance()` or `app.isOtaMaintenanceBoot()` is true.
+`invariant · kind: semantic · anchors: modules/BLEManager/BLEManager.hpp, modules/DataManager/DataManager.hpp, modules/MCPServer/MCPServer.hpp, modules/HomeAssistant/HomeAssistant.hpp, modules/ButtonModule/ButtonModule.hpp, modules/EncoderModule/EncoderModule.hpp, lib/OtaBootState/OtaBootState.hpp · source_doc: docs/developer/adr/adr-ota-maintenance-boot.md · evidence: doc:docs/developer/adr/adr-ota-maintenance-boot.md`
+
 ## Decisions
 
 ### [seed-0ff2f0d8] **Stale Identifier Elimination in §6.1**: Rather than mentioning historical camelCase `i` prefixes in a transitional note, the text unconditionally asserts that all framework interfaces use the PascalCase `I` prefix. This satisfied the strict zero-occurrence lint criteria for `iConfigurable` and `iDataSource`.

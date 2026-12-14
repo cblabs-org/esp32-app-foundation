@@ -230,9 +230,6 @@
 ### [docseed-6b56732d] Every widget has `OBJECT/Name` with a unique name
 `invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: .agents/skills/squareline-studio-expert/SKILL.md · evidence: doc:.agents/skills/squareline-studio-expert/SKILL.md`
 
-### [docseed-6b72f9ea] EventBus, LittleFS mount, FrameworkConfig
-`invariant · kind: semantic · anchors: modules/Application/Application.hpp · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
-
 ### [docseed-6f58c60c] Create a `BootBranding` struct for your product title.
 `invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: docs/developer/custom-branding.md · evidence: doc:docs/developer/custom-branding.md`
 
@@ -331,6 +328,9 @@
 
 ### [docseed-99b2d6e2] **Check `globals.xml` before adding ad-hoc values.** Reuse existing palettes, typography scales, and spacing tokens. Only add new constants or styles when the existing design system doesn't cover the need.
 `invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: .agents/skills/lvgl-pro-expert/SKILL.md · evidence: doc:.agents/skills/lvgl-pro-expert/SKILL.md`
+
+### [docseed-99e94d2d] **Minimal service allowlist (`IOtaMaintenanceModule`):** `Application::registerModule<T>()` admits only `IOtaMaintenanceModule` services (plus `IBootReporter` / `IStatusReporter`), while display modules continue receiving `ota.progress` events to render update progress.
+`invariant · kind: semantic · anchors: include/interfaces/IOtaMaintenanceModule.hpp, modules/Application/Application.hpp, include/interfaces/IBootReporter.hpp, include/interfaces/IStatusReporter.hpp · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
 
 ### [docseed-99fa8c2f] `IBootReporter* _bootReporter` (display adapter for early hardware init)
 `invariant · kind: semantic · anchors: modules/Application/Application.hpp · source_doc: docs/design_specification.md · evidence: doc:docs/design_specification.md`
@@ -431,6 +431,9 @@
 ### [docseed-c3737255] **Follow by default** — use recommended patterns, sizes, and layouts unless the user specifies otherwise. These patterns are drawn from mobile UI conventions that most users are already familiar with.
 `contract · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: .agents/skills/squareline-studio-expert/SKILL.md · evidence: doc:.agents/skills/squareline-studio-expert/SKILL.md`
 
+### [docseed-c607a319] `Application::registerModule<T>()` filters registrations in `BootMode::OtaMaintenance` using `std::is_base_of_v<IOtaMaintenanceModule, T>` (plus `IBootReporter` and `IStatusReporter`), skipping consumer modules, consumer preconditions, web tabs/routes, MCP tools, and `IDataSource` workers automatically without requiring consumer `main.cpp` rewrites.
+`invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/types/BootMode.hpp, include/interfaces/IBootReporter.hpp, include/interfaces/IStatusReporter.hpp, include/interfaces/IDataSource.hpp, modules/DataManager/DataManager.hpp · source_doc: docs/developer/adr/adr-ota-maintenance-boot.md · evidence: doc:docs/developer/adr/adr-ota-maintenance-boot.md`
+
 ### [docseed-c61048d1] **Compact and Lock:** At the end of `Application::begin()`, the framework calls `shrink_to_fit()` on all major module vectors and locks them, converting them to a read-only list for the duration of runtime.
 `invariant · kind: semantic · anchors: modules/Application/Application.hpp · source_doc: docs/developer/performance-guide.md · evidence: doc:docs/developer/performance-guide.md`
 
@@ -463,9 +466,6 @@
 
 ### [docseed-d3728e5b] **Unified Composition Model:** Both custom application modules (like `MyApp`) and framework optional modules (like `HomeAssistantModule` or `LVGLDisplayModule`) follow the exact same wiring pattern: they are instantiated at file/static scope in `main.cpp` and passed to `app.registerModule()`. See [Using Optional Modules](using-optional-modules.md) for details on feature-flagged optional modules.
 `invariant · kind: semantic · anchors: modules/HomeAssistant/HomeAssistant.hpp, modules/LVGLDisplay/LVGLDisplay.hpp, modules/Application/Application.hpp · source_doc: docs/developer/creating-a-module.md · evidence: doc:docs/developer/creating-a-module.md`
-
-### [docseed-d578f42f] Display integration, carousel board registration
-`invariant · kind: semantic · anchors: modules/Application/Application.hpp · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
 
 ### [docseed-d9ee4152] Constant references (`#name`) match declarations in `<consts>`
 `invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: .agents/skills/lvgl-pro-expert/SKILL.md · evidence: doc:.agents/skills/lvgl-pro-expert/SKILL.md`
