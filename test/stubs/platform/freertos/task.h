@@ -67,6 +67,16 @@ typedef uint32_t StackType_t;
 // (e.g. stack high water marks) which are never negative on real FreeRTOS.
 typedef unsigned int UBaseType_t;
 inline TaskHandle_t xTaskGetHandle(const char* pcNameToQuery) { return nullptr; }
+inline TaskHandle_t& stub_current_task_handle_storage() {
+    thread_local TaskHandle_t s_currentHandle = nullptr;
+    return s_currentHandle;
+}
+inline void stub_set_current_task_handle(TaskHandle_t handle) {
+    stub_current_task_handle_storage() = handle;
+}
+inline TaskHandle_t xTaskGetCurrentTaskHandle() {
+    return stub_current_task_handle_storage();
+}
 inline uint32_t uxTaskGetStackHighWaterMark(TaskHandle_t xTask) { return 1000; }
 
 // Tick counter type. Native tests do not exercise real timing, so a plain

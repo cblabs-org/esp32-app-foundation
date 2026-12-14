@@ -73,9 +73,15 @@
 
 #include <Arduino.h>
 #include <Stream.h>
+#include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
+#include <freertos/semphr.h>
 #include <atomic>
 #include <mutex>
+#ifdef UNIT_TEST
+#include <chrono>
+#include <condition_variable>
+#endif
 
 
 #include "interfaces/IWebContributor.hpp"
@@ -168,6 +174,9 @@ static constexpr uint32_t OTA_MAINT_WIFI_TIMEOUT_MS = 45000u;
 /** Maximum idle time (ms) UploadWindow maintenance boot stays open without upload chunks. */
 static constexpr uint32_t OTA_MAINT_UPLOAD_WINDOW_MS = 120000u;
 
+/** Maximum time (ms) off-worker checkForUpdate() waits for ota_worker completion. */
+static constexpr uint32_t OTA_CHECK_TIMEOUT_MS = 35000u;
+
 // ---------------------------------------------------------------------------
 // OTA Update Manager
 // ---------------------------------------------------------------------------
@@ -195,11 +204,11 @@ public:
     OTAUpdateManager();
 
     /**
-     * @brief Destructor — deletes the persistent OTA worker task.
+     * @brief Destructor — deletes the persistent OTA worker task and sync semaphore.
      *
      * Calls vTaskDeleteWithCaps() to correctly free the DRAM-caps-allocated
-     * task stack created in begin(). Safe to call if begin() was never called
-     * (_taskHandle is nullptr).
+     * task stack created in begin(), then deletes _checkDoneSem. Safe to call
+     * if begin() was never called (_taskHandle and _checkDoneSem are nullptr).
      */
     ~OTAUpdateManager();
 
@@ -224,9 +233,10 @@ public:
     /**
      * @brief Check for a newer firmware version via manifest without downloading or flashing.
      *
-     * Fetches and verifies the signed manifest, resolves the configured channel,
-     * validates anti-rollback securityVersion, compares SemVer (and channel changes),
-     * verifies a board asset exists, and caches the result in _availableUpdate.
+     * Offloads manifest HTTPS/TLS fetch and RSA-2048 signature verification to
+     * the persistent 16 KB DRAM-stack ota_worker task and waits up to
+     * OTA_CHECK_TIMEOUT_MS for completion, preventing 8 KB httpd/loopTask stack
+     * overflow. Fails closed if ota_worker is unavailable.
      *
      * @return true if a new version is available, false otherwise.
      */
@@ -600,27 +610,71 @@ private:
     std::atomic<uint32_t> _maintBootEnteredMs{0};           ///< Maintenance boot / idle-window start timestamp
     bool                  _maintPullTriggered = false;      ///< True once PullUpdate boot launched performUpdate()
 
-    TaskHandle_t        _taskHandle        = nullptr; // FreeRTOS task handle for download
+    TaskHandle_t        _taskHandle        = nullptr; // FreeRTOS task handle for worker
+    SemaphoreHandle_t   _checkDoneSem      = nullptr; // Binary semaphore signaled on Check completion
     PreRebootHook       _preRebootHook     = nullptr; // Hook to execute before reboot
     void*               _preRebootHookCtx  = nullptr; // Context for pre-reboot hook
     DeferralCheckFn     _deferralCheck     = nullptr; // Consumer deferral veto callback (GRAVE-05)
     void*               _deferralCheckCtx  = nullptr; // Context for deferral veto callback
     AvailableUpdateInfo _availableUpdate{};           // Cached metadata from checkForUpdate()
 
+    enum class WorkerOp : uint8_t {
+        None,
+        Check,
+        Update,
+    };
+
+    enum class CheckDispatchStatus : uint8_t {
+        Completed,
+        Busy,
+        Error,
+        TimedOut,
+    };
+
+    struct CheckCallResult {
+        CheckDispatchStatus status = CheckDispatchStatus::Error;
+        bool available = false;
+        AvailableUpdateInfo info{};
+        const char* error = nullptr;
+        char channel[16] = "";
+    };
+
+    WorkerOp          _workerOp           = WorkerOp::None; // Pending op for ota_worker (guarded by _stateMutex)
+    std::atomic<bool> _workerBusy{false};                   // True while ota_worker owns Check or Update
+    bool              _checkResult        = false;          // Last WorkerOp::Check result (guarded by _stateMutex)
+    uint32_t          _checkDispatchedSeq = 0;              // Monotonic Check dispatch sequence
+    uint32_t          _checkCompletedSeq  = 0;              // Monotonic Check completion sequence
+
     // -------------------------------------------------------------------------
     // FreeRTOS task plumbing
     // -------------------------------------------------------------------------
 
     /**
-     * @brief Persistent FreeRTOS task loop — blocks on TaskNotify between checks.
+     * @brief Persistent FreeRTOS task loop — blocks on TaskNotify between ops.
      *
      * Created once in begin() and kept alive for the device lifetime. Each
-     * call to performUpdate() wakes this task via xTaskNotifyGive(). The task
-     * then runs performUpdateTask() and returns to blocking sleep.
+     * checkForUpdate() or performUpdate() wakes this task via xTaskNotifyGive(),
+     * executes the pending WorkerOp, and returns to blocking sleep.
      *
      * @param param Pointer to the OTAUpdateManager instance.
      */
     static void otaTaskLoop(void* param);
+
+    /**
+     * @brief Execute the currently queued WorkerOp (Check or Update) on ota_worker.
+     */
+    void runPendingWorkerOp_();
+
+    /**
+     * @brief Perform manifest fetch, signature verification, and version evaluation on ota_worker.
+     * @return true if an installable update is available, false otherwise.
+     */
+    bool checkForUpdateImpl_();
+
+    /**
+     * @brief Dispatch or run a non-flashing manifest check and snapshot outcome atomically.
+     */
+    CheckCallResult runCheckForUpdate_();
 
     /**
      * @brief Null out _taskHandle.
@@ -673,13 +727,81 @@ private:
 #ifdef UNIT_TEST
 public:
     void runUpdateTaskForTesting() { performUpdateTask(); }
+    void runPendingWorkerOpForTesting() { runPendingWorkerOp_(); }
     void setWifiConnectedOverrideForTesting(bool enabled, bool connected) {
         _wifiOverrideEnabledForTesting = enabled;
         _wifiOverrideConnectedForTesting = connected;
     }
+    void setTaskHandleForTesting(TaskHandle_t handle) {
+        std::lock_guard<std::recursive_mutex> lock(_stateMutex);
+        _taskHandle = handle;
+    }
+    TaskHandle_t getTaskHandleForTesting() const {
+        std::lock_guard<std::recursive_mutex> lock(_stateMutex);
+        return _taskHandle;
+    }
+    void setAsyncWorkerModeForTesting(bool enabled, uint32_t checkTimeoutMs = OTA_CHECK_TIMEOUT_MS) {
+        std::lock_guard<std::recursive_mutex> lock(_stateMutex);
+        _testAsyncWorkerMode = enabled;
+        _testCheckTimeoutMs = checkTimeoutMs;
+        {
+            std::lock_guard<std::mutex> nlock(_testNotifyMutex);
+            _testPendingNotifyCount = 0;
+        }
+        _testDoneSem.reset();
+    }
+    bool waitForWorkerNotifyForTesting(uint32_t timeoutMs) {
+        std::unique_lock<std::mutex> lock(_testNotifyMutex);
+        bool ok = _testNotifyCv.wait_for(
+            lock, std::chrono::milliseconds(timeoutMs),
+            [this] { return _testPendingNotifyCount > 0; });
+        if (ok) {
+            --_testPendingNotifyCount;
+        }
+        return ok;
+    }
+    bool isWorkerBusyForTesting() const {
+        return _workerBusy.load();
+    }
 private:
+    struct TestBinarySemaphore {
+        std::mutex mtx;
+        std::condition_variable cv;
+        bool given = false;
+
+        void reset() {
+            std::lock_guard<std::mutex> lock(mtx);
+            given = false;
+        }
+        void give() {
+            std::lock_guard<std::mutex> lock(mtx);
+            given = true;
+            cv.notify_all();
+        }
+        bool take(uint32_t timeoutMs) {
+            std::unique_lock<std::mutex> lock(mtx);
+            if (timeoutMs == 0) {
+                bool wasGiven = given;
+                given = false;
+                return wasGiven;
+            }
+            bool ok = cv.wait_for(lock, std::chrono::milliseconds(timeoutMs),
+                                  [this] { return given; });
+            if (ok) {
+                given = false;
+            }
+            return ok;
+        }
+    };
+
     bool _wifiOverrideEnabledForTesting = false;
     bool _wifiOverrideConnectedForTesting = true;
+    bool _testAsyncWorkerMode = false;
+    uint32_t _testCheckTimeoutMs = OTA_CHECK_TIMEOUT_MS;
+    TestBinarySemaphore _testDoneSem;
+    std::mutex _testNotifyMutex;
+    std::condition_variable _testNotifyCv;
+    uint32_t _testPendingNotifyCount = 0;
 #endif
 
     /**

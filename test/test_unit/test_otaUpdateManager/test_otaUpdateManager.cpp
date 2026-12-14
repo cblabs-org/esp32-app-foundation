@@ -27,9 +27,12 @@
 #include <esp_ota_ops.h>
 #include <esp_system.h>
 #include <atomic>
+#include <chrono>
+#include <condition_variable>
 #include <cstdio>
 #include <cstring>
 #include <ctime>
+#include <mutex>
 #include <set>
 #include <string>
 #include <thread>
@@ -2176,6 +2179,615 @@ TEST_F(OtaUpdateManagerTest, NormalBoot_CachedInstallRejected403_PreservesAvaila
         EXPECT_TRUE(doc["update_available"].as<bool>());
         EXPECT_STREQ(doc["available_version"] | "", "v3.1.0");
     }
+}
+
+// ---------------------------------------------------------------------------
+// Issue #344 Tests: Offload checkForUpdate() to 16 KB DRAM ota_worker task
+// ---------------------------------------------------------------------------
+
+TEST_F(OtaUpdateManagerTest, CheckForUpdate_NullWorker_FailsClosedForDirectRestAndMcp) {
+    Application app;
+    FrameworkConfig cfg;
+    cfg.otaManifestUrl = "https://example.com/manifest.json";
+    cfg.otaPublicKey   = kTestPemKey;
+    ASSERT_TRUE(app.begin(cfg));
+    manager.begin(app);
+
+    // Simulate ota_worker creation failure in begin()
+    manager.setTaskHandleForTesting(nullptr);
+
+    PsychicHttpServer server(80);
+    manager.registerRoutes(server);
+    const auto* checkRoute = findRoute(server, "/api/ota/check", HTTP_POST);
+    ASSERT_NE(checkRoute, nullptr);
+
+    MCPToolRegistry mcpRegistry;
+    manager.registerMCPTools(mcpRegistry);
+    const MCPToolEntry* checkTool = mcpRegistry.findTool("ota_check_now");
+    ASSERT_NE(checkTool, nullptr);
+
+    enqueueSignedManifest(buildTestManifestJson("v9.9.9", 1, 500000));
+
+    // 1. Direct C++ call fails closed without issuing HTTP/TLS requests
+    EXPECT_FALSE(manager.checkForUpdate());
+    EXPECT_EQ(manager.getState(), OTAState::Error);
+    ASSERT_NE(manager.getLastOtaError(), nullptr);
+    EXPECT_STREQ(manager.getLastOtaError(), "OTA worker task unavailable");
+    EXPECT_FALSE(manager.isWorkerBusyForTesting());
+    EXPECT_TRUE(HTTPClient::mockRequestedUrls().empty());
+
+    // 2. REST POST /api/ota/check returns HTTP 500 and never runs TLS on httpd
+    {
+        MockOtaHttpRequest req("/api/ota/check", HTTP_POST);
+        PsychicResponse res;
+        EXPECT_EQ(checkRoute->handler(&req, &res), ESP_OK);
+        ASSERT_EQ(res.sentResponses.size(), 1u);
+        EXPECT_EQ(std::get<0>(res.sentResponses[0]), 500);
+        JsonDocument doc;
+        ASSERT_EQ(deserializeJson(doc, std::get<2>(res.sentResponses[0])), DeserializationError::Ok);
+        EXPECT_STREQ(doc["status"] | "", "error");
+        EXPECT_FALSE(doc["update_available"].as<bool>());
+        EXPECT_STREQ(doc["error"] | "", "OTA worker task unavailable");
+        EXPECT_TRUE(HTTPClient::mockRequestedUrls().empty());
+    }
+
+    // 3. MCP ota_check_now returns structured error and never runs TLS on httpd/loopTask
+    {
+        JsonDocument pDoc, rDoc;
+        JsonObject pObj = pDoc.to<JsonObject>();
+        JsonObject rObj = rDoc.to<JsonObject>();
+        checkTool->handler(checkTool->context, pObj, rObj);
+        EXPECT_FALSE(rObj["update_available"].as<bool>());
+        EXPECT_STREQ(rObj["error"] | "", "OTA worker task unavailable");
+        EXPECT_TRUE(rObj["isError"].as<bool>());
+        EXPECT_TRUE(HTTPClient::mockRequestedUrls().empty());
+    }
+}
+
+TEST_F(OtaUpdateManagerTest, CheckForUpdate_OffloadsToWorkerThread_ForDirectRestAndMcp) {
+    Application app;
+    FrameworkConfig cfg;
+    cfg.otaManifestUrl     = "https://example.com/manifest.json";
+    cfg.otaPublicKey       = kTestPemKey;
+    cfg.otaReleaseNotesUrl = "https://example.com/releases/tag/{version}";
+    ASSERT_TRUE(app.begin(cfg));
+    manager.begin(app);
+
+    // Verify manual checks on ota_worker still bypass consumer deferral veto callback
+    int deferralCalls = 0;
+    manager.setDeferralCheck([](void* ctx) -> bool {
+        (*static_cast<int*>(ctx))++;
+        return true;
+    }, &deferralCalls);
+
+    PsychicHttpServer server(80);
+    manager.registerRoutes(server);
+    const auto* checkRoute = findRoute(server, "/api/ota/check", HTTP_POST);
+    ASSERT_NE(checkRoute, nullptr);
+
+    MCPToolRegistry mcpRegistry;
+    manager.registerMCPTools(mcpRegistry);
+    const MCPToolEntry* checkTool = mcpRegistry.findTool("ota_check_now");
+    ASSERT_NE(checkTool, nullptr);
+
+    struct ResponderState {
+        std::mutex mtx;
+        std::string version = "v2.1.0";
+        std::vector<std::thread::id> callerThreadIds;
+    } rState;
+
+    HTTPClient::setMockResponder([](const std::string& url, void* ctx) -> HTTPClient::MockHttpResponse {
+        auto* st = static_cast<ResponderState*>(ctx);
+        std::lock_guard<std::mutex> lock(st->mtx);
+        st->callerThreadIds.push_back(std::this_thread::get_id());
+        if (url.size() >= 4 && url.compare(url.size() - 4, 4, ".sig") == 0) {
+            return {200, std::string(256, '\xAA'), "", -1, true};
+        }
+        return {200, buildTestManifestJson(st->version.c_str(), 2, 654321), "", -1, true};
+    }, &rState);
+
+    manager.setAsyncWorkerModeForTesting(true, 2000);
+
+    std::atomic<bool> stopWorker{false};
+    std::thread::id workerThreadId{};
+    std::mutex tidMtx;
+    std::condition_variable tidCv;
+    bool tidReady = false;
+
+    std::thread workerThread([&]() {
+        {
+            std::lock_guard<std::mutex> lock(tidMtx);
+            workerThreadId = std::this_thread::get_id();
+            tidReady = true;
+            tidCv.notify_all();
+        }
+        while (!stopWorker.load()) {
+            if (manager.waitForWorkerNotifyForTesting(20)) {
+                stub_set_current_task_handle(manager.getTaskHandleForTesting());
+                manager.runPendingWorkerOpForTesting();
+                stub_set_current_task_handle(nullptr);
+            }
+        }
+    });
+
+    {
+        std::unique_lock<std::mutex> lock(tidMtx);
+        tidCv.wait(lock, [&] { return tidReady; });
+    }
+    const std::thread::id mainThreadId = std::this_thread::get_id();
+    ASSERT_NE(workerThreadId, mainThreadId);
+
+    // 1. Direct checkForUpdate() dispatches to ota_worker
+    EXPECT_TRUE(manager.checkForUpdate());
+    AvailableUpdateInfo info{};
+    EXPECT_TRUE(manager.getAvailableUpdateInfo(info));
+    EXPECT_STREQ(info.version, "v2.1.0");
+    EXPECT_EQ(manager.getState(), OTAState::Idle);
+    EXPECT_FALSE(manager.isWorkerBusyForTesting());
+
+    // 2. REST POST /api/ota/check dispatches to ota_worker
+    {
+        std::lock_guard<std::mutex> lock(rState.mtx);
+        rState.version = "v2.2.0";
+    }
+    {
+        MockOtaHttpRequest req("/api/ota/check", HTTP_POST);
+        PsychicResponse res;
+        EXPECT_EQ(checkRoute->handler(&req, &res), ESP_OK);
+        ASSERT_EQ(res.sentResponses.size(), 1u);
+        EXPECT_EQ(std::get<0>(res.sentResponses[0]), 200);
+        JsonDocument doc;
+        ASSERT_EQ(deserializeJson(doc, std::get<2>(res.sentResponses[0])), DeserializationError::Ok);
+        EXPECT_TRUE(doc["update_available"].as<bool>());
+        EXPECT_STREQ(doc["available_version"] | "", "v2.2.0");
+    }
+
+    // 3. MCP ota_check_now dispatches to ota_worker
+    {
+        std::lock_guard<std::mutex> lock(rState.mtx);
+        rState.version = "v2.3.0";
+    }
+    {
+        JsonDocument pDoc, rDoc;
+        JsonObject pObj = pDoc.to<JsonObject>();
+        JsonObject rObj = rDoc.to<JsonObject>();
+        checkTool->handler(checkTool->context, pObj, rObj);
+        EXPECT_TRUE(rObj["update_available"].as<bool>());
+        EXPECT_STREQ(rObj["latest_version"] | "", "v2.3.0");
+        EXPECT_TRUE(rObj["error"].isNull());
+        EXPECT_TRUE(rObj["isError"].isNull());
+    }
+
+    {
+        std::lock_guard<std::mutex> lock(rState.mtx);
+        ASSERT_EQ(rState.callerThreadIds.size(), 6u);
+        for (const auto& tid : rState.callerThreadIds) {
+            EXPECT_EQ(tid, workerThreadId);
+            EXPECT_NE(tid, mainThreadId);
+        }
+    }
+
+    stopWorker.store(true);
+    workerThread.join();
+
+    // 4. Calling checkForUpdate() while already on ota_worker executes inline without self-deadlock
+    {
+        std::lock_guard<std::mutex> lock(rState.mtx);
+        rState.version = "v2.4.0";
+        rState.callerThreadIds.clear();
+    }
+    stub_set_current_task_handle(manager.getTaskHandleForTesting());
+    EXPECT_TRUE(manager.checkForUpdate());
+    stub_set_current_task_handle(nullptr);
+    EXPECT_TRUE(manager.getAvailableUpdateInfo(info));
+    EXPECT_STREQ(info.version, "v2.4.0");
+    EXPECT_FALSE(manager.isWorkerBusyForTesting());
+    EXPECT_EQ(deferralCalls, 0);
+}
+
+TEST_F(OtaUpdateManagerTest, CheckForUpdate_ConcurrentBusyAndToctou_MapsTo409AndMcpBusy) {
+    Application app;
+    FrameworkConfig cfg;
+    cfg.otaManifestUrl = "https://example.com/manifest.json";
+    cfg.otaPublicKey   = kTestPemKey;
+    ASSERT_TRUE(app.begin(cfg));
+    manager.begin(app);
+
+    PsychicHttpServer server(80);
+    manager.registerRoutes(server);
+    const auto* checkRoute = findRoute(server, "/api/ota/check", HTTP_POST);
+    ASSERT_NE(checkRoute, nullptr);
+
+    MCPToolRegistry mcpRegistry;
+    manager.registerMCPTools(mcpRegistry);
+    const MCPToolEntry* checkTool = mcpRegistry.findTool("ota_check_now");
+    ASSERT_NE(checkTool, nullptr);
+
+    struct BlockingResponder {
+        std::mutex mtx;
+        std::condition_variable cv;
+        bool hold = true;
+        bool entered = false;
+        uint32_t delayMs = 0;
+    } blk;
+
+    HTTPClient::setMockResponder([](const std::string& url, void* ctx) -> HTTPClient::MockHttpResponse {
+        auto* b = static_cast<BlockingResponder*>(ctx);
+        if (url.size() >= 4 && url.compare(url.size() - 4, 4, ".sig") == 0) {
+            return {200, std::string(256, '\xAA'), "", -1, true};
+        }
+        {
+            std::unique_lock<std::mutex> lock(b->mtx);
+            b->entered = true;
+            b->cv.notify_all();
+            b->cv.wait(lock, [b] { return !b->hold; });
+        }
+        if (b->delayMs > 0) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(b->delayMs));
+        }
+        return {200, buildTestManifestJson("v2.5.0", 2, 654321), "", -1, true};
+    }, &blk);
+
+    manager.setAsyncWorkerModeForTesting(true, 3000);
+    std::atomic<bool> stopWorker{false};
+    std::thread workerThread([&]() {
+        while (!stopWorker.load()) {
+            if (manager.waitForWorkerNotifyForTesting(20)) {
+                stub_set_current_task_handle(manager.getTaskHandleForTesting());
+                manager.runPendingWorkerOpForTesting();
+                stub_set_current_task_handle(nullptr);
+            }
+        }
+    });
+
+    // 1. Launch first check and wait until ota_worker is actively in fetchAndVerifyManifest_()
+    int firstStatusCode = 0;
+    std::string firstBody;
+    std::thread tFirst([&]() {
+        MockOtaHttpRequest req("/api/ota/check", HTTP_POST);
+        PsychicResponse res;
+        checkRoute->handler(&req, &res);
+        if (!res.sentResponses.empty()) {
+            firstStatusCode = std::get<0>(res.sentResponses[0]);
+            firstBody       = std::get<2>(res.sentResponses[0]);
+        }
+    });
+
+    {
+        std::unique_lock<std::mutex> lock(blk.mtx);
+        ASSERT_TRUE(blk.cv.wait_for(lock, std::chrono::milliseconds(1500), [&] { return blk.entered; }));
+    }
+
+    // While first check is running on ota_worker:
+    EXPECT_TRUE(manager.isWorkerBusyForTesting());
+    EXPECT_EQ(manager.getState(), OTAState::Checking);
+
+    // Concurrent REST /api/ota/check -> HTTP 409
+    {
+        MockOtaHttpRequest req("/api/ota/check", HTTP_POST);
+        PsychicResponse res;
+        EXPECT_EQ(checkRoute->handler(&req, &res), ESP_OK);
+        ASSERT_EQ(res.sentResponses.size(), 1u);
+        EXPECT_EQ(std::get<0>(res.sentResponses[0]), 409);
+    }
+
+    // Concurrent MCP ota_check_now -> busy error JSON
+    {
+        JsonDocument pDoc, rDoc;
+        JsonObject pObj = pDoc.to<JsonObject>();
+        JsonObject rObj = rDoc.to<JsonObject>();
+        checkTool->handler(checkTool->context, pObj, rObj);
+        EXPECT_FALSE(rObj["update_available"].as<bool>());
+        EXPECT_STREQ(rObj["latest_version"] | "", "");
+        EXPECT_STREQ(rObj["error"] | "", "OTA pipeline is busy");
+        EXPECT_TRUE(rObj["isError"].as<bool>());
+    }
+
+    // Concurrent direct checkForUpdate() and performUpdate() -> rejected without clobbering
+    EXPECT_FALSE(manager.checkForUpdate());
+    manager.performUpdate();
+    EXPECT_TRUE(manager.isWorkerBusyForTesting());
+    EXPECT_EQ(manager.getState(), OTAState::Checking);
+
+    // Release first check
+    {
+        std::lock_guard<std::mutex> lock(blk.mtx);
+        blk.hold = false;
+        blk.cv.notify_all();
+    }
+    tFirst.join();
+
+    EXPECT_EQ(firstStatusCode, 200);
+    JsonDocument firstDoc;
+    ASSERT_EQ(deserializeJson(firstDoc, firstBody), DeserializationError::Ok);
+    EXPECT_TRUE(firstDoc["update_available"].as<bool>());
+    EXPECT_STREQ(firstDoc["available_version"] | "", "v2.5.0");
+    EXPECT_FALSE(manager.isWorkerBusyForTesting());
+    EXPECT_EQ(manager.getState(), OTAState::Idle);
+
+    // 2. TOCTOU race stress test: simultaneous HTTP /api/ota/check + MCP ota_check_now
+    //    must NEVER produce a false-negative HTTP 200 {update_available: false}.
+    {
+        std::lock_guard<std::mutex> lock(blk.mtx);
+        blk.delayMs = 5;
+    }
+    std::atomic<bool> raceInvariantOk{true};
+    for (int iter = 0; iter < 12; ++iter) {
+        std::thread tRest([&]() {
+            MockOtaHttpRequest req("/api/ota/check", HTTP_POST);
+            PsychicResponse res;
+            if (checkRoute->handler(&req, &res) != ESP_OK || res.sentResponses.size() != 1u) {
+                raceInvariantOk.store(false);
+                return;
+            }
+            int code = std::get<0>(res.sentResponses[0]);
+            JsonDocument d;
+            if (deserializeJson(d, std::get<2>(res.sentResponses[0])) != DeserializationError::Ok) {
+                raceInvariantOk.store(false);
+                return;
+            }
+            if (code == 200) {
+                if (!d["update_available"].as<bool>()) {
+                    raceInvariantOk.store(false);
+                }
+            } else if (code != 409) {
+                raceInvariantOk.store(false);
+            }
+        });
+        std::thread tMcp([&]() {
+            JsonDocument pDoc, rDoc;
+            JsonObject pObj = pDoc.to<JsonObject>();
+            JsonObject rObj = rDoc.to<JsonObject>();
+            checkTool->handler(checkTool->context, pObj, rObj);
+            if (!rObj["update_available"].as<bool>()) {
+                if (std::string(rObj["error"] | "") != "OTA pipeline is busy" ||
+                    !rObj["isError"].as<bool>()) {
+                    raceInvariantOk.store(false);
+                }
+            }
+        });
+        tRest.join();
+        tMcp.join();
+    }
+    EXPECT_TRUE(raceInvariantOk.load());
+
+    stopWorker.store(true);
+    workerThread.join();
+}
+
+TEST_F(OtaUpdateManagerTest, CheckForUpdate_TimeoutLatchesBusyAndChecking_LateCompletionUpdatesState) {
+    Application app;
+    FrameworkConfig cfg;
+    cfg.otaManifestUrl = "https://example.com/manifest.json";
+    cfg.otaPublicKey   = kTestPemKey;
+    ASSERT_TRUE(app.begin(cfg));
+    manager.begin(app);
+
+    PsychicHttpServer server(80);
+    manager.registerRoutes(server);
+    const auto* checkRoute = findRoute(server, "/api/ota/check", HTTP_POST);
+    ASSERT_NE(checkRoute, nullptr);
+
+    MCPToolRegistry mcpRegistry;
+    manager.registerMCPTools(mcpRegistry);
+    const MCPToolEntry* checkTool = mcpRegistry.findTool("ota_check_now");
+    ASSERT_NE(checkTool, nullptr);
+
+    struct TimeoutResponder {
+        std::mutex mtx;
+        std::condition_variable cv;
+        bool hold = true;
+        bool entered = false;
+        int statusCode = 200;
+        std::string version = "v0.0.0";
+    } tState;
+
+    HTTPClient::setMockResponder([](const std::string& url, void* ctx) -> HTTPClient::MockHttpResponse {
+        auto* s = static_cast<TimeoutResponder*>(ctx);
+        if (url.size() >= 4 && url.compare(url.size() - 4, 4, ".sig") == 0) {
+            return {200, std::string(256, '\xAA'), "", -1, true};
+        }
+        int code = 200;
+        std::string ver;
+        {
+            std::unique_lock<std::mutex> lock(s->mtx);
+            s->entered = true;
+            s->cv.notify_all();
+            s->cv.wait(lock, [s] { return !s->hold; });
+            code = s->statusCode;
+            ver  = s->version;
+        }
+        if (code != 200) {
+            return {code, "", "", -1, true};
+        }
+        return {200, buildTestManifestJson(ver.c_str(), 2, 654321), "", -1, true};
+    }, &tState);
+
+    manager.setAsyncWorkerModeForTesting(true, 40);
+    std::atomic<bool> stopWorker{false};
+    std::thread workerThread([&]() {
+        while (!stopWorker.load()) {
+            if (manager.waitForWorkerNotifyForTesting(15)) {
+                stub_set_current_task_handle(manager.getTaskHandleForTesting());
+                manager.runPendingWorkerOpForTesting();
+                stub_set_current_task_handle(nullptr);
+            }
+        }
+    });
+
+    auto waitWorkerIdle = [&]() {
+        for (int i = 0; i < 200 && manager.isWorkerBusyForTesting(); ++i) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        ASSERT_FALSE(manager.isWorkerBusyForTesting());
+    };
+
+    // Subcase A: POST /api/ota/check times out -> HTTP 500, busy + Checking latched,
+    //            then late up-to-date completion clears timeout error and returns to Idle.
+    {
+        MockOtaHttpRequest req("/api/ota/check", HTTP_POST);
+        PsychicResponse res;
+        EXPECT_EQ(checkRoute->handler(&req, &res), ESP_OK);
+        ASSERT_EQ(res.sentResponses.size(), 1u);
+        EXPECT_EQ(std::get<0>(res.sentResponses[0]), 500);
+        JsonDocument doc;
+        ASSERT_EQ(deserializeJson(doc, std::get<2>(res.sentResponses[0])), DeserializationError::Ok);
+        EXPECT_STREQ(doc["status"] | "", "error");
+        EXPECT_FALSE(doc["update_available"].as<bool>());
+        EXPECT_STREQ(doc["error"] | "", "OTA update check timed out");
+
+        // While worker is still blocked: _workerBusy and Checking remain latched
+        EXPECT_TRUE(manager.isWorkerBusyForTesting());
+        EXPECT_EQ(manager.getState(), OTAState::Checking);
+        ASSERT_NE(manager.getLastOtaError(), nullptr);
+        EXPECT_STREQ(manager.getLastOtaError(), "OTA update check timed out");
+
+        // Subsequent checks must reject as busy (409 / MCP busy), never touch manifestBuf concurrently
+        MockOtaHttpRequest busyReq("/api/ota/check", HTTP_POST);
+        PsychicResponse busyRes;
+        EXPECT_EQ(checkRoute->handler(&busyReq, &busyRes), ESP_OK);
+        ASSERT_EQ(busyRes.sentResponses.size(), 1u);
+        EXPECT_EQ(std::get<0>(busyRes.sentResponses[0]), 409);
+
+        // Release worker with up-to-date manifest -> clears stale timeout error
+        {
+            std::lock_guard<std::mutex> lock(tState.mtx);
+            tState.hold = false;
+            tState.cv.notify_all();
+        }
+        waitWorkerIdle();
+        EXPECT_EQ(manager.getState(), OTAState::Idle);
+        EXPECT_EQ(manager.getLastOtaError(), nullptr);
+        EXPECT_FALSE(manager.hasUpdateAvailable());
+    }
+
+    // Subcase B: MCP ota_check_now times out, then late completion discovers v3.2.0 and clears error.
+    {
+        std::lock_guard<std::mutex> lock(tState.mtx);
+        tState.hold       = true;
+        tState.entered    = false;
+        tState.statusCode = 200;
+        tState.version    = "v3.2.0";
+    }
+    {
+        JsonDocument pDoc, rDoc;
+        JsonObject pObj = pDoc.to<JsonObject>();
+        JsonObject rObj = rDoc.to<JsonObject>();
+        checkTool->handler(checkTool->context, pObj, rObj);
+        EXPECT_FALSE(rObj["update_available"].as<bool>());
+        EXPECT_STREQ(rObj["error"] | "", "OTA update check timed out");
+        EXPECT_TRUE(rObj["isError"].as<bool>());
+        EXPECT_TRUE(manager.isWorkerBusyForTesting());
+        EXPECT_EQ(manager.getState(), OTAState::Checking);
+
+        {
+            std::lock_guard<std::mutex> lock(tState.mtx);
+            tState.hold = false;
+            tState.cv.notify_all();
+        }
+        waitWorkerIdle();
+        EXPECT_EQ(manager.getState(), OTAState::Idle);
+        EXPECT_EQ(manager.getLastOtaError(), nullptr);
+        AvailableUpdateInfo info{};
+        EXPECT_TRUE(manager.getAvailableUpdateInfo(info));
+        EXPECT_STREQ(info.version, "v3.2.0");
+    }
+
+    // Subcase C: Timeout followed by late HTTP 500 -> transitions to Error with fetch failure message,
+    //            then subsequent check recovers cleanly.
+    {
+        std::lock_guard<std::mutex> lock(tState.mtx);
+        tState.hold       = true;
+        tState.entered    = false;
+        tState.statusCode = 500;
+    }
+    {
+        MockOtaHttpRequest req("/api/ota/check", HTTP_POST);
+        PsychicResponse res;
+        EXPECT_EQ(checkRoute->handler(&req, &res), ESP_OK);
+        ASSERT_EQ(res.sentResponses.size(), 1u);
+        EXPECT_EQ(std::get<0>(res.sentResponses[0]), 500);
+        JsonDocument doc;
+        ASSERT_EQ(deserializeJson(doc, std::get<2>(res.sentResponses[0])), DeserializationError::Ok);
+        EXPECT_STREQ(doc["error"] | "", "OTA update check timed out");
+
+        {
+            std::lock_guard<std::mutex> lock(tState.mtx);
+            tState.hold = false;
+            tState.cv.notify_all();
+        }
+        waitWorkerIdle();
+        EXPECT_EQ(manager.getState(), OTAState::Error);
+        ASSERT_NE(manager.getLastOtaError(), nullptr);
+        EXPECT_STREQ(manager.getLastOtaError(), "Manifest fetch/verify failed for all URLs");
+    }
+
+    // Recover cleanly with valid check
+    {
+        std::lock_guard<std::mutex> lock(tState.mtx);
+        tState.hold       = false;
+        tState.statusCode = 200;
+        tState.version    = "v3.3.0";
+    }
+    {
+        MockOtaHttpRequest req("/api/ota/check", HTTP_POST);
+        PsychicResponse res;
+        EXPECT_EQ(checkRoute->handler(&req, &res), ESP_OK);
+        ASSERT_EQ(res.sentResponses.size(), 1u);
+        EXPECT_EQ(std::get<0>(res.sentResponses[0]), 200);
+        JsonDocument doc;
+        ASSERT_EQ(deserializeJson(doc, std::get<2>(res.sentResponses[0])), DeserializationError::Ok);
+        EXPECT_TRUE(doc["update_available"].as<bool>());
+        EXPECT_STREQ(doc["available_version"] | "", "v3.3.0");
+    }
+
+    stopWorker.store(true);
+    workerThread.join();
+}
+
+TEST_F(OtaUpdateManagerTest, WorkerOpUpdate_ClearsWorkerBusyOnEarlyAndErrorExits) {
+    Application app;
+    FrameworkConfig cfg;
+    cfg.otaManifestUrl = "https://example.com/manifest.json";
+    cfg.otaPublicKey   = kTestPemKey;
+    ASSERT_TRUE(app.begin(cfg));
+    manager.begin(app);
+
+    // 1. updatesEnabled = false early return in performUpdateTask() clears _workerBusy
+    {
+        JsonDocument cfgDoc;
+        cfgDoc["updatesEnabled"] = false;
+        manager.applyConfig(cfgDoc.as<JsonObject>());
+
+        manager.performUpdate();
+        EXPECT_TRUE(manager.isWorkerBusyForTesting());
+        manager.runPendingWorkerOpForTesting();
+        EXPECT_EQ(manager.getState(), OTAState::Error);
+        EXPECT_FALSE(manager.isWorkerBusyForTesting());
+    }
+
+    // 2. Manifest fetch failure in performUpdateTask() clears _workerBusy
+    {
+        JsonDocument cfgDoc;
+        cfgDoc["updatesEnabled"] = true;
+        manager.applyConfig(cfgDoc.as<JsonObject>());
+
+        HTTPClient::enqueueMockResponse("https://example.com/manifest.json", {500, "", "", -1, true});
+        manager.performUpdate();
+        EXPECT_TRUE(manager.isWorkerBusyForTesting());
+        manager.runPendingWorkerOpForTesting();
+        EXPECT_EQ(manager.getState(), OTAState::Error);
+        EXPECT_FALSE(manager.isWorkerBusyForTesting());
+    }
+
+    // 3. Subsequent checkForUpdate() works cleanly without busy deadlock
+    enqueueSignedManifest(buildTestManifestJson("v3.4.0", 2, 654321));
+    EXPECT_TRUE(manager.checkForUpdate());
+    EXPECT_EQ(manager.getState(), OTAState::Idle);
+    EXPECT_FALSE(manager.isWorkerBusyForTesting());
+    AvailableUpdateInfo info{};
+    EXPECT_TRUE(manager.getAvailableUpdateInfo(info));
+    EXPECT_STREQ(info.version, "v3.4.0");
 }
 
 #endif // WITH_OTA
