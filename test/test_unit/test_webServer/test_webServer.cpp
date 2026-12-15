@@ -6,8 +6,13 @@
  */
 
 #include <gtest/gtest.h>
+#include <filesystem>
 #include "Application.hpp"
 #include "WebServer.hpp"
+#include "AuthManager.hpp"
+#include "WifiManager.hpp"
+#include "ConfigRoot.hpp"
+#include "OtaBootState.hpp"
 #include "OTAUpdateManager.hpp"
 #include "interfaces/IWebContributor.hpp"
 #include "../test_helpers/MockTabRegistry.hpp"
@@ -636,6 +641,225 @@ TEST(WebServerManagerTest, StaticAssetsAndApiApp_PassGlobalAuthMiddleware) {
         ASSERT_EQ(res.sentResponses.size(), 1u);
         EXPECT_EQ(std::get<0>(res.sentResponses[0]), 401);
     }
+}
+
+TEST(WebServerManagerTest, BeginEnablesLruPurgeAndTcpKeepAliveOnHttp) {
+    stub_reset_heap_caps();
+    OtaBootState::resetForTesting();
+
+    WebServerManager manager;
+    manager.setHttpConfig(8192, 5);
+    manager.begin({});
+
+    const auto& cfg = manager.getHttpServer().config;
+    EXPECT_EQ(cfg.stack_size, 8192u);
+    EXPECT_EQ(cfg.max_open_sockets, 5u);
+    EXPECT_TRUE(cfg.lru_purge_enable);
+    EXPECT_TRUE(cfg.keep_alive_enable);
+    EXPECT_EQ(cfg.keep_alive_idle, WebServerManager::kKeepAliveIdleSec);
+    EXPECT_EQ(cfg.keep_alive_interval, WebServerManager::kKeepAliveIntervalSec);
+    EXPECT_EQ(cfg.keep_alive_count, WebServerManager::kKeepAliveCount);
+}
+
+TEST(WebServerManagerTest, ResolveSocketBudgets_PsramVsNoPsramAndOtaMaintenance) {
+    // PSRAM + Normal boot + lwip=16, HTTP-only: keeps 6 sockets unclamped
+    {
+        auto b = WebServerManager::resolveSocketBudgets(6, 4, false, false, true, 16);
+        EXPECT_EQ(b.httpSockets, 6);
+        EXPECT_EQ(b.httpsSockets, 0);
+        EXPECT_FALSE(b.clampedForSafety);
+    }
+
+    // PSRAM + Normal boot + lwip=16, TLS: port-80 redirect capped to 2, HTTPS gets 4
+    {
+        auto b = WebServerManager::resolveSocketBudgets(6, 4, true, false, true, 16);
+        EXPECT_EQ(b.httpSockets, 2);
+        EXPECT_EQ(b.httpsSockets, 4);
+        EXPECT_FALSE(b.clampedForSafety);
+    }
+
+    // No-PSRAM + lwip=16: clamped to 4 (HTTP-only) and 2/2 (TLS)
+    {
+        auto bHttp = WebServerManager::resolveSocketBudgets(6, 4, false, false, false, 16);
+        EXPECT_EQ(bHttp.httpSockets, 4);
+        EXPECT_EQ(bHttp.httpsSockets, 0);
+        EXPECT_TRUE(bHttp.clampedForSafety);
+
+        auto bTls = WebServerManager::resolveSocketBudgets(6, 4, true, false, false, 16);
+        EXPECT_EQ(bTls.httpSockets, 2);
+        EXPECT_EQ(bTls.httpsSockets, 2);
+        EXPECT_TRUE(bTls.clampedForSafety);
+    }
+
+    // OtaMaintenance + PSRAM + lwip=16: clamped to 4 (HTTP-only) and 2/2 (TLS)
+    {
+        auto bHttp = WebServerManager::resolveSocketBudgets(6, 4, false, true, true, 16);
+        EXPECT_EQ(bHttp.httpSockets, 4);
+        EXPECT_EQ(bHttp.httpsSockets, 0);
+        EXPECT_TRUE(bHttp.clampedForSafety);
+
+        auto bTls = WebServerManager::resolveSocketBudgets(6, 4, true, true, true, 16);
+        EXPECT_EQ(bTls.httpSockets, 2);
+        EXPECT_EQ(bTls.httpsSockets, 2);
+        EXPECT_TRUE(bTls.clampedForSafety);
+    }
+
+    // Stale consumer sdkconfig (lwip=10): clamps HTTP-only to 5 and TLS to 1/2
+    {
+        auto bHttp = WebServerManager::resolveSocketBudgets(6, 4, false, false, true, 10);
+        EXPECT_EQ(bHttp.httpSockets, 5);
+        EXPECT_EQ(bHttp.httpsSockets, 0);
+        EXPECT_TRUE(bHttp.clampedForSafety);
+
+        auto bTls = WebServerManager::resolveSocketBudgets(6, 4, true, false, true, 10);
+        EXPECT_EQ(bTls.httpSockets, 1);
+        EXPECT_EQ(bTls.httpsSockets, 2);
+        EXPECT_TRUE(bTls.clampedForSafety);
+    }
+}
+
+TEST(WebServerManagerTest, BeginWithOtaMaintenanceCapsSockets) {
+    stub_reset_heap_caps();
+    OtaBootState::resetForTesting();
+    stub_set_reset_reason(ESP_RST_SW);
+    ASSERT_TRUE(OtaBootState::armUploadWindow());
+    OtaBootState::simulateRebootKeepRtcForTesting();
+    ASSERT_TRUE(OtaBootState::latchEarly().isOtaMaintenance());
+
+    WebServerManager manager;
+    manager.setHttpConfig(8192, 6);
+    manager.begin({});
+
+    EXPECT_EQ(manager.getHttpServer().config.max_open_sockets, 4u);
+    EXPECT_TRUE(manager.getHttpServer().config.lru_purge_enable);
+
+    OtaBootState::resetForTesting();
+    stub_set_reset_reason(ESP_RST_POWERON);
+}
+
+TEST(WebServerManagerTest, BeginWithNoPsramRuntimeCapsSockets) {
+    OtaBootState::resetForTesting();
+    stub_reset_heap_caps();
+    stub_set_total_psram(0);
+
+    WebServerManager manager;
+    manager.setHttpConfig(8192, 6);
+    manager.begin({});
+
+    EXPECT_EQ(manager.getHttpServer().config.max_open_sockets, 4u);
+    EXPECT_TRUE(manager.getHttpServer().config.lru_purge_enable);
+
+    stub_reset_heap_caps();
+}
+
+namespace {
+
+class MockRedirectRequest : public PsychicRequest {
+public:
+    MockRedirectRequest(const char* hostVal, const char* urlVal)
+        : _host(hostVal), _url(urlVal) {}
+    String host() override { return String(_host); }
+    String url() override { return String(_url); }
+private:
+    const char* _host;
+    const char* _url;
+};
+
+} // namespace
+
+TEST(WebServerManagerTest, BeginTlsConfiguresSslConfigHttpdAndPort80Redirect) {
+    OtaBootState::resetForTesting();
+    stub_reset_heap_caps();
+
+    ConfigRoot::setMountBase("/test_webserver_tls");
+    AuthManager auth;
+    auth.begin(nullptr, nullptr);
+    JsonDocument authCfg;
+    authCfg["enabled"] = true;
+    authCfg["tlsEnabled"] = true;
+    authCfg["passwordSet"] = true;
+    auth.applyConfig(authCfg.as<JsonObject>());
+    ASSERT_TRUE(auth.generateAndStoreCert("testhost"));
+    ASSERT_TRUE(auth.hasCert());
+
+    WifiManager wifi;
+    wifi.begin();
+    wifi.updateWiFi("HomeNet", "secret");
+    wifi.tick(3000);
+    wifi.tick(5000);
+    wifi.tick(5001);
+    ASSERT_TRUE(wifi.isReady());
+    ASSERT_FALSE(wifi.getAPMode());
+
+    WebServerManager manager;
+    manager.setHttpConfig(8192, 6);
+    manager.setHttpsMaxOpenSockets(4);
+    manager.begin({}, &auth, &wifi);
+
+    // Active server is PsychicHttpsServer (different from _httpServer)
+    ASSERT_NE(&manager.getServer(), &manager.getHttpServer());
+    auto& https = static_cast<PsychicHttpsServer&>(manager.getServer());
+
+    // Native builds lack CONFIG_LWIP_MAX_SOCKETS so kLwipMaxSockets defaults to 10;
+    // verify ssl_config.httpd is wired directly with LRU, keep-alive, and clamped caps.
+    EXPECT_TRUE(https.ssl_config.httpd.lru_purge_enable);
+    EXPECT_TRUE(https.ssl_config.httpd.keep_alive_enable);
+    EXPECT_EQ(https.ssl_config.httpd.keep_alive_idle, WebServerManager::kKeepAliveIdleSec);
+    EXPECT_EQ(https.ssl_config.httpd.keep_alive_interval, WebServerManager::kKeepAliveIntervalSec);
+    EXPECT_EQ(https.ssl_config.httpd.keep_alive_count, WebServerManager::kKeepAliveCount);
+    EXPECT_EQ(https.ssl_config.httpd.stack_size, 8192u);
+    EXPECT_EQ(https.ssl_config.httpd.max_open_sockets, 2u);
+
+    // Port-80 redirect server must be capped and send Connection: close
+    EXPECT_LE(manager.getHttpServer().config.max_open_sockets, 2u);
+    EXPECT_TRUE(manager.getHttpServer().config.lru_purge_enable);
+    ASSERT_TRUE(manager.getHttpServer().notFoundHandler != nullptr);
+
+    MockRedirectRequest req("device.local", "/api/system");
+    PsychicResponse res;
+    auto handler = manager.getHttpServer().notFoundHandler;
+    ASSERT_EQ(handler(&req, &res), ESP_OK);
+    bool hasConnClose = false;
+    for (const auto& h : res.headers) {
+        if (h.first == "Connection" && h.second == "close") {
+            hasConnClose = true;
+            break;
+        }
+    }
+    EXPECT_TRUE(hasConnClose);
+
+    std::error_code ec;
+    std::filesystem::remove_all("test/tmp/test_webserver_tls", ec);
+    ConfigRoot::setMountBase("/littlefs");
+}
+
+TEST(WebServerManagerTest, TouchClientLru_GuardsStateAndCallsHttpd) {
+    OtaBootState::resetForTesting();
+    stub_reset_heap_caps();
+    stub_reset_httpd_lru_state();
+
+    WifiManager wifi;
+    wifi.begin();
+    wifi.tick(2000);
+    wifi.tick(2001);
+    ASSERT_TRUE(wifi.isReady());
+
+    WebServerManager manager;
+    manager.begin({}, nullptr, &wifi);
+
+    // Before tick() starts the server, touchClientLru returns ESP_ERR_INVALID_STATE
+    EXPECT_EQ(manager.touchClientLru(42), ESP_ERR_INVALID_STATE);
+    EXPECT_EQ(stub_httpd_lru_state().callCount, 0);
+
+    // Start server via tick()
+    manager.tick(3000);
+    EXPECT_EQ(manager.touchClientLru(-1), ESP_ERR_INVALID_STATE);
+    EXPECT_EQ(stub_httpd_lru_state().callCount, 0);
+
+    EXPECT_EQ(manager.touchClientLru(42), ESP_OK);
+    EXPECT_EQ(stub_httpd_lru_state().callCount, 1);
+    EXPECT_EQ(stub_httpd_lru_state().lastHandle, manager.getServer().server);
+    EXPECT_EQ(stub_httpd_lru_state().lastSockfd, 42);
 }
 
 int main(int argc, char** argv) {

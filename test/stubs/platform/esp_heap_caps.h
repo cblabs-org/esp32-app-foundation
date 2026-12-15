@@ -15,12 +15,22 @@ inline size_t& stub_internal_dram_free_storage() {
     return s_freeInternalDram;
 }
 
+inline size_t& stub_total_psram_storage() {
+    static size_t s_totalPsram = 300000;
+    return s_totalPsram;
+}
+
 inline void stub_set_free_internal_dram(size_t bytes) {
     stub_internal_dram_free_storage() = bytes;
 }
 
+inline void stub_set_total_psram(size_t bytes) {
+    stub_total_psram_storage() = bytes;
+}
+
 inline void stub_reset_heap_caps() {
     stub_internal_dram_free_storage() = 200000;
+    stub_total_psram_storage() = 300000;
 }
 
 inline size_t heap_caps_get_free_size(uint32_t caps) {
@@ -30,7 +40,12 @@ inline size_t heap_caps_get_free_size(uint32_t caps) {
     return 200000;
 }
 inline size_t heap_caps_get_minimum_free_size(uint32_t caps) { (void)caps; return 150000; }
-inline size_t heap_caps_get_total_size(uint32_t caps) { (void)caps; return 300000; }
+inline size_t heap_caps_get_total_size(uint32_t caps) {
+    if ((caps & MALLOC_CAP_SPIRAM) != 0) {
+        return stub_total_psram_storage();
+    }
+    return 300000;
+}
 inline size_t heap_caps_get_largest_free_block(uint32_t caps) { (void)caps; return 100000; }
 
 inline void* heap_caps_malloc(size_t size, uint32_t caps) { (void)caps; return malloc(size); }
