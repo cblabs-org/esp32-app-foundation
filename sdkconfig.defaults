@@ -113,6 +113,12 @@ CONFIG_LWIP_TCP_WND_DEFAULT=32768
 CONFIG_LWIP_TCP_SND_BUF_DEFAULT=16384
 CONFIG_LWIP_TCP_RECVMBOX_SIZE=12
 
+# Socket pool sizing (#353): default 10 leaves insufficient headroom for
+# dual-server TLS (3 HTTP + 3 HTTPS internal sockets) + esp_ping + outbound
+# clients + browser keep-alives. MEMP_MEM_MALLOC=1 allocates netconns on demand,
+# so raising 10 -> 16 costs only ~192 B static BSS while matching MAX_ACTIVE_TCP.
+CONFIG_LWIP_MAX_SOCKETS=16
+
 # --- PR-10 WO4: Final sweep ---
 
 # Remove ESP error code-to-string lookup table (~3-8KB of string constants)

@@ -84,6 +84,15 @@ constexpr bool HAS_PSRAM = true;
 #define BOARD_AUDIT_BYTES 131072             // 128 KiB — comfortable for 2.75 MiB storage
 #endif
 
+// ── WebServer socket budgets (8 MiB PSRAM + LWIP/mbedTLS PSRAM offload) ────
+#ifndef BOARD_HTTP_MAX_OPEN_SOCKETS
+#define BOARD_HTTP_MAX_OPEN_SOCKETS 6        // browser keep-alives (2-3) + active WS + MCP/CLI headroom
+#endif
+
+#ifndef BOARD_HTTPS_MAX_OPEN_SOCKETS
+#define BOARD_HTTPS_MAX_OPEN_SOCKETS 4       // concurrent TLS sockets (mbedTLS dynamic buffers in PSRAM)
+#endif
+
 // ── Display pin block (U8G2 SSD1322 4-wire HW SPI) ───────────────────────────
 #ifdef WITH_DISPLAY_U8G2
 #define U8G2_DISPLAY_TYPE U8G2_SSD1322_NHD_256X64_F_4W_HW_SPI

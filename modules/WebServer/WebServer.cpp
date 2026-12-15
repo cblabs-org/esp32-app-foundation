@@ -28,6 +28,10 @@
 
     #include "esp_heap_caps.h"
     #include "esp_task_wdt.h"
+#ifdef ESP_PLATFORM
+    #include "sdkconfig.h"
+#endif
+    #include "OtaBootState.hpp"
     // AuthManager full type needed for isAuthEnabled()/hasCert()/loadCert()
     // in TLS setup. Guarded so native LDF doesn't scan it, but even if it
     // does, the transitive DeviceCrypto include now resolves via relative path.
@@ -172,6 +176,67 @@ void WebServerManager::setHttpConfig(size_t stackSize, int maxOpenSockets) {
     _httpMaxOpenSockets = maxOpenSockets;
 }
 
+void WebServerManager::setHttpsMaxOpenSockets(int maxOpenSockets) {
+    _httpsMaxOpenSockets = maxOpenSockets;
+}
+
+WebServerManager::EffectiveSocketBudgets WebServerManager::resolveSocketBudgets(
+    int requestedHttp,
+    int requestedHttps,
+    bool useTls,
+    bool isOtaMaintenance,
+    bool hasPsram,
+    int lwipMaxSockets) {
+    int http = std::max(1, requestedHttp);
+    int https = std::max(1, requestedHttps);
+    const int originalHttp = http;
+    const int originalHttps = https;
+
+    // Protect internal DRAM during Dedicated OTA Maintenance Boot and on
+    // no-PSRAM boards / degraded runtimes where lwIP + mbedTLS allocate in DRAM.
+    if (isOtaMaintenance || !hasPsram) {
+        http = std::min(http, 4);
+        https = std::min(https, 2);
+    }
+
+    bool clampedForSafety = false;
+    if (useTls) {
+        // Port 80 only serves 302 redirects to HTTPS in dual-server TLS mode.
+        http = std::min(http, 2);
+
+        // Dual-server mode consumes 6 internal httpd sockets (3 HTTP + 3 HTTPS).
+        const int remaining = lwipMaxSockets - 6;
+        const int reserve = (remaining >= 5) ? 2 : ((remaining >= 4) ? 1 : 0);
+        const int clientPool = std::max(2, remaining - reserve);
+
+        if (http + https > clientPool) {
+            const int excess = (http + https) - clientPool;
+            const int reduceHttp = std::min(http - 1, excess);
+            http -= reduceHttp;
+            if (http + https > clientPool) {
+                https = std::max(1, clientPool - http);
+            }
+        }
+
+        const int perServerMax = std::max(1, lwipMaxSockets - 3);
+        http = std::min(http, perServerMax);
+        https = std::min(https, perServerMax);
+
+        clampedForSafety = (http < std::min(originalHttp, 2)) || (https < originalHttps);
+    } else {
+        // Single-server HTTP mode consumes 3 internal httpd sockets; reserve up
+        // to 2 lwIP sockets for esp_ping and outbound HTTP/MQTT clients.
+        const int maxAllowed = (lwipMaxSockets >= 6)
+            ? (lwipMaxSockets - 3 - 2)
+            : std::max(1, lwipMaxSockets - 3);
+        http = std::min(http, maxAllowed);
+        https = 0;
+        clampedForSafety = (http < originalHttp);
+    }
+
+    return EffectiveSocketBudgets{http, https, clampedForSafety};
+}
+
 void WebServerManager::begin(const std::vector<IWebContributor*>& contributors,
                              AuthManager* authManager, WifiManager* wifiManager) {
     _authManager = authManager;
@@ -179,16 +244,7 @@ void WebServerManager::begin(const std::vector<IWebContributor*>& contributors,
     bool apMode = _wifiManager ? _wifiManager->getAPMode() : false;
     ESP_LOGI(TAG, "Initializing WebServerManager (apMode=%d)", apMode);
 
-#ifndef UNIT_TEST
-    _httpServer.config.stack_size = _httpStackSize;
-    _httpServer.config.max_open_sockets = _httpMaxOpenSockets;
-#endif
-
     // --- TLS mode decision ---
-    // AsyncWebServer does NOT support TLS — it has no SSL layer.
-    // The cert/key are generated and stored (WO3) ready for the PsychicHttp
-    // migration (PR-25) which wraps ESP-IDF's esp_https_server with native HTTPS.
-    // Until then, all routes are served on HTTP port 80.
     bool useTls = false;
     if ((!apMode || (authManager && authManager->isApTlsEnabled())) && authManager && authManager->isTlsEnabled() && authManager->hasCert()) {
         uint8_t *certDer = nullptr, *keyDer = nullptr;
@@ -202,15 +258,59 @@ void WebServerManager::begin(const std::vector<IWebContributor*>& contributors,
                 ESP_LOGE(TAG, "Failed to allocate PsychicHttpsServer, falling back to HTTP");
                 useTls = false;
             } else {
-#ifndef UNIT_TEST
-                _httpsServer->config.stack_size = _httpStackSize;
-                _httpsServer->config.max_open_sockets = _httpMaxOpenSockets;
-#endif
                 _httpsServer->setCertificate(certDer, certLen, keyDer, keyLen);
             }
         } else {
             ESP_LOGE(TAG, "Failed to load cert from storage, falling back to HTTP");
         }
+    }
+
+    const bool isOtaMaintenance = OtaBootState::latchEarly().isOtaMaintenance();
+    const bool hasPsram = (heap_caps_get_total_size(MALLOC_CAP_SPIRAM) > 0);
+#ifdef CONFIG_LWIP_MAX_SOCKETS
+    constexpr int kLwipMaxSockets = CONFIG_LWIP_MAX_SOCKETS;
+#else
+    constexpr int kLwipMaxSockets = 10;
+#endif
+
+    const EffectiveSocketBudgets budgets = resolveSocketBudgets(
+        _httpMaxOpenSockets, _httpsMaxOpenSockets,
+        useTls, isOtaMaintenance, hasPsram, kLwipMaxSockets);
+
+    if (budgets.clampedForSafety) {
+        ESP_LOGW(TAG,
+                 "Clamped socket budgets (req http=%d https=%d -> eff http=%d https=%d; "
+                 "maint=%d psram=%d lwip=%d)",
+                 _httpMaxOpenSockets, _httpsMaxOpenSockets,
+                 budgets.httpSockets, budgets.httpsSockets,
+                 isOtaMaintenance ? 1 : 0, hasPsram ? 1 : 0, kLwipMaxSockets);
+    } else {
+        ESP_LOGI(TAG, "Configured socket budgets: http=%d, https=%d (lwip=%d)",
+                 budgets.httpSockets, budgets.httpsSockets, kLwipMaxSockets);
+    }
+
+    // Configure HTTP server (port 80) — always enable LRU eviction and TCP
+    // keep-alive so idle browser keep-alives / dead peers cannot deadlock accept().
+    _httpServer.config.stack_size          = _httpStackSize;
+    _httpServer.config.max_open_sockets    = static_cast<uint16_t>(budgets.httpSockets);
+    _httpServer.config.lru_purge_enable    = true;
+    _httpServer.config.keep_alive_enable   = true;
+    _httpServer.config.keep_alive_idle     = kKeepAliveIdleSec;
+    _httpServer.config.keep_alive_interval = kKeepAliveIntervalSec;
+    _httpServer.config.keep_alive_count    = kKeepAliveCount;
+
+    if (useTls && _httpsServer != nullptr) {
+        // PsychicHttpsServer passes ssl_config.httpd to httpd_ssl_start() and
+        // only syncs max_uri_handlers + stack_size from config, so configure
+        // ssl_config.httpd directly.
+        _httpsServer->config.stack_size                     = _httpStackSize;
+        _httpsServer->ssl_config.httpd.stack_size           = _httpStackSize;
+        _httpsServer->ssl_config.httpd.max_open_sockets     = static_cast<uint16_t>(budgets.httpsSockets);
+        _httpsServer->ssl_config.httpd.lru_purge_enable     = true;
+        _httpsServer->ssl_config.httpd.keep_alive_enable    = true;
+        _httpsServer->ssl_config.httpd.keep_alive_idle      = kKeepAliveIdleSec;
+        _httpsServer->ssl_config.httpd.keep_alive_interval  = kKeepAliveIntervalSec;
+        _httpsServer->ssl_config.httpd.keep_alive_count     = kKeepAliveCount;
     }
 
     // Select the active server for route registration
@@ -659,6 +759,7 @@ void WebServerManager::begin(const std::vector<IWebContributor*>& contributors,
             String url = "https://";
             url += req->host();
             url += req->url();
+            res->addHeader("Connection", "close");
             return res->redirect(url.c_str());
         });
         ESP_LOGI(TAG, "HTTPS server configured for port 443; HTTP redirect configured for port 80");
@@ -807,13 +908,27 @@ void WebServerManager::tick(uint32_t currentMillis) {
     // If the per-tick query must go, the only acceptable variant is an EventBus
     // callback that sets an atomic flag consumed here (EventBus.hpp §6). See #180 / PR #249.
     if (!_serverStarted && _wifiManager && _wifiManager->isReady()) {
-        _httpServer.begin();
+        const esp_err_t httpErr = _httpServer.begin();
+        if (httpErr != ESP_OK) {
+            ESP_LOGE(TAG, "HTTP server start failed (err=0x%x, max_open_sockets=%u)",
+                     static_cast<unsigned>(httpErr),
+                     static_cast<unsigned>(_httpServer.config.max_open_sockets));
+        }
+
         if (_tlsMode && _httpsServer) {
-            _httpsServer->begin();
-            ESP_LOGI(TAG, "HTTPS server started on port 443; HTTP redirect on port 80");
-        } else {
+            const esp_err_t httpsErr = _httpsServer->begin();
+            if (httpsErr != ESP_OK) {
+                ESP_LOGE(TAG, "HTTPS server start failed (err=0x%x, max_open_sockets=%u)",
+                         static_cast<unsigned>(httpsErr),
+                         static_cast<unsigned>(_httpsServer->ssl_config.httpd.max_open_sockets));
+            } else {
+                ESP_LOGI(TAG, "HTTPS server started on port 443; HTTP redirect on port 80");
+            }
+        } else if (httpErr == ESP_OK) {
             ESP_LOGI(TAG, "HTTP server started on port 80");
         }
+
+        // Latch started even on error so tick() does not spam httpd_start() every loop.
         _serverStarted = true;
     }
 
@@ -877,4 +992,15 @@ void WebServerManager::tick(uint32_t currentMillis) {
 PsychicHttpServer& WebServerManager::getServer() {
     if (_tlsMode && _httpsServer) return *_httpsServer;
     return _httpServer;
+}
+
+esp_err_t WebServerManager::touchClientLru(int sockfd) {
+    if (!_serverStarted || sockfd < 0) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    PsychicHttpServer& active = getServer();
+    if (!active.isRunning() || active.server == nullptr) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    return httpd_sess_update_lru_counter(active.server, sockfd);
 }

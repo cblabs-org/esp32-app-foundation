@@ -69,6 +69,9 @@
 #ifndef BOARD_HTTP_MAX_OPEN_SOCKETS
 #define BOARD_HTTP_MAX_OPEN_SOCKETS 4       // browser (2-3) + MCP (1); boards with more DRAM can override upward ///< Maximum board http open sockets
 #endif
+#ifndef BOARD_HTTPS_MAX_OPEN_SOCKETS
+#define BOARD_HTTPS_MAX_OPEN_SOCKETS 2      // conservative TLS default for no-PSRAM boards; PSRAM boards override upward ///< Maximum board https open sockets
+#endif
 
 #include "interfaces/IWebContributor.hpp"
 #include "interfaces/ITickable.hpp"
@@ -118,14 +121,77 @@ public:
     void setHttpConfig(size_t stackSize, int maxOpenSockets);
 
     /**
+     * @brief Configure the maximum concurrent open sockets for HTTPS (port 443).
+     *
+     * MUST be called before begin(). Overrides the board default
+     * (BOARD_HTTPS_MAX_OPEN_SOCKETS). Clamped at runtime during begin() if
+     * running in OTA maintenance mode, without PSRAM, or if CONFIG_LWIP_MAX_SOCKETS
+     * has insufficient headroom.
+     *
+     * @param maxOpenSockets Maximum concurrent HTTPS sockets (default: BOARD_HTTPS_MAX_OPEN_SOCKETS).
+     */
+    void setHttpsMaxOpenSockets(int maxOpenSockets);
+
+    /**
      * @brief Get the configured HTTP task stack size in bytes.
      */
     size_t getHttpStackSize() const { return _httpStackSize; }
 
     /**
-     * @brief Get the configured maximum open sockets limit.
+     * @brief Get the configured maximum open sockets limit for HTTP.
      */
     int getHttpMaxOpenSockets() const { return _httpMaxOpenSockets; }
+
+    /**
+     * @brief Get the configured maximum open sockets limit for HTTPS.
+     */
+    int getHttpsMaxOpenSockets() const { return _httpsMaxOpenSockets; }
+
+    /**
+     * @brief Refresh the LRU recency counter for an active client socket.
+     *
+     * Server-push WebSocket handlers (e.g. live telemetry streams) only transmit
+     * outbound frames and do not trigger httpd_sess_process() inbound reads, so
+     * esp_http_server's LRU purge would otherwise treat them as idle and evict
+     * them first. Call this periodically (e.g. once per second) from push loops
+     * to protect active WebSockets from LRU eviction.
+     *
+     * @param sockfd Socket file descriptor of the client (from client->socket()).
+     * @return ESP_OK on success, ESP_ERR_INVALID_STATE if server is not running
+     *         or sockfd is negative, or the underlying httpd error code.
+     */
+    esp_err_t touchClientLru(int sockfd);
+
+    /**
+     * @brief Effective per-server socket budgets resolved by resolveSocketBudgets().
+     */
+    struct EffectiveSocketBudgets {
+        int  httpSockets;      ///< Socket cap applied to port-80 HTTP server
+        int  httpsSockets;     ///< Socket cap applied to port-443 HTTPS server (0 when TLS disabled)
+        bool clampedForSafety; ///< True if safety/lwIP constraints reduced a requested cap
+    };
+
+    /**
+     * @brief Compute safe HTTP/HTTPS max_open_sockets budgets for the active runtime.
+     *
+     * Enforces:
+     * - Conservative internal-DRAM caps (HTTP <= 4, HTTPS <= 2) during
+     *   BootMode::OtaMaintenance or when PSRAM is absent at runtime.
+     * - Redirect-only port-80 HTTP cap (<= 2) when dual-server TLS mode is active.
+     * - lwIP socket pool headroom (3 internal sockets per running server +
+     *   outbound/ping reserve) against CONFIG_LWIP_MAX_SOCKETS.
+     */
+    static EffectiveSocketBudgets resolveSocketBudgets(
+        int requestedHttp,
+        int requestedHttps,
+        bool useTls,
+        bool isOtaMaintenance,
+        bool hasPsram,
+        int lwipMaxSockets);
+
+    static constexpr int kKeepAliveIdleSec     = 10; ///< TCP keep-alive idle probe delay (seconds)
+    static constexpr int kKeepAliveIntervalSec = 5;  ///< TCP keep-alive probe retry interval (seconds)
+    static constexpr int kKeepAliveCount       = 3;  ///< TCP keep-alive failed probes before closing peer
 
     /**
      * @brief Initialize the web server(s), set up routes, register all
@@ -173,6 +239,11 @@ public:
      */
     PsychicHttpServer& getServer();
 
+    /**
+     * @brief Inspect the port-80 HTTP server instance (including in TLS mode).
+     */
+    const PsychicHttpServer& getHttpServer() const { return _httpServer; }
+
 private:
     PsychicHttpServer _httpServer; ///< HTTP server on port 80 (always exists)
 
@@ -188,8 +259,9 @@ private:
     const char*  _brandIcon = nullptr;   ///< Optional header brand icon override or "" to suppress
     const char*  _releaseNotesUrl = nullptr; ///< Optional release notes URL template for /api/system response
 
-    size_t       _httpStackSize      = BOARD_HTTP_STACK_SIZE;      ///< Configured task stack size
-    int          _httpMaxOpenSockets = BOARD_HTTP_MAX_OPEN_SOCKETS; ///< Configured max open sockets
+    size_t       _httpStackSize       = BOARD_HTTP_STACK_SIZE;       ///< Configured task stack size
+    int          _httpMaxOpenSockets  = BOARD_HTTP_MAX_OPEN_SOCKETS; ///< Configured HTTP max open sockets
+    int          _httpsMaxOpenSockets = BOARD_HTTPS_MAX_OPEN_SOCKETS; ///< Configured HTTPS max open sockets
 
 public:
     /**
