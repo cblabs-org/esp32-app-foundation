@@ -117,7 +117,7 @@ The HTTP server task stack **MUST NEVER** be placed in PSRAM (`task_caps` must r
 
 ### Board Contract Defaults
 
-Default HTTP server task settings are defined in [hardware/_common/board_contract.h](../../../../../hardware/_common/board_contract.h):
+Default HTTP/HTTPS server task settings are defined in [hardware/_common/board_contract.h](../../../../../hardware/_common/board_contract.h) (and raised on PSRAM S3 boards in `hardware/esp32s3nano/board.h` and `hardware/crowpanel-128-rotary/board.h`):
 
 ```cpp
 #ifndef BOARD_HTTP_STACK_SIZE
@@ -125,17 +125,27 @@ Default HTTP server task settings are defined in [hardware/_common/board_contrac
 #endif
 
 #ifndef BOARD_HTTP_MAX_OPEN_SOCKETS
-#define BOARD_HTTP_MAX_OPEN_SOCKETS 4  // browser (2-3) + MCP (1); override upward if needed
+#define BOARD_HTTP_MAX_OPEN_SOCKETS 4   // Fallback (no-PSRAM); PSRAM S3 boards override to 6
+#endif
+
+#ifndef BOARD_HTTPS_MAX_OPEN_SOCKETS
+#define BOARD_HTTPS_MAX_OPEN_SOCKETS 2  // Fallback (no-PSRAM); PSRAM S3 boards override to 4
 #endif
 ```
 
-### Modern `setHttpConfig()` API
+`WebServerManager::begin()` also enables `lru_purge_enable = true` and TCP keep-alive (`10s` idle, `5s` interval, `3` probes) on both `_httpServer.config` and `_httpsServer->ssl_config.httpd`, caps the TLS port-80 redirect server at `<= 2` sockets with `Connection: close`, and clamps socket budgets at runtime during `BootMode::OtaMaintenance` (`<= 4` HTTP / `<= 2` HTTPS), when PSRAM is absent, or when `CONFIG_LWIP_MAX_SOCKETS` (default `16` in `sdkconfig.defaults`) lacks headroom.
+
+### Modern `setHttpConfig()` / `setHttpsMaxOpenSockets()` API
 
 Downstream applications or custom board definitions can override these defaults prior to starting the server:
 
 ```cpp
 // Call before app.begin() or webServerManager.begin()
-app.getWebServerManager().setHttpConfig(8192, 7);
+app.getWebServerManager().setHttpConfig(8192, 6);
+app.getWebServerManager().setHttpsMaxOpenSockets(4);
+
+// In server-push WebSocket loops, refresh LRU so active streams are not evicted:
+app.getWebServerManager().touchClientLru(client->socket());
 ```
 
 ### Retiring Legacy Overrides
