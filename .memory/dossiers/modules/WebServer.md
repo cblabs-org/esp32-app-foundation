@@ -44,9 +44,6 @@
 ### [docseed-38959112] **Canonical Containers:** For structural card containers, use the `.card` class (e.g., `<div class="card">`). The legacy `<article>` tag is still supported for backward compatibility but `.card` is the modern standard.
 `invariant · kind: semantic · anchors: include/interfaces/IWebContributor.hpp, modules/WebServer/WebServer.hpp, template-app/src/MyApp.cpp, modules/AuthManager/AuthManager.hpp · source_doc: docs/developer/extending-the-web-portal.md · evidence: doc:docs/developer/extending-the-web-portal.md`
 
-### [docseed-3a628233] `BOARD_HTTP_MAX_OPEN_SOCKETS`: 4 (browser 2-3 + MCP 1; boards with more DRAM can override upward)
-`contract · kind: semantic · anchors: modules/WebServer/WebServer.hpp · source_doc: docs/developer/extending-the-web-portal.md · evidence: doc:docs/developer/extending-the-web-portal.md`
-
 ### [docseed-3c0ec647] **Single HTTP Task**: Exactly **one** httpd server task runs all HTTP handlers synchronously.
 `invariant · kind: semantic · anchors: modules/WebServer/WebServer.hpp · source_doc: docs/developer/performance-guide.md · evidence: doc:docs/developer/performance-guide.md`
 
@@ -73,6 +70,9 @@
 
 ### [docseed-4ef3965c] **PsychicHttp Routing**: All HTTP endpoints use `PsychicHttpServer` (`PsychicRequest*`, `PsychicResponse*`) and register navigation tabs via `ITabRegistry`.
 `invariant · kind: semantic · anchors: modules/WebServer/WebServer.hpp, include/interfaces/ITabRegistry.hpp · source_doc: docs/design_specification.md · evidence: doc:docs/design_specification.md`
+
+### [docseed-56a66009] `BOARD_HTTP_MAX_OPEN_SOCKETS`: `4` fallback (`esp32dev`), `6` on PSRAM S3 boards (`esp32s3nano`, `crowpanel-128-rotary`)
+`contract · kind: semantic · anchors: modules/WebServer/WebServer.hpp · source_doc: docs/developer/extending-the-web-portal.md · evidence: doc:docs/developer/extending-the-web-portal.md`
 
 ### [docseed-5acb3de8] Returns **HTTP `200`** (`"Firmware verified and flashed — rebooting"`).
 `invariant · kind: semantic · anchors: include/types/BootMode.hpp, modules/WebServer/WebServer.cpp, lib/ConfigManifest/ConfigManifest.hpp, include/BUILD_VERSION.h · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`
@@ -121,9 +121,6 @@
 
 ### [docseed-88a28398] **`.info-row`** — Read-only key-value data display (label left, value right, bottom divider).
 `invariant · kind: semantic · anchors: include/interfaces/IWebContributor.hpp, modules/WebServer/WebServer.hpp, template-app/src/MyApp.cpp, modules/AuthManager/AuthManager.hpp · source_doc: docs/developer/extending-the-web-portal.md · evidence: doc:docs/developer/extending-the-web-portal.md`
-
-### [docseed-89949e13] **Retiring Legacy Overrides**: Manual manipulation of `getServer().config.stack_size` or `max_open_sockets` is **retired**. Use `setHttpConfig()` or `board.h` macros instead. **Flash Safety Rule**: The HTTP task stack MUST remain in internal DRAM (`MALLOC_CAP_INTERNAL`). Do not place the HTTP server task stack in PSRAM, as direct-upload OTA writes execute on the HTTP task thread with the SPI fl...
-`invariant · kind: semantic · anchors: modules/WebServer/WebServer.hpp · source_doc: docs/developer/extending-the-web-portal.md · evidence: doc:docs/developer/extending-the-web-portal.md`
 
 ### [docseed-8a36218a] Sorts all entries based on the `order` key.
 `invariant · kind: semantic · anchors: modules/WebServer/WebServer.hpp, include/interfaces/IWebContributor.hpp · source_doc: docs/developer/extending-the-web-portal.md · evidence: doc:docs/developer/extending-the-web-portal.md`
@@ -194,6 +191,9 @@
 ### [docseed-d9944958] **`window.renderTerminalLog(containerId)`** — Initialize a terminal log viewer inside a container element (`role="log"`, `aria-live="polite"`). Returns `{ append(line), clear(), scrollToBottom() }`.
 `invariant · kind: semantic · anchors: include/interfaces/IWebContributor.hpp, modules/WebServer/WebServer.hpp, template-app/src/MyApp.cpp, modules/AuthManager/AuthManager.hpp · source_doc: docs/developer/extending-the-web-portal.md · evidence: doc:docs/developer/extending-the-web-portal.md`
 
+### [docseed-e4678712] `BOARD_HTTPS_MAX_OPEN_SOCKETS`: `2` fallback (`esp32dev`), `4` on PSRAM S3 boards (`esp32s3nano`, `crowpanel-128-rotary`)
+`contract · kind: semantic · anchors: modules/WebServer/WebServer.hpp · source_doc: docs/developer/extending-the-web-portal.md · evidence: doc:docs/developer/extending-the-web-portal.md`
+
 ### [docseed-e59ace88] `prepareUpload` returns **HTTP `202`** (`{"status":"rebooting_for_upload","timeoutSec":120}`).
 `invariant · kind: semantic · anchors: include/types/BootMode.hpp, modules/WebServer/WebServer.cpp, lib/ConfigManifest/ConfigManifest.hpp, include/BUILD_VERSION.h · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`
 
@@ -205,6 +205,9 @@
 
 ### [docseed-ea3ae43f] `GET /api/weather/config` — returns config + API key status
 `invariant · kind: semantic · anchors: include/interfaces/IWebContributor.hpp, modules/WebServer/WebServer.hpp · source_doc: docs/developer/sample-app-walkthrough.md · evidence: doc:docs/developer/sample-app-walkthrough.md`
+
+### [docseed-f5e5b235] **Retiring Legacy Overrides**: Manual manipulation of `getServer().config.stack_size` or `max_open_sockets` is **retired** (and never propagated to `PsychicHttpsServer::ssl_config.httpd`). Use `setHttpConfig()`, `setHttpsMaxOpenSockets()`, or `board.h` macros instead. **Flash Safety Rule**: The HTTP task stack MUST remain in internal DRAM (`MALLOC_CAP_INTERNAL`). Do not place the HTTP server ta...
+`invariant · kind: semantic · anchors: modules/WebServer/WebServer.hpp · source_doc: docs/developer/extending-the-web-portal.md · evidence: doc:docs/developer/extending-the-web-portal.md`
 
 ### [docseed-fb2a2d82] **A11y:** Set `aria-busy="true"` dynamically during async operations to announce loading state to screen readers.
 `invariant · kind: semantic · anchors: include/interfaces/IWebContributor.hpp, modules/WebServer/WebServer.hpp, template-app/src/MyApp.cpp, modules/AuthManager/AuthManager.hpp · source_doc: docs/developer/extending-the-web-portal.md · evidence: doc:docs/developer/extending-the-web-portal.md`

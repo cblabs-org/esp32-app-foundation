@@ -18,6 +18,10 @@
 #define BOARD_HTTP_MAX_OPEN_SOCKETS 4       // browser (2-3) + MCP (1); boards with more DRAM can override upward
 #endif
 
+#ifndef BOARD_HTTPS_MAX_OPEN_SOCKETS
+#define BOARD_HTTPS_MAX_OPEN_SOCKETS 2      // conservative TLS default for no-PSRAM boards; PSRAM boards override upward
+#endif
+
 // ── Audit Budget Fallback ─────────────────────────────────────────────────
 #ifndef BOARD_AUDIT_BYTES
 #define BOARD_AUDIT_BYTES 32768              // 32 KiB default; boards override in board.h

@@ -607,23 +607,36 @@ The SPA client is responsible for intercepting `401` responses from the API, des
 
 ### Default Sizing & Board Contract
 
-Default task stack size and max open sockets are defined in `board_contract.h`:
+Default task stack size and max open sockets are defined in `board_contract.h` (overridden upward on PSRAM boards):
 - `BOARD_HTTP_STACK_SIZE`: 8192 bytes (8 KB)
-- `BOARD_HTTP_MAX_OPEN_SOCKETS`: 4 (browser 2-3 + MCP 1; boards with more DRAM can override upward)
+- `BOARD_HTTP_MAX_OPEN_SOCKETS`: `4` fallback (`esp32dev`), `6` on PSRAM S3 boards (`esp32s3nano`, `crowpanel-128-rotary`)
+- `BOARD_HTTPS_MAX_OPEN_SOCKETS`: `2` fallback (`esp32dev`), `4` on PSRAM S3 boards (`esp32s3nano`, `crowpanel-128-rotary`)
+- `CONFIG_LWIP_MAX_SOCKETS`: `16` in `sdkconfig.defaults`
+
+`WebServerManager::begin()` enables `lru_purge_enable = true` and TCP keep-alive (`10s` idle, `5s` interval, `3` probes) on both HTTP and HTTPS (`ssl_config.httpd`), caps the TLS port-80 redirect server at `<= 2` sockets with `Connection: close`, and clamps budgets automatically during `BootMode::OtaMaintenance`, when PSRAM is absent, or when `CONFIG_LWIP_MAX_SOCKETS` is lower (e.g. `10`).
 
 Because deep call stack operations (such as screenshot PNG compression) are offloaded to `DeepStackExecutor` in PSRAM, the HTTP server task stack runs safely at 8 KB without risk of stack overflow.
 
-### Modern `setHttpConfig()` API
+### Modern `setHttpConfig()` / `setHttpsMaxOpenSockets()` API
 
-If your application requires custom HTTP task stack size or socket limits, call `setHttpConfig()` before starting the web server (`begin()`):
+If your application requires custom HTTP task stack size or socket limits, call `setHttpConfig()` / `setHttpsMaxOpenSockets()` before starting the web server (`begin()`):
 
 ```cpp
-// Custom HTTP server configuration
-app.getWebServerManager().setHttpConfig(8192, 7);
+// Custom HTTP / HTTPS server configuration
+app.getWebServerManager().setHttpConfig(8192, 6);
+app.getWebServerManager().setHttpsMaxOpenSockets(4);
+```
+
+### Protecting Server-Push WebSockets from LRU Eviction
+
+`esp_http_server` only refreshes a session's LRU counter on inbound reads. Outbound-only / server-push WebSocket streams (such as live telemetry) should call `touchClientLru(client->socket())` periodically (e.g. once per second) so active connections are not chosen as the LRU eviction victim:
+
+```cpp
+app.getWebServerManager().touchClientLru(client->socket());
 ```
 
 > [!NOTE]
-> **Retiring Legacy Overrides**: Manual manipulation of `getServer().config.stack_size` or `max_open_sockets` is **retired**. Use `setHttpConfig()` or `board.h` macros instead.
+> **Retiring Legacy Overrides**: Manual manipulation of `getServer().config.stack_size` or `max_open_sockets` is **retired** (and never propagated to `PsychicHttpsServer::ssl_config.httpd`). Use `setHttpConfig()`, `setHttpsMaxOpenSockets()`, or `board.h` macros instead.
 >
 > **Flash Safety Rule**: The HTTP task stack MUST remain in internal DRAM (`MALLOC_CAP_INTERNAL`). Do not place the HTTP server task stack in PSRAM, as direct-upload OTA writes execute on the HTTP task thread with the SPI flash cache disabled.
 

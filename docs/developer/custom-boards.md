@@ -207,11 +207,19 @@ In [hardware/_common/board_contract.h](../../hardware/_common/board_contract.h),
 #endif
 
 #ifndef BOARD_HTTP_MAX_OPEN_SOCKETS
-#define BOARD_HTTP_MAX_OPEN_SOCKETS 4       // browser (2-3) + MCP (1); override upward if needed
+#define BOARD_HTTP_MAX_OPEN_SOCKETS 4       // no-PSRAM fallback; PSRAM S3 boards define 6
+#endif
+
+#ifndef BOARD_HTTPS_MAX_OPEN_SOCKETS
+#define BOARD_HTTPS_MAX_OPEN_SOCKETS 2      // no-PSRAM fallback; PSRAM S3 boards define 4
 #endif
 ```
 
-If a custom board requires different stack sizing or socket limits, define `BOARD_HTTP_STACK_SIZE` or `BOARD_HTTP_MAX_OPEN_SOCKETS` in your board's `board.h` header before `#include "board_pins.h"`.
+If a custom board requires different stack sizing or socket limits, define `BOARD_HTTP_STACK_SIZE`, `BOARD_HTTP_MAX_OPEN_SOCKETS`, or `BOARD_HTTPS_MAX_OPEN_SOCKETS` in your board's `board.h` header before `#include "board_pins.h"`.
+
+- **ESP32-S3 PSRAM boards (`esp32s3nano`, `crowpanel-128-rotary`):** Set `BOARD_HTTP_MAX_OPEN_SOCKETS=6` and `BOARD_HTTPS_MAX_OPEN_SOCKETS=4` (lwIP and mbedTLS allocate buffers in PSRAM via `CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP=y` and `CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=y`).
+- **No-PSRAM boards (`esp32dev`):** Keep `4` HTTP / `2` HTTPS to protect internal DRAM.
+- **lwIP Socket Pool (`sdkconfig.defaults`):** Set `CONFIG_LWIP_MAX_SOCKETS=16` so dual-server TLS mode (`3` HTTP + `3` HTTPS internal sockets) plus `esp_ping` and outbound clients have headroom. `WebServerManager::begin()` automatically clamps socket budgets at runtime during `OtaMaintenance` boot, when PSRAM is unavailable, or against `CONFIG_LWIP_MAX_SOCKETS`.
 
 ### PSRAM External Task Stack Precondition
 

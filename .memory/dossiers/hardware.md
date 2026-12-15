@@ -8,6 +8,9 @@
 ### [docseed-219fa5c7] **A 3.12″ 256×64 OLED display panel** with the SSD1322 controller. This is a wide, ultra-high-contrast monochrome display commonly available from AliExpress or similar suppliers. Ensure the board **has an SPI interface** (many SSD1322 modules ship with an 8-bit parallel interface that must be converted — see below).
 `contract · kind: semantic · anchors: hardware/_TEMPLATE/board.h, platformio.ini · source_doc: docs/developer/hardware-setup.md · evidence: doc:docs/developer/hardware-setup.md`
 
+### [docseed-2b7387b7] **ESP32-S3 PSRAM boards (`esp32s3nano`, `crowpanel-128-rotary`):** Set `BOARD_HTTP_MAX_OPEN_SOCKETS=6` and `BOARD_HTTPS_MAX_OPEN_SOCKETS=4` (lwIP and mbedTLS allocate buffers in PSRAM via `CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP=y` and `CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=y`).
+`contract · kind: semantic · anchors: platformio.ini, hardware/_common/board_contract.h · source_doc: docs/developer/custom-boards.md · evidence: doc:docs/developer/custom-boards.md`
+
 ### [docseed-35d399ae] **[PlatformIO](https://platformio.org)** installed (via VS Code extension or CLI).
 `invariant · kind: semantic · anchors: hardware/_TEMPLATE/board.h, platformio.ini · source_doc: docs/developer/hardware-setup.md · evidence: doc:docs/developer/hardware-setup.md`
 
@@ -46,6 +49,9 @@
 
 ### [docseed-9c242a6b] [Architecture Overview](architecture-overview.md) — understand the 3-tier framework design
 `invariant · kind: semantic · anchors: hardware/_TEMPLATE/board.h, platformio.ini · source_doc: docs/developer/hardware-setup.md · evidence: doc:docs/developer/hardware-setup.md`
+
+### [docseed-a5642d06] **No-PSRAM boards (`esp32dev`):** Keep `4` HTTP / `2` HTTPS to protect internal DRAM.
+`contract · kind: semantic · anchors: platformio.ini, hardware/_common/board_contract.h · source_doc: docs/developer/custom-boards.md · evidence: doc:docs/developer/custom-boards.md`
 
 ### [docseed-b68e28a9] [Security](security.md) — enable authentication, TLS, and OTA signing
 `invariant · kind: semantic · anchors: hardware/_TEMPLATE/board.h, platformio.ini · source_doc: docs/developer/hardware-setup.md · evidence: doc:docs/developer/hardware-setup.md`
