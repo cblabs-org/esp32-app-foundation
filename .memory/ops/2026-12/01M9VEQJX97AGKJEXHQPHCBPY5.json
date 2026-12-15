@@ -1,0 +1,1765 @@
+{
+  "version": 1,
+  "ops": [
+    {
+      "type": "move",
+      "entry_id": "docseed-4899604f",
+      "dossier_scope": "modules/Application",
+      "timestamp": "2026-12-14T23:38:13.766751Z",
+      "source": "doc-seed",
+      "fields": {
+        "to_dossier": "framework-portal-design"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-4899604f",
+      "dossier_scope": "framework-portal-design",
+      "timestamp": "2026-12-14T23:38:13.766751Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "web"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:.agents/skills/framework-portal-design/SKILL.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "a94f051b9ffe8c60f367e7f29c08004db06a9284",
+        "source_doc_path": ".agents/skills/framework-portal-design/SKILL.md",
+        "text": "This is the **web portal served from an ESP32 chip** — mobile-first, 480px column, size-constrained (HTML/CSS/JS embedded in firmware flash). Keep output small: system fonts, inline SVG, no frameworks."
+      }
+    },
+    {
+      "type": "move",
+      "entry_id": "docseed-187ffc06",
+      "dossier_scope": "modules/Application",
+      "timestamp": "2026-12-14T23:38:13.766751Z",
+      "source": "doc-seed",
+      "fields": {
+        "to_dossier": "framework-portal-design"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-187ffc06",
+      "dossier_scope": "framework-portal-design",
+      "timestamp": "2026-12-14T23:38:13.766751Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "web"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:.agents/skills/framework-portal-design/SKILL.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "a94f051b9ffe8c60f367e7f29c08004db06a9284",
+        "source_doc_path": ".agents/skills/framework-portal-design/SKILL.md",
+        "text": "One accent (Material Blue `#2196F3`) + semantic green/red/amber + neutral greys. Light + `[data-theme=\"dark\"]`."
+      }
+    },
+    {
+      "type": "add",
+      "entry_id": "docseed-9c6ced95",
+      "dossier_scope": "framework-portal-design",
+      "timestamp": "2026-12-14T18:38:59Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "web"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:.agents/skills/framework-portal-design/SKILL.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "a94f051b9ffe8c60f367e7f29c08004db06a9284",
+        "source_doc_path": ".agents/skills/framework-portal-design/SKILL.md",
+        "text": "No built-in framework logo — the framework ships text-only by default. Never invent a framework logo. Consumer applications may drop `web/favicon.svg`, `web/favicon.ico`, `web/icon-192.png`, `web/icon-512.png`, optional `web/brand-icon.svg`, and optional `web/manifest.webmanifest` in their `web/` directory to auto-serve icons and display a 24–28px icon next to `#portal-title` (precedence: `..."
+      }
+    },
+    {
+      "type": "add",
+      "entry_id": "docseed-0a94b792",
+      "dossier_scope": "framework-portal-design",
+      "timestamp": "2026-12-14T18:38:59Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "web"
+        ],
+        "entry_type": "recipe",
+        "evidence": [
+          "doc:.agents/skills/framework-portal-design/SKILL.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "a94f051b9ffe8c60f367e7f29c08004db06a9284",
+        "source_doc_path": ".agents/skills/framework-portal-design/SKILL.md",
+        "text": "Rebrand by overriding `--primary`, the title text (`app.setAppName()`), and optional `web/` icon assets; every fragment reads the semantic tokens in `styles.css`."
+      }
+    },
+    {
+      "type": "move",
+      "entry_id": "docseed-e11ab732",
+      "dossier_scope": "modules/Application",
+      "timestamp": "2026-12-14T23:38:13.766751Z",
+      "source": "doc-seed",
+      "fields": {
+        "to_dossier": "framework-portal-design"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-e11ab732",
+      "dossier_scope": "framework-portal-design",
+      "timestamp": "2026-12-14T23:38:13.766751Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "web"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:.agents/skills/framework-portal-design/SKILL.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "a94f051b9ffe8c60f367e7f29c08004db06a9284",
+        "source_doc_path": ".agents/skills/framework-portal-design/SKILL.md",
+        "text": "Icons: Feather (2px stroke, 24px, currentColor) in `assets/icons/`."
+      }
+    },
+    {
+      "type": "move",
+      "entry_id": "docseed-f15616bf",
+      "dossier_scope": "modules/Application",
+      "timestamp": "2026-12-14T23:38:13.766751Z",
+      "source": "doc-seed",
+      "fields": {
+        "to_dossier": "framework-portal-design"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-f15616bf",
+      "dossier_scope": "framework-portal-design",
+      "timestamp": "2026-12-14T23:38:13.766751Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "web"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:.agents/skills/framework-portal-design/SKILL.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "a94f051b9ffe8c60f367e7f29c08004db06a9284",
+        "source_doc_path": ".agents/skills/framework-portal-design/SKILL.md",
+        "text": "Destructive actions use armed / type-to-confirm patterns; feedback is short and factual."
+      }
+    },
+    {
+      "type": "retire",
+      "entry_id": "docseed-11651c34",
+      "dossier_scope": "modules/Application",
+      "timestamp": "2026-12-14T23:38:13.766751Z",
+      "source": "doc-seed",
+      "fields": {
+        "reason": "source_doc_updated: .agents/skills/framework-portal-design/SKILL.md (a94f051b9ffe)"
+      }
+    },
+    {
+      "type": "retire",
+      "entry_id": "docseed-a9089f58",
+      "dossier_scope": "modules/Application",
+      "timestamp": "2026-12-14T23:38:13.766751Z",
+      "source": "doc-seed",
+      "fields": {
+        "reason": "source_doc_updated: .agents/skills/framework-portal-design/SKILL.md (a94f051b9ffe)"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-8a3b4ec1",
+      "dossier_scope": "modules/Application",
+      "timestamp": "2026-12-14T23:38:13.766751Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/Application/Application.hpp",
+          "include/AppFoundation.h",
+          "include/interfaces",
+          "modules"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/custom-branding.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "736238dd7d831cb4686ef418d0b03abeafde3e76",
+        "source_doc_path": "docs/developer/custom-branding.md",
+        "text": "**Application Title:** Defaults to the `\"ESP32 App Foundation\"` string (or `APP_TITLE` macro definition if set at compile time)."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-17b9eca5",
+      "dossier_scope": "modules/Application",
+      "timestamp": "2026-12-14T23:38:13.766751Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/Application/Application.hpp",
+          "include/AppFoundation.h",
+          "include/interfaces",
+          "modules"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/custom-branding.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "736238dd7d831cb4686ef418d0b03abeafde3e76",
+        "source_doc_path": "docs/developer/custom-branding.md",
+        "text": "**Boot Logo:** Defaults to the built-in CB Labs logo."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-80e8c729",
+      "dossier_scope": "modules/Application",
+      "timestamp": "2026-12-14T23:38:13.766751Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/Application/Application.hpp",
+          "include/AppFoundation.h",
+          "include/interfaces",
+          "modules"
+        ],
+        "entry_type": "gotcha",
+        "evidence": [
+          "doc:docs/developer/custom-branding.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "736238dd7d831cb4686ef418d0b03abeafde3e76",
+        "source_doc_path": "docs/developer/custom-branding.md",
+        "text": "**Compile-Time C-Arrays Required:** Phase 1 boot splash rendering occurs during early hardware bootstrap (`bootstrapHardware()`), **before** LittleFS or SPIFFS filesystem mounting and before network services start. Therefore, boot splash logos **MUST** be compile-time C-arrays baked into flash (`PROGMEM`), and cannot be loaded from filesystem paths or URLs."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-134bf40c",
+      "dossier_scope": "modules/Application",
+      "timestamp": "2026-12-14T23:38:13.766751Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/Application/Application.hpp",
+          "include/AppFoundation.h",
+          "include/interfaces",
+          "modules"
+        ],
+        "entry_type": "recipe",
+        "evidence": [
+          "doc:docs/developer/custom-branding.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "736238dd7d831cb4686ef418d0b03abeafde3e76",
+        "source_doc_path": "docs/developer/custom-branding.md",
+        "text": "Create or export an XBM image (e.g. `my_logo_xbm.h`):"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-5dbceb48",
+      "dossier_scope": "modules/U8G2Display",
+      "timestamp": "2026-12-14T23:38:13.766751Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/U8G2Display/U8G2Display.hpp"
+        ],
+        "entry_type": "recipe",
+        "evidence": [
+          "doc:docs/developer/custom-branding.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "736238dd7d831cb4686ef418d0b03abeafde3e76",
+        "source_doc_path": "docs/developer/custom-branding.md",
+        "text": "Wrap the logo in a `U8G2BootLogo` descriptor and pass it to `U8G2DisplayModule`:"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-7f15f177",
+      "dossier_scope": "modules/Application",
+      "timestamp": "2026-12-14T23:38:13.766751Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/Application/Application.hpp",
+          "include/AppFoundation.h",
+          "include/interfaces",
+          "modules"
+        ],
+        "entry_type": "recipe",
+        "evidence": [
+          "doc:docs/developer/custom-branding.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "736238dd7d831cb4686ef418d0b03abeafde3e76",
+        "source_doc_path": "docs/developer/custom-branding.md",
+        "text": "Convert your logo (PNG/SVG) to an LVGL C array (e.g. `my_lvgl_logo.c` / `my_lvgl_logo.h`):"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-76e307d8",
+      "dossier_scope": "modules/LVGLDisplay",
+      "timestamp": "2026-12-14T23:38:13.766751Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/LVGLDisplay/LVGLDisplay.hpp"
+        ],
+        "entry_type": "recipe",
+        "evidence": [
+          "doc:docs/developer/custom-branding.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "736238dd7d831cb4686ef418d0b03abeafde3e76",
+        "source_doc_path": "docs/developer/custom-branding.md",
+        "text": "Pass the image descriptor pointer to `LVGLDisplayModule`:"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-36b76aba",
+      "dossier_scope": "modules/Application",
+      "timestamp": "2026-12-14T23:38:13.766751Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/Application/Application.hpp",
+          "include/AppFoundation.h",
+          "include/interfaces",
+          "modules"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/custom-branding.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "736238dd7d831cb4686ef418d0b03abeafde3e76",
+        "source_doc_path": "docs/developer/custom-branding.md",
+        "text": "**Fork the framework's design folder** into your application repository (e.g. `src/ui/lvglpro/` or `uidesign/\u003cyour-env\u003e/lvglpro/`)"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-8acdcc0f",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-14T23:38:13.766751Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "platformio.ini"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/custom-branding.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "736238dd7d831cb4686ef418d0b03abeafde3e76",
+        "source_doc_path": "docs/developer/custom-branding.md",
+        "text": "**Override `lib_extra_dirs`** in your `platformio.ini` to point to your design folder instead of the framework's"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-bd090a4c",
+      "dossier_scope": "modules/Application",
+      "timestamp": "2026-12-14T23:38:13.766751Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/Application/Application.hpp",
+          "include/AppFoundation.h",
+          "include/interfaces",
+          "modules"
+        ],
+        "entry_type": "contract",
+        "evidence": [
+          "doc:docs/developer/custom-branding.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "736238dd7d831cb4686ef418d0b03abeafde3e76",
+        "source_doc_path": "docs/developer/custom-branding.md",
+        "text": "**Preserve the 23 `sys_*` subjects** — the framework contract requires these names to exist in `globals.xml`. Do not rename or remove them."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-cbe88002",
+      "dossier_scope": "modules/Application",
+      "timestamp": "2026-12-14T23:38:13.766751Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/Application/Application.hpp",
+          "include/AppFoundation.h",
+          "include/interfaces",
+          "modules"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/custom-branding.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "736238dd7d831cb4686ef418d0b03abeafde3e76",
+        "source_doc_path": "docs/developer/custom-branding.md",
+        "text": "**Add application subjects** with an `app_*` prefix (e.g. `app_temperature`, `app_zone_name`) to avoid collisions"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-07dc04a3",
+      "dossier_scope": "modules/Application",
+      "timestamp": "2026-12-14T23:38:13.766751Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/Application/Application.hpp",
+          "include/AppFoundation.h",
+          "include/interfaces",
+          "modules"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/custom-branding.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "736238dd7d831cb4686ef418d0b03abeafde3e76",
+        "source_doc_path": "docs/developer/custom-branding.md",
+        "text": "**Add custom screens** — create additional `screen_*.xml` files for app-specific screens (e.g. thermostat control, dashboard)"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-4048ef66",
+      "dossier_scope": "modules/Application",
+      "timestamp": "2026-12-14T23:38:13.766751Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/Application/Application.hpp",
+          "include/AppFoundation.h",
+          "include/interfaces",
+          "modules"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/custom-branding.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "736238dd7d831cb4686ef418d0b03abeafde3e76",
+        "source_doc_path": "docs/developer/custom-branding.md",
+        "text": "**Override the RUNNING transition** — your display module loads your app screen instead of the default `_diagScreen`"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-6f58c60c",
+      "dossier_scope": "modules/Application",
+      "timestamp": "2026-12-14T23:38:13.766751Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/Application/Application.hpp",
+          "include/AppFoundation.h",
+          "include/interfaces",
+          "modules"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/custom-branding.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "736238dd7d831cb4686ef418d0b03abeafde3e76",
+        "source_doc_path": "docs/developer/custom-branding.md",
+        "text": "Create a `BootBranding` struct for your product title."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-35de2a8f",
+      "dossier_scope": "modules/Application",
+      "timestamp": "2026-12-14T23:38:13.766751Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/Application/Application.hpp",
+          "include/AppFoundation.h",
+          "include/interfaces",
+          "modules"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/custom-branding.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "736238dd7d831cb4686ef418d0b03abeafde3e76",
+        "source_doc_path": "docs/developer/custom-branding.md",
+        "text": "Prepare an XBM array (U8G2) or `lv_image_dsc_t` (LVGL) for the boot splash logo in `PROGMEM`."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-1040b1dc",
+      "dossier_scope": "modules/Application",
+      "timestamp": "2026-12-14T23:38:13.766751Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/Application/Application.hpp",
+          "include/AppFoundation.h",
+          "include/interfaces",
+          "modules"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/custom-branding.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "736238dd7d831cb4686ef418d0b03abeafde3e76",
+        "source_doc_path": "docs/developer/custom-branding.md",
+        "text": "For U8G2: optionally subclass `IU8G2SystemScreens` if overriding default system screens."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-64559497",
+      "dossier_scope": "modules/Application",
+      "timestamp": "2026-12-14T23:38:13.766751Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/Application/Application.hpp",
+          "include/AppFoundation.h",
+          "include/interfaces",
+          "modules"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/custom-branding.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "736238dd7d831cb4686ef418d0b03abeafde3e76",
+        "source_doc_path": "docs/developer/custom-branding.md",
+        "text": "For LVGL: fork the LVGL Pro design folder, preserve `sys_*` subjects, add `app_*` subjects."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-67f93860",
+      "dossier_scope": "modules/Application",
+      "timestamp": "2026-12-14T23:38:13.766751Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/Application/Application.hpp",
+          "include/AppFoundation.h",
+          "include/interfaces",
+          "modules"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/custom-branding.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "736238dd7d831cb4686ef418d0b03abeafde3e76",
+        "source_doc_path": "docs/developer/custom-branding.md",
+        "text": "Pass branding and logo pointers into the display module constructor in your `main.cpp`."
+      }
+    },
+    {
+      "type": "add",
+      "entry_id": "docseed-54adcca5",
+      "dossier_scope": "template-app/web",
+      "timestamp": "2026-12-14T18:38:59Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "template-app/web/BRANDING.md",
+          "web"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/custom-branding.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "736238dd7d831cb4686ef418d0b03abeafde3e76",
+        "source_doc_path": "docs/developer/custom-branding.md",
+        "text": "For the web portal: drop `favicon.svg`, `favicon.ico`, `icon-192.png`, `icon-512.png`, and optional `brand-icon.svg` / `manifest.webmanifest` in your app's `web/` directory (see [Extending the Web Portal §4.1](extending-the-web-portal.md#41-consumer-portal-branding-icons--favicons-web) and [`template-app/web/BRANDING.md`](../../template-app/web/BRANDING.md))."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-1d4489de",
+      "dossier_scope": "modules/WebServer",
+      "timestamp": "2026-12-14T23:38:13.766751Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IWebContributor.hpp",
+          "modules/WebServer/WebServer.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/extending-the-web-portal.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "7115945c03562a08ebcc9835c21ebee2ef0fc4b0",
+        "source_doc_path": "docs/developer/extending-the-web-portal.md",
+        "text": "**Return BARE geometry only** — `\u003cpath d=\"...\"/\u003e`, `\u003ccircle .../\u003e`, `\u003crect .../\u003e` with **no** `stroke`, `stroke-width`, `fill`, or `stroke-linecap` attributes. Any such attributes on inner elements silently override the wrapper and break the design system's mandated 2px Feather stroke weight. **Correct:** `\"\u003cpath d=\\\"M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z\\\"/\u003e\"` **Incorrect:*..."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-86e0a015",
+      "dossier_scope": "modules/WebServer",
+      "timestamp": "2026-12-14T23:38:13.766751Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IWebContributor.hpp",
+          "modules/WebServer/WebServer.hpp",
+          "template-app/src/MyApp.cpp",
+          "modules/AuthManager/AuthManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/extending-the-web-portal.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "7115945c03562a08ebcc9835c21ebee2ef0fc4b0",
+        "source_doc_path": "docs/developer/extending-the-web-portal.md",
+        "text": "**HTML ID Scoping Rule:** All element IDs must be prefixed with your module name to avoid collisions with other tabs loaded into the same SPA DOM. Use `id=\"myapp-save-btn\"` — never `id=\"save-btn\"`. Multiple tabs coexist in a single HTML document, so unprefixed IDs will clash."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-38959112",
+      "dossier_scope": "modules/WebServer",
+      "timestamp": "2026-12-14T23:38:13.766751Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IWebContributor.hpp",
+          "modules/WebServer/WebServer.hpp",
+          "template-app/src/MyApp.cpp",
+          "modules/AuthManager/AuthManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/extending-the-web-portal.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "7115945c03562a08ebcc9835c21ebee2ef0fc4b0",
+        "source_doc_path": "docs/developer/extending-the-web-portal.md",
+        "text": "**Canonical Containers:** For structural card containers, use the `.card` class (e.g., `\u003cdiv class=\"card\"\u003e`). The legacy `\u003carticle\u003e` tag is still supported for backward compatibility but `.card` is the modern standard."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-a5bfe894",
+      "dossier_scope": "modules/WebServer",
+      "timestamp": "2026-12-14T23:38:13.766751Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IWebContributor.hpp",
+          "modules/WebServer/WebServer.hpp",
+          "template-app/src/MyApp.cpp",
+          "modules/AuthManager/AuthManager.hpp"
+        ],
+        "entry_type": "failure-signature",
+        "evidence": [
+          "doc:docs/developer/extending-the-web-portal.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "7115945c03562a08ebcc9835c21ebee2ef0fc4b0",
+        "source_doc_path": "docs/developer/extending-the-web-portal.md",
+        "text": "**Alerts:** Use the `.alert` component for inline feedback (e.g., `\u003cdiv class=\"alert alert--info\" role=\"status\"\u003eMessage\u003c/div\u003e`). Modifiers include `--success`, `--error`, `--warning`, and `--info`."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-01328750",
+      "dossier_scope": "modules/PreconditionEngine",
+      "timestamp": "2026-12-14T23:38:13.766751Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IPreconditionContributor.hpp",
+          "modules/PreconditionEngine/PreconditionEngine.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/extending-the-web-portal.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "7115945c03562a08ebcc9835c21ebee2ef0fc4b0",
+        "source_doc_path": "docs/developer/extending-the-web-portal.md",
+        "text": "**A11y:** Set `aria-disabled=\"true\"` on the element to communicate the disabled state to screen readers."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-fb2a2d82",
+      "dossier_scope": "modules/WebServer",
+      "timestamp": "2026-12-14T23:38:13.766751Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IWebContributor.hpp",
+          "modules/WebServer/WebServer.hpp",
+          "template-app/src/MyApp.cpp",
+          "modules/AuthManager/AuthManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/extending-the-web-portal.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "7115945c03562a08ebcc9835c21ebee2ef0fc4b0",
+        "source_doc_path": "docs/developer/extending-the-web-portal.md",
+        "text": "**A11y:** Set `aria-busy=\"true\"` dynamically during async operations to announce loading state to screen readers."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-cbabcb93",
+      "dossier_scope": "modules/WebServer",
+      "timestamp": "2026-12-14T23:38:13.766751Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IWebContributor.hpp",
+          "modules/WebServer/WebServer.hpp",
+          "template-app/src/MyApp.cpp",
+          "modules/AuthManager/AuthManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/extending-the-web-portal.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "7115945c03562a08ebcc9835c21ebee2ef0fc4b0",
+        "source_doc_path": "docs/developer/extending-the-web-portal.md",
+        "text": "**A11y:** Use `\u003caside\u003e` or add `role=\"note\"` when containing supplementary guidance."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-c45753c5",
+      "dossier_scope": "modules/WebServer",
+      "timestamp": "2026-12-14T23:38:13.766751Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IWebContributor.hpp",
+          "modules/WebServer/WebServer.hpp",
+          "template-app/src/MyApp.cpp",
+          "modules/AuthManager/AuthManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/extending-the-web-portal.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "7115945c03562a08ebcc9835c21ebee2ef0fc4b0",
+        "source_doc_path": "docs/developer/extending-the-web-portal.md",
+        "text": "**A11y:** Container MUST include `role=\"log\"` and `aria-live=\"polite\"` for live log updates. Managed automatically by `window.renderTerminalLog()`."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-8c4179da",
+      "dossier_scope": "modules/WebServer",
+      "timestamp": "2026-12-14T23:38:13.766751Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IWebContributor.hpp",
+          "modules/WebServer/WebServer.hpp",
+          "template-app/src/MyApp.cpp",
+          "modules/AuthManager/AuthManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/extending-the-web-portal.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "7115945c03562a08ebcc9835c21ebee2ef0fc4b0",
+        "source_doc_path": "docs/developer/extending-the-web-portal.md",
+        "text": "**A11y:** Must include `aria-label=\"Close\"` for screen reader accessibility."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-b386cde6",
+      "dossier_scope": "modules/WebServer",
+      "timestamp": "2026-12-14T23:38:13.766751Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IWebContributor.hpp",
+          "modules/WebServer/WebServer.hpp",
+          "template-app/src/MyApp.cpp",
+          "modules/AuthManager/AuthManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/extending-the-web-portal.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "7115945c03562a08ebcc9835c21ebee2ef0fc4b0",
+        "source_doc_path": "docs/developer/extending-the-web-portal.md",
+        "text": "**A11y:** Input element MUST link to the feedback element via `aria-describedby=\"\u003cid\u003e\"`."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-85d36edb",
+      "dossier_scope": "modules/WebServer",
+      "timestamp": "2026-12-14T23:38:13.766751Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IWebContributor.hpp",
+          "modules/WebServer/WebServer.hpp",
+          "template-app/src/MyApp.cpp",
+          "modules/AuthManager/AuthManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/extending-the-web-portal.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "7115945c03562a08ebcc9835c21ebee2ef0fc4b0",
+        "source_doc_path": "docs/developer/extending-the-web-portal.md",
+        "text": "**A11y:** Interactive cards MUST use `role=\"button\"` or be wrapped in `\u003ca\u003e`/`\u003cbutton\u003e` elements with keyboard accessibility (`tabindex=\"0\"` if non-button). Empty state cards acting as \"add new\" MUST include `aria-label=\"Add new item\"`."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-88a28398",
+      "dossier_scope": "modules/WebServer",
+      "timestamp": "2026-12-14T23:38:13.766751Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IWebContributor.hpp",
+          "modules/WebServer/WebServer.hpp",
+          "template-app/src/MyApp.cpp",
+          "modules/AuthManager/AuthManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/extending-the-web-portal.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "7115945c03562a08ebcc9835c21ebee2ef0fc4b0",
+        "source_doc_path": "docs/developer/extending-the-web-portal.md",
+        "text": "**`.info-row`** — Read-only key-value data display (label left, value right, bottom divider)."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-bdf18b0b",
+      "dossier_scope": "modules/WebServer",
+      "timestamp": "2026-12-14T23:38:13.766751Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IWebContributor.hpp",
+          "modules/WebServer/WebServer.hpp",
+          "template-app/src/MyApp.cpp",
+          "modules/AuthManager/AuthManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/extending-the-web-portal.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "7115945c03562a08ebcc9835c21ebee2ef0fc4b0",
+        "source_doc_path": "docs/developer/extending-the-web-portal.md",
+        "text": "**`.compact-row`** — Interactive input and button pair (label + input left, button right)."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-b3bffa99",
+      "dossier_scope": "modules/WebServer",
+      "timestamp": "2026-12-14T23:38:13.766751Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IWebContributor.hpp",
+          "modules/WebServer/WebServer.hpp",
+          "template-app/src/MyApp.cpp",
+          "modules/AuthManager/AuthManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/extending-the-web-portal.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "7115945c03562a08ebcc9835c21ebee2ef0fc4b0",
+        "source_doc_path": "docs/developer/extending-the-web-portal.md",
+        "text": "*Note:* If a third variant for clickable list items is needed (e.g. WiFi scan results), use `.card--interactive` inside a `.card-grid`."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-7925611b",
+      "dossier_scope": "web",
+      "timestamp": "2026-12-14T23:38:13.766751Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "web"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/extending-the-web-portal.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "7115945c03562a08ebcc9835c21ebee2ef0fc4b0",
+        "source_doc_path": "docs/developer/extending-the-web-portal.md",
+        "text": "**Delivering a tab script (canonical): the gzip+PROGMEM pipeline.** A tab's JavaScript is served over an HTTP route your module registers in `registerRoutes()`. The **canonical** way to deliver it — for framework modules *and consuming apps* — is the framework's gzip+PROGMEM asset pipeline, the same one used for `app.js` and friends: Put the script in a `web/` directory: `modules/\u003cName\u003e/web..."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-54ca5563",
+      "dossier_scope": "modules/WebServer",
+      "timestamp": "2026-12-14T23:38:13.766751Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IWebContributor.hpp",
+          "modules/WebServer/WebServer.hpp",
+          "template-app/src/MyApp.cpp",
+          "modules/AuthManager/AuthManager.hpp"
+        ],
+        "entry_type": "failure-signature",
+        "evidence": [
+          "doc:docs/developer/extending-the-web-portal.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "7115945c03562a08ebcc9835c21ebee2ef0fc4b0",
+        "source_doc_path": "docs/developer/extending-the-web-portal.md",
+        "text": "If you omit the IIFE wrapper, any `const`, `let`, or `function` declarations at the top level will collide with identically-named symbols from other tabs, causing hard-to-debug runtime errors."
+      }
+    },
+    {
+      "type": "add",
+      "entry_id": "docseed-b8faff42",
+      "dossier_scope": "template-app/web",
+      "timestamp": "2026-12-14T18:38:59Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "template-app/web/BRANDING.md",
+          "web"
+        ],
+        "entry_type": "recipe",
+        "evidence": [
+          "doc:docs/developer/extending-the-web-portal.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "7115945c03562a08ebcc9835c21ebee2ef0fc4b0",
+        "source_doc_path": "docs/developer/extending-the-web-portal.md",
+        "text": "Place any of the supported files in your project's `web/` directory (see [`template-app/web/BRANDING.md`](../../template-app/web/BRANDING.md) for starter assets and regeneration commands):"
+      }
+    },
+    {
+      "type": "add",
+      "entry_id": "docseed-46306d05",
+      "dossier_scope": "web",
+      "timestamp": "2026-12-14T18:38:59Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "web"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/extending-the-web-portal.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "7115945c03562a08ebcc9835c21ebee2ef0fc4b0",
+        "source_doc_path": "docs/developer/extending-the-web-portal.md",
+        "text": "`web/favicon.svg` → served at `/favicon.svg` (`image/svg+xml`)"
+      }
+    },
+    {
+      "type": "add",
+      "entry_id": "docseed-0b622cba",
+      "dossier_scope": "web",
+      "timestamp": "2026-12-14T18:38:59Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "web"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/extending-the-web-portal.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "7115945c03562a08ebcc9835c21ebee2ef0fc4b0",
+        "source_doc_path": "docs/developer/extending-the-web-portal.md",
+        "text": "`web/favicon.ico` → served at `/favicon.ico` (`image/x-icon`; returns `204 No Content` when omitted)"
+      }
+    },
+    {
+      "type": "add",
+      "entry_id": "docseed-c0e5be13",
+      "dossier_scope": "web",
+      "timestamp": "2026-12-14T18:38:59Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "web"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/extending-the-web-portal.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "7115945c03562a08ebcc9835c21ebee2ef0fc4b0",
+        "source_doc_path": "docs/developer/extending-the-web-portal.md",
+        "text": "`web/icon-192.png` → served at `/icon-192.png` (`image/png`, used as `\u003clink rel=\"apple-touch-icon\"\u003e`)"
+      }
+    },
+    {
+      "type": "add",
+      "entry_id": "docseed-5eba1b84",
+      "dossier_scope": "web",
+      "timestamp": "2026-12-14T18:38:59Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "web"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/extending-the-web-portal.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "7115945c03562a08ebcc9835c21ebee2ef0fc4b0",
+        "source_doc_path": "docs/developer/extending-the-web-portal.md",
+        "text": "`web/icon-512.png` → served at `/icon-512.png` (`image/png`)"
+      }
+    },
+    {
+      "type": "add",
+      "entry_id": "docseed-4ec9cd11",
+      "dossier_scope": "web",
+      "timestamp": "2026-12-14T18:38:59Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "web"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/extending-the-web-portal.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "7115945c03562a08ebcc9835c21ebee2ef0fc4b0",
+        "source_doc_path": "docs/developer/extending-the-web-portal.md",
+        "text": "`web/brand-icon.svg` → optional dedicated header icon at `/brand-icon.svg` (when distinct from `favicon.svg`)"
+      }
+    },
+    {
+      "type": "add",
+      "entry_id": "docseed-78862147",
+      "dossier_scope": "web",
+      "timestamp": "2026-12-14T18:38:59Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "web"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/extending-the-web-portal.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "7115945c03562a08ebcc9835c21ebee2ef0fc4b0",
+        "source_doc_path": "docs/developer/extending-the-web-portal.md",
+        "text": "`web/manifest.webmanifest` → optional `\u003clink rel=\"manifest\"\u003e` at `/manifest.webmanifest` (custom `web/manifest.json` files are left untouched for app-owned sub-pages)"
+      }
+    },
+    {
+      "type": "add",
+      "entry_id": "docseed-95ea1470",
+      "dossier_scope": "scripts",
+      "timestamp": "2026-12-14T18:38:59Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "scripts/portalBuilder.py",
+          "modules/WebServer/WebServer.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/extending-the-web-portal.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "7115945c03562a08ebcc9835c21ebee2ef0fc4b0",
+        "source_doc_path": "docs/developer/extending-the-web-portal.md",
+        "text": "`scripts/portalBuilder.py` compiles them at build time into `\u003cyourProject\u003e/include/portal_assets/`, appends `\u003cyourProject\u003e/include` to SCons `CPPPATH`, and `WebServerManager` auto-registers the routes (after contributor routes) and advertises them on `GET /api/app`."
+      }
+    },
+    {
+      "type": "add",
+      "entry_id": "docseed-a70b3183",
+      "dossier_scope": "modules/Application",
+      "timestamp": "2026-12-14T18:38:59Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/Application/Application.hpp"
+        ],
+        "entry_type": "failure-signature",
+        "evidence": [
+          "doc:docs/developer/extending-the-web-portal.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "7115945c03562a08ebcc9835c21ebee2ef0fc4b0",
+        "source_doc_path": "docs/developer/extending-the-web-portal.md",
+        "text": "The portal header displays the `24–28px` `#portal-brand-icon` beside `#portal-title` using precedence `brand-icon.svg` → `favicon.svg` → `icon-192.png` (or text-only with zero `404`s when absent). To override or suppress the header icon in C++ (`setup()`, before `app.begin()`):"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-d5489a1d",
+      "dossier_scope": "modules/WebServer",
+      "timestamp": "2026-12-14T23:38:13.766751Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IWebContributor.hpp",
+          "modules/WebServer/WebServer.hpp",
+          "template-app/src/MyApp.cpp",
+          "modules/AuthManager/AuthManager.hpp"
+        ],
+        "entry_type": "contract",
+        "evidence": [
+          "doc:docs/developer/extending-the-web-portal.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "7115945c03562a08ebcc9835c21ebee2ef0fc4b0",
+        "source_doc_path": "docs/developer/extending-the-web-portal.md",
+        "text": "**Path Naming:** All API paths must start with `/api/` followed by your module's namespace: `/api/\u003cnamespace\u003e/\u003cendpoint\u003e`."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-709c763b",
+      "dossier_scope": "modules/WebServer",
+      "timestamp": "2026-12-14T23:38:13.766751Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IWebContributor.hpp",
+          "modules/WebServer/WebServer.hpp",
+          "template-app/src/MyApp.cpp",
+          "modules/AuthManager/AuthManager.hpp"
+        ],
+        "entry_type": "contract",
+        "evidence": [
+          "doc:docs/developer/extending-the-web-portal.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "7115945c03562a08ebcc9835c21ebee2ef0fc4b0",
+        "source_doc_path": "docs/developer/extending-the-web-portal.md",
+        "text": "`HTTP_GET` for queries (e.g., retrieving status or reading variables)."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-bc187fd3",
+      "dossier_scope": "modules/WebServer",
+      "timestamp": "2026-12-14T23:38:13.766751Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IWebContributor.hpp",
+          "modules/WebServer/WebServer.hpp",
+          "template-app/src/MyApp.cpp",
+          "modules/AuthManager/AuthManager.hpp"
+        ],
+        "entry_type": "contract",
+        "evidence": [
+          "doc:docs/developer/extending-the-web-portal.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "7115945c03562a08ebcc9835c21ebee2ef0fc4b0",
+        "source_doc_path": "docs/developer/extending-the-web-portal.md",
+        "text": "`HTTP_POST` for triggering actions or saving configurations."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-465a9730",
+      "dossier_scope": "modules/WebServer",
+      "timestamp": "2026-12-14T23:38:13.766751Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IWebContributor.hpp",
+          "modules/WebServer/WebServer.hpp",
+          "template-app/src/MyApp.cpp",
+          "modules/AuthManager/AuthManager.hpp"
+        ],
+        "entry_type": "contract",
+        "evidence": [
+          "doc:docs/developer/extending-the-web-portal.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "7115945c03562a08ebcc9835c21ebee2ef0fc4b0",
+        "source_doc_path": "docs/developer/extending-the-web-portal.md",
+        "text": "**Payload Format:** Request and response payloads must utilize the `application/json` mime type."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-257a8017",
+      "dossier_scope": "modules/WebServer",
+      "timestamp": "2026-12-14T23:38:13.766751Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IWebContributor.hpp",
+          "modules/WebServer/WebServer.hpp",
+          "template-app/src/MyApp.cpp",
+          "modules/AuthManager/AuthManager.hpp"
+        ],
+        "entry_type": "contract",
+        "evidence": [
+          "doc:docs/developer/extending-the-web-portal.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "7115945c03562a08ebcc9835c21ebee2ef0fc4b0",
+        "source_doc_path": "docs/developer/extending-the-web-portal.md",
+        "text": "**Resource Constraints:** Always parse JSON bodies safely. If payload size is large, verify memory heap space prior to allocations to avoid low-memory conditions."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-216bfb6a",
+      "dossier_scope": "modules/WebServer",
+      "timestamp": "2026-12-14T23:38:13.766751Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IWebContributor.hpp",
+          "modules/WebServer/WebServer.hpp",
+          "template-app/src/MyApp.cpp",
+          "modules/AuthManager/AuthManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/extending-the-web-portal.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "7115945c03562a08ebcc9835c21ebee2ef0fc4b0",
+        "source_doc_path": "docs/developer/extending-the-web-portal.md",
+        "text": "**Every save must produce user feedback.** A silent save (no toast, no overlay) is a policy violation. Use `window.showToast()` for transient feedback and `window.showRebootOverlay()` for reboot paths."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-c9dfa8f7",
+      "dossier_scope": "modules/WebServer",
+      "timestamp": "2026-12-14T23:38:13.766751Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IWebContributor.hpp",
+          "modules/WebServer/WebServer.hpp",
+          "template-app/src/MyApp.cpp",
+          "modules/AuthManager/AuthManager.hpp"
+        ],
+        "entry_type": "failure-signature",
+        "evidence": [
+          "doc:docs/developer/extending-the-web-portal.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "7115945c03562a08ebcc9835c21ebee2ef0fc4b0",
+        "source_doc_path": "docs/developer/extending-the-web-portal.md",
+        "text": "**`window.showToast(message, type, duration)`** — Slide-in toast notification. Types: `'success'`, `'error'`, `'warning'`, `'info'`."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-4dffc475",
+      "dossier_scope": "modules/WebServer",
+      "timestamp": "2026-12-14T23:38:13.766751Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IWebContributor.hpp",
+          "modules/WebServer/WebServer.hpp",
+          "template-app/src/MyApp.cpp",
+          "modules/AuthManager/AuthManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/extending-the-web-portal.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "7115945c03562a08ebcc9835c21ebee2ef0fc4b0",
+        "source_doc_path": "docs/developer/extending-the-web-portal.md",
+        "text": "**`window.armButton(button, action, timeout)`** — Armed confirmation pattern. First click arms the button, second click within timeout executes the action."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-ad283e43",
+      "dossier_scope": "modules/WebServer",
+      "timestamp": "2026-12-14T23:38:13.766751Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IWebContributor.hpp",
+          "modules/WebServer/WebServer.hpp",
+          "template-app/src/MyApp.cpp",
+          "modules/AuthManager/AuthManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/extending-the-web-portal.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "7115945c03562a08ebcc9835c21ebee2ef0fc4b0",
+        "source_doc_path": "docs/developer/extending-the-web-portal.md",
+        "text": "**`window.showRebootOverlay(message, subMessage)`** — Full-screen overlay with spinner and reconnection polling. Auto-reloads the page when the device comes back online."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-c4afe042",
+      "dossier_scope": "modules/WebServer",
+      "timestamp": "2026-12-14T23:38:13.766751Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IWebContributor.hpp",
+          "modules/WebServer/WebServer.hpp",
+          "template-app/src/MyApp.cpp",
+          "modules/AuthManager/AuthManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/extending-the-web-portal.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "7115945c03562a08ebcc9835c21ebee2ef0fc4b0",
+        "source_doc_path": "docs/developer/extending-the-web-portal.md",
+        "text": "**`window.apiFetch(url, options)`** — Serialised fetch wrapper. **Always use this instead of raw `fetch()`** — it queues requests to protect ESP32 socket pools."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-c8b6bc51",
+      "dossier_scope": "modules/WebServer",
+      "timestamp": "2026-12-14T23:38:13.766751Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IWebContributor.hpp",
+          "modules/WebServer/WebServer.hpp",
+          "template-app/src/MyApp.cpp",
+          "modules/AuthManager/AuthManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/extending-the-web-portal.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "7115945c03562a08ebcc9835c21ebee2ef0fc4b0",
+        "source_doc_path": "docs/developer/extending-the-web-portal.md",
+        "text": "**`window.apiFetch.enqueueTask(taskFn, delayMs)`** — Enqueue a background task in the low-priority lane, preventing it from blocking UI API requests."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-d9944958",
+      "dossier_scope": "modules/WebServer",
+      "timestamp": "2026-12-14T23:38:13.766751Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IWebContributor.hpp",
+          "modules/WebServer/WebServer.hpp",
+          "template-app/src/MyApp.cpp",
+          "modules/AuthManager/AuthManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/extending-the-web-portal.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "7115945c03562a08ebcc9835c21ebee2ef0fc4b0",
+        "source_doc_path": "docs/developer/extending-the-web-portal.md",
+        "text": "**`window.renderTerminalLog(containerId)`** — Initialize a terminal log viewer inside a container element (`role=\"log\"`, `aria-live=\"polite\"`). Returns `{ append(line), clear(), scrollToBottom() }`."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-0cccfe56",
+      "dossier_scope": "modules/WebServer",
+      "timestamp": "2026-12-14T23:38:13.766751Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IWebContributor.hpp",
+          "modules/WebServer/WebServer.hpp",
+          "template-app/src/MyApp.cpp",
+          "modules/AuthManager/AuthManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/extending-the-web-portal.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "7115945c03562a08ebcc9835c21ebee2ef0fc4b0",
+        "source_doc_path": "docs/developer/extending-the-web-portal.md",
+        "text": "**`window.renderSignalBars(rssi)`** — Generates an inline SVG signal strength icon (0–4 bars) wrapped in a `\u003cspan class=\"signal-bars\" aria-label=\"Signal: N of 4 bars\"\u003e` container."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-acfb9f11",
+      "dossier_scope": "modules/WebServer",
+      "timestamp": "2026-12-14T23:38:13.766751Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IWebContributor.hpp",
+          "modules/WebServer/WebServer.hpp",
+          "template-app/src/MyApp.cpp",
+          "modules/AuthManager/AuthManager.hpp"
+        ],
+        "entry_type": "recipe",
+        "evidence": [
+          "doc:docs/developer/extending-the-web-portal.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "7115945c03562a08ebcc9835c21ebee2ef0fc4b0",
+        "source_doc_path": "docs/developer/extending-the-web-portal.md",
+        "text": "In ArduinoJson v7, `StaticJsonDocument` and `DynamicJsonDocument` are removed — use `JsonDocument` instead. Keep POST bodies within the 4096-byte cap enforced by PsychicHttp to bound memory usage under concurrent load."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-8a36218a",
+      "dossier_scope": "modules/WebServer",
+      "timestamp": "2026-12-14T23:38:13.766751Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/WebServer/WebServer.hpp",
+          "include/interfaces/IWebContributor.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/extending-the-web-portal.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "7115945c03562a08ebcc9835c21ebee2ef0fc4b0",
+        "source_doc_path": "docs/developer/extending-the-web-portal.md",
+        "text": "Sorts all entries based on the `order` key."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-3c5a95d8",
+      "dossier_scope": "modules/WebServer",
+      "timestamp": "2026-12-14T23:38:13.766751Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/WebServer/WebServer.hpp",
+          "include/interfaces/IWebContributor.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/extending-the-web-portal.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "7115945c03562a08ebcc9835c21ebee2ef0fc4b0",
+        "source_doc_path": "docs/developer/extending-the-web-portal.md",
+        "text": "Groups tabs with a `parent` key under the respective parent dropdown/view (e.g., nesting \"Status\" as a sub-pill under the \"System\" tab)."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-97e16a92",
+      "dossier_scope": "modules/WebServer",
+      "timestamp": "2026-12-14T23:38:13.766751Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/WebServer/WebServer.hpp",
+          "include/interfaces/IWebContributor.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/extending-the-web-portal.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "7115945c03562a08ebcc9835c21ebee2ef0fc4b0",
+        "source_doc_path": "docs/developer/extending-the-web-portal.md",
+        "text": "Derives each tab's DOM container ID (`\u003cdiv id=\"tab-...\"\u003e`), `tab-changed` event `e.detail`, and sub-pill ID (`#pill-...`) from `name` by replacing non-alphanumeric runs with `-` and trimming leading/trailing hyphens: `'tab-' + name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')` (for example, `'Intervals.icu'` -\u003e `'tab-intervals-icu'`)."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-66f3a1cd",
+      "dossier_scope": "modules/WebServer",
+      "timestamp": "2026-12-14T23:38:13.766751Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/WebServer/WebServer.hpp",
+          "include/interfaces/IWebContributor.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/extending-the-web-portal.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "7115945c03562a08ebcc9835c21ebee2ef0fc4b0",
+        "source_doc_path": "docs/developer/extending-the-web-portal.md",
+        "text": "Renders top-level entries (no `parent` field) in the bottom-nav bar."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-8e27ab55",
+      "dossier_scope": "modules/WebServer",
+      "timestamp": "2026-12-14T23:38:13.766751Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/WebServer/WebServer.hpp",
+          "include/interfaces/IWebContributor.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/extending-the-web-portal.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "7115945c03562a08ebcc9835c21ebee2ef0fc4b0",
+        "source_doc_path": "docs/developer/extending-the-web-portal.md",
+        "text": "Loads each tab's script (the `script` field, e.g. `/weather.js`) over HTTP and binds click handlers that dispatch the `tab-changed` event so the loaded script renders its container."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-c6c5e82a",
+      "dossier_scope": "include/types",
+      "timestamp": "2026-12-14T23:38:13.766751Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/types/FrameworkConfig.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/extending-the-web-portal.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "7115945c03562a08ebcc9835c21ebee2ef0fc4b0",
+        "source_doc_path": "docs/developer/extending-the-web-portal.md",
+        "text": "Validating user credentials (defined via `FrameworkConfig` or stored in a secure partition)"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-9067ca44",
+      "dossier_scope": "modules/AuthManager",
+      "timestamp": "2026-12-14T23:38:13.766751Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/AuthManager/AuthManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/extending-the-web-portal.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "7115945c03562a08ebcc9835c21ebee2ef0fc4b0",
+        "source_doc_path": "docs/developer/extending-the-web-portal.md",
+        "text": "Generating JWT tokens upon successful login"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-ab4a6112",
+      "dossier_scope": "modules/AuthManager",
+      "timestamp": "2026-12-14T23:38:13.766751Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/AuthManager/AuthManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/extending-the-web-portal.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "7115945c03562a08ebcc9835c21ebee2ef0fc4b0",
+        "source_doc_path": "docs/developer/extending-the-web-portal.md",
+        "text": "Validating incoming JWT tokens on subsequent API requests"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-73a81ce2",
+      "dossier_scope": "modules/AuthManager",
+      "timestamp": "2026-12-14T23:38:13.766751Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/AuthManager/AuthManager.hpp",
+          "modules/WebServer/WebServer.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/extending-the-web-portal.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "7115945c03562a08ebcc9835c21ebee2ef0fc4b0",
+        "source_doc_path": "docs/developer/extending-the-web-portal.md",
+        "text": "Looks for an `Authorization: Bearer \u003ctoken\u003e` HTTP header"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-7de70cf5",
+      "dossier_scope": "modules/AuthManager",
+      "timestamp": "2026-12-14T23:38:13.766751Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/AuthManager/AuthManager.hpp",
+          "modules/WebServer/WebServer.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/extending-the-web-portal.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "7115945c03562a08ebcc9835c21ebee2ef0fc4b0",
+        "source_doc_path": "docs/developer/extending-the-web-portal.md",
+        "text": "Falls back to checking for an `auth_token` cookie"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-902b7ea9",
+      "dossier_scope": "modules/AuthManager",
+      "timestamp": "2026-12-14T23:38:13.766751Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/AuthManager/AuthManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/extending-the-web-portal.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "7115945c03562a08ebcc9835c21ebee2ef0fc4b0",
+        "source_doc_path": "docs/developer/extending-the-web-portal.md",
+        "text": "You do **NOT** need to write authentication verification code inside individual route handlers. All `/api/` routes are automatically protected by the global JWT middleware. Simply register your routes via `registerRoutes()` and the framework handles security."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-5cf06983",
+      "dossier_scope": "modules/WebServer",
+      "timestamp": "2026-12-14T23:38:13.766751Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/WebServer/WebServer.hpp"
+        ],
+        "entry_type": "contract",
+        "evidence": [
+          "doc:docs/developer/extending-the-web-portal.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "7115945c03562a08ebcc9835c21ebee2ef0fc4b0",
+        "source_doc_path": "docs/developer/extending-the-web-portal.md",
+        "text": "`BOARD_HTTP_STACK_SIZE`: 8192 bytes (8 KB)"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-3a628233",
+      "dossier_scope": "modules/WebServer",
+      "timestamp": "2026-12-14T23:38:13.766751Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/WebServer/WebServer.hpp"
+        ],
+        "entry_type": "contract",
+        "evidence": [
+          "doc:docs/developer/extending-the-web-portal.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "7115945c03562a08ebcc9835c21ebee2ef0fc4b0",
+        "source_doc_path": "docs/developer/extending-the-web-portal.md",
+        "text": "`BOARD_HTTP_MAX_OPEN_SOCKETS`: 4 (browser 2-3 + MCP 1; boards with more DRAM can override upward)"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-89949e13",
+      "dossier_scope": "modules/WebServer",
+      "timestamp": "2026-12-14T23:38:13.766751Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/WebServer/WebServer.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/extending-the-web-portal.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "7115945c03562a08ebcc9835c21ebee2ef0fc4b0",
+        "source_doc_path": "docs/developer/extending-the-web-portal.md",
+        "text": "**Retiring Legacy Overrides**: Manual manipulation of `getServer().config.stack_size` or `max_open_sockets` is **retired**. Use `setHttpConfig()` or `board.h` macros instead. **Flash Safety Rule**: The HTTP task stack MUST remain in internal DRAM (`MALLOC_CAP_INTERNAL`). Do not place the HTTP server task stack in PSRAM, as direct-upload OTA writes execute on the HTTP task thread with the SPI fl..."
+      }
+    }
+  ],
+  "created_at": "2026-12-14T23:38:14.313224Z",
+  "batch_id": "01M9VEQJX97AGKJEXHQPHCBPY5"
+}
