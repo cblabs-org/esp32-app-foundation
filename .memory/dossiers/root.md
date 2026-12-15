@@ -296,6 +296,9 @@
 ### [docseed-f03341d1] **`--boards`** (optional): Comma-separated board environments. When omitted, auto-detects `[platformio] default_envs` from `platformio.ini`, falling back to `esp32dev,esp32s3nano`.
 `invariant · kind: semantic · anchors: platformio.ini · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
 
+### [docseed-f0d9dacc] `CONFIG_LWIP_MAX_SOCKETS`: `16` in `sdkconfig.defaults`
+`contract · kind: semantic · anchors: sdkconfig.defaults · source_doc: docs/developer/extending-the-web-portal.md · evidence: doc:docs/developer/extending-the-web-portal.md`
+
 ### [docseed-f3dcc6d2] **Set the `SECURITY_VERSION`** in `platformio.ini` `build_flags`:
 `invariant · kind: semantic · anchors: platformio.ini · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
 

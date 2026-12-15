@@ -2,6 +2,9 @@
 
 ## Invariants & contracts
 
+### [docseed-3a628233] `BOARD_HTTP_MAX_OPEN_SOCKETS`: 4 (browser 2-3 + MCP 1; boards with more DRAM can override upward)
+`contract · kind: semantic · anchors: modules/WebServer/WebServer.hpp · source_doc: docs/developer/extending-the-web-portal.md · evidence: doc:docs/developer/extending-the-web-portal.md`
+
 ### [docseed-525e9fe0] Returns **HTTP `400`** (NOT `413`), body contains `"Signature file required"`.
 `invariant · kind: semantic · anchors: modules/WebServer/WebServer.cpp, lib/ConfigManifest/ConfigManifest.hpp, include/BUILD_VERSION.h · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`
 
@@ -10,6 +13,9 @@
 
 ### [docseed-7fca6f51] **HTTP Task Stack Must Remain Internal DRAM**: Never place the `httpd` task stack in PSRAM (`task_caps` must remain `MALLOC_CAP_INTERNAL`), because direct-upload OTA (`Update.write`) and LittleFS config saves execute directly on the `httpd` task thread.
 `invariant · kind: semantic · anchors: modules/WebServer/WebServer.hpp · source_doc: docs/developer/performance-guide.md · evidence: doc:docs/developer/performance-guide.md`
+
+### [docseed-89949e13] **Retiring Legacy Overrides**: Manual manipulation of `getServer().config.stack_size` or `max_open_sockets` is **retired**. Use `setHttpConfig()` or `board.h` macros instead. **Flash Safety Rule**: The HTTP task stack MUST remain in internal DRAM (`MALLOC_CAP_INTERNAL`). Do not place the HTTP server task stack in PSRAM, as direct-upload OTA writes execute on the HTTP task thread with the SPI fl...
+`invariant · kind: semantic · anchors: modules/WebServer/WebServer.hpp · source_doc: docs/developer/extending-the-web-portal.md · evidence: doc:docs/developer/extending-the-web-portal.md`
 
 ### [docseed-9a38a997] Group tabs with a `parent` key under the respective parent dropdown/view (e.g., nesting "Status" as a sub-pill under the "System" tab).
 `invariant · kind: semantic · anchors: modules/WebServer/WebServer.hpp, include/interfaces/IWebContributor.hpp · source_doc: docs/developer/extending-the-web-portal.md · evidence: doc:docs/developer/extending-the-web-portal.md`

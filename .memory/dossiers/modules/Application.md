@@ -44,9 +44,6 @@
 ### [docseed-10bf33c4] **SmartWatch_392x392** — circular display, 290 widgets, 9 screens
 `invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: .agents/skills/squareline-studio-expert/SKILL.md · evidence: doc:.agents/skills/squareline-studio-expert/SKILL.md`
 
-### [docseed-11651c34] No logo — the name is set in type. Never invent one.
-`invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: .agents/skills/framework-portal-design/SKILL.md · evidence: doc:.agents/skills/framework-portal-design/SKILL.md`
-
 ### [docseed-12efd542] **Mechanical checks (`🟡 MECHANICAL`):** `facade_completeness` (`PASS`, verified manually across `include/AppFoundation.h:49-80`, which exports `AppState`, `FrameworkConfig`, all 14 core interface headers including `ISanitizer`, `IBootReporter`, and `IDisplayModule`, all 3 event payload headers, and target-guarded `Application.hpp`/`TimeManager.hpp`), `eventbus_thread_safety` (`ADVISORY`, `16...
 `contract · kind: semantic · anchors: include/AppFoundation.h:49-80, include/types/AppState.hpp, modules/BLEManager/BLEManager.hpp, include/types/FrameworkConfig.hpp, include/interfaces/ISanitizer.hpp, include/interfaces/IBootReporter.hpp, include/interfaces/IDisplayModule.hpp, modules/Application/Application.hpp, modules/TimeManager/TimeManager.hpp · source_doc: docs/release-audits/v1.0.0-beta.1.md · evidence: doc:docs/release-audits/v1.0.0-beta.1.md`
 
@@ -58,9 +55,6 @@
 
 ### [docseed-17b9eca5] **Boot Logo:** Defaults to the built-in CB Labs logo.
 `invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: docs/developer/custom-branding.md · evidence: doc:docs/developer/custom-branding.md`
-
-### [docseed-187ffc06] One accent (Material Blue `#2196F3`) + semantic green/red/amber + neutral greys. Light + `[data-theme="dark"]`.
-`invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: .agents/skills/framework-portal-design/SKILL.md · evidence: doc:.agents/skills/framework-portal-design/SKILL.md`
 
 ### [docseed-18988975] **Main Loop Execution**: All provider callbacks (`onPeerConnected`, `onPeerDisconnected`, `onSubscriptionChanged`, `onConnected`, `onNotification`, `onDisconnected`, `onDevicePaired`, `onDeviceForgotten`) run strictly on the **main application loop** during `Application::tick()`.
 `contract · kind: semantic · anchors: modules/Application/Application.hpp · source_doc: docs/developer/bluetooth.md · evidence: doc:docs/developer/bluetooth.md`
@@ -151,9 +145,6 @@
 
 ### [docseed-477ae61a] **FrameworkConfig vs Configurable Modules:** `FrameworkConfig` is a stack-allocated struct passed to `app.begin(config)`. It exists **solely** to carry compile-time secrets (such as the OTA public key, private GitHub token, or repository URL) that must **NOT** be persisted to flash. All other framework and application configurations (WiFi settings, timezone, display brightness, custom parameter...
 `invariant · kind: semantic · anchors: include/types/FrameworkConfig.hpp, modules/Application/Application.hpp · source_doc: docs/developer/config-system.md · evidence: doc:docs/developer/config-system.md`
-
-### [docseed-4899604f] This is the **web portal served from an ESP32 chip** — mobile-first, 480px column, size-constrained (HTML/CSS/JS embedded in firmware flash). Keep output small: system fonts, inline SVG, no frameworks.
-`invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: .agents/skills/framework-portal-design/SKILL.md · evidence: doc:.agents/skills/framework-portal-design/SKILL.md`
 
 ### [docseed-4cb2d0b3] CI pipelines that run native tests will break
 `invariant · kind: semantic · anchors: modules/HomeAssistant/HomeAssistant.hpp, modules/Application/Application.hpp, include/interfaces/ITickable.hpp, include/interfaces/IConfigurable.hpp · source_doc: docs/developer/using-optional-modules.md · evidence: doc:docs/developer/using-optional-modules.md`
@@ -500,9 +491,6 @@
 ### [docseed-e01c5197] No unknown widget types (check against the 30+ supported types)
 `invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: .agents/skills/lvgl-pro-expert/SKILL.md · evidence: doc:.agents/skills/lvgl-pro-expert/SKILL.md`
 
-### [docseed-e11ab732] Icons: Feather (2px stroke, 24px, currentColor) in `assets/icons/`.
-`invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: .agents/skills/framework-portal-design/SKILL.md · evidence: doc:.agents/skills/framework-portal-design/SKILL.md`
-
 ### [docseed-ebfecc37] **COLORWHEEL** is v8 only — removed in LVGL 9
 `invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: .agents/skills/squareline-studio-expert/SKILL.md · evidence: doc:.agents/skills/squareline-studio-expert/SKILL.md`
 
@@ -514,9 +502,6 @@
 
 ### [docseed-ee1d981c] `SquareLine_Project.sll` — Project metadata (board, resolution, LVGL version)
 `invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: .agents/skills/squareline-studio-expert/SKILL.md · evidence: doc:.agents/skills/squareline-studio-expert/SKILL.md`
-
-### [docseed-f15616bf] Destructive actions use armed / type-to-confirm patterns; feedback is short and factual.
-`invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: .agents/skills/framework-portal-design/SKILL.md · evidence: doc:.agents/skills/framework-portal-design/SKILL.md`
 
 ### [docseed-f17b0f47] DIS is not added to advertising packets. It is discovered by central devices via GATT service discovery after establishing a connection.
 `invariant · kind: semantic · anchors: modules/BLEManager/BLEManager.hpp, modules/Application/Application.hpp · source_doc: docs/developer/bluetooth.md · evidence: doc:docs/developer/bluetooth.md`
@@ -570,6 +555,9 @@
 
 ### [docseed-84dc21e5] Call `registerModule()` **before** `app.begin()`. The registration window closes during boot — late registration triggers a fatal panic.
 `failure-signature · kind: procedural · anchors: modules/Application/Application.hpp · source_doc: docs/developer/sample-app-walkthrough.md · evidence: doc:docs/developer/sample-app-walkthrough.md`
+
+### [docseed-a70b3183] The portal header displays the `24–28px` `#portal-brand-icon` beside `#portal-title` using precedence `brand-icon.svg` → `favicon.svg` → `icon-192.png` (or text-only with zero `404`s when absent). To override or suppress the header icon in C++ (`setup()`, before `app.begin()`):
+`failure-signature · kind: procedural · anchors: modules/Application/Application.hpp · source_doc: docs/developer/extending-the-web-portal.md · evidence: doc:docs/developer/extending-the-web-portal.md`
 
 ### [docseed-b48ee2e9] **What is the `sys_` prefix?**: `sys_` denotes framework-contracted reactive subjects (e.g. `sys_boot_progress`, `sys_error_visible`, `sys_ota_status`). Designers must not rename or remove these subjects in their LVGL Pro projects so core framework events (boot splash, OTA updates, WiFi configuration, error states, diagnostics) bind correctly.
 `failure-signature · kind: procedural · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: .agents/skills/framework-expert/SKILL.md · evidence: doc:.agents/skills/framework-expert/SKILL.md`
@@ -715,9 +703,6 @@
 
 ### [docseed-a4916ddd] Step 2: Generate Project Scaffold: `python3 scripts/generate_project.py \`
 `recipe · kind: procedural · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: .agents/skills/lvgl-pro-expert/SKILL.md · evidence: doc:.agents/skills/lvgl-pro-expert/SKILL.md`
-
-### [docseed-a9089f58] Rebrand by overriding `--primary` and the title text; every fragment reads the semantic tokens in `styles.css`.
-`recipe · kind: procedural · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: .agents/skills/framework-portal-design/SKILL.md · evidence: doc:.agents/skills/framework-portal-design/SKILL.md`
 
 ### [docseed-ab4238ef] `flags: 1048576` = section header flag (on Flags, States, Scrolling group headers)
 `recipe · kind: procedural · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: .agents/skills/squareline-studio-expert/SKILL.md · evidence: doc:.agents/skills/squareline-studio-expert/SKILL.md`

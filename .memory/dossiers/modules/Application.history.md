@@ -2,6 +2,9 @@
 
 ## Invariants & contracts
 
+### [docseed-11651c34] No logo — the name is set in type. Never invent one.
+`invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: .agents/skills/framework-portal-design/SKILL.md · evidence: doc:.agents/skills/framework-portal-design/SKILL.md`
+
 ### [docseed-204f6f63] **Matrix build:** `esp32dev` + `esp32s3nano`
 `invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
 
@@ -24,6 +27,9 @@
 
 ### [docseed-4d67ab39] **Sign and deploy** (from your local machine): (`python scripts/deploy_release.py --tag v1.0.0`)
 `recipe · kind: procedural · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
+
+### [docseed-a9089f58] Rebrand by overriding `--primary` and the title text; every fragment reads the semantic tokens in `styles.css`.
+`recipe · kind: procedural · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: .agents/skills/framework-portal-design/SKILL.md · evidence: doc:.agents/skills/framework-portal-design/SKILL.md`
 
 ### [docseed-db90a3fb] `pio run -e <board>` — compile firmware
 `recipe · kind: procedural · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
