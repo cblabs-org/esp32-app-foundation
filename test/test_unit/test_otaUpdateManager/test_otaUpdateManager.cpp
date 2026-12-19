@@ -3280,6 +3280,62 @@ TEST_F(OtaUpdateManagerTest, Rollback_RejectsInvalidImageHeaderMagicAndVerifyFai
     EXPECT_TRUE(_mockImageFormatState().lastDataWasNonNull);
 }
 
+TEST_F(OtaUpdateManagerTest, Rollback_SelectPartition_EnforcesSoftwareSecurityVersionAcrossNvs) {
+    auto setSecurityVersion = [](const char* ns, uint32_t value) {
+        Preferences prefs;
+        ASSERT_TRUE(prefs.begin(ns, false));
+        EXPECT_EQ(prefs.putUInt("sec_ver", value), sizeof(uint32_t));
+        prefs.end();
+    };
+
+    // 1. targetDesc.secure_version == 0 with ota_rollback/sec_ver < ota_security/sec_ver
+    //    must fail closed with HTTP 409 and never update the boot partition.
+    seedMatchingRollbackPredecessor(manager);
+    _mockOtaOpsState().partitionDesc.secure_version = 0;
+    _mockOtaOpsState().setBootPartitionCalls = 0;
+    setSecurityVersion("ota_security", 3u);
+    setSecurityVersion("ota_rollback", 2u);
+    {
+        const char* err = nullptr;
+        uint16_t status = 0;
+        EXPECT_FALSE(manager.canRollback());
+        EXPECT_FALSE(manager.selectRollbackPartition(&err, &status, false));
+        EXPECT_EQ(status, 409u);
+        ASSERT_NE(err, nullptr);
+        EXPECT_EQ(_mockOtaOpsState().setBootPartitionCalls, 0);
+    }
+
+    // 2. targetDesc.secure_version == 0 with ota_rollback/sec_ver == ota_security/sec_ver
+    //    must be accepted and update the boot partition.
+    setSecurityVersion("ota_rollback", 3u);
+    {
+        const char* err = nullptr;
+        uint16_t status = 0;
+        EXPECT_TRUE(manager.canRollback());
+        EXPECT_TRUE(manager.selectRollbackPartition(&err, &status, false));
+        EXPECT_EQ(err, nullptr);
+        EXPECT_EQ(status, 0u);
+        EXPECT_EQ(_mockOtaOpsState().setBootPartitionCalls, 1);
+    }
+
+    // 3. targetDesc.secure_version == 0 with ota_rollback/sec_ver > ota_security/sec_ver
+    //    must also be accepted (re-seed because successful rollback clears "ota_rollback").
+    seedMatchingRollbackPredecessor(manager);
+    _mockOtaOpsState().partitionDesc.secure_version = 0;
+    _mockOtaOpsState().setBootPartitionCalls = 0;
+    setSecurityVersion("ota_security", 3u);
+    setSecurityVersion("ota_rollback", 4u);
+    {
+        const char* err = nullptr;
+        uint16_t status = 0;
+        EXPECT_TRUE(manager.canRollback());
+        EXPECT_TRUE(manager.selectRollbackPartition(&err, &status, false));
+        EXPECT_EQ(err, nullptr);
+        EXPECT_EQ(status, 0u);
+        EXPECT_EQ(_mockOtaOpsState().setBootPartitionCalls, 1);
+    }
+}
+
 TEST_F(OtaUpdateManagerTest, UploadAbort_ErasesFirstSectorOfInactiveSlot) {
     enterMaintenanceUploadWindowForTest();
     Application app;

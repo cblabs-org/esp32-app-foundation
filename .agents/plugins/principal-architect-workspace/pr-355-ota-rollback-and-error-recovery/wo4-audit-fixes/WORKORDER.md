@@ -7,7 +7,7 @@ title: Audit R1 remediation — invalidate predecessor record before overwrite, 
 complexity: standard
 depends_on:
 - WO-355.2
-status: PENDING
+status: COMPLETED
 allowed_files:
 - modules/OTAUpdateManager/OTAUpdateManager.cpp
 - test/test_unit/test_otaUpdateManager/test_otaUpdateManager.cpp
@@ -25,7 +25,20 @@ verification_command: python3 scripts/check_newlib_printf.py && python3 scripts/
 max_attempts: 5
 max_structural_failures: 2
 spec_hash: 87cbc48181e43177622dead9e3f8953374a5d398e846f227f38c49099e55af7f
-completion: null
+completion:
+  status: COMPLETED
+  attempt_num: 1
+  receipt_id: rcpt_7c98f025d711
+  commit_sha: bfde63c24c007c5f993722676bfb297f6ae26523
+  files_modified:
+  - modules/OTAUpdateManager/OTAUpdateManager.cpp
+  - test/test_unit/test_otaUpdateManager/test_otaUpdateManager.cpp
+  verification_summary: 'python3 scripts/check_newlib_printf.py && python3 scripts/lint_includes.py:
+    All include linting checks passed!'
+  out_of_scope_findings: []
+  escalation_request: null
+  decisions_made: []
+  dead_ends: []
 ---
 
 # WO-355.4 — Audit R1 remediation
@@ -60,4 +73,15 @@ Note: `BLOCKING-1` (directory-qualified `pio_test` filters: `test_unit/test_ota_
 ## Completion Report
 <!-- Written by the Tier 3 Worker at task completion -->
 
-_Pending execution._
+- Remediated Round 1 audit findings in `modules/OTAUpdateManager/OTAUpdateManager.cpp`:
+  - `NON-BLOCKING-1`: in `OTAUpdateManager::recordPredecessorSnapshot()`, added `if (prefs.isKey("valid")) { prefs.remove("valid"); }` immediately after `prefs.begin(kOtaRollbackNvsNamespace, false)` succeeds and before writing `"sha256"`, `"proj"`, `"ver"`, and `"sec_ver"`, keeping `prefs.putUInt("valid", 1u)` last so partial writes cannot leave `"valid"=1` with mixed snapshot fields.
+  - `NON-BLOCKING-2`: in `OTAUpdateManager::finaliseSignedUpload()`, changed `cleanupUpload(false)` to `cleanupUpload(true)` on `if (!Update.end(true /* set boot partition */))` (verified `_uploadUpdateStarted` remains `true` until cleanup), invoking `abortAndScrubInactiveSlot_()` to erase sector 0 (4 KB) of the inactive slot.
+- Remediated `NON-BLOCKING-4` in `test/test_unit/test_otaUpdateManager/test_otaUpdateManager.cpp`:
+  - Added `TEST_F(OtaUpdateManagerTest, Rollback_SelectPartition_EnforcesSoftwareSecurityVersionAcrossNvs)` exercising `selectRollbackPartition()` with `targetDesc.secure_version = 0` against `"ota_security"/"sec_ver"` and `"ota_rollback"/"sec_ver"` (`<` rejected with HTTP `409` and `setBootPartitionCalls == 0`; `==` and `>` accepted with `setBootPartitionCalls == 1`).
+- Verification:
+  - Static checks: `python3 scripts/check_newlib_printf.py && python3 scripts/lint_includes.py` passed (`check_newlib_printf: OK (0 violations)`, no boundary/circular include violations).
+  - Native tests (Tier 2 PA via `pio_test`, `.pio-mcp-workspace/logs/test/latest-test.log`):
+    - `native:test_unit/test_otaUpdateManager`: **PASSED — 63 test cases: 63 succeeded in 00:00:03.553** (including `Rollback_SelectPartition_EnforcesSoftwareSecurityVersionAcrossNvs [PASSED]`)
+    - Earlier verified (unchanged since `WO-355.1`):
+      - `native:test_unit/test_ota_download_engine`: **PASSED — 19 test cases: 19 succeeded in 00:00:03.068**
+      - `native:test_unit/test_ota_fail_closed`: **PASSED — 10 test cases: 10 succeeded in 00:00:01.572**

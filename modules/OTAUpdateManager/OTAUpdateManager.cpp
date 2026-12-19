@@ -2190,6 +2190,12 @@ bool OTAUpdateManager::recordPredecessorSnapshot() const {
         return false;
     }
 
+    // Invalidate any prior snapshot before overwriting individual fields so a partial
+    // write or power loss can never leave "valid"=1 with mixed fields from two snapshots.
+    if (prefs.isKey("valid")) {
+        prefs.remove("valid");
+    }
+
     bool ok = true;
     ok = (prefs.putBytes("sha256", sha256, sizeof(sha256)) == sizeof(sha256)) && ok;
     size_t projWritten = prefs.putString("proj", projectName);
@@ -2966,7 +2972,7 @@ esp_err_t OTAUpdateManager::finaliseSignedUpload(PsychicResponse* response) {
 
     if (!Update.end(true /* set boot partition */)) {
         ESP_LOGE(TAG, "Upload: Update.end() failed — firmware not applied");
-        cleanupUpload(false);
+        cleanupUpload(true);
         _state.store(OTAState::Error);
         _lastOtaError.store("Update finalisation failed");
         publishProgress(0.0f, "Update finalisation failed", true, false);

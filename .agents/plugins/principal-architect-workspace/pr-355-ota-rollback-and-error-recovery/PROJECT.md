@@ -60,9 +60,9 @@ work_orders:
   title: Audit R1 remediation — invalidate predecessor record before overwrite, scrub
     sector 0 on Update.end failure, and add NVS sec_ver E2E test
   complexity: standard
-  status: PENDING
-  attempts: 0
-  commit_sha: null
+  status: COMPLETED
+  attempts: 1
+  commit_sha: bfde63c24c007c5f993722676bfb297f6ae26523
 ---
 
 # PR-355 — fix(ota): predecessor-verified rollback, sync 200/409 ordering, and preserved boot-failure error (Resolves #355, #356, #357)
