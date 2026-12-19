@@ -1,0 +1,115 @@
+---
+schema_version: 1
+programme_id: prog-esp32dev-hardening
+title: 'esp32dev No-PSRAM & OTA Hardening (#355-#360, #364, #367)'
+base_branch: main
+status: DRAFT
+prs:
+- id: PR-355
+  slug: pr-355-ota-rollback-and-error-recovery
+  title: 'fix(ota): predecessor-verified rollback, sync 200/409 ordering, and preserved
+    boot-failure error (Resolves #355, #356, #357)'
+  branch: feat/pr-355-ota-rollback-and-error-recovery
+  base_branch: main
+  depends_on: []
+  allowed_modules:
+  - lib/OTADownloadEngine/
+  - modules/OTAUpdateManager/
+  - test/stubs/
+  - test/test_unit/test_otaUpdateManager/
+  - test/test_unit/test_ota_download_engine/
+  - test/test_unit/test_ota_fail_closed/
+  - test/web/
+  - docs/developer/ota-e2e-test-plan.md
+  - docs/developer/ota-update-system.md
+  required_skills:
+  - embedded-systems
+  - framework-expert
+  - pio-antigravity
+  status: PLANNED
+  github_pr: null
+- id: PR-360
+  slug: pr-360-ota-upload-hardening
+  title: 'fix(ota): early upload rejection, drop duplicate snapshot, and clarify single-worker
+    409 doc (Resolves #360, #359)'
+  branch: feat/pr-360-ota-upload-hardening
+  base_branch: feat/pr-355-ota-rollback-and-error-recovery
+  depends_on:
+  - PR-355
+  allowed_modules:
+  - modules/OTAUpdateManager/
+  - include/portal_assets/ota_js.hpp
+  - test/stubs/
+  - test/test_unit/test_otaUpdateManager/
+  - test/web/
+  - docs/developer/ota-e2e-test-plan.md
+  - docs/developer/ota-update-system.md
+  required_skills:
+  - embedded-systems
+  - framework-expert
+  - pio-antigravity
+  status: PLANNED
+  github_pr: null
+- id: PR-358
+  slug: pr-358-httpd-twdt-starvation
+  title: 'fix(webserver): prevent IDLE1 TWDT starvation under concurrent HTTP load
+    (Resolves #358)'
+  branch: feat/pr-358-httpd-twdt-starvation
+  base_branch: main
+  depends_on: []
+  allowed_modules:
+  - hardware/_common/board_contract.h
+  - modules/WebServer/
+  - test/stubs/
+  - test/test_unit/test_webServer/
+  - docs/developer/performance-guide.md
+  required_skills:
+  - embedded-systems
+  - framework-expert
+  - pio-antigravity
+  status: PLANNED
+  github_pr: null
+- id: PR-364
+  slug: pr-364-esp32dev-config-and-wifi-test
+  title: 'fix(esp32dev,test): rewrite stale test_wifi for ConfigManager and enable
+    Boya flash support (Resolves #364, #367)'
+  branch: feat/pr-364-esp32dev-config-and-wifi-test
+  base_branch: main
+  depends_on: []
+  allowed_modules:
+  - test/test_hardware/test_wifi/
+  - test/test_unit/test_wifiManager/
+  - hardware/esp32dev/sdkconfig.defaults
+  - platformio.ini
+  required_skills:
+  - embedded-systems
+  - framework-expert
+  - pio-antigravity
+  status: PLANNED
+  github_pr: null
+---
+
+# esp32dev No-PSRAM & OTA Hardening (#355-#360, #364, #367)
+
+## 1. Architectural Vision & System Invariants
+
+Remediate all 8 T2 findings from the 2026-12-18 `esp32dev` (ESP32-D0WD-V3, 4 MB flash, no PSRAM) hardware assessment (`#355–#360`, `#364`, `#367`) under Three-Tier Split-Authority governance.
+
+### Programme Invariants
+1. **Fail-Closed Rollback (`PR-355`):** Manual rollback MUST never boot a stale, unverified, wrong-project, or half-written inactive OTA partition. Only the SHA-256-verified predecessor recorded by this firmware on OTA commit may be selected via `POST /api/ota {"action":"rollback","confirm":"ROLLBACK"}`. Forced security-version rollback inside `markAppValid()` retains its direct bypass so a downgraded image cannot remain stuck.
+2. **Truthful HTTP Contracts (`PR-355`, `PR-360`):** `POST /api/ota rollback` MUST never return HTTP `200` before `esp_ota_set_boot_partition()` succeeds. Single-worker `httpd` streaming limits are documented accurately (`#359`).
+3. **Preserved Maintenance-Boot Error Visibility (`PR-357`):** A recovered `OtaBootResult` failure reason MUST survive the default `checkOnBoot` and daily automatic checks until an explicit user action or successful OTA clears it.
+4. **Watchdog Integrity (`PR-358`):** `CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPU0` and `CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPU1` MUST remain enabled. Fixing IDLE1 starvation under concurrent HTTP load is done via `httpd` task scheduling/affinity and yielding — never by weakening TWDT.
+5. **Hardware Verification Gate:** Host unit tests (`pio test -e native`) and `verification_floor` are mandatory per WO/PR, **and** `PR-355`, `PR-360`, and `PR-358` require physical `esp32dev` re-verification (`tmp/esp32dev-assess/ota_e2e.py`, `stress.py`) before final human merge.
+6. **Out of Scope:** T4 items (`#361` 92% app slot, `#362` tickable budgets/unnamed warnings, `#365` esp32dev OTA release path) and T1 items (`#363` precondition log spam, `#366` `read_boot_log.py` reset) are intentionally excluded from this programme.
+
+## 2. Cross-PR Contracts & Interfaces
+
+- **`PR-355` → `PR-360` (stacked):** Both modify `modules/OTAUpdateManager/` and `docs/developer/ota-e2e-test-plan.md`. `PR-360` builds on `PR-355`'s split rollback helper, sector-0 erase on abort, and preserved boot-error fields.
+- **`PR-358` (independent on `main`):** Touches `modules/WebServer/` and `hardware/_common/board_contract.h`. No overlap with OTA PRs.
+- **`PR-364` (independent on `main`):** Touches `test/test_hardware/test_wifi/`, `hardware/esp32dev/sdkconfig.defaults`, and `platformio.ini`. No overlap with OTA or WebServer PRs.
+- **Pre-existing dirty tree:** `.memory/` contains uncommitted `repo-memory` Stop-hook updates; do not mix them into PR commits or discard them.
+
+## 3. Programme Session Log
+
+- `2026-12-19`: Programme `prog-esp32dev-hardening` initialized and 4 PR charters (`PR-355`, `PR-360`, `PR-358`, `PR-364`) locked by Tier 1 Chief Architect (after rebuilding broken `pa-daemon` Python 3.14 `.venv` to Python 3.11.16 via `pa doctor --fix`).
