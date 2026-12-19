@@ -27,10 +27,26 @@ charter:
     && python3 scripts/check_doc_cpp_samples.py && python3 scripts/run_web_tests.py
   charter_locked: true
   charter_hash: f94342b98f2e0abdb96c6811af9343de249ee47db1977175f3c0810dd23d37fc
-status: PLANNED
-approved_at: null
+status: APPROVED
+approved_at: '2026-12-19T23:46:40.398395Z'
 github_pr: null
-work_orders: []
+work_orders:
+- id: WO-360.1
+  slug: wo1-ota-upload-hardening
+  title: Early Normal-boot upload rejection, drop duplicate snapshot, require 256B
+    .sig before .bin, and unit tests
+  complexity: standard
+  status: PENDING
+  attempts: 0
+  commit_sha: null
+- id: WO-360.2
+  slug: wo2-ota-docs-update
+  title: Update OTA docs for .sig-first order, early rejection, single snapshot, and
+    single-worker 409 (#359)
+  complexity: mechanical
+  status: PENDING
+  attempts: 0
+  commit_sha: null
 ---
 
 # PR-360 — fix(ota): early upload rejection, drop duplicate snapshot, and clarify single-worker 409 doc (Resolves #360, #359)
@@ -60,5 +76,18 @@ work_orders: []
 - **Required skills for WOs:** `embedded-systems`, `framework-expert`, `pio-antigravity`.
 
 ## 3. Implementation Plan & Work Order Breakdown
+
+| WO ID | Slug | Wave | Complexity | Depends On | Summary |
+|---|---|---|---|---|---|
+| `WO-360.1` | `wo1-ota-upload-hardening` | 1 | `standard` | — | Return `ESP_FAIL` immediately on Normal-boot `handleSignedUpload()` and register a pre-body `PsychicHandler` rejector for `BootMode::Normal` in `registerRoutes()`; drop the premature `snapshotActiveToPrevious()` + `save()` before `Update.begin()`; enforce 256-byte RSA-2048 `.sig` received before `.bin` `index == 0` when `cfg.otaPublicKey != nullptr` (respecting `OTA_ALLOW_UNSIGNED`); extend native `Update.h`, `PsychicHttp.h`, and `mbedtls/pk.h` stubs; update legacy `.bin`-first tests and add new regression tests in `test_otaUpdateManager`. |
+| `WO-360.2` | `wo2-ota-docs-update` | 1 | `mechanical` | — | Update `docs/developer/ota-e2e-test-plan.md` (`.sig`-before-`.bin` curl examples and note, missing/bad-length `.sig` pre-`Update.begin()` pass criteria, §1D single-worker `httpd` concurrency note per `#359` Option A) and `docs/developer/ota-update-system.md` (matching upload contract, single commit snapshot, Normal-boot pre-body 409 gate). |
+
+### Key Design Decisions
+- **True zero-drain Normal-boot rejection on real `esp32dev`:** Vendored `PsychicHttp`'s `MultipartProcessor::_handleUploadByte()` ignores the `esp_err_t` return value of `_uploadCallback`, and `PsychicWebHandler` calls `loadBody()` before invoking a lambda handler. Because `OtaBootState::latchEarly().isOtaMaintenance()` is immutable for the entire boot, registering a lightweight `PsychicHandler` subclass (`NormalBootUploadRejectHandler`) on `POST /api/ota/upload` during `BootMode::Normal` sends HTTP `409` (`code: "ota_boot_required"`, `Connection: close`) and returns `ESP_FAIL` (to close the keep-alive socket per `PsychicWebHandler.cpp:33-34`) before reading a single byte of the request body. `handleSignedUpload()` also returns `ESP_FAIL` on `!isOtaMaintenance()` for direct callers and basic-upload fallback.
+- **No duplicate `abortAndScrubInactiveSlot_()`:** Reuse `PR-355`'s existing `abortAndScrubInactiveSlot_()` helper; no sector-0 erase logic is duplicated.
+- **256-byte `.sig` check before `Update.begin()`:** `_uploadSigBuf` is 512 bytes, so checking `_uploadSigLen != 256u` rejects missing (`0`), truncated (`1..255`), oversized (`257..512`), and overflowed (`> 512`, capped at `512`) signatures before allocating `MbedTLSSignatureVerifier`, before `DeepStackExecutor::awaitAllIdle()`, and before `Update.begin()`. `finaliseSignedUpload()` retains its `sigLen == 0` guard as defense-in-depth.
+- **No portal JS edit required:** `modules/OTAUpdateManager/web/ota.js:819-821` already appends `'signature'` before `'firmware'`, so neither `ota.js` nor `include/portal_assets/ota_js.hpp` is modified.
+- **Wave Plan:** `WO-360.1` and `WO-360.2` have 100% disjoint `allowed_files` (Wave 1). Executed cleanly one at a time on stacked branches to avoid `.memory/` worktree collisions.
+- **Native Verification:** `WO-360.1` runs `pio_test` (`environment: "native"`, `filter: "test_unit/test_otaUpdateManager"`) via `pio-antigravity_pio` MCP (confirming non-zero test count in `.pio-mcp-workspace/logs/test/latest-test.log`) in addition to static lint checks. Full `verification_floor` runs before Step 6A audit.
 
 ## 4. Outcome & Session Log
