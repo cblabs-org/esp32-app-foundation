@@ -28,7 +28,7 @@ charter:
     && python3 scripts/check_doc_cpp_samples.py && python3 scripts/run_web_tests.py
   charter_locked: true
   charter_hash: c4214d2ecd9e075d4d24230e17d6ceb0f7274ab5ad3cdd6fb7a9ee7b33b399d4
-status: CHANGES_REQUESTED
+status: APPROVED
 approved_at: '2026-12-19T23:27:16.337806Z'
 github_pr: null
 work_orders:
@@ -55,6 +55,14 @@ work_orders:
   status: COMPLETED
   attempts: 1
   commit_sha: 69169a3e68ed2ff7c005e03b82786d363dcfbb19
+- id: WO-355.4
+  slug: wo4-audit-fixes
+  title: Audit R1 remediation — invalidate predecessor record before overwrite, scrub
+    sector 0 on Update.end failure, and add NVS sec_ver E2E test
+  complexity: standard
+  status: PENDING
+  attempts: 0
+  commit_sha: null
 ---
 
 # PR-355 — fix(ota): predecessor-verified rollback, sync 200/409 ordering, and preserved boot-failure error (Resolves #355, #356, #357)
