@@ -6,7 +6,7 @@ title: Update OTA docs for .sig-first order, early rejection, single snapshot, a
   single-worker 409 (#359)
 complexity: mechanical
 depends_on: []
-status: PENDING
+status: COMPLETED
 allowed_files:
 - docs/developer/ota-e2e-test-plan.md
 - docs/developer/ota-update-system.md
@@ -21,7 +21,20 @@ verification_command: python3 scripts/doc_lint.py && python3 scripts/check_doc_c
 max_attempts: 5
 max_structural_failures: 2
 spec_hash: 478c76347604af6ad8d755bc89e0ff7cc19a2bcb5c5ee7be402ddb36fe130421
-completion: null
+completion:
+  status: COMPLETED
+  attempt_num: 1
+  receipt_id: rcpt_a807703da062
+  commit_sha: 504b9e0f82f0db1fdf99e3be641618c335bcbb99
+  files_modified:
+  - docs/developer/ota-e2e-test-plan.md
+  - docs/developer/ota-update-system.md
+  verification_summary: 'python3 scripts/doc_lint.py && python3 scripts/check_doc_cpp_samples.py:
+    ======================================================================'
+  out_of_scope_findings: []
+  escalation_request: null
+  decisions_made: []
+  dead_ends: []
 ---
 
 # WO-360.2 — Update OTA E2E test plan and update-system docs for .sig-first order, early rejection, single snapshot, and single-worker httpd concurrency (#359 Option A)
@@ -72,4 +85,25 @@ Synchronise OTA developer documentation with `PR-360` (`#360` early upload rejec
 ## Completion Report
 <!-- Written by the Tier 3 Worker at task completion -->
 
-_Pending execution._
+### Summary of Changes (2 `allowed_files` modified)
+- [`docs/developer/ota-e2e-test-plan.md`](file:///Users/mcneillm/Documents/Projects/esp32-app-foundation/docs/developer/ota-e2e-test-plan.md):
+  - Updated the Phase 1 NOTE to document the required `.sig`-before-`.bin` field order (256-byte RSA-2048 `.sig` validated at `.bin` `index == 0` before `Update.begin()`, respecting `OTA_ALLOW_UNSIGNED` when `otaPublicKey == nullptr`).
+  - Reordered curl recipes in `1A`, `1B` (bad-sig), and `1C` (valid upload) to pass `-F "signature=@..."` before `-F "firmware=@..."`.
+  - Updated `1A` pass criteria to reflect immediate pre-body rejection via `PsychicHandler` in `BootMode::Normal` (HTTP `409 Conflict`, `code: "ota_boot_required"`, `Connection: close`, returning `ESP_FAIL` to close the keep-alive socket; `handleSignedUpload()` also returns `ESP_FAIL` directly).
+  - Updated `1B` missing-signature pass criteria to reflect pre-`Update.begin()` rejection for missing or wrong-length `.sig` (`!= 256` bytes), zero flash erase/write (`Update.abort()` not needed), and HTTP `400` (`"Signature file required"` or `"Invalid signature length (expected 256 bytes)"`).
+  - Updated `1D` concurrency guard (`#359` Option A) to distinguish non-streaming overlaps (HTTP `409` `"OTA update already in progress"`) from concurrent requests during an active streaming multipart upload (may queue or time out on single-worker `httpd`; portal relies on `ota.js` button disabling).
+- [`docs/developer/ota-update-system.md`](file:///Users/mcneillm/Documents/Projects/esp32-app-foundation/docs/developer/ota-update-system.md):
+  - Updated `POST /api/ota/upload` table row to specify `Multipart (firmware-*.bin.sig before firmware-*.bin)`.
+  - Updated Normal-Boot Upload Gate (`HTTP 409`) to describe the pre-body `PsychicHandler` in `registerRoutes()` replying HTTP `409` with `Connection: close` and returning `ESP_FAIL` without reading the body (and `handleSignedUpload()` returning `ESP_FAIL` on `!isOtaMaintenance()`).
+  - Updated Upload lifecycle items 1–5 to document single-worker `httpd` concurrency (`#359` Option A), mandatory 256-byte `.sig` before `.bin` validated prior to `Update.begin()`, defense-in-depth `sigLen == 0` check in `finaliseSignedUpload()`, and single `ConfigManifest::snapshotActiveToPrevious()` + `save()` call right before `Update.end(true)`.
+
+### Verification Status
+- `python3 scripts/doc_lint.py && python3 scripts/check_doc_cpp_samples.py`: **PASS** (exit code `0`; `doc_lint.py`: no issues; `check_doc_cpp_samples.py`: `Scanned files: 38`, `Total C++ blocks: 224`, `Contracts verified: 50 PASSED`, `Samples verified: 42 PASSED`, `Skipped blocks: 132 SKIPPED`, `Failed blocks: 0 FAILED`, `Elapsed time: 8.39s`).
+- `pa wo verify WO-360.2`, git stash, and git commit left to PA as instructed. Pre-existing `.memory/` edits left untouched.
+
+### Diff Stat (allowed files only)
+```
+ docs/developer/ota-e2e-test-plan.md | 16 +++++++++-------
+ docs/developer/ota-update-system.md | 12 ++++++------
+ 2 files changed, 15 insertions(+), 13 deletions(-)
+```

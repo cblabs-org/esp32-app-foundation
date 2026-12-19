@@ -44,9 +44,9 @@ work_orders:
   title: Update OTA docs for .sig-first order, early rejection, single snapshot, and
     single-worker 409 (#359)
   complexity: mechanical
-  status: PENDING
-  attempts: 0
-  commit_sha: null
+  status: COMPLETED
+  attempts: 1
+  commit_sha: 504b9e0f82f0db1fdf99e3be641618c335bcbb99
 ---
 
 # PR-360 — fix(ota): early upload rejection, drop duplicate snapshot, and clarify single-worker 409 doc (Resolves #360, #359)
