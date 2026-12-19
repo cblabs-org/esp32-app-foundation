@@ -2,27 +2,25 @@
 schema_version: 1
 wo_id: WO-355.3
 pr_id: PR-355
-title: "Update OTA E2E test plan and OTA update system docs for PR-355"
+title: Update OTA E2E test plan and OTA update system docs for PR-355
 complexity: mechanical
 depends_on: []
 status: PENDING
 allowed_files:
-  - docs/developer/ota-e2e-test-plan.md
-  - docs/developer/ota-update-system.md
+- docs/developer/ota-e2e-test-plan.md
+- docs/developer/ota-update-system.md
 forbidden_files:
-  - modules/OTAUpdateManager/OTAUpdateManager.hpp
-  - modules/OTAUpdateManager/OTAUpdateManager.cpp
-  - lib/OTADownloadEngine/
-  - test/
-  - .memory/
+- modules/OTAUpdateManager/OTAUpdateManager.hpp
+- modules/OTAUpdateManager/OTAUpdateManager.cpp
+- lib/OTADownloadEngine/
+- test/
+- .memory/
 required_skills:
-  - embedded-systems
-  - framework-expert
-  - pio-antigravity
-verification_command: "python3 scripts/doc_lint.py && python3 scripts/check_doc_cpp_samples.py"
+- framework-expert
+verification_command: python3 scripts/doc_lint.py && python3 scripts/check_doc_cpp_samples.py
 max_attempts: 5
 max_structural_failures: 2
-spec_hash: null
+spec_hash: 75498c95c790c1a449a54bdfbc49b26bcc5e92e427022ee1a1d2d3b6166da9a1
 completion: null
 ---
 
@@ -49,7 +47,7 @@ Update the developer OTA documentation to accurately reflect the `PR-355` contra
 
 ## 3. Line-Item Instructions
 
-1. Edit `docs/developer/ota-e2e-test-plan.md` Phase 0 step 4, Phase 1B / 1D-2, and Phase 2B as specified above.
+1. Edit `docs/developer/ota-e2e-test-plan.md` Phase 0 step 4, Phase 1B / 1D-2 / 4C, and Phase 2B as specified above.
 2. Edit `docs/developer/ota-update-system.md` API table (lines ~635-650), maintenance-boot failure recovery summary (lines ~143, ~667), and rollback section (lines ~570-578, ~700-705).
 3. Verify no stale references contradicting the new behavior remain in the edited sections.
 

@@ -28,13 +28,33 @@ charter:
     && python3 scripts/check_doc_cpp_samples.py && python3 scripts/run_web_tests.py
   charter_locked: true
   charter_hash: c4214d2ecd9e075d4d24230e17d6ceb0f7274ab5ad3cdd6fb7a9ee7b33b399d4
-status: PLANNED
-approved_at: null
+status: APPROVED
+approved_at: '2026-12-19T23:27:16.337806Z'
 github_pr: null
 work_orders:
-- WO-355.1
-- WO-355.2
-- WO-355.3
+- id: WO-355.1
+  slug: wo1-engine-hook-and-stubs
+  title: Add OTADownloadEngine pre-commit hook and extend native OTA/partition/NVS
+    stubs
+  complexity: standard
+  status: PENDING
+  attempts: 0
+  commit_sha: null
+- id: WO-355.2
+  slug: wo2-rollback-and-boot-error
+  title: Implement predecessor-verified rollback, sync 409/500-before-200 HTTP ordering,
+    abort scrub, and preserved boot-failure error
+  complexity: architect
+  status: PENDING
+  attempts: 0
+  commit_sha: null
+- id: WO-355.3
+  slug: wo3-ota-docs-update
+  title: Update OTA E2E test plan and OTA update system docs for PR-355
+  complexity: mechanical
+  status: PENDING
+  attempts: 0
+  commit_sha: null
 ---
 
 # PR-355 — fix(ota): predecessor-verified rollback, sync 200/409 ordering, and preserved boot-failure error (Resolves #355, #356, #357)

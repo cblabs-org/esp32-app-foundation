@@ -2,32 +2,32 @@
 schema_version: 1
 wo_id: WO-355.1
 pr_id: PR-355
-title: "Add OTADownloadEngine pre-commit hook and extend native OTA/partition/NVS stubs"
+title: Add OTADownloadEngine pre-commit hook and extend native OTA/partition/NVS stubs
 complexity: standard
 depends_on: []
 status: PENDING
 allowed_files:
-  - lib/OTADownloadEngine/OTADownloadEngine.hpp
-  - lib/OTADownloadEngine/OTADownloadEngine.cpp
-  - test/stubs/platform/esp_partition.h
-  - test/stubs/platform/esp_ota_ops.h
-  - test/stubs/platform/esp_image_format.h
-  - test/stubs/platform/Preferences.h
-  - test/test_unit/test_ota_download_engine/test_ota_download_engine.cpp
+- lib/OTADownloadEngine/OTADownloadEngine.hpp
+- lib/OTADownloadEngine/OTADownloadEngine.cpp
+- test/stubs/platform/esp_partition.h
+- test/stubs/platform/esp_ota_ops.h
+- test/stubs/platform/esp_image_format.h
+- test/stubs/platform/Preferences.h
+- test/test_unit/test_ota_download_engine/test_ota_download_engine.cpp
 forbidden_files:
-  - modules/OTAUpdateManager/OTAUpdateManager.hpp
-  - modules/OTAUpdateManager/OTAUpdateManager.cpp
-  - platformio.ini
-  - sdkconfig.defaults
-  - .memory/
+- modules/OTAUpdateManager/OTAUpdateManager.hpp
+- modules/OTAUpdateManager/OTAUpdateManager.cpp
+- platformio.ini
+- sdkconfig.defaults
+- .memory/
 required_skills:
-  - embedded-systems
-  - framework-expert
-  - pio-antigravity
-verification_command: "python3 scripts/check_newlib_printf.py && python3 scripts/lint_includes.py"
+- embedded-systems
+- framework-expert
+- pio-antigravity
+verification_command: python3 scripts/check_newlib_printf.py && python3 scripts/lint_includes.py
 max_attempts: 5
 max_structural_failures: 2
-spec_hash: null
+spec_hash: 1e70909141c10bfe570abc9d526da01518a91fbe1efc668ae38ec6081065e38c
 completion: null
 ---
 
@@ -61,7 +61,7 @@ Prepare the decoupled pull-OTA commit hook and native unit-test stubs required b
          _preCommitCb(_preCommitCtx);
      }
      ```
-     (After `_expectedSize`, `shaGuard`, and `_verifier->verify(...)` checks have all passed — never on aborted/rejected downloads.)
+     (After `_expectedSize`, `shaGuard`, and `_verifier->verify(...)` checks have all passed — never on aborted/rejected downloads. Returning `void` is intentional so a best-effort predecessor snapshot hiccup does not block an otherwise verified upgrade.)
    - Update file header comment list if appropriate.
 2. **`test/stubs/platform/Preferences.h`:**
    - Add `bool clear()`: if `_readOnly` return `false`; clear `_sharedStore()[_namespace]` and return `true`.
@@ -81,6 +81,7 @@ Prepare the decoupled pull-OTA commit hook and native unit-test stubs required b
      } esp_partition_pos_t;
      ```
    - Add resettable `MockPartitionState` + `inline MockPartitionState& _mockPartitionState()`:
+     - `bool returnNullRunningPartition = false;`
      - `esp_err_t getSha256Result = ESP_OK;`
      - `uint8_t runningSha256[32] = {};`
      - `uint8_t updateSha256[32] = {};`
@@ -91,17 +92,16 @@ Prepare the decoupled pull-OTA commit hook and native unit-test stubs required b
      - `uint32_t lastEraseOffset = 0;`
      - `uint32_t lastEraseSize = 0;`
      - `const esp_partition_t* lastErasedPartition = nullptr;`
-   - Ensure `esp_err_t` / `ESP_OK` / `ESP_FAIL` are available (check include order with `esp_system.h` — define `#ifndef ESP_OK` / `using esp_err_t = int;` only if not already defined).
+   - Include `<cstddef>`, `<cstring>`, and `"esp_system.h"`. Declare `typedef int esp_err_t;` unconditionally (matching `Arduino.h`, `PsychicHttp.h`, `esp_task_wdt.h`) and guard `#ifndef ESP_OK` (`0`) / `#ifndef ESP_FAIL` (`-1`) independently — do NOT nest `esp_err_t` inside `#ifndef ESP_OK`.
+   - Update `esp_ota_get_running_partition()` inside `esp_partition.h` to return `nullptr` when `_mockPartitionState().returnNullRunningPartition` is `true`, otherwise return the static `{"native"}` partition pointer (avoids circular include with `esp_ota_ops.h` and keeps standalone `esp_partition.h` consumers working).
    - Implement:
      - `inline esp_err_t esp_partition_get_sha256(const esp_partition_t* partition, uint8_t* sha_256)` — returns `-1` if null; returns `st.getSha256Result` if `!= ESP_OK`; copies `st.runningSha256` if `partition == esp_ota_get_running_partition()` else `st.updateSha256`.
      - `inline esp_err_t esp_partition_read(const esp_partition_t* partition, size_t src_offset, void* dst, size_t size)` — returns `-1` if null; returns `st.readResult` if `!= ESP_OK`; zero-fills `dst` and sets `bytes[0] = st.firstByte` when `src_offset == 0 && size > 0`.
      - `inline esp_err_t esp_partition_erase_range(const esp_partition_t* partition, size_t offset, size_t size)` — returns `-1` if null; increments `eraseCalls`, records `lastErasedPartition`/`lastEraseOffset`/`lastEraseSize`, returns `st.eraseResult`.
 4. **`test/stubs/platform/esp_ota_ops.h`:**
-   - Extend `MockOtaOpsState` with backward-compatible defaulted fields:
-     - `bool returnNullRunningPartition = false;`
+   - Extend `MockOtaOpsState` with backward-compatible defaulted fields (do NOT put `returnNullRunningPartition` here — it lives in `MockPartitionState` in `esp_partition.h` to avoid circular includes):
      - `esp_err_t getRunningPartitionDescResult = ESP_OK;`
      - `esp_app_desc_t runningPartitionDesc{};`
-   - Wait: `esp_ota_get_running_partition()` currently lives in `esp_partition.h` (returning a static `{"native"}`). Leave `esp_ota_get_running_partition()` returning the same static pointer unless `returnNullRunningPartition` is true (or keep a helper function / inline flag in `esp_partition.h` so there are no duplicate definitions!). Check carefully that `esp_ota_get_running_partition()` compiles cleanly in all translation units regardless of whether they include only `esp_partition.h` or both.
    - Update `esp_ota_get_partition_description()` so if `partition == esp_ota_get_running_partition()`, it checks `st.getRunningPartitionDescResult` and copies `st.runningPartitionDesc`; otherwise preserves existing behavior for `st.getPartitionDescResult` and `st.partitionDesc`.
 5. **`test/stubs/platform/esp_image_format.h` (new file):**
    - Mirror ESP-IDF minimal API:
@@ -118,7 +118,7 @@ Prepare the decoupled pull-OTA commit hook and native unit-test stubs required b
 
 ## 4. Verification, Cryptographic Receipt & Issue Surfacing
 
-1. Run `pio_test` (`environment: "native"`, `filter: "test_ota_download_engine"`) and `pio_test` (`environment: "native"`, `filter: "test_ota_fail_closed"`) via `pio-antigravity_pio` MCP tool — confirm 100% pass.
+1. Run `pio_test` (`environment: "native"`, `filter: "test_ota_download_engine"`) and `pio_test` (`environment: "native"`, `filter: "test_ota_fail_closed"`) via `pio-antigravity_pio` MCP tool — confirm 100% pass (and release any held lock via `pio_task_control` only if one remains stuck after your run).
 2. Run `~/.local/bin/pa wo verify WO-355.1` (note: use CLI fallback if `pa_wo_verify` MCP fails with Python 3.14 `pydantic_core`).
 3. Fill out `## Completion Report` below and confirm clean commit trailers.
 

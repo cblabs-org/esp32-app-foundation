@@ -2,32 +2,33 @@
 schema_version: 1
 wo_id: WO-355.2
 pr_id: PR-355
-title: "Implement predecessor-verified rollback, sync 409/500-before-200 HTTP ordering, abort scrub, and preserved boot-failure error"
+title: Implement predecessor-verified rollback, sync 409/500-before-200 HTTP ordering,
+  abort scrub, and preserved boot-failure error
 complexity: architect
 depends_on:
-  - WO-355.1
+- WO-355.1
 status: PENDING
 allowed_files:
-  - modules/OTAUpdateManager/OTAUpdateManager.hpp
-  - modules/OTAUpdateManager/OTAUpdateManager.cpp
-  - test/test_unit/test_otaUpdateManager/test_otaUpdateManager.cpp
+- modules/OTAUpdateManager/OTAUpdateManager.hpp
+- modules/OTAUpdateManager/OTAUpdateManager.cpp
+- test/test_unit/test_otaUpdateManager/test_otaUpdateManager.cpp
 forbidden_files:
-  - lib/OTADownloadEngine/OTADownloadEngine.hpp
-  - lib/OTADownloadEngine/OTADownloadEngine.cpp
-  - modules/OTAUpdateManager/web/ota.js
-  - include/portal_assets/ota_js.hpp
-  - modules/WebServer/WebServer.cpp
-  - platformio.ini
-  - sdkconfig.defaults
-  - .memory/
+- lib/OTADownloadEngine/OTADownloadEngine.hpp
+- lib/OTADownloadEngine/OTADownloadEngine.cpp
+- modules/OTAUpdateManager/web/ota.js
+- include/portal_assets/ota_js.hpp
+- modules/WebServer/WebServer.cpp
+- platformio.ini
+- sdkconfig.defaults
+- .memory/
 required_skills:
-  - embedded-systems
-  - framework-expert
-  - pio-antigravity
-verification_command: "python3 scripts/check_newlib_printf.py && python3 scripts/lint_includes.py"
+- embedded-systems
+- framework-expert
+- pio-antigravity
+verification_command: python3 scripts/check_newlib_printf.py && python3 scripts/lint_includes.py
 max_attempts: 5
 max_structural_failures: 2
-spec_hash: null
+spec_hash: 2fc720bc128595c4e4e70f0d6960b0e905d9482b40d21e33af55ef88259006ab
 completion: null
 ---
 
@@ -86,7 +87,7 @@ Implement all three runtime fixes for `PR-355` inside `OTAUpdateManager` and add
    - Update `bool rollbackFirmware(bool securityBypass = false);` (default keeps 0-arg callers source-compatible).
    - Add `bool recordPredecessorSnapshot() const;` (or private/public helper — making `recordPredecessorSnapshot()` public or protected lets tests call it directly too; or test via `endUpdate()` / `finaliseSignedUpload()` / hook!).
    - Add private members: `std::atomic<uint8_t> _lastBootOutcome{0};`, `std::atomic<bool> _hasUnackedBootError{false};`.
-   - Add private helpers: `static void onPreCommitHook_(void* ctx);`, `static void abortAndScrubInactiveSlot_();`, `void finishRollbackReboot_(const char* targetLabel);`, `void clearUnackedBootError_();`, `void populateErrorStatus_(JsonObject& obj) const;`.
+   - Add private helpers: `static void onPreCommitHook_(void* ctx);`, `static void abortAndScrubInactiveSlot_();`, `const esp_partition_t* gatherRollbackCandidate_(RollbackCandidate& candidate) const;`, `void finishRollbackReboot_(const char* targetLabel);`, `void clearUnackedBootError_();`, `void populateErrorStatus_(JsonObject& obj) const;`.
 2. **`modules/OTAUpdateManager/OTAUpdateManager.cpp`:**
    - `#include <esp_image_format.h>` and `#include <esp_partition.h>` (alongside `<esp_ota_ops.h>`).
    - Implement `recordPredecessorSnapshot()` writing `"valid"=1`, `"sha256"` (32 bytes), `"proj"` (`desc.project_name`), `"ver"` (`desc.version`), `"sec_ver"` (`static_cast<uint32_t>(SECURITY_VERSION)`) into `"ota_rollback"` NVS namespace. Log warning/error and return `false` if any read or NVS open fails.
@@ -95,9 +96,11 @@ Implement all three runtime fixes for `PR-355` inside `OTAUpdateManager` and add
      - `finaliseSignedUpload()` right before `Update.end(true)`.
      - `endUpdate()` right before `Update.end()`.
    - Implement `evaluateRollbackEligibility()` with clean, deterministic error codes.
-   - Implement `selectRollbackPartition()`:
+   - Implement `gatherRollbackCandidate_(RollbackCandidate& candidate) const` returning the `const esp_partition_t*` target (or `nullptr`):
      - Gather candidate fields from `esp_ota_get_next_update_partition(nullptr)`, `esp_ota_get_running_partition()`, `esp_ota_get_partition_description()`, `esp_partition_read()` checking byte `0 == ESP_IMAGE_HEADER_MAGIC`, `esp_image_verify(ESP_IMAGE_VERIFY_SILENT, &pos, &meta)` (with local non-null `esp_image_metadata_t meta{};`), `esp_partition_get_sha256()`, `getStoredSecurityVersion()`, and `"ota_rollback"` NVS namespace.
      - Note on `hasTargetPartition` & `esp_partition_pos_t`: fill `pos.offset = updatePartition->address; pos.size = updatePartition->size;`.
+   - **Update `OTAUpdateManager::canRollback() const`** to call `gatherRollbackCandidate_(candidate)` and return `evaluateRollbackEligibility(candidate, false) == RollbackCheckError::None` (pure read-only check — NO flash writes, NO `esp_ota_set_boot_partition()`, NO NVS clearing).
+   - Implement `selectRollbackPartition()` reusing `gatherRollbackCandidate_(candidate)`:
      - On eligibility error: set `*httpStatusOut = 409`, `*errOut = <static descriptive msg>`, log error, return `false`.
      - Call `esp_ota_set_boot_partition(updatePartition)`. On `!= ESP_OK`: set `*httpStatusOut = 500`, `*errOut = "Failed to set rollback boot partition"`, log error, return `false`.
      - If `!securityBypass`: open `"ota_rollback"` RW and call `prefs.clear(); prefs.end();`.
@@ -110,8 +113,9 @@ Implement all three runtime fixes for `PR-355` inside `OTAUpdateManager` and add
    - Implement Option A boot-error preservation:
      - `begin()` sets `_lastBootOutcome`, `_hasUnackedBootError = true`, `_lastBootErrorMsg`, `_lastOtaError`, `_state = Error`.
      - `getLastOtaError()` falls back to `_lastBootErrorMsg` when `_lastOtaError == nullptr && _hasUnackedBootError`.
-     - `populateErrorStatus_(JsonObject&)` sets `lastBootError`, `lastBootOutcome` (`"none"`/`"failed"`/`"wifi_timeout"`/`"upload_timeout"`), and `lastError` (falling back to `_lastBootErrorMsg` when `_lastOtaError == nullptr`). Use it in both `GET /api/ota` and `POST /api/ota {"action":"status"}` (and `ota_get_status` MCP tool can keep `last_error` using `getLastOtaError()`).
-     - Call `clearUnackedBootError_()` on explicit user check/install/checkGithub/upload-start (`index == 0`), `ota_check_now`, `ota_trigger_update`, and successful OTA completion (`performUpdateTask` & `finaliseSignedUpload`). Do **NOT** clear in `tick()` auto-checks or automatic `performUpdateTask()`/`checkForUpdate()`.
+     - `populateErrorStatus_(JsonObject&)` sets `lastBootError`, `lastBootOutcome` (`"none"`/`"failed"`/`"wifi_timeout"`/`"upload_timeout"`), and `lastError` (falling back to `_lastBootErrorMsg` when `_lastOtaError == nullptr`) when `_hasUnackedBootError` is `true` and `_lastBootErrorMsg` is non-empty. When `!_hasUnackedBootError` and `_lastOtaError == nullptr`, **omit** `lastBootError`, `lastBootOutcome`, and `lastError` entirely (never emit `""` or `null`). Use `populateErrorStatus_()` in both `GET /api/ota` and `POST /api/ota {"action":"status"}` (and `ota_get_status` MCP tool keeps `last_error` using `getLastOtaError()`).
+     - Call `clearUnackedBootError_()` on explicit user actions **only after busy (`409`) / disabled (`403`) guards pass** (`handleCheckRequest_`, `POST /api/ota` `install`/`checkGithub`, `handleSignedUpload` `index == 0`, `ota_check_now`, `ota_trigger_update`), and on successful OTA completion (`performUpdateTask` & `finaliseSignedUpload` right before `OTAState::Complete`). Do **NOT** clear in `tick()` auto-checks or automatic `performUpdateTask()`/`checkForUpdate()`.
+     - Note: `onPreCommitHook_()` returns `void` intentionally so a best-effort `recordPredecessorSnapshot()` failure logs a warning/error without blocking an otherwise verified `Update.end()`.
      - Also double-check `performUpdateTask()` when `_automaticUpdate.load()` is true (no action needed unless it clears `_hasUnackedBootError` — it only clears on success right before `Complete`!). Wait: what if `checkOnBoot` runs a check that succeeds with "up to date" (i.e. `available == false`, `targetState == Idle`, `error == nullptr`)? It calls `commitCheckOutcomeLocked_()` which sets `_lastOtaError = nullptr` and `_state = Idle`, leaving `_hasUnackedBootError` intact, so `GET /api/ota` and `POST /api/ota {"action":"status"}` immediately return `lastBootError`, `lastBootOutcome`, AND `lastError`!
 3. **`test/test_unit/test_otaUpdateManager/test_otaUpdateManager.cpp`:**
    - Reset `_mockPartitionState() = MockPartitionState{};` and `_mockImageFormatState() = MockImageFormatState{};` in `SetUp()` and `TearDown()`.
@@ -133,11 +137,12 @@ Implement all three runtime fixes for `PR-355` inside `OTAUpdateManager` and add
      6. `MaintenanceBootError_SurvivesCheckOnBootAndDailyCheck_ClearedByUserAction`:
         - Consume an `OtaBootResult(Failed, 403, "Signature verification failed")`.
         - Run `tick()` with `checkOnBoot = true` (and Wi-Fi connected) so boot check clears `_lastOtaError` -> verify `GET /api/ota` and `POST /api/ota {"action":"status"}` BOTH still report `lastBootError: "Signature verification failed"`, `lastBootOutcome: "failed"`, and `lastError: "Signature verification failed"`.
-        - Run explicit `POST /api/ota {"action":"check"}` (or `POST /api/ota {"action":"install"}`) -> verify `lastBootError` and `lastBootOutcome` are cleared!
+        - Drive the daily auto-check path in `tick()` at the configured `checkHour` -> verify `lastBootError`, `lastBootOutcome`, and `lastError` are STILL preserved.
+        - Run explicit `POST /api/ota {"action":"check"}` (or `POST /api/ota {"action":"install"}`) -> verify `lastBootError`, `lastBootOutcome`, and `lastError` are omitted/cleared!
 
 ## 4. Verification, Cryptographic Receipt & Issue Surfacing
 
-1. Run `pio_test` (`environment: "native"`, `filter: "test_otaUpdateManager"`) via `pio-antigravity_pio` MCP tool — confirm 100% pass.
+1. Run `pio_test` (`environment: "native"`, `filter: "test_otaUpdateManager"`) via `pio-antigravity_pio` MCP tool — confirm 100% pass (and release any held lock via `pio_task_control` only if one remains stuck after your run).
 2. Run `~/.local/bin/pa wo verify WO-355.2`.
 3. Fill out `## Completion Report` below and confirm clean commit trailers.
 
