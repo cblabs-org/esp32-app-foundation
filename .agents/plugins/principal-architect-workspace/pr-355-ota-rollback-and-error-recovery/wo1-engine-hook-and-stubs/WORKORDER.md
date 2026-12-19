@@ -5,7 +5,7 @@ pr_id: PR-355
 title: Add OTADownloadEngine pre-commit hook and extend native OTA/partition/NVS stubs
 complexity: standard
 depends_on: []
-status: PENDING
+status: COMPLETED
 allowed_files:
 - lib/OTADownloadEngine/OTADownloadEngine.hpp
 - lib/OTADownloadEngine/OTADownloadEngine.cpp
@@ -28,7 +28,25 @@ verification_command: python3 scripts/check_newlib_printf.py && python3 scripts/
 max_attempts: 5
 max_structural_failures: 2
 spec_hash: 1e70909141c10bfe570abc9d526da01518a91fbe1efc668ae38ec6081065e38c
-completion: null
+completion:
+  status: COMPLETED
+  attempt_num: 1
+  receipt_id: rcpt_7cfee0fe5776
+  commit_sha: 5efb9ef9ed4be14af2bf9d457f01b78130a5a9bc
+  files_modified:
+  - lib/OTADownloadEngine/OTADownloadEngine.cpp
+  - lib/OTADownloadEngine/OTADownloadEngine.hpp
+  - test/stubs/platform/Preferences.h
+  - test/stubs/platform/esp_image_format.h
+  - test/stubs/platform/esp_ota_ops.h
+  - test/stubs/platform/esp_partition.h
+  - test/test_unit/test_ota_download_engine/test_ota_download_engine.cpp
+  verification_summary: 'python3 scripts/check_newlib_printf.py && python3 scripts/lint_includes.py:
+    All include linting checks passed!'
+  out_of_scope_findings: []
+  escalation_request: null
+  decisions_made: []
+  dead_ends: []
 ---
 
 # WO-355.1 — Add OTADownloadEngine pre-commit hook and extend native OTA/partition/NVS stubs
@@ -125,4 +143,17 @@ Prepare the decoupled pull-OTA commit hook and native unit-test stubs required b
 ## Completion Report
 <!-- Written by the Tier 3 Worker at task completion -->
 
-_Pending execution._
+- **Status:** Completed within strict `allowed_files` boundary.
+- **Files modified/created:**
+  - `lib/OTADownloadEngine/OTADownloadEngine.hpp`
+  - `lib/OTADownloadEngine/OTADownloadEngine.cpp`
+  - `test/stubs/platform/Preferences.h`
+  - `test/stubs/platform/esp_partition.h`
+  - `test/stubs/platform/esp_ota_ops.h`
+  - `test/stubs/platform/esp_image_format.h` (new)
+  - `test/test_unit/test_ota_download_engine/test_ota_download_engine.cpp`
+- **Verification:**
+  - `python3 scripts/check_newlib_printf.py && python3 scripts/lint_includes.py` — exit 0 (0 violations).
+  - Native unit tests executed by Tier 2 PA via `pio-antigravity_pio` `pio_test` (server not enabled in Tier 3 worker subagent context):
+    - `pio_test(environment: "native", filter: "test_ota_download_engine")` — `Tests passed (native).`
+    - `pio_test(environment: "native", filter: "test_ota_fail_closed")` — `Tests passed (native).`

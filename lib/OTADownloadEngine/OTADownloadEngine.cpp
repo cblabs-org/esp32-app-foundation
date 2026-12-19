@@ -18,14 +18,15 @@
  *
  * Exported Functions/Classes:
  * - OTADownloadEngine: [Class implementation]
- *   - setVerifier():         Store verifier pointer
- *   - setProgressCallback(): Store progress callback
- *   - setHttpTimeout():      Store timeout value
- *   - fetchSignature():      Redirect-aware .sig download (hardware) / stub (native)
- *   - downloadAndFlash():    Full download→verify→flash pipeline (hardware) / stub (native)
- *   - getLastError():        Return last OTAError
- *   - getLastErrorString():  Return human-readable error string
- *   - followRedirects():     Internal redirect follower (hardware) / stub (native)
+ *   - setVerifier():          Store verifier pointer
+ *   - setProgressCallback():  Store progress callback
+ *   - setPreCommitCallback(): Store pre-commit callback
+ *   - setHttpTimeout():       Store timeout value
+ *   - fetchSignature():       Redirect-aware .sig download (hardware) / stub (native)
+ *   - downloadAndFlash():     Full download→verify→flash pipeline (hardware) / stub (native)
+ *   - getLastError():         Return last OTAError
+ *   - getLastErrorString():   Return human-readable error string
+ *   - followRedirects():      Internal redirect follower (hardware) / stub (native)
  */
 
 #include "OTADownloadEngine.hpp"
@@ -45,6 +46,8 @@ OTADownloadEngine::OTADownloadEngine()
     : _verifier(nullptr)
     , _progressCb(nullptr)
     , _progressCtx(nullptr)
+    , _preCommitCb(nullptr)
+    , _preCommitCtx(nullptr)
     , _httpTimeout(8000)
     , _lastError(OTAError::None)
 {
@@ -65,6 +68,16 @@ void OTADownloadEngine::setVerifier(IOTAVerifier* verifier) {
 void OTADownloadEngine::setProgressCallback(OTAProgressCallback cb, void* context) {
     _progressCb = cb;
     _progressCtx = context;
+}
+
+/**
+ * @brief Set a pre-commit callback invoked immediately before Update.end().
+ * @param cb      Static function pointer receiving (context).
+ * @param context Opaque pointer forwarded to the callback.
+ */
+void OTADownloadEngine::setPreCommitCallback(OTAPreCommitCallback cb, void* context) {
+    _preCommitCb = cb;
+    _preCommitCtx = context;
 }
 
 /**
@@ -772,6 +785,10 @@ OTAError OTADownloadEngine::downloadAndFlash(WiFiClient& client, const std::stri
     }
 
     // --- Step 11: Finalize update ---
+    if (_preCommitCb) {
+        _preCommitCb(_preCommitCtx);
+    }
+
     if (!Update.end()) {
         ESP_LOGE(TAG, "Update.end() failed");
         http.end();

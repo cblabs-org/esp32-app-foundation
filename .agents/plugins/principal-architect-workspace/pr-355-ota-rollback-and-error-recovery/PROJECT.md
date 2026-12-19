@@ -37,9 +37,9 @@ work_orders:
   title: Add OTADownloadEngine pre-commit hook and extend native OTA/partition/NVS
     stubs
   complexity: standard
-  status: PENDING
-  attempts: 0
-  commit_sha: null
+  status: COMPLETED
+  attempts: 1
+  commit_sha: 5efb9ef9ed4be14af2bf9d457f01b78130a5a9bc
 - id: WO-355.2
   slug: wo2-rollback-and-boot-error
   title: Implement predecessor-verified rollback, sync 409/500-before-200 HTTP ordering,

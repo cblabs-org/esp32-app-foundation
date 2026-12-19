@@ -85,6 +85,18 @@ public:
         return nsMap.find(key) != nsMap.end();
     }
 
+    bool clear() {
+        if (_readOnly) return false;
+        _sharedStore()[_namespace].clear();
+        return true;
+    }
+
+    bool remove(const char* key) {
+        if (!key || _readOnly) return false;
+        auto& nsMap = _sharedStore()[_namespace];
+        return nsMap.erase(key) > 0;
+    }
+
 private:
     std::string _namespace;
     bool _readOnly = false;
