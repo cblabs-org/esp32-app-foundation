@@ -556,9 +556,6 @@
 ### [docseed-84dc21e5] Call `registerModule()` **before** `app.begin()`. The registration window closes during boot — late registration triggers a fatal panic.
 `failure-signature · kind: procedural · anchors: modules/Application/Application.hpp · source_doc: docs/developer/sample-app-walkthrough.md · evidence: doc:docs/developer/sample-app-walkthrough.md`
 
-### [docseed-a70b3183] The portal header displays the `24–28px` `#portal-brand-icon` beside `#portal-title` using precedence `brand-icon.svg` → `favicon.svg` → `icon-192.png` (or text-only with zero `404`s when absent). To override or suppress the header icon in C++ (`setup()`, before `app.begin()`):
-`failure-signature · kind: procedural · anchors: modules/Application/Application.hpp · source_doc: docs/developer/extending-the-web-portal.md · evidence: doc:docs/developer/extending-the-web-portal.md`
-
 ### [docseed-b48ee2e9] **What is the `sys_` prefix?**: `sys_` denotes framework-contracted reactive subjects (e.g. `sys_boot_progress`, `sys_error_visible`, `sys_ota_status`). Designers must not rename or remove these subjects in their LVGL Pro projects so core framework events (boot splash, OTA updates, WiFi configuration, error states, diagnostics) bind correctly.
 `failure-signature · kind: procedural · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: .agents/skills/framework-expert/SKILL.md · evidence: doc:.agents/skills/framework-expert/SKILL.md`
 

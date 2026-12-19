@@ -1,4 +1,4 @@
-# template-app/web
+# template-app/web (History)
 
 ## Invariants & contracts
 

@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "ops": [
+    {
+      "type": "amend",
+      "entry_id": "docseed-0cc047bc",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-18T12:00:25.750085Z",
+      "source": "doc-seed",
+      "fields": {
+        "stale_suspect": true
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-51864903",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-18T12:00:25.750085Z",
+      "source": "doc-seed",
+      "fields": {
+        "stale_suspect": true
+      }
+    }
+  ],
+  "created_at": "2026-12-18T12:00:25.750085Z",
+  "batch_id": "01MA4GCQMP6NWPKEXZRM7A4T5A"
+}
