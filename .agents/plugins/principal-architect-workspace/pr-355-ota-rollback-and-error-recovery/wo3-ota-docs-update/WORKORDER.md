@@ -5,7 +5,7 @@ pr_id: PR-355
 title: Update OTA E2E test plan and OTA update system docs for PR-355
 complexity: mechanical
 depends_on: []
-status: PENDING
+status: COMPLETED
 allowed_files:
 - docs/developer/ota-e2e-test-plan.md
 - docs/developer/ota-update-system.md
@@ -21,7 +21,20 @@ verification_command: python3 scripts/doc_lint.py && python3 scripts/check_doc_c
 max_attempts: 5
 max_structural_failures: 2
 spec_hash: 75498c95c790c1a449a54bdfbc49b26bcc5e92e427022ee1a1d2d3b6166da9a1
-completion: null
+completion:
+  status: COMPLETED
+  attempt_num: 1
+  receipt_id: rcpt_37172e662d7f
+  commit_sha: 69169a3e68ed2ff7c005e03b82786d363dcfbb19
+  files_modified:
+  - docs/developer/ota-e2e-test-plan.md
+  - docs/developer/ota-update-system.md
+  verification_summary: 'python3 scripts/doc_lint.py && python3 scripts/check_doc_cpp_samples.py:
+    ======================================================================'
+  out_of_scope_findings: []
+  escalation_request: null
+  decisions_made: []
+  dead_ends: []
 ---
 
 # WO-355.3 — Update OTA E2E test plan and OTA update system docs for PR-355
@@ -59,4 +72,12 @@ Update the developer OTA documentation to accurately reflect the `PR-355` contra
 ## Completion Report
 <!-- Written by the Tier 3 Worker at task completion -->
 
-_Pending execution._
+- Updated `docs/developer/ota-e2e-test-plan.md`:
+  - Phase 0 step 4: documented predecessor-verified `"ota_rollback"` NVS guard rejecting stale/incompatible `app1` images with HTTP `409`.
+  - Phase 1B / 1D-2 / 4C: documented Option A preservation of `lastBootError`, `lastBootOutcome` (`"failed"`, `"upload_timeout"`, `"wifi_timeout"`), and `lastError` fallback across `checkOnBoot` and daily auto-checks until cleared by explicit user action or successful OTA.
+  - Phase 2B: documented synchronous `409`/`500`-before-`200` rollback ordering (`esp_ota_set_boot_partition()` before `200 {"status":"ok"}`, followed by `AUDIT_SYNC`, `_preRebootHook`, 500 ms delay, `esp_restart()`) and `"ota_rollback"` clearance preventing ping-pong rollbacks.
+- Updated `docs/developer/ota-update-system.md`:
+  - §3.2, §3.4, §12, §13.3: documented `lastBootError`, `lastBootOutcome` (`"none"` / `"failed"` / `"wifi_timeout"` / `"upload_timeout"`), and `lastError` fallback semantics (all 3 omitted when inactive), plus Option A persistence across scheduled checks.
+  - §10: documented `CONFIG_BOOTLOADER_APP_ANTI_ROLLBACK` unset in `sdkconfig.defaults` (`esp_app_desc_t.secure_version == 0`), separate `"ota_rollback"` NVS predecessor snapshot (`"valid"=1`, `"sha256"`, `"proj"`, `"ver"`, `"sec_ver"`), all 5 `evaluateRollbackEligibility()` checks (including `0xE9` + `esp_image_verify(ESP_IMAGE_VERIFY_SILENT, ...)`), `markAppValid()` forced-rollback `securityBypass = true`, clear-on-manual-rollback, and `abortAndScrubInactiveSlot_()` sector-0 (4 KB) erase on upload abort.
+  - §12: updated `GET /api/ota`, `POST /api/ota {"action":"status"}`, and `POST /api/ota {"action":"rollback","confirm":"ROLLBACK"}` rows and rollback note for synchronous `409`/`500`/`200` ordering and `abortAndScrubInactiveSlot_()`.
+- Verification: `python3 scripts/doc_lint.py && python3 scripts/check_doc_cpp_samples.py` passed (`0 FAILED`).

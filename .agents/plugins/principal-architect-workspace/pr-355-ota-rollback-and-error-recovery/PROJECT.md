@@ -52,9 +52,9 @@ work_orders:
   slug: wo3-ota-docs-update
   title: Update OTA E2E test plan and OTA update system docs for PR-355
   complexity: mechanical
-  status: PENDING
-  attempts: 0
-  commit_sha: null
+  status: COMPLETED
+  attempts: 1
+  commit_sha: 69169a3e68ed2ff7c005e03b82786d363dcfbb19
 ---
 
 # PR-355 — fix(ota): predecessor-verified rollback, sync 200/409 ordering, and preserved boot-failure error (Resolves #355, #356, #357)
