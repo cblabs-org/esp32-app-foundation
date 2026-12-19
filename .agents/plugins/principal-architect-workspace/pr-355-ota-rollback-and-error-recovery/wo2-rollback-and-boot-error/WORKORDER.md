@@ -7,7 +7,7 @@ title: Implement predecessor-verified rollback, sync 409/500-before-200 HTTP ord
 complexity: architect
 depends_on:
 - WO-355.1
-status: PENDING
+status: COMPLETED
 allowed_files:
 - modules/OTAUpdateManager/OTAUpdateManager.hpp
 - modules/OTAUpdateManager/OTAUpdateManager.cpp
@@ -29,7 +29,21 @@ verification_command: python3 scripts/check_newlib_printf.py && python3 scripts/
 max_attempts: 5
 max_structural_failures: 2
 spec_hash: 2fc720bc128595c4e4e70f0d6960b0e905d9482b40d21e33af55ef88259006ab
-completion: null
+completion:
+  status: COMPLETED
+  attempt_num: 1
+  receipt_id: rcpt_3040133b76c2
+  commit_sha: d7508790b9e92449ab9428e1030754c3522db508
+  files_modified:
+  - modules/OTAUpdateManager/OTAUpdateManager.cpp
+  - modules/OTAUpdateManager/OTAUpdateManager.hpp
+  - test/test_unit/test_otaUpdateManager/test_otaUpdateManager.cpp
+  verification_summary: 'python3 scripts/check_newlib_printf.py && python3 scripts/lint_includes.py:
+    All include linting checks passed!'
+  out_of_scope_findings: []
+  escalation_request: null
+  decisions_made: []
+  dead_ends: []
 ---
 
 # WO-355.2 — Implement predecessor-verified rollback, sync 409/500-before-200 HTTP ordering, abort scrub, and preserved boot-failure error
@@ -149,4 +163,10 @@ Implement all three runtime fixes for `PR-355` inside `OTAUpdateManager` and add
 ## Completion Report
 <!-- Written by the Tier 3 Worker at task completion -->
 
-_Pending execution._
+- Implemented predecessor-verified rollback (`#355`): dedicated `"ota_rollback"` NVS namespace, `RollbackCheckError`, `RollbackCandidate`, pure `evaluateRollbackEligibility()`, `recordPredecessorSnapshot()` (across pull-OTA `onPreCommitHook_`, `finaliseSignedUpload()`, and `endUpdate()`), `gatherRollbackCandidate_()` (with non-null `esp_image_metadata_t meta{}` for `esp_image_verify`), software `SECURITY_VERSION` enforcement when `targetSecureVersion == 0`, clear-on-manual-rollback after `esp_ota_set_boot_partition() == ESP_OK`, and `markAppValid()` calling `rollbackFirmware(true)`.
+- Implemented truthful rollback HTTP ordering and abort hygiene (`#356`): `selectRollbackPartition()` returns `409`/`500` JSON before any `200 {"status":"ok"}` response; `finishRollbackReboot_()` executes `AUDIT_SYNC`, `_preRebootHook`, `delay(500)`, `esp_restart()`; `abortAndScrubInactiveSlot_()` runs `Update.abort()` + `esp_partition_erase_range(next, 0, 4096u)` on all 4 abort sites.
+- Implemented Option A preserved maintenance-boot failure reason (`#357`): `_lastBootOutcome`, `_hasUnackedBootError`, `clearUnackedBootError_()`, and `populateErrorStatus_()` exposing `lastBootError`, `lastBootOutcome`, and `lastError` fallback across `GET /api/ota`, `POST /api/ota {"action":"status"}`, `getLastOtaError()`, and `ota_get_status`. Omitted all 3 fields when inactive; preserved across `checkOnBoot` and daily auto-checks; cleared only after busy/disabled guards pass on explicit user actions and on OTA completion.
+- Updated `OtaUpdateManagerTest` (`SetUp`/`TearDown` mock resets, `RollbackFirmware_ValidatesBootablePartitionAndInvokesHook`) and added 6 new unit tests covering eligibility, REST `409`/`500`/`200` ordering and NVS clearing, `0xE9`/`esp_image_verify` rejection with non-null metadata pointer, abort sector-0 erase, predecessor snapshot recording, and Option A boot-error persistence.
+- Verification:
+  - `python3 scripts/check_newlib_printf.py && python3 scripts/lint_includes.py`: PASS (0 violations, no boundary/cycle violations).
+  - `pio_test(environment: "native", filter: "test_otaUpdateManager")` (run by Tier 2 PA, as `pio-antigravity_pio` MCP is not enabled in Tier 3 workers): PASS (`Tests passed (native).`).

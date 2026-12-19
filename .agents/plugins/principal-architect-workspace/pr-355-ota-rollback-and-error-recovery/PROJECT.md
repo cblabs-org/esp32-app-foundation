@@ -45,9 +45,9 @@ work_orders:
   title: Implement predecessor-verified rollback, sync 409/500-before-200 HTTP ordering,
     abort scrub, and preserved boot-failure error
   complexity: architect
-  status: PENDING
-  attempts: 0
-  commit_sha: null
+  status: COMPLETED
+  attempts: 1
+  commit_sha: d7508790b9e92449ab9428e1030754c3522db508
 - id: WO-355.3
   slug: wo3-ota-docs-update
   title: Update OTA E2E test plan and OTA update system docs for PR-355
