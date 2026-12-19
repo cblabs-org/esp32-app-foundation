@@ -36,9 +36,9 @@ work_orders:
   title: Early Normal-boot upload rejection, drop duplicate snapshot, require 256B
     .sig before .bin, and unit tests
   complexity: standard
-  status: PENDING
-  attempts: 0
-  commit_sha: null
+  status: COMPLETED
+  attempts: 1
+  commit_sha: 731267e53397f35814aab1b0736d5f1ec09e0706
 - id: WO-360.2
   slug: wo2-ota-docs-update
   title: Update OTA docs for .sig-first order, early rejection, single snapshot, and

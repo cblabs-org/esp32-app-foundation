@@ -6,7 +6,7 @@ title: Early Normal-boot upload rejection, drop duplicate snapshot, require 256B
   before .bin, and unit tests
 complexity: standard
 depends_on: []
-status: PENDING
+status: COMPLETED
 allowed_files:
 - test/stubs/platform/Update.h
 - test/stubs/platform/PsychicHttp.h
@@ -26,7 +26,23 @@ verification_command: python3 scripts/check_newlib_printf.py && python3 scripts/
 max_attempts: 5
 max_structural_failures: 2
 spec_hash: 8f7ea6d18318327fce5bf10a25a47c131253c1a27e5e16b15d6f1997c6894309
-completion: null
+completion:
+  status: COMPLETED
+  attempt_num: 1
+  receipt_id: rcpt_4a884bec6fcd
+  commit_sha: 731267e53397f35814aab1b0736d5f1ec09e0706
+  files_modified:
+  - modules/OTAUpdateManager/OTAUpdateManager.cpp
+  - test/stubs/platform/PsychicHttp.h
+  - test/stubs/platform/Update.h
+  - test/stubs/platform/mbedtls/pk.h
+  - test/test_unit/test_otaUpdateManager/test_otaUpdateManager.cpp
+  verification_summary: 'python3 scripts/check_newlib_printf.py && python3 scripts/lint_includes.py:
+    All include linting checks passed!'
+  out_of_scope_findings: []
+  escalation_request: null
+  decisions_made: []
+  dead_ends: []
 ---
 
 # WO-360.1 — Early Normal-boot upload rejection, remove duplicate ConfigManifest snapshot, require 256-byte .sig before .bin chunk 0, and add native unit tests
@@ -158,4 +174,33 @@ Implement the firmware and test changes for `PR-360` (`#360` early upload reject
 ## Completion Report
 <!-- Written by the Tier 3 Worker at task completion -->
 
-_Pending execution._
+### Summary of Changes (5 `allowed_files` modified)
+- [`test/stubs/platform/Update.h`](file:///Users/mcneillm/Documents/Projects/esp32-app-foundation/test/stubs/platform/Update.h): Added `beginCalls`, `writeCalls`, `endCalls`, `abortCalls` counters and `resetMockState()` to `UpdateClass`.
+- [`test/stubs/platform/PsychicHttp.h`](file:///Users/mcneillm/Documents/Projects/esp32-app-foundation/test/stubs/platform/PsychicHttp.h): Added virtual destructor, `canHandle()`, and `handleRequest()` on `PsychicHandler`; added `HandlerRoute` / `handlerRoutes` vector on `PsychicHttpServer` and populated it in `on(uri, method, PsychicHandler*)` without double-freeing handlers.
+- [`test/stubs/platform/mbedtls/pk.h`](file:///Users/mcneillm/Documents/Projects/esp32-app-foundation/test/stubs/platform/mbedtls/pk.h): Added `_mockMbedtlsPkVerifyResult()` (default `0`) returned by `mbedtls_pk_verify(...)`.
+- [`modules/OTAUpdateManager/OTAUpdateManager.cpp`](file:///Users/mcneillm/Documents/Projects/esp32-app-foundation/modules/OTAUpdateManager/OTAUpdateManager.cpp):
+  - Added `static constexpr size_t kExpectedRsa2048SigLen = 256u;`.
+  - Changed Normal-boot early rejection in `handleSignedUpload()` from `ESP_OK` to `ESP_FAIL`.
+  - Enforced 256-byte `.sig` received before `.bin` `index == 0` when `cfg.otaPublicKey != nullptr` (rejecting `0` with HTTP `400` `"Signature file required"` and `!= 256` with HTTP `400` `"Invalid signature length (expected 256 bytes)"` before `MbedTLSSignatureVerifier`, `DeepStackExecutor::awaitAllIdle()`, and `Update.begin()`), and moved `OTAState::Downloading` / `"Uploading firmware..."` transition after both `otaPublicKey` and `.sig` length checks pass. Skipped when `cfg.otaPublicKey == nullptr` under `OTA_ALLOW_UNSIGNED`.
+  - Removed the premature `ConfigManifest::snapshotActiveToPrevious()` + `save()` before `Update.begin()`, preserving only the authoritative snapshot in `finaliseSignedUpload()` right before `Update.end(true)`.
+  - Added file-local `NormalBootUploadRejectHandler` in `registerRoutes()` for `!OtaBootState::latchEarly().isOtaMaintenance()`, returning HTTP `409` (`code: "ota_boot_required"`, `Connection: close`) and `ESP_FAIL` without reading the request body.
+- [`test/test_unit/test_otaUpdateManager/test_otaUpdateManager.cpp`](file:///Users/mcneillm/Documents/Projects/esp32-app-foundation/test/test_unit/test_otaUpdateManager/test_otaUpdateManager.cpp):
+  - Included `<Update.h>` and `<mbedtls/pk.h>`; reset `Update.resetMockState()` and `_mockMbedtlsPkVerifyResult() = 0` in `SetUp()` and `TearDown()`.
+  - Updated existing tests: `ManualUpload_ResetAbortedOnRetry_AndClearsStaleSig`, `ProgressRingBuffer_PreservesEightNonTerminalAndTerminalSlots`, `ProgressThrottling_SuppressesSmallFastDeltasAndPublishesThresholds`, `NormalBoot_DirectUploadRejectedWith409AndNoFlashWrite`, `MaintenanceBoot_WifiTimeoutUploadTimeoutAndPullErrorsPersistOutcome`, `ManualUpload_TickWithStaleCurrentMillis_DoesNotAbortUpload`, `ManualUpload_RealStallTimeout_TrailingSigDoesNotResetSessionOrWipeError`, `ManualUpload_AbandonedDeadTcpTimeout_NewUploadWithSigFirstSucceeds`, and `UploadAbort_ErasesFirstSectorOfInactiveSlot`.
+  - Added PR-360 tests: `NormalBoot_HandleSignedUploadReturnsEspFailImmediately`, `NormalBoot_RegisterRoutesRejectsUploadPreBody409`, `ManualUpload_MissingSigRejectedBeforeUpdateBegin`, `ManualUpload_BadSigLengthRejectedBeforeUpdateBegin`, `ManualUpload_ValidSigFirstFlow_SnapshotsOnlyOnCommit`, and `#ifdef OTA_ALLOW_UNSIGNED` `ManualUpload_UnsignedAllowedWhenPublicKeyNull`.
+  - Note: `[env:native]` in `platformio.ini` does **not** define `OTA_ALLOW_UNSIGNED`, so `ManualUpload_UnsignedAllowedWhenPublicKeyNull` is compiled only when `OTA_ALLOW_UNSIGNED` is explicitly defined.
+
+### Verification Status
+- `python3 scripts/check_newlib_printf.py && python3 scripts/lint_includes.py`: **PASS** (`check_newlib_printf: OK (0 violations)`, no architectural boundary violations, no circular dependencies).
+- `pio-antigravity_pio` MCP `pio_test` (`environment: "native"`, `filter: "test_unit/test_otaUpdateManager"`): **PASS (executed by PA)** — `68 test cases: 68 succeeded in 00:00:03.556` (verified in `.pio-mcp-workspace/logs/test/latest-test.log`; all 5 new PR-360 tests passed: `NormalBoot_HandleSignedUploadReturnsEspFailImmediately`, `NormalBoot_RegisterRoutesRejectsUploadPreBody409`, `ManualUpload_MissingSigRejectedBeforeUpdateBegin`, `ManualUpload_BadSigLengthRejectedBeforeUpdateBegin`, `ManualUpload_ValidSigFirstFlow_SnapshotsOnlyOnCommit`).
+- Pre-existing `.memory/` modifications left untouched; no git commit/stash/checkout performed.
+
+### Diff Stat (allowed files only)
+```
+modules/OTAUpdateManager/OTAUpdateManager.cpp      |  80 +++++-
+test/stubs/platform/PsychicHttp.h                  |  15 +-
+test/stubs/platform/Update.h                       |  20 +-
+test/stubs/platform/mbedtls/pk.h                   |   3 +-
+test/test_unit/test_otaUpdateManager/test_otaUpdateManager.cpp | 276 ++++++++++++++++++++-
+5 files changed, 366 insertions(+), 28 deletions(-)
+```

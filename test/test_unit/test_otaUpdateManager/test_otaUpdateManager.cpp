@@ -24,10 +24,12 @@
 #include <ArduinoJson.h>
 #include <HTTPClient.h>
 #include <Preferences.h>
+#include <Update.h>
 #include <esp_image_format.h>
 #include <esp_ota_ops.h>
 #include <esp_partition.h>
 #include <esp_system.h>
+#include <mbedtls/pk.h>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -48,6 +50,8 @@ protected:
 
     void SetUp() override {
         Preferences::resetMockStorage();
+        Update.resetMockState();
+        _mockMbedtlsPkVerifyResult() = 0;
         _mockOtaOpsState() = MockOtaOpsState{};
         _mockPartitionState() = MockPartitionState{};
         _mockImageFormatState() = MockImageFormatState{};
@@ -62,6 +66,8 @@ protected:
 
     void TearDown() override {
         Preferences::resetMockStorage();
+        Update.resetMockState();
+        _mockMbedtlsPkVerifyResult() = 0;
         _mockOtaOpsState() = MockOtaOpsState{};
         _mockPartitionState() = MockPartitionState{};
         _mockImageFormatState() = MockImageFormatState{};
@@ -407,8 +413,12 @@ TEST_F(OtaUpdateManagerTest, ManualUpload_ResetAbortedOnRetry_AndClearsStaleSig)
     EXPECT_EQ(std::get<0>(resp1.sentResponses[0]), 400);
 
     // 2. Verify stale signature was cleared on abort/error: uploading valid .bin without .sig must fail 400
+    //    before Update.begin() is called.
+    Update.resetMockState();
     uint8_t goodBin[16] = {0xE9, 0x01, 0x02, 0x03};
     EXPECT_EQ(manager.handleSignedUpload(&req, String("firmware.bin"), 0, goodBin, sizeof(goodBin), true), ESP_OK);
+    EXPECT_EQ(Update.beginCalls, 0);
+    EXPECT_EQ(Update.writeCalls, 0);
     PsychicResponse respNoSig;
     EXPECT_EQ(manager.finaliseSignedUpload(&respNoSig), ESP_FAIL);
     ASSERT_EQ(respNoSig.sentResponses.size(), 1u);
@@ -803,8 +813,13 @@ TEST_F(OtaUpdateManagerTest, ProgressRingBuffer_PreservesEightNonTerminalAndTerm
     constexpr size_t kChunkBytes = 2u * 65536u;
     MockOtaHttpRequest req("/api/ota/upload", HTTP_POST, "", kTotalBytes);
 
-    // First upload intentionally omits .sig so finalisation transitions to OTAState::Error
-    // with a terminal (complete=true, success=false) event, allowing a retry upload next.
+    // First upload sends a 256-byte .sig with verification forced to fail so all chunks stream
+    // and finalisation transitions to OTAState::Error (403) with a terminal (complete=true,
+    // success=false) event, allowing a retry upload next.
+    uint8_t badSig[256];
+    std::memset(badSig, 0xBB, sizeof(badSig));
+    _mockMbedtlsPkVerifyResult() = -1;
+    EXPECT_EQ(manager.handleSignedUpload(&req, String("firmware.sig"), 0, badSig, sizeof(badSig), true), ESP_OK);
     std::vector<uint8_t> chunk(kChunkBytes, 0x55);
     for (int i = 0; i < 10; ++i) {
         chunk[0] = (i == 0) ? 0xE9 : 0x55;
@@ -829,7 +844,7 @@ TEST_F(OtaUpdateManagerTest, ProgressRingBuffer_PreservesEightNonTerminalAndTerm
     PsychicResponse resp;
     EXPECT_EQ(manager.finaliseSignedUpload(&resp), ESP_FAIL);
     ASSERT_EQ(resp.sentResponses.size(), 1u);
-    EXPECT_EQ(std::get<0>(resp.sentResponses[0]), 400);
+    EXPECT_EQ(std::get<0>(resp.sentResponses[0]), 403);
     ASSERT_EQ(manager.getState(), OTAState::Error);
 
     ASSERT_EQ(receivedPtrs.size(), 12u);
@@ -839,8 +854,9 @@ TEST_F(OtaUpdateManagerTest, ProgressRingBuffer_PreservesEightNonTerminalAndTerm
     EXPECT_FLOAT_EQ(terminalPtr->progress, 0.0f);
     EXPECT_EQ(lastEightRingPtrs.count(terminalPtr), 0u);
 
-    // Start a retry upload (now with .sig) and wrap the 8-slot non-terminal ring buffer completely.
+    // Start a retry upload (now with verification passing) and wrap the 8-slot non-terminal ring buffer completely.
     // The reserved terminal slot pointer must remain uncorrupted.
+    _mockMbedtlsPkVerifyResult() = 0;
     uint8_t sig[256];
     std::memset(sig, 0xCC, sizeof(sig));
     EXPECT_EQ(manager.handleSignedUpload(&req, String("firmware.sig"), 0, sig, sizeof(sig), true), ESP_OK);
@@ -886,9 +902,14 @@ TEST_F(OtaUpdateManagerTest, ProgressThrottling_SuppressesSmallFastDeltasAndPubl
     constexpr size_t kTotalBytes = 256u * 65536u;
     MockOtaHttpRequest req("/api/ota/upload", HTTP_POST, "", kTotalBytes);
 
-    // First cycle omits .sig so finalisation ends in OTAState::Error (allowing req2 retry)
+    // First cycle sends a 256-byte .sig with verification forced to fail so chunks stream
+    // and finalisation ends in OTAState::Error (403), allowing req2 retry.
+    uint8_t badSig[256];
+    std::memset(badSig, 0xEE, sizeof(badSig));
+    _mockMbedtlsPkVerifyResult() = -1;
     std::vector<uint8_t> oneChunk(65536u, 0x44);
     setMockMillis(1000);
+    EXPECT_EQ(manager.handleSignedUpload(&req, String("firmware.sig"), 0, badSig, sizeof(badSig), true), ESP_OK);
 
     // Chunk 0 (t=1000): initial 0% publishes (1); chunk progress 1/256 (<2%, dt=0) is suppressed.
     oneChunk[0] = 0xE9;
@@ -924,11 +945,14 @@ TEST_F(OtaUpdateManagerTest, ProgressThrottling_SuppressesSmallFastDeltasAndPubl
     // Terminal event at t=1250 (dt=0) always publishes.
     PsychicResponse resp;
     EXPECT_EQ(manager.finaliseSignedUpload(&resp), ESP_FAIL);
+    ASSERT_EQ(resp.sentResponses.size(), 1u);
+    EXPECT_EQ(std::get<0>(resp.sentResponses[0]), 403);
     ASSERT_EQ(events.size(), 4u);
     EXPECT_TRUE(events[3].complete);
     EXPECT_FALSE(events[3].success);
 
     // Terminal publish resets _hasPublishedProgress so the next cycle's initial 0% publishes at dt=0.
+    _mockMbedtlsPkVerifyResult() = 0;
     uint8_t sig[256];
     std::memset(sig, 0xDD, sizeof(sig));
     MockOtaHttpRequest req2("/api/ota/upload", HTTP_POST, "", kTotalBytes);
@@ -1547,9 +1571,11 @@ TEST_F(OtaUpdateManagerTest, NormalBoot_DirectUploadRejectedWith409AndNoFlashWri
     std::memset(sig, 0xCC, sizeof(sig));
     uint8_t goodBin[16] = {0xE9, 0x01, 0x02, 0x03};
 
-    // Chunks drain cleanly without entering Downloading/Error or touching flash
-    EXPECT_EQ(manager.handleSignedUpload(&req, String("firmware.sig"), 0, sig, sizeof(sig), true), ESP_OK);
-    EXPECT_EQ(manager.handleSignedUpload(&req, String("firmware.bin"), 0, goodBin, sizeof(goodBin), true), ESP_OK);
+    // Chunks reject immediately with ESP_FAIL without entering Downloading/Error or touching flash
+    EXPECT_EQ(manager.handleSignedUpload(&req, String("firmware.sig"), 0, sig, sizeof(sig), true), ESP_FAIL);
+    EXPECT_EQ(manager.handleSignedUpload(&req, String("firmware.bin"), 0, goodBin, sizeof(goodBin), true), ESP_FAIL);
+    EXPECT_EQ(Update.beginCalls, 0);
+    EXPECT_EQ(Update.writeCalls, 0);
     EXPECT_EQ(manager.getState(), OTAState::Idle);
     EXPECT_EQ(manager.getLastOtaError(), nullptr);
 
@@ -1893,9 +1919,12 @@ TEST_F(OtaUpdateManagerTest, MaintenanceBoot_WifiTimeoutUploadTimeoutAndPullErro
 
         OTAUpdateManager upFailMgr;
         upFailMgr.begin(app);
+        Update.resetMockState();
         MockOtaHttpRequest req("/api/ota/upload", HTTP_POST, "", 64);
         uint8_t bin[16] = {0xE9, 0x01, 0x02};
         EXPECT_EQ(upFailMgr.handleSignedUpload(&req, String("firmware.bin"), 0, bin, sizeof(bin), true), ESP_OK);
+        EXPECT_EQ(Update.beginCalls, 0);
+        EXPECT_EQ(Update.writeCalls, 0);
         PsychicResponse res;
         EXPECT_EQ(upFailMgr.finaliseSignedUpload(&res), ESP_FAIL);
         ASSERT_EQ(res.sentResponses.size(), 1u);
@@ -2010,8 +2039,9 @@ TEST_F(OtaUpdateManagerTest, ManualUpload_TickWithStaleCurrentMillis_DoesNotAbor
     uint8_t sig[256];
     std::memset(sig, 0xAA, sizeof(sig));
 
-    // Reproduce Issue #336 Run 3: .bin first, httpd writes newer millis(), tick() passes older currentMillis
+    // Reproduce Issue #336 Run 3 tick() wraparound race with PR-360 .sig-first ordering
     setMockMillis(930500u);
+    EXPECT_EQ(manager.handleSignedUpload(&req, String("firmware.bin.sig"), 0, sig, sizeof(sig), true), ESP_OK);
     EXPECT_EQ(manager.handleSignedUpload(&req, String("firmware.bin"), 0, binChunk1, sizeof(binChunk1), false), ESP_OK);
 
     setMockMillis(930752u);
@@ -2029,8 +2059,7 @@ TEST_F(OtaUpdateManagerTest, ManualUpload_TickWithStaleCurrentMillis_DoesNotAbor
     manager.tick(0xFFFFFFF0u);
     EXPECT_EQ(manager.getState(), OTAState::Downloading);
 
-    // Trailing .sig part arrives and finalises cleanly
-    EXPECT_EQ(manager.handleSignedUpload(&req, String("firmware.bin.sig"), 0, sig, sizeof(sig), true), ESP_OK);
+    // Finalise cleanly
     PsychicResponse resp;
     EXPECT_EQ(manager.finaliseSignedUpload(&resp), ESP_OK);
     ASSERT_EQ(resp.sentResponses.size(), 1u);
@@ -2054,7 +2083,9 @@ TEST_F(OtaUpdateManagerTest, ManualUpload_RealStallTimeout_TrailingSigDoesNotRes
     std::memset(sig, 0x55, sizeof(sig));
 
     setMockMillis(1000u);
+    EXPECT_EQ(manager.handleSignedUpload(&req, String("firmware.bin.sig"), 0, sig, sizeof(sig), true), ESP_OK);
     EXPECT_EQ(manager.handleSignedUpload(&req, String("firmware.bin"), 0, binChunk1, sizeof(binChunk1), false), ESP_OK);
+    EXPECT_EQ(manager.getState(), OTAState::Downloading);
 
     // Real 30s stall timeout fires in tick()
     manager.tick(31000u);
@@ -2091,6 +2122,7 @@ TEST_F(OtaUpdateManagerTest, ManualUpload_AbandonedDeadTcpTimeout_NewUploadWithS
     std::memset(sig, 0x77, sizeof(sig));
 
     setMockMillis(5000u);
+    EXPECT_EQ(manager.handleSignedUpload(&req, String("firmware.sig"), 0, sig, sizeof(sig), true), ESP_OK);
     EXPECT_EQ(manager.handleSignedUpload(&req, String("firmware.bin"), 0, bin, sizeof(bin), false), ESP_OK);
     manager.tick(35000u);
     EXPECT_EQ(manager.getState(), OTAState::Error);
@@ -2113,6 +2145,7 @@ TEST_F(OtaUpdateManagerTest, ManualUpload_AbandonedDeadTcpTimeout_NewUploadWithS
     MockOtaHttpRequest reqOld("/api/ota/upload", HTTP_POST, "", 2048,
                               "multipart/form-data; boundary=----DeadTcpC");
     setMockMillis(1000u);
+    EXPECT_EQ(manager2.handleSignedUpload(&reqOld, String("firmware.sig"), 0, sig, sizeof(sig), true), ESP_OK);
     EXPECT_EQ(manager2.handleSignedUpload(&reqOld, String("firmware.bin"), 0, bin, sizeof(bin), false), ESP_OK);
     manager2.tick(31000u);
     EXPECT_EQ(manager2.getState(), OTAState::Error);
@@ -3348,14 +3381,19 @@ TEST_F(OtaUpdateManagerTest, UploadAbort_ErasesFirstSectorOfInactiveSlot) {
     _mockOtaOpsState().updatePartition.size = 0x180000u;
 
     MockOtaHttpRequest req("/api/ota/upload", HTTP_POST, "", 1024);
+    uint8_t sig[256];
+    std::memset(sig, 0xFF, sizeof(sig));
     uint8_t bin[16] = {0xE9, 0x01, 0x02, 0x03};
+    _mockMbedtlsPkVerifyResult() = -1;
+    EXPECT_EQ(manager.handleSignedUpload(&req, String("firmware.sig"), 0, sig, sizeof(sig), true), ESP_OK);
     EXPECT_EQ(manager.handleSignedUpload(&req, String("firmware.bin"), 0, bin, sizeof(bin), true), ESP_OK);
+    EXPECT_EQ(Update.beginCalls, 1);
 
-    // Finalise without .sig triggers cleanupUpload(true) -> abortAndScrubInactiveSlot_()
+    // Failed signature verification triggers cleanupUpload(true) -> abortAndScrubInactiveSlot_()
     PsychicResponse res;
     EXPECT_EQ(manager.finaliseSignedUpload(&res), ESP_FAIL);
     ASSERT_EQ(res.sentResponses.size(), 1u);
-    EXPECT_EQ(std::get<0>(res.sentResponses[0]), 400);
+    EXPECT_EQ(std::get<0>(res.sentResponses[0]), 403);
 
     EXPECT_EQ(_mockPartitionState().eraseCalls, 1);
     EXPECT_EQ(_mockPartitionState().lastErasedPartition, &_mockOtaOpsState().updatePartition);
@@ -3546,6 +3584,218 @@ TEST_F(OtaUpdateManagerTest, MaintenanceBootError_SurvivesCheckOnBootAndDailyChe
     EXPECT_EQ(manager.getLastOtaError(), nullptr);
     assertErrorFields(false);
 }
+
+// ---------------------------------------------------------------------------
+// PR-360: Early Normal-boot rejection, 256B .sig before .bin, single snapshot
+// ---------------------------------------------------------------------------
+
+TEST_F(OtaUpdateManagerTest, NormalBoot_HandleSignedUploadReturnsEspFailImmediately) {
+    Application app;
+    FrameworkConfig cfg;
+    cfg.otaPublicKey = kTestPemKey;
+    ASSERT_TRUE(app.begin(cfg));
+    ASSERT_FALSE(app.isOtaMaintenanceBoot());
+    manager.begin(app);
+
+    MockOtaHttpRequest req("/api/ota/upload", HTTP_POST, "", 1024);
+    uint8_t bin[16] = {0xE9, 0x01, 0x02, 0x03};
+
+    EXPECT_EQ(manager.handleSignedUpload(&req, String("firmware.bin"), 0, bin, sizeof(bin), false), ESP_FAIL);
+    EXPECT_EQ(Update.beginCalls, 0);
+    EXPECT_EQ(Update.writeCalls, 0);
+    EXPECT_EQ(manager.getState(), OTAState::Idle);
+}
+
+TEST_F(OtaUpdateManagerTest, NormalBoot_RegisterRoutesRejectsUploadPreBody409) {
+    Application app;
+    FrameworkConfig cfg;
+    cfg.otaPublicKey = kTestPemKey;
+    ASSERT_TRUE(app.begin(cfg));
+    ASSERT_FALSE(app.isOtaMaintenanceBoot());
+    manager.begin(app);
+
+    PsychicHttpServer server;
+    manager.registerRoutes(server);
+
+    const PsychicHttpServer::HandlerRoute* uploadRoute = nullptr;
+    for (const auto& r : server.handlerRoutes) {
+        if (r.uri == "/api/ota/upload" && r.method == HTTP_POST) {
+            uploadRoute = &r;
+            break;
+        }
+    }
+    ASSERT_NE(uploadRoute, nullptr);
+    ASSERT_NE(uploadRoute->handler, nullptr);
+
+    MockOtaHttpRequest req("/api/ota/upload", HTTP_POST, "", 1400000);
+    PsychicResponse resp;
+    EXPECT_TRUE(uploadRoute->handler->canHandle(&req));
+    EXPECT_EQ(uploadRoute->handler->handleRequest(&req, &resp), ESP_FAIL);
+
+    ASSERT_EQ(resp.sentResponses.size(), 1u);
+    EXPECT_EQ(std::get<0>(resp.sentResponses[0]), 409);
+    JsonDocument doc;
+    ASSERT_EQ(deserializeJson(doc, std::get<2>(resp.sentResponses[0])), DeserializationError::Ok);
+    EXPECT_STREQ(doc["status"] | "", "error");
+    EXPECT_STREQ(doc["code"] | "", "ota_boot_required");
+
+    bool hasConnClose = false;
+    for (const auto& h : resp.headers) {
+        if (h.first == "Connection" && h.second == "close") {
+            hasConnClose = true;
+            break;
+        }
+    }
+    EXPECT_TRUE(hasConnClose);
+
+    delete uploadRoute->handler;
+}
+
+TEST_F(OtaUpdateManagerTest, ManualUpload_MissingSigRejectedBeforeUpdateBegin) {
+    enterMaintenanceUploadWindowForTest();
+    Application app;
+    FrameworkConfig cfg;
+    cfg.otaPublicKey = kTestPemKey;
+    ASSERT_TRUE(app.begin(cfg));
+    manager.begin(app);
+
+    std::vector<RecordedProgress> events;
+    app.getEventBus().subscribe(ApplicationEvents::OTA_PROGRESS,
+        [](const char* /*topic*/, const void* payload, void* ctx) {
+            auto* list = static_cast<std::vector<RecordedProgress>*>(ctx);
+            const auto* ev = static_cast<const OTAProgressEvent*>(payload);
+            list->push_back({ev->progress, ev->status ? ev->status : "", ev->complete, ev->success});
+        }, &events);
+
+    MockOtaHttpRequest req("/api/ota/upload", HTTP_POST, "", 1024);
+    uint8_t bin[16] = {0xE9, 0x01, 0x02, 0x03};
+
+    EXPECT_EQ(manager.handleSignedUpload(&req, String("firmware.bin"), 0, bin, sizeof(bin), true), ESP_OK);
+    EXPECT_EQ(Update.beginCalls, 0);
+    EXPECT_EQ(Update.writeCalls, 0);
+    EXPECT_EQ(_mockPartitionState().eraseCalls, 0);
+
+    // Must not emit a misleading non-terminal "Uploading firmware..." event before failing
+    ASSERT_EQ(events.size(), 1u);
+    EXPECT_TRUE(events[0].complete);
+    EXPECT_FALSE(events[0].success);
+
+    PsychicResponse resp;
+    EXPECT_EQ(manager.finaliseSignedUpload(&resp), ESP_FAIL);
+    ASSERT_EQ(resp.sentResponses.size(), 1u);
+    EXPECT_EQ(std::get<0>(resp.sentResponses[0]), 400);
+    EXPECT_NE(std::get<2>(resp.sentResponses[0]).find("Signature file required"), std::string::npos);
+}
+
+TEST_F(OtaUpdateManagerTest, ManualUpload_BadSigLengthRejectedBeforeUpdateBegin) {
+    const size_t kBadLengths[] = {128u, 255u, 257u, 600u};
+    for (size_t sigLen : kBadLengths) {
+        SCOPED_TRACE(sigLen);
+        OtaBootState::resetForTesting();
+        Update.resetMockState();
+        _mockPartitionState() = MockPartitionState{};
+        enterMaintenanceUploadWindowForTest();
+
+        Application app;
+        FrameworkConfig cfg;
+        cfg.otaPublicKey = kTestPemKey;
+        ASSERT_TRUE(app.begin(cfg));
+        OTAUpdateManager mgr;
+        mgr.begin(app);
+
+        std::vector<RecordedProgress> events;
+        app.getEventBus().subscribe(ApplicationEvents::OTA_PROGRESS,
+            [](const char* /*topic*/, const void* payload, void* ctx) {
+                auto* list = static_cast<std::vector<RecordedProgress>*>(ctx);
+                const auto* ev = static_cast<const OTAProgressEvent*>(payload);
+                list->push_back({ev->progress, ev->status ? ev->status : "", ev->complete, ev->success});
+            }, &events);
+
+        MockOtaHttpRequest req("/api/ota/upload", HTTP_POST, "", 1024);
+        std::vector<uint8_t> sig(sigLen, 0xAB);
+        uint8_t bin[16] = {0xE9, 0x01, 0x02, 0x03};
+
+        EXPECT_EQ(mgr.handleSignedUpload(&req, String("firmware.sig"), 0, sig.data(), sig.size(), true), ESP_OK);
+        EXPECT_EQ(mgr.handleSignedUpload(&req, String("firmware.bin"), 0, bin, sizeof(bin), true), ESP_OK);
+        EXPECT_EQ(Update.beginCalls, 0);
+        EXPECT_EQ(Update.writeCalls, 0);
+        EXPECT_EQ(_mockPartitionState().eraseCalls, 0);
+
+        ASSERT_EQ(events.size(), 1u);
+        EXPECT_TRUE(events[0].complete);
+        EXPECT_FALSE(events[0].success);
+
+        PsychicResponse resp;
+        EXPECT_EQ(mgr.finaliseSignedUpload(&resp), ESP_FAIL);
+        ASSERT_EQ(resp.sentResponses.size(), 1u);
+        EXPECT_EQ(std::get<0>(resp.sentResponses[0]), 400);
+        EXPECT_NE(std::get<2>(resp.sentResponses[0]).find("Invalid signature length"), std::string::npos);
+    }
+}
+
+TEST_F(OtaUpdateManagerTest, ManualUpload_ValidSigFirstFlow_SnapshotsOnlyOnCommit) {
+    enterMaintenanceUploadWindowForTest();
+    Application app;
+    FrameworkConfig cfg;
+    cfg.otaPublicKey = kTestPemKey;
+    ASSERT_TRUE(app.begin(cfg));
+    manager.begin(app);
+
+    app.getConfigManager().getManifest().updateActive("ota", 6);
+    app.getConfigManager().getManifest().updatePrevious("ota", 0);
+
+    MockOtaHttpRequest req("/api/ota/upload", HTTP_POST, "", 1024);
+    uint8_t sig[256];
+    std::memset(sig, 0x42, sizeof(sig));
+    uint8_t bin[16] = {0xE9, 0x01, 0x02, 0x03};
+
+    // 1. Upload valid .sig + .bin with verification forced to fail; manifest must NOT snapshot before or on failed finalise
+    _mockMbedtlsPkVerifyResult() = -1;
+    EXPECT_EQ(manager.handleSignedUpload(&req, String("firmware.sig"), 0, sig, sizeof(sig), true), ESP_OK);
+    EXPECT_EQ(manager.handleSignedUpload(&req, String("firmware.bin"), 0, bin, sizeof(bin), true), ESP_OK);
+    EXPECT_EQ(app.getConfigManager().getManifest().getPreviousVersion("ota"), 0);
+
+    PsychicResponse failResp;
+    EXPECT_EQ(manager.finaliseSignedUpload(&failResp), ESP_FAIL);
+    ASSERT_EQ(failResp.sentResponses.size(), 1u);
+    EXPECT_EQ(std::get<0>(failResp.sentResponses[0]), 403);
+    EXPECT_EQ(app.getConfigManager().getManifest().getPreviousVersion("ota"), 0);
+
+    // 2. Retry with valid verification; manifest must still be 0 before finalise and snapshot to 6 on commit
+    _mockMbedtlsPkVerifyResult() = 0;
+    EXPECT_EQ(manager.handleSignedUpload(&req, String("firmware.sig"), 0, sig, sizeof(sig), true), ESP_OK);
+    EXPECT_EQ(manager.handleSignedUpload(&req, String("firmware.bin"), 0, bin, sizeof(bin), true), ESP_OK);
+    EXPECT_EQ(app.getConfigManager().getManifest().getPreviousVersion("ota"), 0);
+
+    PsychicResponse okResp;
+    EXPECT_EQ(manager.finaliseSignedUpload(&okResp), ESP_OK);
+    ASSERT_EQ(okResp.sentResponses.size(), 1u);
+    EXPECT_EQ(std::get<0>(okResp.sentResponses[0]), 200);
+    EXPECT_EQ(app.getConfigManager().getManifest().getPreviousVersion("ota"), 6);
+}
+
+#ifdef OTA_ALLOW_UNSIGNED
+TEST_F(OtaUpdateManagerTest, ManualUpload_UnsignedAllowedWhenPublicKeyNull) {
+    enterMaintenanceUploadWindowForTest();
+    Application app;
+    FrameworkConfig cfg;
+    cfg.otaPublicKey = nullptr;
+    ASSERT_TRUE(app.begin(cfg));
+    manager.begin(app);
+
+    MockOtaHttpRequest req("/api/ota/upload", HTTP_POST, "", 1024);
+    uint8_t bin[16] = {0xE9, 0x01, 0x02, 0x03};
+
+    EXPECT_EQ(manager.handleSignedUpload(&req, String("firmware.bin"), 0, bin, sizeof(bin), true), ESP_OK);
+    EXPECT_EQ(Update.beginCalls, 1);
+    EXPECT_EQ(Update.writeCalls, 1);
+
+    PsychicResponse resp;
+    EXPECT_EQ(manager.finaliseSignedUpload(&resp), ESP_OK);
+    ASSERT_EQ(resp.sentResponses.size(), 1u);
+    EXPECT_EQ(std::get<0>(resp.sentResponses[0]), 200);
+}
+#endif
 
 #endif // WITH_OTA
 
