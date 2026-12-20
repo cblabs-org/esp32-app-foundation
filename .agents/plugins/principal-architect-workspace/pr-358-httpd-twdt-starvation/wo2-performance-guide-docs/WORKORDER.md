@@ -1,0 +1,62 @@
+---
+schema_version: 1
+wo_id: WO-358.2
+pr_id: PR-358
+title: Document httpd core affinity, task priority, and cooperative yield in performance-guide.md
+complexity: mechanical
+depends_on:
+- WO-358.1
+status: PENDING
+allowed_files:
+- docs/developer/performance-guide.md
+forbidden_files:
+- hardware/
+- modules/
+- test/
+required_skills:
+- framework-expert
+verification_command: python3 scripts/doc_lint.py && python3 scripts/check_doc_cpp_samples.py
+max_attempts: 5
+max_structural_failures: 2
+spec_hash: 976a79b3b196cc743ef8ed66c22931d73e4f772f17d31df0f6a8129041e2ab58
+completion: null
+---
+
+# WO-358.2 — Document httpd core affinity, task priority, and cooperative yield in performance-guide.md
+
+## 1. Role & Objective
+
+You are a **Tier 3 Execution Worker (`pa-engineer`)** executing `WO-358.2` for `PR-358` (`Resolves #358`).
+Document the new `httpd` task scheduling knobs and cooperative yielding rationale introduced in `WO-358.1` inside Section 5 of `docs/developer/performance-guide.md`.
+
+## 2. Strict Boundary Box & Constraints
+
+- **Allowed files (edit ONLY this):**
+  - `docs/developer/performance-guide.md`
+- **Explicitly forbidden:**
+  - Do NOT touch any source, test, header, or `sdkconfig*` file.
+  - Do NOT touch `pr-364-*`, `programme-esp32dev-hardening/`, or `.memory/`.
+  - Do NOT run branch/remote/PR git commands (`git push`, `git checkout`, `git switch`, `git branch`, `git rebase`, `git merge`).
+
+## 3. Line-Item Instructions
+
+1. Read `docs/developer/performance-guide.md` around Section 5 (`## 5. HTTP Server Stack & Deep-Stack DRAM Optimization`).
+2. Add a concise subsection `### HTTP Task Affinity, Priority & Cooperative Yielding (#358)` covering:
+   - The problem: ESP-IDF `HTTPD_DEFAULT_CONFIG()` defaults to `core_id = tskNO_AFFINITY` and `task_priority = tskIDLE_PRIORITY + 5` (5). On dual-core no-PSRAM boards (e.g. `esp32dev`, `CONFIG_ARDUINO_RUNNING_CORE=1`), concurrent HTTP bursts can preempt `loopTask` (CPU 1, priority 1) and starve `IDLE1` (priority 0) past the 5 s Task Watchdog timeout.
+   - The overridable board knobs in `hardware/_common/board_contract.h` (with `#ifndef` fallbacks in `modules/WebServer/WebServer.hpp`), presented in a compact Markdown table:
+     - `BOARD_HTTP_TASK_CORE`: default `0` on dual-core targets; `(-1)` sentinel on `CONFIG_FREERTOS_UNICORE` (mapped to `tskNO_AFFINITY` in `WebServer.cpp`).
+     - `BOARD_HTTP_TASK_PRIORITY`: default `2` (`tskIDLE_PRIORITY + 2`), lowered from ESP-IDF's default `5` so HTTP remains responsive above `loopTask` (`1`) and `IDLE` (`0`) without preempting `DataManager`, `ota_worker`, or `ble_worker` (`5`).
+   - HTTPS parity: `WebServerManager::begin()` applies both fields to `_httpServer.config`, `_httpsServer->config`, and `_httpsServer->ssl_config.httpd`.
+   - Cooperative yield on CPU 0: `WebServer.cpp` calls `vTaskDelay(1)` (1 ms at `CONFIG_FREERTOS_HZ=1000`, guarded by `#ifdef ESP_PLATFORM`) after serving static gzip assets (including consumer branding assets) and after releasing `activeHighMemRequests` on `/` and `/api/system` so pinning `httpd` to CPU 0 cannot shift starvation to `IDLE0`. Explicitly note that `taskYIELD()` only switches to equal-or-higher priority tasks and would never schedule `IDLE0`.
+   - Watchdog integrity note: `CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPU0=y` and `CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPU1=y` remain enabled; TWDT is never disabled or lengthened to mask stalls.
+3. Keep all C++ code snippets (if any) compliant with `scripts/check_doc_cpp_samples.py` and all links/headings compliant with `scripts/doc_lint.py`.
+
+## 4. Verification, Cryptographic Receipt & Issue Surfacing
+
+1. Run `python3 scripts/doc_lint.py && python3 scripts/check_doc_cpp_samples.py` and verify exit 0.
+2. Stage ONLY `docs/developer/performance-guide.md` + this `WORKORDER.md` (after updating Part II `status` and `## Completion Report`), commit on the current branch (`pr-358-httpd-twdt-starvation/wo2-performance-guide-docs`), and report the commit SHA, changed lines, and verification output in your Completion Report and `send_message` back to the PA.
+
+## Completion Report
+<!-- Written by the Tier 3 Worker at task completion -->
+
+_Pending execution._
