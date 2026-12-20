@@ -33,9 +33,9 @@ work_orders:
   title: Pin httpd to CPU 0 at prio 2, add unicore guard, cooperative yield, and unit
     tests
   complexity: standard
-  status: PENDING
-  attempts: 0
-  commit_sha: null
+  status: COMPLETED
+  attempts: 1
+  commit_sha: 7669f463a08ee2050d6acca443ecef133868130c
 - id: WO-358.2
   slug: wo2-performance-guide-docs
   title: Document httpd core affinity, task priority, and cooperative yield in performance-guide.md
@@ -103,3 +103,5 @@ work_orders:
 ## 4. Outcome & Session Log
 
 - `2026-12-19`: Claimed `PR-358` on `feat/pr-358-httpd-twdt-starvation` (base `8ff36e65`). Restored historical `pr-144..pr-341` files auto-rewritten by `pa pr claim`. Authored Part II implementation plan and Work Orders `WO-358.1` and `WO-358.2`.
+- `2026-12-19`: Ran `pa-critic` pre-approval review (`REVISE` — 3 findings: `task.h` macro typedef order, explicit `PsychicHttp.h` include, `**/sdkconfig*` forbidden glob); resolved all 3 and approved plan (`efd15623`).
+- `2026-12-20`: `WO-358.1` completed (`7669f463`). Verified by PA via `pio_test(native, test_unit/test_webServer)` (**37/37 passed** in 3.437s) and `pio_build(esp32dev)` (**succeeded**, RAM 59260 B, Flash 1368111 B). `pa wo verify` scope check blocked by untracked sibling `pr-364-*` / `programme-*` files (preserved per Chief Architect handoff); recorded `receipt_id: null` honestly.

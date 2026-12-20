@@ -29,7 +29,10 @@ max_attempts: 5
 max_structural_failures: 2
 spec_hash: 0b6ea35fd02610000960f6253efba1f055b82020c252c787ff8193b41abc4076
 completion:
-  summary: Pinned httpd to BOARD_HTTP_TASK_CORE (default CPU 0, -1 unicore sentinel -> tskNO_AFFINITY) at BOARD_HTTP_TASK_PRIORITY (default 2) on HTTP, HTTPS, and ssl_config.httpd; added cooperative vTaskDelay(1) yield (#ifdef ESP_PLATFORM) after heavy responses; extended native stubs and unit tests.
+  status: COMPLETED
+  attempt_num: 1
+  receipt_id: null
+  commit_sha: 7669f463a08ee2050d6acca443ecef133868130c
   files_modified:
   - hardware/_common/board_contract.h
   - modules/WebServer/WebServer.hpp
@@ -37,7 +40,13 @@ completion:
   - test/stubs/platform/freertos/task.h
   - test/stubs/platform/PsychicHttp.h
   - test/test_unit/test_webServer/test_webServer.cpp
-  verification_summary: check_newlib_printf.py passed (0 violations); python3.13 -m pytest scripts/tests/ passed (233 passed in 1.87s). Native pio_test(test_unit/test_webServer) and pio_build(esp32dev) deferred to PA MCP tools.
+  verification_summary: 'check_newlib_printf.py: OK (0 violations); python3.13 -m pytest scripts/tests/: 233 passed in 1.87s; PA pio_test(native, test_unit/test_webServer): 37/37 passed in 3.437s; PA pio_build(esp32dev): succeeded (RAM 59260 B, Flash 1368111 B). Note: pa wo verify skipped because untracked sibling pr-364-*/programme-* files are preserved per Chief Architect handoff.'
+  out_of_scope_findings: []
+  escalation_request: null
+  decisions_made:
+  - Used (-1) sentinel for BOARD_HTTP_TASK_CORE on CONFIG_FREERTOS_UNICORE to keep board_contract.h FreeRTOS-header-free
+  - Used vTaskDelay(1) instead of taskYIELD() so IDLE0 (prio 0) is scheduled on CPU 0
+  dead_ends: []
 ---
 
 # WO-358.1 — Pin httpd to CPU 0 at prio 2, add unicore guard, cooperative yield, and unit tests
