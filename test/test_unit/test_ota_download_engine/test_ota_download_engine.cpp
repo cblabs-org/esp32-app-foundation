@@ -31,7 +31,11 @@
 #include <HTTPClient.h>
 #include <esp_app_format.h>
 #include <esp_app_desc.h>
+#include <esp_image_format.h>
+#include <esp_ota_ops.h>
+#include <esp_partition.h>
 #include <esp_task_wdt.h>
+#include <Preferences.h>
 #include <cstring>
 #include <vector>
 
@@ -79,12 +83,20 @@ protected:
         HTTPClient::resetMocks();
         mockTaskWdtState().reset();
         setMockMillis(0);
+        Preferences::resetMockStorage();
+        _mockPartitionState() = MockPartitionState{};
+        _mockOtaOpsState() = MockOtaOpsState{};
+        _mockImageFormatState() = MockImageFormatState{};
     }
 
     void TearDown() override {
         HTTPClient::resetMocks();
         mockTaskWdtState().reset();
         setMockMillis(0);
+        Preferences::resetMockStorage();
+        _mockPartitionState() = MockPartitionState{};
+        _mockOtaOpsState() = MockOtaOpsState{};
+        _mockImageFormatState() = MockImageFormatState{};
     }
 };
 
@@ -478,6 +490,136 @@ TEST_F(OtaDownloadEngineTest, DownloadAndFlash_MidStreamFailureUnsubscribesTwdtV
     EXPECT_EQ(wdt.addCount, 1);
     EXPECT_EQ(wdt.deleteCount, 1);
     EXPECT_FALSE(wdt.resetWhileUnsubscribed);
+}
+
+TEST_F(OtaDownloadEngineTest, SetPreCommitCallback_InvokedOnlyAfterVerificationPasses) {
+    struct HookState {
+        int calls = 0;
+        bool verifierAlreadyCalled = false;
+        TrackingVerifier* verifier = nullptr;
+    };
+
+    // Compile-time check that the hook is a plain function pointer (no std::function).
+    OTAPreCommitCallback typedCb = [](void* ctx) {
+        auto* s = static_cast<HookState*>(ctx);
+        s->calls++;
+        s->verifierAlreadyCalled = (s->verifier != nullptr) && s->verifier->verifyCalled;
+    };
+
+    // 1. Successful verified download invokes pre-commit hook once, after verify().
+    std::string validImg = buildValidTestFirmwareImage(2048, "1.2.3");
+    HTTPClient::enqueueMockResponse(
+        "https://example.com/ok.bin",
+        {HTTP_CODE_OK, validImg, "", static_cast<int>(validImg.size()), true});
+
+    TrackingVerifier verifier;
+    HookState state;
+    state.verifier = &verifier;
+    engine.setVerifier(&verifier);
+    engine.setExpectedVersion("1.2.3");
+    engine.setPreCommitCallback(typedCb, &state);
+
+    WiFiClient client;
+    uint8_t sig[256] = {};
+    std::memset(sig, 0x55, sizeof(sig));
+    EXPECT_EQ(engine.downloadAndFlash(client, "https://example.com/ok.bin", "", sig, sizeof(sig)),
+              OTAError::None);
+    EXPECT_EQ(state.calls, 1);
+    EXPECT_TRUE(state.verifierAlreadyCalled);
+
+    // 2. Signature verify failure MUST NOT invoke pre-commit hook.
+    state.calls = 0;
+    state.verifierAlreadyCalled = false;
+    verifier.verifyCalled = false;
+    verifier.verifyResult = false;
+    HTTPClient::enqueueMockResponse(
+        "https://example.com/badsig.bin",
+        {HTTP_CODE_OK, validImg, "", static_cast<int>(validImg.size()), true});
+    EXPECT_EQ(engine.downloadAndFlash(client, "https://example.com/badsig.bin", "", sig, sizeof(sig)),
+              OTAError::SignatureVerifyFailed);
+    EXPECT_EQ(state.calls, 0);
+
+    // 3. Clearing callback with nullptr is safe.
+    engine.setPreCommitCallback(nullptr, nullptr);
+    verifier.verifyResult = true;
+    HTTPClient::enqueueMockResponse(
+        "https://example.com/nocb.bin",
+        {HTTP_CODE_OK, validImg, "", static_cast<int>(validImg.size()), true});
+    EXPECT_EQ(engine.downloadAndFlash(client, "https://example.com/nocb.bin", "", sig, sizeof(sig)),
+              OTAError::None);
+    EXPECT_EQ(state.calls, 0);
+}
+
+TEST_F(OtaDownloadEngineTest, NativeOtaAndPreferencesStubs_WorkWithDefaults) {
+    // Preferences remove() and clear() + read-only guard
+    Preferences prefs;
+    ASSERT_TRUE(prefs.begin("ota_rollback", false));
+    prefs.putUInt("a", 1u);
+    prefs.putUInt("b", 2u);
+    EXPECT_TRUE(prefs.remove("a"));
+    EXPECT_FALSE(prefs.remove("a"));
+    EXPECT_FALSE(prefs.remove(nullptr));
+    EXPECT_FALSE(prefs.isKey("a"));
+    EXPECT_TRUE(prefs.isKey("b"));
+    EXPECT_TRUE(prefs.clear());
+    EXPECT_FALSE(prefs.isKey("b"));
+    prefs.end();
+
+    ASSERT_TRUE(prefs.begin("ota_rollback", true));
+    EXPECT_FALSE(prefs.clear());
+    EXPECT_FALSE(prefs.remove("b"));
+    prefs.end();
+
+    // esp_partition.h running/update SHA-256, read, erase, and null-running guard
+    const esp_partition_t* running = esp_ota_get_running_partition();
+    ASSERT_NE(running, nullptr);
+    const esp_partition_t* update = esp_ota_get_next_update_partition(running);
+    ASSERT_NE(update, nullptr);
+
+    auto& pst = _mockPartitionState();
+    std::memset(pst.runningSha256, 0xAA, 32);
+    std::memset(pst.updateSha256, 0xBB, 32);
+    uint8_t sha[32] = {};
+    EXPECT_EQ(esp_partition_get_sha256(running, sha), ESP_OK);
+    EXPECT_EQ(sha[0], 0xAA);
+    EXPECT_EQ(esp_partition_get_sha256(update, sha), ESP_OK);
+    EXPECT_EQ(sha[0], 0xBB);
+
+    uint8_t hdr[4] = {};
+    EXPECT_EQ(esp_partition_read(update, 0, hdr, sizeof(hdr)), ESP_OK);
+    EXPECT_EQ(hdr[0], ESP_IMAGE_HEADER_MAGIC);
+    EXPECT_EQ(hdr[1], 0x00);
+
+    EXPECT_EQ(esp_partition_erase_range(update, 0, 4096), ESP_OK);
+    EXPECT_EQ(pst.eraseCalls, 1);
+    EXPECT_EQ(pst.lastErasedPartition, update);
+    EXPECT_EQ(pst.lastEraseOffset, 0u);
+    EXPECT_EQ(pst.lastEraseSize, 4096u);
+
+    // esp_ota_ops.h running vs update partition descriptions
+    auto& ost = _mockOtaOpsState();
+    std::strncpy(ost.runningPartitionDesc.version, "1.0.0", sizeof(ost.runningPartitionDesc.version) - 1);
+    std::strncpy(ost.partitionDesc.version, "0.9.0", sizeof(ost.partitionDesc.version) - 1);
+    esp_app_desc_t desc{};
+    EXPECT_EQ(esp_ota_get_partition_description(running, &desc), ESP_OK);
+    EXPECT_STREQ(desc.version, "1.0.0");
+    EXPECT_EQ(esp_ota_get_partition_description(update, &desc), ESP_OK);
+    EXPECT_STREQ(desc.version, "0.9.0");
+
+    pst.returnNullRunningPartition = true;
+    EXPECT_EQ(esp_ota_get_running_partition(), nullptr);
+    pst.returnNullRunningPartition = false;
+
+    // esp_image_format.h verify()
+    esp_partition_pos_t pos{0x10000u, 0x100000u};
+    esp_image_metadata_t meta{};
+    EXPECT_EQ(esp_image_verify(ESP_IMAGE_VERIFY_SILENT, &pos, &meta), ESP_OK);
+    EXPECT_EQ(_mockImageFormatState().verifyCalls, 1);
+    EXPECT_TRUE(_mockImageFormatState().lastDataWasNonNull);
+    EXPECT_EQ(_mockImageFormatState().lastOffset, 0x10000u);
+    EXPECT_EQ(_mockImageFormatState().lastSize, 0x100000u);
+    EXPECT_EQ(esp_image_verify(ESP_IMAGE_VERIFY_SILENT, &pos, nullptr), -1);
+    EXPECT_FALSE(_mockImageFormatState().lastDataWasNonNull);
 }
 
 int main(int argc, char** argv) {

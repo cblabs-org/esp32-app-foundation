@@ -59,9 +59,6 @@
 ### [docseed-8b1ed968] **`--repo`** / **`--releases-dir`** / **`--sign-only`** / **`--dry-run`**: Target GitHub repository slug, local git checkout for `manifest.json` (auto-detects `./releases/` if `.git` exists, else `.`), local sign+hash only without publishing, or dry-run preview.
 `invariant · kind: semantic · anchors: scripts/deploy_release.py · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
 
-### [docseed-95ea1470] `scripts/portalBuilder.py` compiles them at build time into `<yourProject>/include/portal_assets/`, appends `<yourProject>/include` to SCons `CPPPATH`, and `WebServerManager` auto-registers the routes (after contributor routes) and advertises them on `GET /api/app`.
-`invariant · kind: semantic · anchors: scripts/portalBuilder.py, modules/WebServer/WebServer.hpp · source_doc: docs/developer/extending-the-web-portal.md · evidence: doc:docs/developer/extending-the-web-portal.md`
-
 ### [docseed-997e117c] If multiple tags exist, the highest version is selected
 `invariant · kind: semantic · anchors: scripts/inject_version.py · source_doc: docs/developer/build-system.md · evidence: doc:docs/developer/build-system.md`
 

@@ -152,7 +152,12 @@ typedef std::function<esp_err_t()> PsychicMiddlewareNext;
 typedef std::function<esp_err_t(PsychicRequest*, PsychicResponse*, PsychicMiddlewareNext)> PsychicMiddlewareCallback;
 
 class PsychicEndpoint {};
-class PsychicHandler {};
+class PsychicHandler {
+public:
+    virtual ~PsychicHandler() = default;
+    virtual bool canHandle(PsychicRequest* /*request*/) { return true; }
+    virtual esp_err_t handleRequest(PsychicRequest* /*request*/, PsychicResponse* /*response*/) { return ESP_FAIL; }
+};
 
 class PsychicHttpServer {
 public:
@@ -177,7 +182,13 @@ public:
         int method;
         PsychicHttpRequestCallback handler;
     };
+    struct HandlerRoute {
+        std::string uri;
+        int method;
+        PsychicHandler* handler;
+    };
     std::vector<Route> routes;
+    std::vector<HandlerRoute> handlerRoutes;
     std::vector<PsychicMiddlewareCallback> middlewares;
     PsychicHttpRequestCallback notFoundHandler;
     httpd_handle_t server = nullptr;
@@ -190,7 +201,7 @@ public:
         return nullptr;
     }
     PsychicEndpoint* on(const char* uri, int method, PsychicHandler* handler) {
-        (void)uri; (void)method; (void)handler;
+        handlerRoutes.push_back({uri ? uri : "", method, handler});
         return nullptr;
     }
     void onNotFound(PsychicHttpRequestCallback handler) { notFoundHandler = handler; } // Stub for captive portal / TLS redirect

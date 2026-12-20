@@ -20,6 +20,11 @@
 ### [docseed-f42c364c] `manifest.json` is signed and uploaded to the `manifest-latest` release on every deploy
 `invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/AppFoundation.h, include/interfaces, modules · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
 
+## Ruled out, failure signatures and gotchas
+
+### [docseed-a70b3183] The portal header displays the `24–28px` `#portal-brand-icon` beside `#portal-title` using precedence `brand-icon.svg` → `favicon.svg` → `icon-192.png` (or text-only with zero `404`s when absent). To override or suppress the header icon in C++ (`setup()`, before `app.begin()`):
+`failure-signature · kind: procedural · anchors: modules/Application/Application.hpp · source_doc: docs/developer/extending-the-web-portal.md · evidence: doc:docs/developer/extending-the-web-portal.md`
+
 ## Procedures / Recipes
 
 ### [docseed-088faaaa] **Tag a release** and let CI build the firmware: (`git tag v1.0.0`)
