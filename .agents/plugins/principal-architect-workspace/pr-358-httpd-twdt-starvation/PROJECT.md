@@ -24,7 +24,7 @@ charter:
     && python3 scripts/check_doc_cpp_samples.py && python3 scripts/run_web_tests.py
   charter_locked: true
   charter_hash: d1ac04492eb582169adcca3bddf72c79599c7c2525affeb159745910fa3ed8e7
-status: APPROVED
+status: AUDIT_APPROVED
 approved_at: '2026-12-19T23:59:58.122225Z'
 github_pr: null
 work_orders:
@@ -106,3 +106,4 @@ work_orders:
 - `2026-12-19`: Ran `pa-critic` pre-approval review (`REVISE` — 3 findings: `task.h` macro typedef order, explicit `PsychicHttp.h` include, `**/sdkconfig*` forbidden glob); resolved all 3 and approved plan (`efd15623`).
 - `2026-12-20`: `WO-358.1` completed (`7669f463`). Verified by PA via `pio_test(native, test_unit/test_webServer)` (**37/37 passed** in 3.437s) and `pio_build(esp32dev)` (**succeeded**, RAM 59260 B, Flash 1368111 B). `pa wo verify` scope check blocked by untracked sibling `pr-364-*` / `programme-*` files (preserved per Chief Architect handoff); recorded `receipt_id: null` honestly.
 - `2026-12-20`: `WO-358.2` completed (`0f410670`). Full `verification_floor` passed: `check_newlib_printf.py` (`0` violations), `python3.13 -m pytest scripts/tests/` (`233 passed` in 1.94s), `doc_lint.py` (exit `0`), `check_doc_cpp_samples.py` (`50` contracts + `42` samples PASSED, `0` FAILED), `run_web_tests.py` (`111 passed` on retry after 1 transient `display.spec.ts:120` slider flake).
+- `2026-12-20`: Step 6A Cold-Firewall Audit Round 1 (`pa-auditor`) on `9e19833ff1f14e7e395dbb6c8b263d9c5a9c85aa`: **`APPROVED`** (0 blocking findings, 5 non-blocking notes recorded in `AUDIT-round-1.md`). Physical `esp32dev` soak (`tmp/esp32dev-assess/stress.py`) remains a mandatory human graduation/merge gate.
