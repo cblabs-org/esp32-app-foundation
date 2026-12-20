@@ -15,6 +15,13 @@ typedef uint32_t configSTACK_DEPTH_TYPE;
 /** Passed to ulTaskNotifyTake/xTaskNotifyWait to block indefinitely. */
 #define portMAX_DELAY 0xFFFFFFFFUL
 
+#ifndef tskIDLE_PRIORITY
+#define tskIDLE_PRIORITY ((unsigned int)0U)
+#endif
+#ifndef tskNO_AFFINITY
+#define tskNO_AFFINITY ((int)0x7FFFFFFF)
+#endif
+
 typedef void (*TaskFunction_t)(void*);
 
 struct StubTaskYieldException {};

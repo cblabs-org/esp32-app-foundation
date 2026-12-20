@@ -320,6 +320,21 @@ By offloading PNG compression to the `DeepStackExecutor` service, the HTTP serve
 4. **NimBLE Must Remain Internal DRAM (`BootMode::Normal`)**: `hardware/_common/sdkconfig.ble.defaults` enforces `CONFIG_BT_NIMBLE_MEM_ALLOC_MODE_INTERNAL=y` so controller DMA and `s32c1i` atomics never touch PSRAM during normal operation.
 5. **Mutual-Exclusion Gate**: `DisplayServiceHelper` checks `OTAUpdateManager::getState() != Idle` and returns HTTP 503 if an OTA update is active (and skips `DeepStackExecutor` entirely in `BootMode::OtaMaintenance`).
 
+### HTTP Task Affinity, Priority & Cooperative Yielding (#358)
+
+ESP-IDF's `HTTPD_DEFAULT_CONFIG()` defaults to `core_id = tskNO_AFFINITY` and `task_priority = tskIDLE_PRIORITY + 5` (`5`). On dual-core no-PSRAM boards such as `esp32dev` (`CONFIG_ARDUINO_RUNNING_CORE=1`), concurrent HTTP bursts can preempt `loopTask` (CPU 1, priority `1`) and starve `IDLE1` (priority `0`) past the 5 s Task Watchdog timeout.
+
+To keep both cores responsive, `hardware/_common/board_contract.h` defines two board-overridable tuning knobs (mirrored as `#ifndef` fallbacks in `modules/WebServer/WebServer.hpp`):
+
+| Macro | Default | Rationale |
+| :--- | :--- | :--- |
+| `BOARD_HTTP_TASK_CORE` | `0` (dual-core) / `(-1)` (`CONFIG_FREERTOS_UNICORE`) | Pins `httpd` to CPU 0 on dual-core targets so `loopTask` (CPU 1) and `IDLE1` remain unstarved. The `(-1)` sentinel on unicore builds maps to `tskNO_AFFINITY` in `WebServer.cpp` (keeping `board_contract.h` free of FreeRTOS headers). |
+| `BOARD_HTTP_TASK_PRIORITY` | `2` (`tskIDLE_PRIORITY + 2`) | Lowered from ESP-IDF's default `5` so HTTP remains responsive above `loopTask` (`1`) and `IDLE` (`0`) without preempting `DataManager`, `ota_worker`, or `ble_worker` (`5`). |
+
+- **HTTPS parity:** `WebServerManager::begin()` applies both `core_id` and `task_priority` to `_httpServer.config`, `_httpsServer->config`, and `_httpsServer->ssl_config.httpd` (because `PsychicHttpsServer` does not copy all fields from `config` into `ssl_config.httpd`).
+- **Cooperative yield on CPU 0:** `modules/WebServer/WebServer.cpp` calls `yieldAfterHttpResponse()` — which invokes `vTaskDelay(1)` (1 ms at `CONFIG_FREERTOS_HZ=1000`, guarded by `#ifdef ESP_PLATFORM`) — after serving static gzip assets via `serveGzipAssetWithYield()` (built-in portal JS/CSS and consumer branding assets) and after releasing `activeHighMemRequests` on `/` and `/api/system`. This prevents pinning `httpd` to CPU 0 from shifting starvation to `IDLE0`. Note that `taskYIELD()` cannot be used here because it only switches to equal-or-higher priority tasks and would never schedule `IDLE0`.
+- **Watchdog integrity:** `CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPU0=y` and `CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPU1=y` remain enabled; the Task Watchdog is never disabled or lengthened to mask stalls.
+
 ---
 
 ## 6. PSRAM
