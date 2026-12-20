@@ -17,6 +17,7 @@
  * - ITickable: Abstract base defining the tick() contract
  *   - tick(): Called once per Application loop iteration (default ≤ 10ms budget)
  *   - getTickBudgetMs(): Returns maximum expected tick duration in milliseconds (default 10ms)
+ *   - getTickName(): Returns optional static human-readable name for diagnostics (default nullptr)
  */
 
 #pragma once
@@ -55,4 +56,15 @@ public:
      * @return Maximum expected tick duration in milliseconds.
      */
     virtual uint32_t getTickBudgetMs() const { return 10; }
+
+    /**
+     * @brief Optional human-readable name for diagnostics and budget warnings.
+     *
+     * Defaults to nullptr for backwards compatibility with existing ITickable
+     * implementations. When nullptr (or empty), Application::tick() falls back
+     * to printing the registration index and pointer address.
+     *
+     * @return Static null-terminated module name, or nullptr if unnamed.
+     */
+    virtual const char* getTickName() const { return nullptr; }
 };

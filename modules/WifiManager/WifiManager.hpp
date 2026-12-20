@@ -360,6 +360,15 @@ public:
      */
     void tick(uint32_t currentMillis) override;
 
+    /**
+     * @brief Diagnostic name for tick budget logging.
+     *
+     * Note: stress3_pr358.json recorded a one-time 224 ms tick during initial
+     * WiFi startup on 160 MHz esp32dev; the AP/STA state machine is intentionally
+     * unchanged here per PR-362 scope.
+     */
+    const char* getTickName() const override { return "WifiManager"; }
+
     // --- IWebContributor Interface ---
 
     /**

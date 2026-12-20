@@ -227,6 +227,7 @@ public:
 
     /** @brief Periodic tick handler. */
     void tick(uint32_t currentMillis) override;
+    const char* getTickName() const override { return "WebServerManager"; }
 
     // IWebContributor — Status tab + system routes (registered in begin())
     /** @brief No-op — routes registered inline in begin(). */

@@ -38,6 +38,7 @@
 // ---------------------------------------------------------------------------
 // Core Includes
 // ---------------------------------------------------------------------------
+#include <cstdint>            // UINT32_MAX
 #include <inttypes.h>         // PRIu32
 #include <Arduino.h>          // Serial, millis(), etc.
 #ifndef NATIVE_BUILD
@@ -478,11 +479,44 @@ void Application::tick() {
         auto* module = _tickables[i];
         uint32_t startMs = millis();
         module->tick(currentMillis);
-        uint32_t elapsedMs = millis() - startMs;
+        uint32_t endMs = millis();
+        uint32_t elapsedMs = endMs - startMs;
         uint32_t budgetMs = module->getTickBudgetMs();
         if (elapsedMs > budgetMs) {
-            ESP_LOGW(TAG, "Module [%" PRIu32 "] (%p) tick budget exceeded: %" PRIu32 " ms (budget: %" PRIu32 " ms)",
-                     (uint32_t)i, static_cast<const void*>(module), elapsedMs, budgetMs);
+            auto& state = _tickBudgetStates[i];
+            const bool intervalElapsed = !state.hasLogged ||
+                (static_cast<uint32_t>(endMs - state.lastLogMs) >= TICK_BUDGET_LOG_INTERVAL_MS);
+            const bool isDoubleBudget = (budgetMs <= (UINT32_MAX / 2u)) && (elapsedMs > (budgetMs * 2u));
+            const bool isNewMax = state.hasLogged && (elapsedMs > state.maxElapsedMs);
+            if (intervalElapsed || isDoubleBudget || isNewMax) {
+                const char* name = module->getTickName();
+                const uint32_t suppressed = state.suppressedCount;
+                if (name != nullptr && name[0] != '\0') {
+                    if (suppressed > 0) {
+                        ESP_LOGW(TAG, "Module [%s] tick budget exceeded: %" PRIu32 " ms (budget: %" PRIu32 " ms, %" PRIu32 " suppressed)",
+                                 name, elapsedMs, budgetMs, suppressed);
+                    } else {
+                        ESP_LOGW(TAG, "Module [%s] tick budget exceeded: %" PRIu32 " ms (budget: %" PRIu32 " ms)",
+                                 name, elapsedMs, budgetMs);
+                    }
+                } else {
+                    if (suppressed > 0) {
+                        ESP_LOGW(TAG, "Module [%" PRIu32 "] (%p) tick budget exceeded: %" PRIu32 " ms (budget: %" PRIu32 " ms, %" PRIu32 " suppressed)",
+                                 static_cast<uint32_t>(i), static_cast<const void*>(module), elapsedMs, budgetMs, suppressed);
+                    } else {
+                        ESP_LOGW(TAG, "Module [%" PRIu32 "] (%p) tick budget exceeded: %" PRIu32 " ms (budget: %" PRIu32 " ms)",
+                                 static_cast<uint32_t>(i), static_cast<const void*>(module), elapsedMs, budgetMs);
+                    }
+                }
+                state.hasLogged = true;
+                state.lastLogMs = endMs;
+                state.suppressedCount = 0;
+                if (elapsedMs > state.maxElapsedMs) {
+                    state.maxElapsedMs = elapsedMs;
+                }
+            } else {
+                ++state.suppressedCount;
+            }
         }
     }
 #else
@@ -584,6 +618,9 @@ bool Application::registerTickable(ITickable* module) {
         return false;
     }
     _tickables.push_back(module);
+#ifndef NDEBUG
+    _tickBudgetStates.push_back(TickBudgetLogState{});
+#endif
     return true;
 }
 
@@ -749,6 +786,9 @@ void Application::setState(AppState state) {
 void Application::_compactAndLock() {
     // Release excess vector capacity to reclaim heap before entering RUNNING
     _tickables.shrink_to_fit();
+#ifndef NDEBUG
+    _tickBudgetStates.shrink_to_fit();
+#endif
     _webContributors.shrink_to_fit();
     _mcpContributors.shrink_to_fit();
     _dataSources.shrink_to_fit();
