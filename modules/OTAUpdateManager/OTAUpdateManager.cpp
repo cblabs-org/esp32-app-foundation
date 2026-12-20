@@ -64,6 +64,8 @@ static constexpr const char* TAG = "OTAUpdateManager";
 #include <Update.h>
 #include <esp_ota_ops.h>
 #include <esp_app_desc.h>
+#include <esp_image_format.h>
+#include <esp_partition.h>
 #include <esp_system.h>
 #include <WiFiClientSecure.h>
 #include <HTTPClient.h>
@@ -318,6 +320,8 @@ void OTAUpdateManager::begin(Application& app) {
                 strlcpy(_lastBootErrorMsg,
                         (errBuf[0] != '\0') ? errBuf : fallback,
                         sizeof(_lastBootErrorMsg));
+                _lastBootOutcome.store(static_cast<uint8_t>(outcome));
+                _hasUnackedBootError.store(true);
                 _lastOtaError.store(_lastBootErrorMsg);
                 _state.store(OTAState::Error);
             }
@@ -418,7 +422,7 @@ void OTAUpdateManager::tick(uint32_t currentMillis) {
         if (timedOut) {
             ESP_LOGE(TAG, "Upload timed out after 30s without chunks — aborting");
             if (abortUpdate) {
-                Update.abort();
+                abortAndScrubInactiveSlot_();
             }
             delete verifierToDelete;
             publishProgress(0.0f, "Upload timed out", true, false);
@@ -1318,6 +1322,7 @@ void OTAUpdateManager::performUpdateTask() {
         float progress = 0.02f + (rawProgress * 0.98f); // 2% .. 100%
         self->publishProgress(progress, "Downloading firmware...", false, false);
     }, this);
+    engine.setPreCommitCallback(&OTAUpdateManager::onPreCommitHook_, this);
     ESP_LOGI(TAG, "Download engine configured");
 
     // --- Step 9: Fetch signature file using manifest asset URL ---
@@ -1394,6 +1399,7 @@ void OTAUpdateManager::performUpdateTask() {
     if (saveLastChecked && _configManager != nullptr) {
         _configManager->saveModuleConfig(static_cast<IConfigurable*>(this));
     }
+    clearUnackedBootError_();
     _state.store(OTAState::Complete);
     publishProgress(1.0f, "Update complete — rebooting...", true, true);
     ESP_LOGI(TAG, "OTA update complete — rebooting in 2 seconds");
@@ -1518,6 +1524,46 @@ void OTAUpdateManager::populateMaintenanceStatus_(JsonObject& obj, uint32_t nowM
     obj["otaMaintenanceMode"]       = isMaint;
     obj["otaBootIntent"]            = intentStr;
     obj["uploadWindowRemainingSec"] = remainingSec;
+}
+
+static const char* otaBootOutcomeToString_(uint8_t rawOutcome) {
+    switch (static_cast<OtaBootOutcome>(rawOutcome)) {
+        case OtaBootOutcome::Failed:        return "failed";
+        case OtaBootOutcome::WifiTimeout:   return "wifi_timeout";
+        case OtaBootOutcome::UploadTimeout: return "upload_timeout";
+        case OtaBootOutcome::None:
+        default:                            return "none";
+    }
+}
+
+void OTAUpdateManager::clearUnackedBootError_() {
+    std::lock_guard<std::recursive_mutex> lock(_stateMutex);
+    _hasUnackedBootError.store(false);
+    _lastBootOutcome.store(static_cast<uint8_t>(OtaBootOutcome::None));
+}
+
+void OTAUpdateManager::populateErrorStatus_(JsonObject& obj) const {
+    const char* lastOtaErr = _lastOtaError.load();
+    bool hasBootErr = false;
+    uint8_t bootOutcome = static_cast<uint8_t>(OtaBootOutcome::None);
+    char bootErrCopy[sizeof(_lastBootErrorMsg)] = "";
+    {
+        std::lock_guard<std::recursive_mutex> lock(_stateMutex);
+        if (_hasUnackedBootError.load() && _lastBootErrorMsg[0] != '\0') {
+            hasBootErr = true;
+            bootOutcome = _lastBootOutcome.load();
+            strlcpy(bootErrCopy, _lastBootErrorMsg, sizeof(bootErrCopy));
+        }
+    }
+    if (hasBootErr) {
+        obj["lastBootError"]   = static_cast<const char*>(bootErrCopy);
+        obj["lastBootOutcome"] = otaBootOutcomeToString_(bootOutcome);
+    }
+    if (lastOtaErr != nullptr) {
+        obj["lastError"] = lastOtaErr;
+    } else if (hasBootErr) {
+        obj["lastError"] = static_cast<const char*>(bootErrCopy);
+    }
 }
 
 void OTAUpdateManager::failMaintenanceBoot_(OtaBootOutcome outcome, int16_t errorCode, const char* msg) {
@@ -1886,7 +1932,17 @@ OTAState OTAUpdateManager::getState() const {
  * @brief Get the last OTA error string.
  */
 const char* OTAUpdateManager::getLastOtaError() const {
-    return _lastOtaError.load();
+    const char* err = _lastOtaError.load();
+    if (err != nullptr) {
+        return err;
+    }
+    if (_hasUnackedBootError.load()) {
+        std::lock_guard<std::recursive_mutex> lock(_stateMutex);
+        if (_hasUnackedBootError.load() && _lastBootErrorMsg[0] != '\0') {
+            return _lastBootErrorMsg;
+        }
+    }
+    return nullptr;
 }
 
 // ---------------------------------------------------------------------------
@@ -1935,6 +1991,9 @@ size_t OTAUpdateManager::writeStream(Stream& dataStream) {
  * @brief Finalizes the OTA update. Checks that total bytes and MD5 match.
  */
 bool OTAUpdateManager::endUpdate() {
+    if (!recordPredecessorSnapshot()) {
+        ESP_LOGW(TAG, "Direct upload pre-commit: failed to record rollback predecessor snapshot");
+    }
     if (Update.end()) {
         ESP_LOGI(TAG, "OTA update finalized successfully");
         return true;
@@ -1954,7 +2013,7 @@ void OTAUpdateManager::markAppValid() {
     ESP_LOGI(TAG, "Marking firmware as valid (blessing app)");
     if (!checkSecurityVersion()) {
         ESP_LOGE(TAG, "Security version check failed — refusing to bless firmware, triggering rollback");
-        rollbackFirmware();
+        rollbackFirmware(true);
         return;
     }
 #ifdef CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE
@@ -2033,51 +2092,317 @@ bool OTAUpdateManager::checkSecurityVersion() {
     return true;
 }
 
-bool OTAUpdateManager::canRollback() const {
-    const esp_partition_t* updatePartition = esp_ota_get_next_update_partition(NULL);
-    if (updatePartition == nullptr) {
-        return false;
+static constexpr const char* kOtaRollbackNvsNamespace = "ota_rollback";
+
+static const char* rollbackCheckErrorMessage_(RollbackCheckError err) {
+    switch (err) {
+        case RollbackCheckError::None:
+            return nullptr;
+        case RollbackCheckError::NoTargetPartition:
+            return "No inactive OTA partition available";
+        case RollbackCheckError::InvalidTargetImage:
+            return "Target rollback partition has no valid bootable image";
+        case RollbackCheckError::NoPredecessorRecord:
+            return "No verified predecessor firmware record for rollback";
+        case RollbackCheckError::ProjectMismatch:
+            return "Rollback target project name does not match running firmware";
+        case RollbackCheckError::SecurityVersionRegression:
+            return "Rollback blocked: target security version is below stored minimum";
+        case RollbackCheckError::PredecessorShaMismatch:
+            return "Rollback blocked: target partition does not match recorded predecessor";
     }
-    esp_app_desc_t desc{};
-    if (esp_ota_get_partition_description(updatePartition, &desc) != ESP_OK) {
-        return false;
-    }
-    return desc.magic_word == ESP_APP_DESC_MAGIC_WORD;
+    return "Rollback validation failed";
 }
 
-/**
- * @brief Triggers a rollback to the previous firmware partition and reboots.
- */
-bool OTAUpdateManager::rollbackFirmware() {
-    ESP_LOGW(TAG, "Firmware rollback triggered");
-    const esp_partition_t* updatePartition = esp_ota_get_next_update_partition(NULL);
-    if (updatePartition == nullptr) {
-        ESP_LOGE(TAG, "Rollback failed: no inactive OTA partition available");
+RollbackCheckError OTAUpdateManager::evaluateRollbackEligibility(const RollbackCandidate& candidate,
+                                                                   bool securityBypass) {
+    if (!candidate.hasTargetPartition) {
+        return RollbackCheckError::NoTargetPartition;
+    }
+    if (!candidate.targetAppDescValid ||
+        !candidate.targetHeaderMagicValid ||
+        !candidate.targetImageVerified) {
+        return RollbackCheckError::InvalidTargetImage;
+    }
+    if (securityBypass) {
+        return RollbackCheckError::None;
+    }
+    if (!candidate.hasPredecessorRecord) {
+        return RollbackCheckError::NoPredecessorRecord;
+    }
+    if (candidate.hasRunningProjectName && candidate.runningProjectName[0] != '\0') {
+        if (strncmp(candidate.targetProjectName, candidate.runningProjectName,
+                    sizeof(candidate.targetProjectName)) != 0) {
+            return RollbackCheckError::ProjectMismatch;
+        }
+    }
+    if (candidate.recordedProjectName[0] != '\0') {
+        if (strncmp(candidate.targetProjectName, candidate.recordedProjectName,
+                    sizeof(candidate.targetProjectName)) != 0) {
+            return RollbackCheckError::ProjectMismatch;
+        }
+    }
+    if (candidate.targetSecureVersion > 0) {
+        if (candidate.targetSecureVersion < candidate.storedSecurityVersion) {
+            return RollbackCheckError::SecurityVersionRegression;
+        }
+    } else if (candidate.storedSecurityVersion > 0) {
+        if (!candidate.hasRecordedSecurityVersion ||
+            candidate.recordedSecurityVersion < candidate.storedSecurityVersion) {
+            return RollbackCheckError::SecurityVersionRegression;
+        }
+    }
+    if (!candidate.hasTargetSha256 ||
+        memcmp(candidate.targetSha256, candidate.recordedSha256, sizeof(candidate.targetSha256)) != 0) {
+        return RollbackCheckError::PredecessorShaMismatch;
+    }
+    return RollbackCheckError::None;
+}
+
+bool OTAUpdateManager::recordPredecessorSnapshot() const {
+    const esp_partition_t* running = esp_ota_get_running_partition();
+    if (running == nullptr) {
+        ESP_LOGW(TAG, "recordPredecessorSnapshot: no running partition");
+        return false;
+    }
+
+    uint8_t sha256[32] = {};
+    if (esp_partition_get_sha256(running, sha256) != ESP_OK) {
+        ESP_LOGW(TAG, "recordPredecessorSnapshot: esp_partition_get_sha256 failed");
         return false;
     }
 
     esp_app_desc_t desc{};
-    if (esp_ota_get_partition_description(updatePartition, &desc) != ESP_OK ||
-        desc.magic_word != ESP_APP_DESC_MAGIC_WORD) {
-        ESP_LOGE(TAG, "Rollback failed: target partition '%s' has no valid bootable image",
-                 updatePartition->label);
+    if (esp_ota_get_partition_description(running, &desc) != ESP_OK) {
+        ESP_LOGW(TAG, "recordPredecessorSnapshot: esp_ota_get_partition_description failed");
         return false;
     }
 
+    char projectName[sizeof(desc.project_name) + 1] = {};
+    memcpy(projectName, desc.project_name, sizeof(desc.project_name));
+    char version[sizeof(desc.version) + 1] = {};
+    memcpy(version, desc.version, sizeof(desc.version));
+
+    Preferences prefs;
+    if (!prefs.begin(kOtaRollbackNvsNamespace, false)) {
+        ESP_LOGW(TAG, "recordPredecessorSnapshot: failed to open '%s' NVS namespace",
+                 kOtaRollbackNvsNamespace);
+        return false;
+    }
+
+    // Invalidate any prior snapshot before overwriting individual fields so a partial
+    // write or power loss can never leave "valid"=1 with mixed fields from two snapshots.
+    if (prefs.isKey("valid")) {
+        prefs.remove("valid");
+    }
+
+    bool ok = true;
+    ok = (prefs.putBytes("sha256", sha256, sizeof(sha256)) == sizeof(sha256)) && ok;
+    size_t projWritten = prefs.putString("proj", projectName);
+    if (projectName[0] != '\0') {
+        ok = (projWritten > 0) && ok;
+    }
+    size_t verWritten = prefs.putString("ver", version);
+    if (version[0] != '\0') {
+        ok = (verWritten > 0) && ok;
+    }
+    ok = (prefs.putUInt("sec_ver", static_cast<uint32_t>(SECURITY_VERSION)) == sizeof(uint32_t)) && ok;
+    // Write "valid" last so a partial write never marks an incomplete record valid.
+    ok = (prefs.putUInt("valid", 1u) == sizeof(uint32_t)) && ok;
+    prefs.end();
+
+    if (!ok) {
+        ESP_LOGW(TAG, "recordPredecessorSnapshot: failed to write one or more NVS keys");
+        return false;
+    }
+
+    ESP_LOGI(TAG, "Recorded rollback predecessor snapshot (proj='%s', ver='%s', sec_ver=%u)",
+             projectName, version, static_cast<unsigned>(SECURITY_VERSION));
+    return true;
+}
+
+void OTAUpdateManager::onPreCommitHook_(void* ctx) {
+    auto* self = static_cast<OTAUpdateManager*>(ctx);
+    if (self == nullptr) {
+        return;
+    }
+    if (!self->recordPredecessorSnapshot()) {
+        ESP_LOGW(TAG, "Pull-OTA pre-commit: failed to record rollback predecessor snapshot");
+    }
+}
+
+void OTAUpdateManager::abortAndScrubInactiveSlot_() {
+    Update.abort();
+    const esp_partition_t* next = esp_ota_get_next_update_partition(nullptr);
+    if (next != nullptr && next->size >= 4096u) {
+        esp_err_t err = esp_partition_erase_range(next, 0, 4096u);
+        if (err != ESP_OK) {
+            ESP_LOGW(TAG, "abortAndScrubInactiveSlot_: failed to erase first sector of '%s' (%d)",
+                     next->label ? next->label : "unknown", static_cast<int>(err));
+        }
+    }
+}
+
+const esp_partition_t* OTAUpdateManager::gatherRollbackCandidate_(RollbackCandidate& candidate) const {
+    candidate = RollbackCandidate{};
+
+    const esp_partition_t* updatePartition = esp_ota_get_next_update_partition(nullptr);
+    if (updatePartition == nullptr) {
+        return nullptr;
+    }
+    candidate.hasTargetPartition = true;
+
+    esp_app_desc_t targetDesc{};
+    if (esp_ota_get_partition_description(updatePartition, &targetDesc) == ESP_OK &&
+        targetDesc.magic_word == ESP_APP_DESC_MAGIC_WORD) {
+        candidate.targetAppDescValid  = true;
+        candidate.targetSecureVersion = targetDesc.secure_version;
+        memcpy(candidate.targetProjectName, targetDesc.project_name, sizeof(targetDesc.project_name));
+        candidate.targetProjectName[sizeof(candidate.targetProjectName) - 1] = '\0';
+    }
+
+    uint8_t firstByte = 0;
+    if (esp_partition_read(updatePartition, 0, &firstByte, 1) == ESP_OK &&
+        firstByte == ESP_IMAGE_HEADER_MAGIC) {
+        candidate.targetHeaderMagicValid = true;
+    }
+
+    // ESP-IDF dereferences the metadata pointer unconditionally inside esp_image_verify().
+    esp_partition_pos_t pos{};
+    pos.offset = updatePartition->address;
+    pos.size   = updatePartition->size;
+    esp_image_metadata_t meta{};
+    if (esp_image_verify(ESP_IMAGE_VERIFY_SILENT, &pos, &meta) == ESP_OK) {
+        candidate.targetImageVerified = true;
+    }
+
+    if (esp_partition_get_sha256(updatePartition, candidate.targetSha256) == ESP_OK) {
+        candidate.hasTargetSha256 = true;
+    }
+
+    const esp_partition_t* running = esp_ota_get_running_partition();
+    if (running != nullptr) {
+        esp_app_desc_t runningDesc{};
+        if (esp_ota_get_partition_description(running, &runningDesc) == ESP_OK) {
+            candidate.hasRunningProjectName = true;
+            memcpy(candidate.runningProjectName, runningDesc.project_name, sizeof(runningDesc.project_name));
+            candidate.runningProjectName[sizeof(candidate.runningProjectName) - 1] = '\0';
+        }
+    }
+
+    candidate.storedSecurityVersion = getStoredSecurityVersion();
+
+    Preferences prefs;
+    if (prefs.begin(kOtaRollbackNvsNamespace, true)) {
+        if (prefs.getUInt("valid", 0u) == 1u &&
+            prefs.getBytesLength("sha256") == sizeof(candidate.recordedSha256) &&
+            prefs.getBytes("sha256", candidate.recordedSha256, sizeof(candidate.recordedSha256)) == sizeof(candidate.recordedSha256)) {
+            candidate.hasPredecessorRecord = true;
+            prefs.getString("proj", candidate.recordedProjectName, sizeof(candidate.recordedProjectName));
+            candidate.recordedProjectName[sizeof(candidate.recordedProjectName) - 1] = '\0';
+            if (prefs.isKey("sec_ver")) {
+                candidate.hasRecordedSecurityVersion = true;
+                candidate.recordedSecurityVersion = prefs.getUInt("sec_ver", 0u);
+            }
+        }
+        prefs.end();
+    }
+
+    return updatePartition;
+}
+
+bool OTAUpdateManager::canRollback() const {
+    RollbackCandidate candidate{};
+    (void)gatherRollbackCandidate_(candidate);
+    return evaluateRollbackEligibility(candidate, false) == RollbackCheckError::None;
+}
+
+bool OTAUpdateManager::selectRollbackPartition(const char** errOut,
+                                               uint16_t* httpStatusOut,
+                                               bool securityBypass,
+                                               const char** targetLabelOut) {
+    if (errOut != nullptr) {
+        *errOut = nullptr;
+    }
+    if (httpStatusOut != nullptr) {
+        *httpStatusOut = 0;
+    }
+    if (targetLabelOut != nullptr) {
+        *targetLabelOut = nullptr;
+    }
+
+    RollbackCandidate candidate{};
+    const esp_partition_t* updatePartition = gatherRollbackCandidate_(candidate);
+    RollbackCheckError checkErr = evaluateRollbackEligibility(candidate, securityBypass);
+    if (checkErr != RollbackCheckError::None) {
+        const char* msg = rollbackCheckErrorMessage_(checkErr);
+        ESP_LOGE(TAG, "Rollback rejected (err=%u): %s",
+                 static_cast<unsigned>(checkErr), msg ? msg : "unknown");
+        if (errOut != nullptr) {
+            *errOut = msg;
+        }
+        if (httpStatusOut != nullptr) {
+            *httpStatusOut = 409;
+        }
+        return false;
+    }
+
+    const char* label = (updatePartition != nullptr && updatePartition->label != nullptr)
+        ? updatePartition->label
+        : "unknown";
     esp_err_t err = esp_ota_set_boot_partition(updatePartition);
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "Rollback failed: esp_ota_set_boot_partition('%s') failed (%d)",
-                 updatePartition->label, static_cast<int>(err));
+                 label, static_cast<int>(err));
+        if (errOut != nullptr) {
+            *errOut = "Failed to set rollback boot partition";
+        }
+        if (httpStatusOut != nullptr) {
+            *httpStatusOut = 500;
+        }
         return false;
     }
 
-    AUDIT_SYNC("ota", "rollback", nullptr, updatePartition->label);
+    if (!securityBypass) {
+        Preferences prefs;
+        if (prefs.begin(kOtaRollbackNvsNamespace, false)) {
+            if (!prefs.clear()) {
+                ESP_LOGW(TAG, "Rollback succeeded, but failed to clear '%s' NVS namespace",
+                         kOtaRollbackNvsNamespace);
+            }
+            prefs.end();
+        } else {
+            ESP_LOGW(TAG, "Rollback succeeded, but failed to open '%s' NVS namespace for clear",
+                     kOtaRollbackNvsNamespace);
+        }
+    }
+
+    if (targetLabelOut != nullptr) {
+        *targetLabelOut = label;
+    }
+    return true;
+}
+
+void OTAUpdateManager::finishRollbackReboot_(const char* targetLabel) {
+    AUDIT_SYNC("ota", "rollback", nullptr, (targetLabel != nullptr) ? targetLabel : "unknown");
     if (_preRebootHook) {
         ESP_LOGI(TAG, "Executing pre-reboot hook before rollback restart");
         _preRebootHook(_preRebootHookCtx);
     }
     delay(500);
     esp_restart();
+}
+
+/**
+ * @brief Triggers a rollback to the previous firmware partition and reboots.
+ */
+bool OTAUpdateManager::rollbackFirmware(bool securityBypass) {
+    ESP_LOGW(TAG, "Firmware rollback triggered (securityBypass=%d)", static_cast<int>(securityBypass));
+    const char* targetLabel = nullptr;
+    if (!selectRollbackPartition(nullptr, nullptr, securityBypass, &targetLabel)) {
+        return false;
+    }
+    finishRollbackReboot_(targetLabel);
     return true;
 }
 
@@ -2122,6 +2447,8 @@ bool OTAUpdateManager::rollbackFirmware() {
  * @param len      Number of bytes in this chunk.
  * @param final    True when this is the last chunk for this field.
  */
+static constexpr size_t kExpectedRsa2048SigLen = 256u;
+
 esp_err_t OTAUpdateManager::handleSignedUpload(PsychicRequest* request,
                                            const String& filename,
                                            uint64_t index, uint8_t* data,
@@ -2134,7 +2461,7 @@ esp_err_t OTAUpdateManager::handleSignedUpload(PsychicRequest* request,
         if (index == 0) {
             ESP_LOGW(TAG, "Upload rejected: POST /api/ota/upload requires OTA maintenance boot");
         }
-        return ESP_OK;
+        return ESP_FAIL;
     }
     const FrameworkConfig& cfg = *_config;
 
@@ -2195,6 +2522,7 @@ esp_err_t OTAUpdateManager::handleSignedUpload(PsychicRequest* request,
             _lastTerminalPublished   = false;
             _lastTerminalSuccess     = false;
             _uploadLastChunkMs.store(static_cast<uint32_t>(millis()));
+            clearUnackedBootError_();
         }
     }
 
@@ -2261,14 +2589,11 @@ esp_err_t OTAUpdateManager::handleSignedUpload(PsychicRequest* request,
             _uploadUpdateStarted = false;
             oldVerifier = _uploadVerifier;
             _uploadVerifier = nullptr;
-            _state.store(OTAState::Downloading);
-            _lastOtaError.store(nullptr);
         }
         if (needAbort) {
-            Update.abort();
+            abortAndScrubInactiveSlot_();
         }
         delete oldVerifier;
-        publishProgress(0.0f, "Uploading firmware...", false, false);
 
 #ifndef OTA_ALLOW_UNSIGNED
         if (cfg.otaPublicKey == nullptr) {
@@ -2289,6 +2614,52 @@ esp_err_t OTAUpdateManager::handleSignedUpload(PsychicRequest* request,
             ESP_LOGW(TAG, "Upload SECURITY WARNING: Unsigned OTA is enabled (OTA_ALLOW_UNSIGNED) and otaPublicKey is null. Proceeding without verification.");
         }
 #endif
+
+        // Enforce that a valid-length RSA-2048 signature part (.sig) arrived before .bin chunk 0
+        if (cfg.otaPublicKey != nullptr) {
+            size_t receivedSigLen = 0;
+            {
+                std::lock_guard<std::recursive_mutex> lock(_stateMutex);
+                receivedSigLen = _uploadSigLen;
+            }
+            if (receivedSigLen == 0) {
+                ESP_LOGE(TAG, "Upload: SECURITY ABORT — no signature provided before firmware binary");
+                {
+                    std::lock_guard<std::recursive_mutex> lock(_stateMutex);
+                    _uploadSigLen    = 0;
+                    memset(_uploadSigBuf, 0, sizeof(_uploadSigBuf));
+                    _uploadAborted   = true;
+                    _uploadHttpError = 400;
+                    _uploadErrorMsg  = "Signature file required";
+                    _state.store(OTAState::Error);
+                    _lastOtaError.store(_uploadErrorMsg);
+                }
+                publishProgress(0.0f, "Signature file required", true, false);
+                return ESP_OK;
+            } else if (receivedSigLen != kExpectedRsa2048SigLen) {
+                ESP_LOGE(TAG, "Upload: SECURITY ABORT — invalid signature length %u (expected %u)",
+                         (unsigned)receivedSigLen, (unsigned)kExpectedRsa2048SigLen);
+                {
+                    std::lock_guard<std::recursive_mutex> lock(_stateMutex);
+                    _uploadSigLen    = 0;
+                    memset(_uploadSigBuf, 0, sizeof(_uploadSigBuf));
+                    _uploadAborted   = true;
+                    _uploadHttpError = 400;
+                    _uploadErrorMsg  = "Invalid signature length (expected 256 bytes)";
+                    _state.store(OTAState::Error);
+                    _lastOtaError.store(_uploadErrorMsg);
+                }
+                publishProgress(0.0f, "Invalid signature length (expected 256 bytes)", true, false);
+                return ESP_OK;
+            }
+        }
+
+        {
+            std::lock_guard<std::recursive_mutex> lock(_stateMutex);
+            _state.store(OTAState::Downloading);
+            _lastOtaError.store(nullptr);
+        }
+        publishProgress(0.0f, "Uploading firmware...", false, false);
 
         // Initialise MbedTLS verifier if a public key is configured
         MbedTLSSignatureVerifier* newVerifier = nullptr;
@@ -2337,10 +2708,6 @@ esp_err_t OTAUpdateManager::handleSignedUpload(PsychicRequest* request,
         // Begin the flash update — size is unknown at this point so use UPDATE_SIZE_UNKNOWN
         // Ensure no screenshots or other deep stack jobs are mid-flight (outside _stateMutex).
         DeepStackExecutor::awaitAllIdle();
-        if (_configManager != nullptr) {
-            _configManager->getManifest().snapshotActiveToPrevious();
-            _configManager->getManifest().save();
-        }
 
         if (!Update.begin(UPDATE_SIZE_UNKNOWN)) {
             ESP_LOGE(TAG, "Upload: Update.begin() failed");
@@ -2387,7 +2754,7 @@ esp_err_t OTAUpdateManager::handleSignedUpload(PsychicRequest* request,
         if (Update.write(data, len) != len) {
             ESP_LOGE(TAG, "Upload: flash write failed at offset %u",
                      (unsigned)offsetBeforeWrite);
-            Update.abort();
+            abortAndScrubInactiveSlot_();
             MbedTLSSignatureVerifier* verifierToDelete = nullptr;
             {
                 std::lock_guard<std::recursive_mutex> lock(_stateMutex);
@@ -2504,7 +2871,7 @@ esp_err_t OTAUpdateManager::finaliseSignedUpload(PsychicResponse* response) {
             _uploadBinSize = 0;
         }
         if (needAbort) {
-            Update.abort();
+            abortAndScrubInactiveSlot_();
         }
         delete verifierToDelete;
     };
@@ -2640,9 +3007,13 @@ esp_err_t OTAUpdateManager::finaliseSignedUpload(PsychicResponse* response) {
         _configManager->getManifest().save();
     }
 
+    if (!recordPredecessorSnapshot()) {
+        ESP_LOGW(TAG, "Upload pre-commit: failed to record rollback predecessor snapshot");
+    }
+
     if (!Update.end(true /* set boot partition */)) {
         ESP_LOGE(TAG, "Upload: Update.end() failed — firmware not applied");
-        cleanupUpload(false);
+        cleanupUpload(true);
         _state.store(OTAState::Error);
         _lastOtaError.store("Update finalisation failed");
         publishProgress(0.0f, "Update finalisation failed", true, false);
@@ -2663,6 +3034,7 @@ esp_err_t OTAUpdateManager::finaliseSignedUpload(PsychicResponse* response) {
         std::lock_guard<std::recursive_mutex> lock(_stateMutex);
         _availableUpdate = AvailableUpdateInfo{};
     }
+    clearUnackedBootError_();
     _state.store(OTAState::Complete);
     publishProgress(1.0f, "Update complete — rebooting...", true, true);
     ESP_LOGI(TAG, "Upload: firmware flashed successfully — rebooting in 500ms");
@@ -2688,6 +3060,7 @@ esp_err_t OTAUpdateManager::handleCheckRequest_(PsychicResponse* response) {
         }
         return ESP_OK;
     }
+    this->clearUnackedBootError_();
 
     JsonDocument resp;
     if (res.status == CheckDispatchStatus::TimedOut ||
@@ -2760,10 +3133,7 @@ void OTAUpdateManager::registerRoutes(PsychicHttpServer& server) {
             this->_config->otaReleaseNotesUrl[0] != '\0') {
             doc["release_notes_url"] = this->_config->otaReleaseNotesUrl;
         }
-        const char* lastErr = this->_lastOtaError.load();
-        if (lastErr != nullptr) {
-            doc["lastError"] = lastErr;
-        }
+        this->populateErrorStatus_(root);
         std::string output;
         serializeJson(doc, output);
         response->send(200, "application/json", output.c_str());
@@ -2796,13 +3166,20 @@ void OTAUpdateManager::registerRoutes(PsychicHttpServer& server) {
                                       "{\"status\":\"error\",\"msg\":\"Missing or invalid confirmation token\"}");
                         return ESP_FAIL;
                     }
-                    if (!this->canRollback()) {
-                        response->send(409, "application/json",
-                                      "{\"status\":\"error\",\"msg\":\"No valid rollback partition available\"}");
+                    const char* errMsg = nullptr;
+                    uint16_t httpStatus = 409;
+                    const char* targetLabel = nullptr;
+                    if (!this->selectRollbackPartition(&errMsg, &httpStatus, false, &targetLabel)) {
+                        JsonDocument errDoc;
+                        errDoc["status"] = "error";
+                        errDoc["msg"] = (errMsg != nullptr) ? errMsg : "Rollback unavailable";
+                        std::string errBody;
+                        serializeJson(errDoc, errBody);
+                        response->send(httpStatus != 0 ? httpStatus : 409, "application/json", errBody.c_str());
                         return ESP_OK;
                     }
                     response->send(200, "application/json", "{\"status\":\"ok\"}");
-                    this->rollbackFirmware();
+                    this->finishRollbackReboot_(targetLabel);
                     return ESP_OK;
                 } else if (strcmp(action, "markValid") == 0) {
                     this->markAppValid();
@@ -2838,6 +3215,7 @@ void OTAUpdateManager::registerRoutes(PsychicHttpServer& server) {
                                     sizeof(cachedChannel));
                             strlcpy(cachedVersion, this->_availableUpdate.version, sizeof(cachedVersion));
                             this->_availableUpdate.updateAvailable = false;
+                            this->clearUnackedBootError_();
                         } else {
                             ESP_LOGI(TAG, "%s triggered via API",
                                      isInstall ? "OTA install" : "GitHub OTA check");
@@ -2845,6 +3223,7 @@ void OTAUpdateManager::registerRoutes(PsychicHttpServer& server) {
                                 this->_state.store(OTAState::Idle);
                                 this->_lastOtaError.store(nullptr);
                             }
+                            this->clearUnackedBootError_();
                             this->_silentCheck.store(false);
                             this->_automaticUpdate.store(false);
                         }
@@ -3023,10 +3402,7 @@ void OTAUpdateManager::registerRoutes(PsychicHttpServer& server) {
                         this->_config->otaReleaseNotesUrl[0] != '\0') {
                         resp["release_notes_url"] = this->_config->otaReleaseNotesUrl;
                     }
-                    const char* lastErr = this->_lastOtaError.load();
-                    if (lastErr) {
-                        resp["lastError"] = lastErr;
-                    }
+                    this->populateErrorStatus_(respObj);
                     std::string output;
                     serializeJson(resp, output);
                     response->send(200, "application/json", output.c_str());
@@ -3039,6 +3415,29 @@ void OTAUpdateManager::registerRoutes(PsychicHttpServer& server) {
     );
 
     // --- POST /api/ota/upload — signed multipart firmware upload ---
+    if (!OtaBootState::latchEarly().isOtaMaintenance()) {
+        class NormalBootUploadRejectHandler : public PsychicHandler {
+        public:
+            bool canHandle(PsychicRequest* /*request*/) override { return true; }
+            esp_err_t handleRequest(PsychicRequest* /*request*/, PsychicResponse* response) override {
+                ESP_LOGW(TAG, "Upload rejected: POST /api/ota/upload requires OTA maintenance boot");
+                if (response != nullptr) {
+                    response->addHeader("Connection", "close");
+                    response->send(409, "application/json",
+                                   "{\"status\":\"error\",\"code\":\"ota_boot_required\",\"msg\":\"Call POST /api/ota {\\\"action\\\":\\\"prepareUpload\\\"} first\"}");
+                }
+                return ESP_FAIL; // Close underlying keep-alive socket so unread multipart body cannot jam httpd (matches PsychicWebHandler.cpp:33-34)
+            }
+        };
+        NormalBootUploadRejectHandler* rejectHandler = new (std::nothrow) NormalBootUploadRejectHandler();
+        if (rejectHandler == nullptr) {
+            ESP_LOGE(TAG, "Failed to allocate NormalBootUploadRejectHandler");
+            return;
+        }
+        server.on("/api/ota/upload", HTTP_POST, rejectHandler);
+        return;
+    }
+
     PsychicUploadHandler* otaUploadHandler = new (std::nothrow) PsychicUploadHandler();
     if (otaUploadHandler == nullptr) {
         ESP_LOGE(TAG, "Failed to allocate PsychicUploadHandler");
@@ -3143,7 +3542,7 @@ void OTAUpdateManager::registerMCPTools(MCPToolRegistry& registry) {
             AvailableUpdateInfo avail{};
             self->getAvailableUpdateInfo(avail);
             populateAvailableUpdateJson_(result, avail);
-            const char* lastErr = self->_lastOtaError.load();
+            const char* lastErr = self->getLastOtaError();
             if (lastErr) {
                 result["last_error"] = lastErr;
             }
@@ -3163,6 +3562,7 @@ void OTAUpdateManager::registerMCPTools(MCPToolRegistry& registry) {
                 result["isError"]          = true;
                 return;
             }
+            self->clearUnackedBootError_();
 
             result["update_available"] = res.available;
             result["latest_version"]   = res.available ? static_cast<const char*>(res.info.version) : BUILD_VERSION;
@@ -3205,6 +3605,7 @@ void OTAUpdateManager::registerMCPTools(MCPToolRegistry& registry) {
                     self->_state.store(OTAState::Idle);
                     self->_lastOtaError.store(nullptr);
                 }
+                self->clearUnackedBootError_();
 
                 // Note: 'version' param accepted but not consumed yet.
                 // The pipeline always targets the latest release for the
