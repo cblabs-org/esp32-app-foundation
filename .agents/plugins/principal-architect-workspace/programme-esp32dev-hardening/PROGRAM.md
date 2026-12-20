@@ -87,6 +87,60 @@ prs:
   - pio-antigravity
   status: PLANNED
   github_pr: null
+- id: PR-368
+  slug: pr-368-zero-debt-polish
+  title: 'fix(ota,app,ci,tests): close all audit non-blocking items and tech debt
+    from esp32dev hardening'
+  branch: feat/pr-368-zero-debt-polish
+  base_branch: test/esp32dev-verify-all
+  depends_on: []
+  allowed_modules:
+  - platformio.ini
+  - modules/Application/
+  - modules/OTAUpdateManager/
+  - lib/OTADownloadEngine/
+  - test/stubs/platform/esp_partition.h
+  - test/test_unit/test_application/
+  - test/test_unit/test_ota_download_engine/
+  - test/test_unit/test_otaUpdateManager/
+  - test/test_hardware/test_wifi/
+  - test/web/tests/display.spec.ts
+  - scripts/read_boot_log.py
+  - scripts/check_firmware_size.py
+  - scripts/tests/
+  - docs/developer/performance-guide.md
+  - docs/developer/ota-update-system.md
+  required_skills:
+  - embedded-systems
+  - framework-expert
+  - pio-antigravity
+  status: PLANNED
+  github_pr: null
+- id: PR-362
+  slug: pr-362-tickable-names-and-budgets
+  title: 'feat(app,display): add optional ITickable::tickName(), rate-limit budget
+    logs, and tune U8G2 budget (Resolves #362)'
+  branch: feat/pr-362-tickable-names-and-budgets
+  base_branch: feat/pr-363-dx-and-log-noise
+  depends_on:
+  - PR-363
+  allowed_modules:
+  - include/interfaces/ITickable.hpp
+  - modules/Application/
+  - modules/U8G2Display/
+  - modules/TimeManager/
+  - modules/WifiManager/
+  - modules/OTAUpdateManager/
+  - modules/WebServer/
+  - test/stubs/
+  - test/test_unit/test_application/
+  - test/test_unit/test_u8g2Display/
+  required_skills:
+  - embedded-systems
+  - framework-expert
+  - pio-antigravity
+  status: AUDIT_APPROVED
+  github_pr: null
 ---
 
 # esp32dev No-PSRAM & OTA Hardening (#355-#360, #364, #367)
@@ -101,7 +155,7 @@ Remediate all 8 T2 findings from the 2026-12-18 `esp32dev` (ESP32-D0WD-V3, 4 MB 
 3. **Preserved Maintenance-Boot Error Visibility (`PR-357`):** A recovered `OtaBootResult` failure reason MUST survive the default `checkOnBoot` and daily automatic checks until an explicit user action or successful OTA clears it.
 4. **Watchdog Integrity (`PR-358`):** `CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPU0` and `CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPU1` MUST remain enabled. Fixing IDLE1 starvation under concurrent HTTP load is done via `httpd` task scheduling/affinity and yielding — never by weakening TWDT.
 5. **Hardware Verification Gate:** Host unit tests (`pio test -e native`) and `verification_floor` are mandatory per WO/PR, **and** `PR-355`, `PR-360`, and `PR-358` require physical `esp32dev` re-verification (`tmp/esp32dev-assess/ota_e2e.py`, `stress.py`) before final human merge.
-6. **Out of Scope:** T4 items (`#361` 92% app slot, `#362` tickable budgets/unnamed warnings, `#365` esp32dev OTA release path) and T1 items (`#363` precondition log spam, `#366` `read_boot_log.py` reset) are intentionally excluded from this programme.
+6. **In Scope (Expanded 2026-12-20):** Originally excluded T1s (`#363`, `#366` — absorbed after `bug-fixer` stalled on plugin CSRF) and T4s (`#361`, `#362`, `#365`) were added as `PR-363`, `PR-362`, and `PR-361`, plus `PR-368` closing all remaining non-blocking audit items and tech debt before `v1.0.1-beta.12` dual-hardware (`esp32dev` + `esp32s3nano`) verification. *(Breaking `partitions.csv` resize and external releases-repo push remain out of scope.)*
 
 ## 2. Cross-PR Contracts & Interfaces
 

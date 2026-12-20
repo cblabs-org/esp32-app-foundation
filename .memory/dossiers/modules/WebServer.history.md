@@ -20,6 +20,9 @@
 ### [docseed-9a38a997] Group tabs with a `parent` key under the respective parent dropdown/view (e.g., nesting "Status" as a sub-pill under the "System" tab).
 `invariant · kind: semantic · anchors: modules/WebServer/WebServer.hpp, include/interfaces/IWebContributor.hpp · source_doc: docs/developer/extending-the-web-portal.md · evidence: doc:docs/developer/extending-the-web-portal.md`
 
+### [docseed-b8caa301] Returns **HTTP `409 Conflict`** with JSON `code: "ota_boot_required"`.
+`invariant · kind: semantic · anchors: include/types/BootMode.hpp, modules/WebServer/WebServer.cpp, lib/ConfigManifest/ConfigManifest.hpp, include/BUILD_VERSION.h · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`
+
 ### [docseed-cd3156bb] `GET /api/ble/status` confirms BLE returned to `Active` / advertising.
 `invariant · kind: semantic · anchors: modules/WebServer/WebServer.cpp, lib/ConfigManifest/ConfigManifest.hpp, include/BUILD_VERSION.h · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`
 
@@ -31,10 +34,16 @@
 
 ## Ruled out, failure signatures and gotchas
 
+### [docseed-26b52c69] `POST /api/ota {"action":"status"}` reports `state: "error"` and `lastError`; BLE returns to `Active` / advertising.
+`failure-signature · kind: procedural · anchors: include/types/BootMode.hpp, modules/WebServer/WebServer.cpp, lib/ConfigManifest/ConfigManifest.hpp, include/BUILD_VERSION.h · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`
+
 ### [docseed-885e0ee8] `POST /api/ota {"action":"status"}` reports `state: "error"` and `lastError`.
 `failure-signature · kind: procedural · anchors: modules/WebServer/WebServer.cpp, lib/ConfigManifest/ConfigManifest.hpp, include/BUILD_VERSION.h · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`
 
 ## Procedures / Recipes
+
+### [docseed-49164f60] While an upload (or Phase 3 pull-OTA) is mid-stream, fire a second request from another terminal: (`curl -i -X POST http://$DEVICE_IP/api/ota -H 'Content-Type: application/json' -d '{"action":"install"}'`)
+`recipe · kind: procedural · anchors: include/types/BootMode.hpp, modules/WebServer/WebServer.cpp, lib/ConfigManifest/ConfigManifest.hpp, include/BUILD_VERSION.h · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`
 
 ### [docseed-52539f62] 1A — Negative: Missing Signature: `curl -i -F "firmware=@firmware-B.bin" http://$DEVICE_IP/api/ota/upload`
 `recipe · kind: procedural · anchors: modules/WebServer/WebServer.cpp, lib/ConfigManifest/ConfigManifest.hpp, include/BUILD_VERSION.h · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`
@@ -47,3 +56,6 @@
 
 ### [docseed-b53becac] 1B — Negative: Corrupted Signature: `curl -i -F "firmware=@firmware-B.bin" -F "signature=@bad.sig" http://$DEVICE_IP/api/ota/upload`
 `recipe · kind: procedural · anchors: modules/WebServer/WebServer.cpp, lib/ConfigManifest/ConfigManifest.hpp, include/BUILD_VERSION.h · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`
+
+### [docseed-c980d976] 1A — Normal-Boot Upload Gate (`HTTP 409`): `curl -i -F "firmware=@firmware-B.bin" -F "signature=@firmware-B.bin.sig" http://$DEVICE_IP/api/ota/upload`
+`recipe · kind: procedural · anchors: include/types/BootMode.hpp, modules/WebServer/WebServer.cpp, lib/ConfigManifest/ConfigManifest.hpp, include/BUILD_VERSION.h · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`

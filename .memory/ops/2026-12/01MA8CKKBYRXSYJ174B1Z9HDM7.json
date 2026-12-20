@@ -1,0 +1,826 @@
+{
+  "version": 1,
+  "ops": [
+    {
+      "type": "amend",
+      "entry_id": "docseed-c9eefea6",
+      "dossier_scope": "lib/DeepStackExecutor",
+      "timestamp": "2026-12-20T00:11:13.986576Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "lib/DeepStackExecutor/DeepStackExecutor.h"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/performance-guide.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "ac812f4c21286b7e9e4ebbb36b4e12cdf19bbe18",
+        "source_doc_path": "docs/developer/performance-guide.md",
+        "text": "These numbers vary significantly based on which modules are registered, how many web routes exist, and whether TLS connections are active. Always measure your specific configuration."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-aefdc157",
+      "dossier_scope": "lib/DeepStackExecutor",
+      "timestamp": "2026-12-20T00:11:13.986576Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "lib/DeepStackExecutor/DeepStackExecutor.h"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/performance-guide.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "ac812f4c21286b7e9e4ebbb36b4e12cdf19bbe18",
+        "source_doc_path": "docs/developer/performance-guide.md",
+        "text": "**Initial Reserve:** The framework reserves capacity upfront for the anticipated number of modules."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-c61048d1",
+      "dossier_scope": "modules/Application",
+      "timestamp": "2026-12-20T00:11:13.986576Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/Application/Application.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/performance-guide.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "ac812f4c21286b7e9e4ebbb36b4e12cdf19bbe18",
+        "source_doc_path": "docs/developer/performance-guide.md",
+        "text": "**Compact and Lock:** At the end of `Application::begin()`, the framework calls `shrink_to_fit()` on all major module vectors and locks them, converting them to a read-only list for the duration of runtime."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-b6d9cc9c",
+      "dossier_scope": "lib/DeepStackExecutor",
+      "timestamp": "2026-12-20T00:11:13.986576Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "lib/DeepStackExecutor/DeepStackExecutor.h"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/performance-guide.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "ac812f4c21286b7e9e4ebbb36b4e12cdf19bbe18",
+        "source_doc_path": "docs/developer/performance-guide.md",
+        "text": "**Payload:** `SystemHeapPayload` containing `free_heap_bytes` and `minimum_free_heap_bytes`"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-2260d98f",
+      "dossier_scope": "lib/DeepStackExecutor",
+      "timestamp": "2026-12-20T00:11:13.986576Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "lib/DeepStackExecutor/DeepStackExecutor.h"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/performance-guide.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "ac812f4c21286b7e9e4ebbb36b4e12cdf19bbe18",
+        "source_doc_path": "docs/developer/performance-guide.md",
+        "text": "**`heap_caps_get_free_size()` ≠ allocatable memory.** Total free heap can report 60 KB, but if the largest contiguous block is only 20 KB, a 30 KB TLS allocation will still fail. Always check `heap_caps_get_largest_free_block()` for TLS readiness."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-d859021f",
+      "dossier_scope": "lib/DeepStackExecutor",
+      "timestamp": "2026-12-20T00:11:13.986576Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "lib/DeepStackExecutor/DeepStackExecutor.h"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/performance-guide.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "ac812f4c21286b7e9e4ebbb36b4e12cdf19bbe18",
+        "source_doc_path": "docs/developer/performance-guide.md",
+        "text": "**No Heap Allocation in `tick()` Loops** — Code inside `tick()` executes dozens of times per second. `new`, `malloc`, `String` concatenation, and `std::vector::push_back()` inside `tick()` will fragment the heap within hours. Pre-allocate buffers as class members during `begin()`."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-a91258c4",
+      "dossier_scope": "lib/DeepStackExecutor",
+      "timestamp": "2026-12-20T00:11:13.986576Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "lib/DeepStackExecutor/DeepStackExecutor.h"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/performance-guide.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "ac812f4c21286b7e9e4ebbb36b4e12cdf19bbe18",
+        "source_doc_path": "docs/developer/performance-guide.md",
+        "text": "**Avoid Arduino `String`** — Arduino's `String` class uses hidden dynamic allocation and concatenation operations that fragment the heap quickly. Use `std::string`, `const char*`, or fixed-size `char` arrays. If `String` is unavoidable, call `reserve()` upfront."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-215519db",
+      "dossier_scope": "lib/DeepStackExecutor",
+      "timestamp": "2026-12-20T00:11:13.986576Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "lib/DeepStackExecutor/DeepStackExecutor.h"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/performance-guide.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "ac812f4c21286b7e9e4ebbb36b4e12cdf19bbe18",
+        "source_doc_path": "docs/developer/performance-guide.md",
+        "text": "**Pre-allocate Buffers** — For repeated I/O operations (serial parsing, HTTP responses), allocate the buffer once at initialisation and reuse it."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-3eb4d130",
+      "dossier_scope": "lib/DeepStackExecutor",
+      "timestamp": "2026-12-20T00:11:13.986576Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "lib/DeepStackExecutor/DeepStackExecutor.h"
+        ],
+        "entry_type": "failure-signature",
+        "evidence": [
+          "doc:docs/developer/performance-guide.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "ac812f4c21286b7e9e4ebbb36b4e12cdf19bbe18",
+        "source_doc_path": "docs/developer/performance-guide.md",
+        "text": "The handshake requires a **contiguous** block of memory. Even if total free heap is 60 KB, if fragmentation has reduced the largest contiguous block to 25 KB, the handshake will fail with an `mbedtls` allocation error. Use `heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL)` to check contiguous availability before initiating TLS connections."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-bd471edb",
+      "dossier_scope": "lib/DeepStackExecutor",
+      "timestamp": "2026-12-20T00:11:13.986576Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "lib/DeepStackExecutor/DeepStackExecutor.h"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/performance-guide.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "ac812f4c21286b7e9e4ebbb36b4e12cdf19bbe18",
+        "source_doc_path": "docs/developer/performance-guide.md",
+        "text": "Reducing `MBEDTLS_SSL_MAX_CONTENT_LEN` to 4096 requires the server to support TLS fragment sizes ≤ 4096. Most modern servers do, but verify before deploying."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-fcf16081",
+      "dossier_scope": "lib/DeepStackExecutor",
+      "timestamp": "2026-12-20T00:11:13.986576Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "lib/DeepStackExecutor/DeepStackExecutor.h"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/performance-guide.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "ac812f4c21286b7e9e4ebbb36b4e12cdf19bbe18",
+        "source_doc_path": "docs/developer/performance-guide.md",
+        "text": "Keep the `WiFiClientSecure` as a module member variable."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-e935dde1",
+      "dossier_scope": "lib/DeepStackExecutor",
+      "timestamp": "2026-12-20T00:11:13.986576Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "lib/DeepStackExecutor/DeepStackExecutor.h"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/performance-guide.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "ac812f4c21286b7e9e4ebbb36b4e12cdf19bbe18",
+        "source_doc_path": "docs/developer/performance-guide.md",
+        "text": "Reuse the connection across fetch cycles where the server supports HTTP keep-alive."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-2b132d36",
+      "dossier_scope": "lib/DeepStackExecutor",
+      "timestamp": "2026-12-20T00:11:13.986576Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "lib/DeepStackExecutor/DeepStackExecutor.h"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/performance-guide.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "ac812f4c21286b7e9e4ebbb36b4e12cdf19bbe18",
+        "source_doc_path": "docs/developer/performance-guide.md",
+        "text": "Only reconnect when the connection drops or the server closes it."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-fba352b0",
+      "dossier_scope": "lib/DeepStackExecutor",
+      "timestamp": "2026-12-20T00:11:13.986576Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "lib/DeepStackExecutor/DeepStackExecutor.h"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/performance-guide.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "ac812f4c21286b7e9e4ebbb36b4e12cdf19bbe18",
+        "source_doc_path": "docs/developer/performance-guide.md",
+        "text": "The 16 KB RX buffer (`CONFIG_MBEDTLS_SSL_IN_CONTENT_LEN=16384`) **cannot be reduced**. CDNs (Fastly, Cloudflare) send full-size TLS records. A smaller buffer causes `MBEDTLS_ERR_SSL_BUFFER_TOO_SMALL` failures."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-99ce8d63",
+      "dossier_scope": "lib/OTACerts",
+      "timestamp": "2026-12-20T00:11:13.986576Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "lib/OTACerts/OTACerts.h",
+          "modules/DataManager/DataManager.hpp",
+          "include/types/FrameworkSecureClient.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/performance-guide.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "ac812f4c21286b7e9e4ebbb36b4e12cdf19bbe18",
+        "source_doc_path": "docs/developer/performance-guide.md",
+        "text": "Setting `DEFAULT_NONE` while keeping `CONFIG_MBEDTLS_CERTIFICATE_BUNDLE=y` preserves the bundle API — downstream code can still call `esp_crt_bundle_attach()`. It only removes the default CA certificates. If you disable the bundle entirely (`CONFIG_MBEDTLS_CERTIFICATE_BUNDLE=n`), any code calling the bundle API will fail to link."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-674bb10a",
+      "dossier_scope": "modules/WebServer",
+      "timestamp": "2026-12-20T00:11:13.986576Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/WebServer/WebServer.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/performance-guide.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "ac812f4c21286b7e9e4ebbb36b4e12cdf19bbe18",
+        "source_doc_path": "docs/developer/performance-guide.md",
+        "text": "**No Async Worker Pool**: There is no pool of 8 async workers (no 32 KB pool overhead)."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-3c0ec647",
+      "dossier_scope": "modules/WebServer",
+      "timestamp": "2026-12-20T00:11:13.986576Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/WebServer/WebServer.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/performance-guide.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "ac812f4c21286b7e9e4ebbb36b4e12cdf19bbe18",
+        "source_doc_path": "docs/developer/performance-guide.md",
+        "text": "**Single HTTP Task**: Exactly **one** httpd server task runs all HTTP handlers synchronously."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-030d6c20",
+      "dossier_scope": "modules/WebServer",
+      "timestamp": "2026-12-20T00:11:13.986576Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/WebServer/WebServer.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/performance-guide.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "ac812f4c21286b7e9e4ebbb36b4e12cdf19bbe18",
+        "source_doc_path": "docs/developer/performance-guide.md",
+        "text": "**Max Open Sockets**: Default is **7** (`HTTPD_DEFAULT_CONFIG`), not 9."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-47bc61ec",
+      "dossier_scope": "modules/WebServer",
+      "timestamp": "2026-12-20T00:11:13.986576Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/WebServer/WebServer.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/performance-guide.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "ac812f4c21286b7e9e4ebbb36b4e12cdf19bbe18",
+        "source_doc_path": "docs/developer/performance-guide.md",
+        "text": "**Footprint**: The total static HTTP infrastructure footprint is ~8–10 KB (task stack + socket control structures)."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-d0e1dff0",
+      "dossier_scope": "modules/WebServer",
+      "timestamp": "2026-12-20T00:11:13.986576Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/WebServer/WebServer.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/performance-guide.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "ac812f4c21286b7e9e4ebbb36b4e12cdf19bbe18",
+        "source_doc_path": "docs/developer/performance-guide.md",
+        "text": "**SPI Flash Cache Rules During OTA** External PSRAM is inaccessible while the SPI flash cache is disabled during flash write operations. Any access to PSRAM during an OTA write causes a fatal CPU cache fault."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-83d77b03",
+      "dossier_scope": "lib/OtaBootState",
+      "timestamp": "2026-12-20T00:11:13.986576Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/types/BootMode.hpp",
+          "lib/OtaBootState/OtaBootState.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/performance-guide.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "ac812f4c21286b7e9e4ebbb36b4e12cdf19bbe18",
+        "source_doc_path": "docs/developer/performance-guide.md",
+        "text": "**Dedicated OTA Maintenance Boot (`BootMode::OtaMaintenance`) Replaces Runtime `FullTeardown` (`#341`):** Firmware updates never execute alongside an active BLE stack or long-uptime fragmented heap. Both GitHub Pull-OTA and Manual Signed Upload reboot into `BootMode::OtaMaintenance` via `OtaBootState` (`RTC_NOINIT_ATTR`). Inside Arduino's `initArduino()` *before* `setup()`, `extern \"C\" bool ble..."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-2919f7ee",
+      "dossier_scope": "modules/WebServer",
+      "timestamp": "2026-12-20T00:11:13.986576Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/WebServer/WebServer.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/performance-guide.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "ac812f4c21286b7e9e4ebbb36b4e12cdf19bbe18",
+        "source_doc_path": "docs/developer/performance-guide.md",
+        "text": "**HTTP Task Stack Must Remain Internal DRAM**: Never place the `httpd` task stack in PSRAM (`task_caps` must remain `MALLOC_CAP_INTERNAL`), because direct-upload OTA (`Update.write`) and LittleFS config saves execute directly on the `httpd` task thread."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-28d781fe",
+      "dossier_scope": "modules/DataManager",
+      "timestamp": "2026-12-20T00:11:13.986576Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/DataManager/DataManager.hpp",
+          "include/Audit.h",
+          "modules/AuditModule/AuditModule.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/performance-guide.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "ac812f4c21286b7e9e4ebbb36b4e12cdf19bbe18",
+        "source_doc_path": "docs/developer/performance-guide.md",
+        "text": "**All Flash-Writing Task Stacks Must Remain Internal DRAM**: Alongside `httpd`, the `ota_worker` task (`OTA_TASK_STACK_BYTES = 16384`), `DataManager` worker task (`DEFAULT_WORKER_STACK_SIZE = 12288`), `Audit` worker task (`AuditModule`), and `loopTask` (`CONFIG_ESP_MAIN_TASK_STACK_SIZE`) MUST allocate their stacks in internal DRAM (`MALLOC_CAP_INTERNAL`)."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-694dccb1",
+      "dossier_scope": "hardware",
+      "timestamp": "2026-12-20T00:11:13.986576Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "hardware/_common/sdkconfig.ble.defaults",
+          "include/types/BootMode.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/performance-guide.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "ac812f4c21286b7e9e4ebbb36b4e12cdf19bbe18",
+        "source_doc_path": "docs/developer/performance-guide.md",
+        "text": "**NimBLE Must Remain Internal DRAM (`BootMode::Normal`)**: `hardware/_common/sdkconfig.ble.defaults` enforces `CONFIG_BT_NIMBLE_MEM_ALLOC_MODE_INTERNAL=y` so controller DMA and `s32c1i` atomics never touch PSRAM during normal operation."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-f0e2c6cb",
+      "dossier_scope": "modules/OTAUpdateManager",
+      "timestamp": "2026-12-20T00:11:13.986576Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/OTAUpdateManager/OTAUpdateManager.hpp",
+          "include/types/BootMode.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/performance-guide.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "ac812f4c21286b7e9e4ebbb36b4e12cdf19bbe18",
+        "source_doc_path": "docs/developer/performance-guide.md",
+        "text": "**Mutual-Exclusion Gate**: `DisplayServiceHelper` checks `OTAUpdateManager::getState() != Idle` and returns HTTP 503 if an OTA update is active (and skips `DeepStackExecutor` entirely in `BootMode::OtaMaintenance`)."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-63bb10f9",
+      "dossier_scope": "lib/DeepStackExecutor",
+      "timestamp": "2026-12-20T00:11:13.986576Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "lib/DeepStackExecutor/DeepStackExecutor.h"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/performance-guide.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "ac812f4c21286b7e9e4ebbb36b4e12cdf19bbe18",
+        "source_doc_path": "docs/developer/performance-guide.md",
+        "text": "If PSRAM is unavailable, `heap_caps_malloc(size, MALLOC_CAP_SPIRAM)` returns `nullptr`. Always check the return value."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-a239b3cf",
+      "dossier_scope": "lib/DeepStackExecutor",
+      "timestamp": "2026-12-20T00:11:13.986576Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "lib/DeepStackExecutor/DeepStackExecutor.h"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/performance-guide.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "ac812f4c21286b7e9e4ebbb36b4e12cdf19bbe18",
+        "source_doc_path": "docs/developer/performance-guide.md",
+        "text": "A stack in PSRAM is significantly slower. Function calls and local variable access have higher latency due to SPI bus overhead. Profile your task performance after moving to PSRAM."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-6378022b",
+      "dossier_scope": "modules/DataManager",
+      "timestamp": "2026-12-20T00:11:13.986576Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/DataManager/DataManager.hpp",
+          "include/Audit.h"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/performance-guide.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "ac812f4c21286b7e9e4ebbb36b4e12cdf19bbe18",
+        "source_doc_path": "docs/developer/performance-guide.md",
+        "text": "**Keep Flash-Writing Task Stacks in Internal DRAM:** Enabling `CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP=y` and `CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=y` must never be combined with moving `httpd`, `ota_worker`, `DataManager`, `Audit`, or `loopTask` stacks into PSRAM. Any task that performs `LittleFS` or `esp_ota_write` calls while its stack resides in PSRAM will trigger a fatal SPI XIP-cache fault."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-90c997b8",
+      "dossier_scope": "modules/MCPServer",
+      "timestamp": "2026-12-20T00:11:13.986576Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/MCPServer/MCPServer.hpp"
+        ],
+        "entry_type": "contract",
+        "evidence": [
+          "doc:docs/developer/performance-guide.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "ac812f4c21286b7e9e4ebbb36b4e12cdf19bbe18",
+        "source_doc_path": "docs/developer/performance-guide.md",
+        "text": "**Zero heap per tool:** `MCPToolEntry::rawSchemaJson` points directly into `.rodata` (flash). Calling the 5-argument `addTool(name, description, handler, context, mutatesState)` uses the shared empty object schema (`MCPToolEntry::kDefaultEmptySchemaJson`)."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-0f7745f3",
+      "dossier_scope": "modules/MCPServer",
+      "timestamp": "2026-12-20T00:11:13.986576Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/MCPServer/MCPServer.hpp"
+        ],
+        "entry_type": "contract",
+        "evidence": [
+          "doc:docs/developer/performance-guide.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "ac812f4c21286b7e9e4ebbb36b4e12cdf19bbe18",
+        "source_doc_path": "docs/developer/performance-guide.md",
+        "text": "**Backwards compatibility:** Downstream modules that still pass a `const JsonDocument\u0026` hit the legacy overload, which serializes the schema once into `MCPToolEntry::legacySchemaJson` instead of keeping a live `JsonDocument` pool. `MCPToolEntry::getSchemaJson()` resolves `rawSchemaJson`, then `legacySchemaJson`, then the empty-object fallback."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-64aeebba",
+      "dossier_scope": "modules/MCPServer",
+      "timestamp": "2026-12-20T00:11:13.986576Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/MCPServer/MCPServer.hpp"
+        ],
+        "entry_type": "contract",
+        "evidence": [
+          "doc:docs/developer/performance-guide.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "ac812f4c21286b7e9e4ebbb36b4e12cdf19bbe18",
+        "source_doc_path": "docs/developer/performance-guide.md",
+        "text": "**Streaming `tools/list`:** `MCPServer::_handleToolsList()` writes the JSON-RPC envelope directly to `Print\u0026 out` and iterates tool-by-tool using a single short-lived `JsonDocument` per entry with `toolDoc[\"inputSchema\"] = ArduinoJson::serialized(tool.getSchemaJson())`. Peak heap during `tools/list` is bounded by one tool entry rather than the entire registry."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-cef56a71",
+      "dossier_scope": "modules/MCPServer",
+      "timestamp": "2026-12-20T00:11:13.986576Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/MCPServer/MCPServer.hpp"
+        ],
+        "entry_type": "failure-signature",
+        "evidence": [
+          "doc:docs/developer/performance-guide.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "ac812f4c21286b7e9e4ebbb36b4e12cdf19bbe18",
+        "source_doc_path": "docs/developer/performance-guide.md",
+        "text": "**Serial input overflow (`-32600`):** `MCPServer::tick()` enforces a `kMaxInputLen` (`8192`-byte) line limit on `Serial`. When an incoming line exceeds `8192` bytes, the oversized buffer is discarded and, upon receiving `\\n`, `MCPServer` emits a JSON-RPC `Invalid Request: input buffer overflow` error response (code `-32600`, `id: null`) instead of silently dropping the request, then resets clea..."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-86c946fb",
+      "dossier_scope": "lib/DeepStackExecutor",
+      "timestamp": "2026-12-20T00:11:13.986576Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "lib/DeepStackExecutor/DeepStackExecutor.h"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/performance-guide.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "ac812f4c21286b7e9e4ebbb36b4e12cdf19bbe18",
+        "source_doc_path": "docs/developer/performance-guide.md",
+        "text": "Disable unused network protocols (PPP, SLIP)."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-e4326b4b",
+      "dossier_scope": "lib/DeepStackExecutor",
+      "timestamp": "2026-12-20T00:11:13.986576Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "lib/DeepStackExecutor/DeepStackExecutor.h"
+        ],
+        "entry_type": "recipe",
+        "evidence": [
+          "doc:docs/developer/performance-guide.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "ac812f4c21286b7e9e4ebbb36b4e12cdf19bbe18",
+        "source_doc_path": "docs/developer/performance-guide.md",
+        "text": "The returned value is in **words** (4 bytes each on ESP32), not bytes. Multiply by 4 to get the byte count. Check ESP-IDF documentation for your specific port."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-27d302d5",
+      "dossier_scope": "lib/DeepStackExecutor",
+      "timestamp": "2026-12-20T00:11:13.986576Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "lib/DeepStackExecutor/DeepStackExecutor.h"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/performance-guide.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "ac812f4c21286b7e9e4ebbb36b4e12cdf19bbe18",
+        "source_doc_path": "docs/developer/performance-guide.md",
+        "text": "[Architecture Overview](architecture-overview.md) — System design and lifecycle"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-23975b58",
+      "dossier_scope": "lib/DeepStackExecutor",
+      "timestamp": "2026-12-20T00:11:13.986576Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "lib/DeepStackExecutor/DeepStackExecutor.h"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/performance-guide.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "ac812f4c21286b7e9e4ebbb36b4e12cdf19bbe18",
+        "source_doc_path": "docs/developer/performance-guide.md",
+        "text": "[Coding Patterns](coding-patterns.md) — Modules vs Libraries, SOLID, anti-patterns"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-ddb9fc2f",
+      "dossier_scope": "lib/DeepStackExecutor",
+      "timestamp": "2026-12-20T00:11:13.986576Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "lib/DeepStackExecutor/DeepStackExecutor.h"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/performance-guide.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "ac812f4c21286b7e9e4ebbb36b4e12cdf19bbe18",
+        "source_doc_path": "docs/developer/performance-guide.md",
+        "text": "[Embedded Safety](embedded-safety.md) — Thread safety, memory rules, power management"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-9864406b",
+      "dossier_scope": "modules/DataManager",
+      "timestamp": "2026-12-20T00:11:13.986576Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IDataSource.hpp",
+          "modules/DataManager/DataManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/performance-guide.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "ac812f4c21286b7e9e4ebbb36b4e12cdf19bbe18",
+        "source_doc_path": "docs/developer/performance-guide.md",
+        "text": "[Scheduling Data Fetches](scheduling-data-fetches.md) — `IDataSource` and `DataManager`"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-511e7305",
+      "dossier_scope": "lib/DeepStackExecutor",
+      "timestamp": "2026-12-20T00:11:13.986576Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "lib/DeepStackExecutor/DeepStackExecutor.h"
+        ],
+        "entry_type": "recipe",
+        "evidence": [
+          "doc:docs/developer/performance-guide.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "ac812f4c21286b7e9e4ebbb36b4e12cdf19bbe18",
+        "source_doc_path": "docs/developer/performance-guide.md",
+        "text": "[Build System](build-system.md) — PlatformIO configuration"
+      }
+    },
+    {
+      "type": "retire",
+      "entry_id": "docseed-7409a1a7",
+      "dossier_scope": "modules/WebServer",
+      "timestamp": "2026-12-20T00:11:13.986576Z",
+      "source": "doc-seed",
+      "fields": {
+        "reason": "source_doc_updated: docs/developer/performance-guide.md (ac812f4c2128)"
+      }
+    },
+    {
+      "type": "retire",
+      "entry_id": "docseed-ce338787",
+      "dossier_scope": "modules/WebServer",
+      "timestamp": "2026-12-20T00:11:13.986576Z",
+      "source": "doc-seed",
+      "fields": {
+        "reason": "source_doc_updated: docs/developer/performance-guide.md (ac812f4c2128)"
+      }
+    },
+    {
+      "type": "retire",
+      "entry_id": "docseed-fb6ce576",
+      "dossier_scope": "modules/WebServer",
+      "timestamp": "2026-12-20T00:11:13.986576Z",
+      "source": "doc-seed",
+      "fields": {
+        "reason": "source_doc_updated: docs/developer/performance-guide.md (ac812f4c2128)"
+      }
+    }
+  ],
+  "created_at": "2026-12-20T00:11:14.174165Z",
+  "batch_id": "01MA8CKKBYRXSYJ174B1Z9HDM7"
+}

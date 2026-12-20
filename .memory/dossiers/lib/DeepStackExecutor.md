@@ -69,7 +69,13 @@
 
 ## Procedures / Recipes
 
+### [docseed-30e8bc98] `firmware.bin`: **`1,456,192` bytes** against **`1,572,864` bytes** (`113.9 KB` free; prior `#361` baseline on `8ff36e65` was `1,456,128` bytes) (`python3 scripts/check_firmware_size.py --project-dir . --env esp32dev_ota --warn-pct 85 --fail-pct 98`)
+`recipe · kind: procedural · anchors: lib/DeepStackExecutor/DeepStackExecutor.h · source_doc: docs/developer/performance-guide.md · evidence: doc:docs/developer/performance-guide.md`
+
 ### [docseed-511e7305] [Build System](build-system.md) — PlatformIO configuration
+`recipe · kind: procedural · anchors: lib/DeepStackExecutor/DeepStackExecutor.h · source_doc: docs/developer/performance-guide.md · evidence: doc:docs/developer/performance-guide.md`
+
+### [docseed-798b49ae] `pio_build(environment: "esp32dev_ota")`: RAM `66,248` bytes, Flash (PlatformIO summary) `1,455,795` bytes
 `recipe · kind: procedural · anchors: lib/DeepStackExecutor/DeepStackExecutor.h · source_doc: docs/developer/performance-guide.md · evidence: doc:docs/developer/performance-guide.md`
 
 ### [docseed-e4326b4b] The returned value is in **words** (4 bytes each on ESP32), not bytes. Multiply by 4 to get the byte count. Check ESP-IDF documentation for your specific port.
