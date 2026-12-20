@@ -492,6 +492,70 @@ TEST_F(OtaDownloadEngineTest, DownloadAndFlash_MidStreamFailureUnsubscribesTwdtV
     EXPECT_FALSE(wdt.resetWhileUnsubscribed);
 }
 
+TEST_F(OtaDownloadEngineTest, DownloadAndFlash_AbortScrubsInactiveSlotFirstSector) {
+    // 1. StreamReadTimeout abort scrubs first 4 KB sector of inactive OTA slot
+    _mockOtaOpsState().updatePartition.address = 0x190000u;
+    _mockOtaOpsState().updatePartition.size = 0x180000u;
+
+    std::string partialImg = buildValidTestFirmwareImage(512, "1.2.3");
+    HTTPClient::enqueueMockResponse(
+        "https://example.com/truncated_scrub.bin",
+        {HTTP_CODE_OK, partialImg, "", 4096, true});
+
+    WiFiClient client;
+    uint8_t sig[256] = {};
+    OTAError err = engine.downloadAndFlash(
+        client, "https://example.com/truncated_scrub.bin", "", sig, sizeof(sig));
+    EXPECT_EQ(err, OTAError::StreamReadTimeout);
+    EXPECT_EQ(_mockPartitionState().eraseCalls, 1);
+    EXPECT_EQ(_mockPartitionState().lastErasedPartition, &_mockOtaOpsState().updatePartition);
+    EXPECT_EQ(_mockPartitionState().lastEraseOffset, 0u);
+    EXPECT_EQ(_mockPartitionState().lastEraseSize, 4096u);
+
+    // 2. SignatureVerifyFailed abort scrubs first 4 KB sector of inactive OTA slot
+    _mockPartitionState() = MockPartitionState{};
+    TrackingVerifier verifier;
+    verifier.verifyResult = false;
+    engine.setVerifier(&verifier);
+    engine.setExpectedVersion("1.2.3");
+    std::string validImg = buildValidTestFirmwareImage(2048, "1.2.3");
+    HTTPClient::enqueueMockResponse(
+        "https://example.com/badsig_scrub.bin",
+        {HTTP_CODE_OK, validImg, "", static_cast<int>(validImg.size()), true});
+
+    std::memset(sig, 0x33, sizeof(sig));
+    err = engine.downloadAndFlash(
+        client, "https://example.com/badsig_scrub.bin", "", sig, sizeof(sig));
+    EXPECT_EQ(err, OTAError::SignatureVerifyFailed);
+    EXPECT_EQ(_mockPartitionState().eraseCalls, 1);
+    EXPECT_EQ(_mockPartitionState().lastErasedPartition, &_mockOtaOpsState().updatePartition);
+    EXPECT_EQ(_mockPartitionState().lastEraseOffset, 0u);
+    EXPECT_EQ(_mockPartitionState().lastEraseSize, 4096u);
+
+    // 3. Guard: partition smaller than 4 KB must NOT erase
+    _mockPartitionState() = MockPartitionState{};
+    _mockOtaOpsState().updatePartition.size = 4095u;
+    HTTPClient::enqueueMockResponse(
+        "https://example.com/small_part.bin",
+        {HTTP_CODE_OK, partialImg, "", 4096, true});
+    err = engine.downloadAndFlash(
+        client, "https://example.com/small_part.bin", "", sig, sizeof(sig));
+    EXPECT_EQ(err, OTAError::StreamReadTimeout);
+    EXPECT_EQ(_mockPartitionState().eraseCalls, 0);
+
+    // 4. Guard: null next update partition must NOT erase or crash
+    _mockPartitionState() = MockPartitionState{};
+    _mockOtaOpsState().updatePartition.size = 0x180000u;
+    _mockOtaOpsState().returnNullUpdatePartition = true;
+    HTTPClient::enqueueMockResponse(
+        "https://example.com/null_part.bin",
+        {HTTP_CODE_OK, partialImg, "", 4096, true});
+    err = engine.downloadAndFlash(
+        client, "https://example.com/null_part.bin", "", sig, sizeof(sig));
+    EXPECT_EQ(err, OTAError::StreamReadTimeout);
+    EXPECT_EQ(_mockPartitionState().eraseCalls, 0);
+}
+
 TEST_F(OtaDownloadEngineTest, SetPreCommitCallback_InvokedOnlyAfterVerificationPasses) {
     struct HookState {
         int calls = 0;

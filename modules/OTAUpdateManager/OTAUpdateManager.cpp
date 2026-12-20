@@ -75,6 +75,9 @@ static constexpr const char* TAG = "OTAUpdateManager";
 #include <inttypes.h>
 #include <optional>
 #include <freertos/idf_additions.h>
+#ifdef ESP_PLATFORM
+#include <sys/socket.h>
+#endif
 #include "Application.hpp"
 #include "OtaBootState.hpp"
 
@@ -3423,8 +3426,27 @@ void OTAUpdateManager::registerRoutes(PsychicHttpServer& server) {
                 ESP_LOGW(TAG, "Upload rejected: POST /api/ota/upload requires OTA maintenance boot");
                 if (response != nullptr) {
                     response->addHeader("Connection", "close");
-                    response->send(409, "application/json",
+                    esp_err_t sendErr = response->send(409, "application/json",
                                    "{\"status\":\"error\",\"code\":\"ota_boot_required\",\"msg\":\"Call POST /api/ota {\\\"action\\\":\\\"prepareUpload\\\"} first\"}");
+#ifdef ESP_PLATFORM
+                    // Half-close TX before returning ESP_FAIL so lwIP transitions
+                    // ESTABLISHED -> FIN_WAIT_1 and sends the queued 409 JSON body + FIN.
+                    // Without SHUT_WR, httpd_sess_delete()->close() calls
+                    // tcp_close_shutdown(pcb, rst_on_unacked_data=1), which emits an
+                    // immediate TCP RST whenever unread multipart bytes sit in RX
+                    // (racing the client's read of the 409 body, e.g. curl rc=56).
+                    // Note: RFC 7230 §6.6 still permits RST if the client keeps sending
+                    // data segments after the socket is closed.
+                    if (sendErr == ESP_OK) {
+                        httpd_req_t* rawReq = response->request();
+                        int fd = (rawReq != nullptr) ? httpd_req_to_sockfd(rawReq) : -1;
+                        if (fd >= 0) {
+                            shutdown(fd, SHUT_WR);
+                        }
+                    }
+#else
+                    (void)sendErr;
+#endif
                 }
                 return ESP_FAIL; // Close underlying keep-alive socket so unread multipart body cannot jam httpd (matches PsychicWebHandler.cpp:33-34)
             }

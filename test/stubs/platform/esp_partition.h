@@ -15,11 +15,11 @@ typedef int esp_err_t;
 #define ESP_PARTITION_TYPE_DATA 0x01
 #define ESP_PARTITION_SUBTYPE_DATA_SPIFFS 0x82
 
-typedef struct {
+struct esp_partition_t {
     const char* label;
     uint32_t address = 0;
     uint32_t size = 0;
-} esp_partition_t;
+};
 
 typedef struct {
     uint32_t offset;

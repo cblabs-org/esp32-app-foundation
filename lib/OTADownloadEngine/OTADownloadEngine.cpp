@@ -166,6 +166,8 @@ void OTADownloadEngine::setExpectedSha256(const char* sha256Hex) {
 #include <WiFiClient.h>
 #include <esp_app_format.h>
 #include <esp_app_desc.h>
+#include <esp_ota_ops.h>
+#include <esp_partition.h>
 #include <HTTPClient.h>
 #include <Update.h>
 #include <Esp.h>
@@ -205,6 +207,18 @@ struct TaskWdtStreamGuard {
     TaskWdtStreamGuard(const TaskWdtStreamGuard&) = delete;
     TaskWdtStreamGuard& operator=(const TaskWdtStreamGuard&) = delete;
 };
+
+void abortAndScrubInactiveSlot() {
+    Update.abort();
+    const esp_partition_t* next = esp_ota_get_next_update_partition(nullptr);
+    if (next != nullptr && next->size >= 4096u) {
+        esp_err_t err = esp_partition_erase_range(next, 0, 4096u);
+        if (err != ESP_OK) {
+            ESP_LOGW(TAG, "abortAndScrubInactiveSlot: failed to erase first sector of '%s' (%d)",
+                     next->label ? next->label : "unknown", static_cast<int>(err));
+        }
+    }
+}
 } // namespace
 
 bool OTADownloadEngine::isTimeoutElapsed(uint32_t startMs, uint32_t nowMs, uint32_t timeoutMs) {
@@ -653,7 +667,7 @@ OTAError OTADownloadEngine::downloadAndFlash(WiFiClient& client, const std::stri
         }
         if (Update.write(buf, firstChunkLen) != firstChunkLen) {
             ESP_LOGE(TAG, "Update.write() failed on first chunk");
-            Update.abort();
+            abortAndScrubInactiveSlot();
             http.end();
             _lastError = OTAError::UpdateWriteFailed;
             return _lastError;
@@ -694,7 +708,7 @@ OTAError OTADownloadEngine::downloadAndFlash(WiFiClient& client, const std::stri
                 ESP_LOGE(TAG, "Stream read timeout at %u/%d bytes (%.1f%%)",
                          (unsigned)totalWritten, contentLen,
                          (totalWritten * 100.0f) / contentLen);
-                Update.abort();
+                abortAndScrubInactiveSlot();
                 http.end();
                 _lastError = OTAError::StreamReadTimeout;
                 return _lastError;
@@ -711,7 +725,7 @@ OTAError OTADownloadEngine::downloadAndFlash(WiFiClient& client, const std::stri
             // Write chunk to OTA partition
             if (Update.write(buf, bytesRead) != bytesRead) {
                 ESP_LOGE(TAG, "Update.write() failed at offset %u", (unsigned)totalWritten);
-                Update.abort();
+                abortAndScrubInactiveSlot();
                 http.end();
                 _lastError = OTAError::UpdateWriteFailed;
                 return _lastError;
@@ -744,7 +758,7 @@ OTAError OTADownloadEngine::downloadAndFlash(WiFiClient& client, const std::stri
     if (_expectedSize > 0 && totalWritten != static_cast<size_t>(_expectedSize)) {
         ESP_LOGE(TAG, "SECURITY ABORT: Downloaded size %u != expected %u",
                  static_cast<unsigned>(totalWritten), static_cast<unsigned>(_expectedSize));
-        Update.abort();
+        abortAndScrubInactiveSlot();
         http.end();
         _lastError = OTAError::SizeMismatch;
         return _lastError;
@@ -755,7 +769,7 @@ OTAError OTADownloadEngine::downloadAndFlash(WiFiClient& client, const std::stri
         if (mbedtls_md_finish(&shaGuard.ctx, digest) != 0 ||
             !compareSha256Hex(digest, _expectedSha256)) {
             ESP_LOGE(TAG, "SECURITY ABORT: SHA-256 checksum verification FAILED");
-            Update.abort();
+            abortAndScrubInactiveSlot();
             http.end();
             _lastError = OTAError::Sha256Mismatch;
             return _lastError;
@@ -767,14 +781,14 @@ OTAError OTADownloadEngine::downloadAndFlash(WiFiClient& client, const std::stri
         // Fail closed: verifier is set, signature MUST be present
         if (sigBuf == nullptr || sigLen == 0) {
             ESP_LOGE(TAG, "SECURITY ABORT: Verifier configured but no signature provided — aborting");
-            Update.abort();
+            abortAndScrubInactiveSlot();
             http.end();
             _lastError = OTAError::SignatureFetchFailed;
             return _lastError;
         }
         if (!_verifier->verify(sigBuf, sigLen)) {
             ESP_LOGE(TAG, "Cryptographic signature verification FAILED — update discarded securely");
-            Update.abort();
+            abortAndScrubInactiveSlot();
             http.end();
             _lastError = OTAError::SignatureVerifyFailed;
             return _lastError;
