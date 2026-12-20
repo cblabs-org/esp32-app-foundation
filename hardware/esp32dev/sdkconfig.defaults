@@ -1,0 +1,9 @@
+# ESP32 App Foundation — hardware/esp32dev/sdkconfig.defaults
+#
+# Delta configuration for the generic ESP32-WROOM-32 (esp32dev) board.
+# Loaded SECOND on top of sdkconfig.defaults (base). Settings here WIN on conflict.
+# Wired via: board_build.cmake_extra_args in platformio.ini [env:esp32dev].
+
+# Many esp32dev 4 MB clones ship Boya flash chips; enable the vendor-specific
+# spi_flash driver to eliminate boot warning and support chip-specific features (#367).
+CONFIG_SPI_FLASH_SUPPORT_BOYA_CHIP=y
