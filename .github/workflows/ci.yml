@@ -142,7 +142,7 @@ jobs:
         include:
           - name: root-esp32
             dir: .
-            envs: esp32dev esp32dev_ha
+            envs: esp32dev esp32dev_ha esp32dev_ota
             pathb_smoke: false
           - name: root-s3nano
             dir: .
@@ -188,13 +188,27 @@ jobs:
       - name: Install PlatformIO
         run: pip install "pioarduino==6.2.0"
 
-      - name: Build firmware environments
+      - name: Build firmware environments and check app-slot size
         env:
           SKIP_WEB_TESTS: "1"
         run: |
           set -euo pipefail
           for env in ${{ matrix.envs }}; do
             pio run -d "${{ matrix.dir }}" -e "$env"
+            # Run the size check immediately after each build because subsequent
+            # pio run invocations can drop earlier envs' firmware.bin artifacts.
+            # Compile-only all-flags env (esp32dev_all_on) exceeds 98% on 1.5 MiB
+            # slots (sample-app: 98.9%, 16.2 KB free) — warn at 85%, fail > 100%.
+            fail_pct=98
+            if [ "$env" = "esp32dev_all_on" ]; then
+              fail_pct=100
+            fi
+            python3 scripts/check_firmware_size.py \
+              --project-dir "${{ matrix.dir }}" \
+              --env "$env" \
+              --warn-pct 85 \
+              --fail-pct "$fail_pct" \
+              --github-annotations
           done
 
       - name: Path B standalone submodule consumer smoke build
