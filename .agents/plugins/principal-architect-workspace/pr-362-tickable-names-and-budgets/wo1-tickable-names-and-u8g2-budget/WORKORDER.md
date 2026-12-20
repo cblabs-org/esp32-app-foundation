@@ -6,7 +6,7 @@ title: Add ITickable::getTickName(), override core tickables, and tune U8G2 budg
   (#362)
 complexity: standard
 depends_on: []
-status: PENDING
+status: COMPLETED
 allowed_files:
 - include/interfaces/ITickable.hpp
 - modules/U8G2Display/U8G2Display.hpp
@@ -29,7 +29,18 @@ verification_command: python3 scripts/check_newlib_printf.py && python3.13 -m py
 max_attempts: 5
 max_structural_failures: 2
 spec_hash: 8543f40c8456f3bc02ab12fcd2815737b8208f4908da4f847deef9c417664f43
-completion: null
+completion:
+  receipt_id: null
+  commit_sha: null
+  files_modified:
+  - include/interfaces/ITickable.hpp
+  - modules/U8G2Display/U8G2Display.hpp
+  - modules/TimeManager/TimeManager.hpp
+  - modules/WifiManager/WifiManager.hpp
+  - modules/OTAUpdateManager/OTAUpdateManager.hpp
+  - modules/WebServer/WebServer.hpp
+  - test/test_unit/test_u8g2Display/test_module.cpp
+  verification_summary: "check_newlib_printf: OK (0 violations); pytest scripts/tests/: 251 passed in 2.10s; doc_lint.py: exit 0; check_doc_cpp_samples.py: 38 files, 224 blocks, 50 contracts PASSED, 42 samples PASSED, 132 SKIPPED, 0 FAILED (9.47s). pa wo verify WO-362.1 exited 1 due to untracked sibling PA workspace files (left untouched)."
 ---
 
 # WO-362.1 — Add ITickable::getTickName(), override core tickables, and tune U8G2 budget (#362)
@@ -137,4 +148,20 @@ Your objective is to:
 ## Completion Report
 <!-- Written by the Tier 3 Worker at task completion -->
 
-_Pending execution._
+- **Status:** `COMPLETED` (host verification passed; `pio_test`/`pio_build` deferred to Tier 2 PA via MCP per `04-mcp-tooling.md`).
+- **Receipt ID:** `null` (`~/.local/bin/pa wo verify WO-362.1` exited 1 solely because of untracked sibling PA workspace files: `.agents/plugins/principal-architect-workspace/pr-363-dx-and-log-noise/wo1-precondition-log-dedup/WORKORDER.md`, `.agents/plugins/principal-architect-workspace/pr-363-dx-and-log-noise/wo2-read-boot-log-reset-modes/WORKORDER.md`, `.agents/plugins/principal-architect-workspace/programme-esp32dev-hardening/PROGRAM.md` — left untouched).
+- **Files modified (all 7 `allowed_files`):**
+  - `include/interfaces/ITickable.hpp`: Added `getTickName()` to header `Exported Classes` list and added non-pure virtual `virtual const char* getTickName() const { return nullptr; }` with Doxygen comment.
+  - `modules/U8G2Display/U8G2Display.hpp`: Added `#ifndef U8G2_TICK_BUDGET_MS` defaulting to `66` with `stress3_pr358.json` rationale comment; updated `getTickBudgetMs()` to return `U8G2_TICK_BUDGET_MS`; added `getTickName()` returning `"U8G2Display"`.
+  - `modules/TimeManager/TimeManager.hpp`: Added `getTickName()` returning `"TimeManager"`.
+  - `modules/WifiManager/WifiManager.hpp`: Added doc comment noting the one-time 224 ms startup tick from `stress3_pr358.json` and added `getTickName()` returning `"WifiManager"`.
+  - `modules/OTAUpdateManager/OTAUpdateManager.hpp`: Added `getTickName()` returning `"OTAUpdateManager"`.
+  - `modules/WebServer/WebServer.hpp`: Added `getTickName()` returning `"WebServerManager"`.
+  - `test/test_unit/test_u8g2Display/test_module.cpp`: Renamed Test 6 to `GetTickBudgetMs_Returns66` asserting `66u` and added Test 7 `GetTickName_ReturnsU8G2Display` asserting `"U8G2Display"`.
+- **Verification output:**
+  - `python3 scripts/check_newlib_printf.py`: `OK (0 violations)`
+  - `python3.13 -m pytest scripts/tests/`: `251 passed in 2.10s`
+  - `python3 scripts/doc_lint.py`: exit 0
+  - `python3 scripts/check_doc_cpp_samples.py`: `38` files, `224` blocks, `50 PASSED` contracts, `42 PASSED` samples, `132 SKIPPED`, `0 FAILED` (`9.47s`)
+- **Commit SHA:** Reported in PA handoff message from `git log -n 1 --format=%H` (not self-referential inside the commit).
+- **Pending PA MCP verification:** `pio_test(environment: "native", filter: "test_unit/test_u8g2Display")` and `pio_build(environment: "esp32dev")`.

@@ -77,10 +77,19 @@ TEST(U8G2DisplayModuleTest, SystemScreens_NullProvider_FallsBackToDefaultBoard) 
 }
 
 /**
- * Test 6: U8G2DisplayModule getTickBudgetMs returns 33 ms (matching ~30 FPS frame rate).
+ * Test 6: U8G2DisplayModule getTickBudgetMs returns 66 ms (default 2x target
+ * frame interval tuned for full-frame 256x64 SPI renders at 160 MHz).
  */
-TEST(U8G2DisplayModuleTest, GetTickBudgetMs_Returns33) {
+TEST(U8G2DisplayModuleTest, GetTickBudgetMs_Returns66) {
     U8G2DisplayModule display;
-    EXPECT_EQ(display.getTickBudgetMs(), 33u);
+    EXPECT_EQ(display.getTickBudgetMs(), 66u);
+}
+
+/**
+ * Test 7: U8G2DisplayModule getTickName returns "U8G2Display".
+ */
+TEST(U8G2DisplayModuleTest, GetTickName_ReturnsU8G2Display) {
+    U8G2DisplayModule display;
+    EXPECT_STREQ(display.getTickName(), "U8G2Display");
 }
 
