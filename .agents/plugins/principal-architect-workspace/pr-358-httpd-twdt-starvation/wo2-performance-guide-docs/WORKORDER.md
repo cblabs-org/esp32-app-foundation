@@ -6,7 +6,7 @@ title: Document httpd core affinity, task priority, and cooperative yield in per
 complexity: mechanical
 depends_on:
 - WO-358.1
-status: PENDING
+status: COMPLETED
 allowed_files:
 - docs/developer/performance-guide.md
 forbidden_files:
@@ -59,4 +59,11 @@ Document the new `httpd` task scheduling knobs and cooperative yielding rational
 ## Completion Report
 <!-- Written by the Tier 3 Worker at task completion -->
 
-_Pending execution._
+- **Status:** `COMPLETED`
+- **Files modified (strict boundary box):**
+  - `docs/developer/performance-guide.md` (+15 lines) — added `### HTTP Task Affinity, Priority & Cooperative Yielding (#358)` in Section 5 documenting the ESP-IDF `HTTPD_DEFAULT_CONFIG()` starvation root cause, the overridable `BOARD_HTTP_TASK_CORE` / `BOARD_HTTP_TASK_PRIORITY` table, HTTPS config parity across `_httpServer.config` / `_httpsServer->config` / `_httpsServer->ssl_config.httpd`, `yieldAfterHttpResponse()` (`vTaskDelay(1)` vs `taskYIELD()`), and TWDT integrity (`CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPU0/1=y`).
+- **Verification run:**
+  - `python3 scripts/doc_lint.py && python3 scripts/check_doc_cpp_samples.py` → exit `0`
+    - `doc_lint.py`: exit `0` (0 errors)
+    - `check_doc_cpp_samples.py`: `Scanned files: 38`, `Total C++ blocks: 224`, `Contracts verified: 50 PASSED`, `Samples verified: 42 PASSED`, `Skipped blocks: 132 SKIPPED`, `Failed blocks: 0 FAILED`, `Elapsed time: 9.10s`.
+- **Commit:** See `git log -1` on `pr-358-httpd-twdt-starvation/wo2-performance-guide-docs` (trailer `PA-WorkOrder: WO-358.2`).
