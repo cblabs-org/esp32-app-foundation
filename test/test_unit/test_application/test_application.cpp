@@ -1565,6 +1565,281 @@ TEST_F(ApplicationPreconditionLogDedupTest, CauseNameAndRegressionTransitionsEmi
 }
 
 // =============================================================================
+// Test Group: Issue #362 — ITickable names and tick budget warning rate-limiting
+// =============================================================================
+
+namespace {
+
+class MockSlowTickable : public ITickable {
+public:
+    uint32_t budget;
+    const char* name;
+    uint32_t advanceMs;
+    int tickCount = 0;
+
+    MockSlowTickable(uint32_t budgetMs, const char* tickName, uint32_t tickAdvanceMs)
+        : budget(budgetMs), name(tickName), advanceMs(tickAdvanceMs) {}
+
+    void tick(uint32_t /*currentMillis*/) override {
+        ++tickCount;
+        setMockMillis(millis() + advanceMs);
+    }
+
+    uint32_t getTickBudgetMs() const override { return budget; }
+    const char* getTickName() const override { return name; }
+};
+
+class ApplicationTickBudgetLogTest : public ::testing::Test {
+protected:
+    void SetUp() override {
+        setMockMillis(0);
+    }
+
+    void TearDown() override {
+        setMockMillis(0);
+    }
+};
+
+} // namespace
+
+TEST_F(ApplicationTickBudgetLogTest, ITickable_DefaultTickName_ReturnsNullptr) {
+    MockTickable tickable;
+    EXPECT_EQ(tickable.getTickName(), nullptr);
+}
+
+TEST_F(ApplicationTickBudgetLogTest, CoreTickables_ExposeNames) {
+    Application app;
+    EXPECT_STREQ(app.getWifiManager().getTickName(), "WifiManager");
+    EXPECT_STREQ(app.getWebServerManager().getTickName(), "WebServerManager");
+}
+
+TEST_F(ApplicationTickBudgetLogTest, TickBudgetWarning_NamedModule_PrintsNameWithoutPointer) {
+    Application app;
+    MockSlowTickable mod(30, "FakeDisplay", 40);
+    app.disableWifi();
+    ASSERT_TRUE(app.registerTickable(&mod));
+
+    FrameworkConfig cfg;
+    ASSERT_TRUE(app.begin(cfg));
+
+    setMockMillis(1000);
+    testing::internal::CaptureStdout();
+    app.tick();
+    std::string output = testing::internal::GetCapturedStdout();
+
+    EXPECT_EQ(countOccurrences(output, "Module [FakeDisplay] tick budget exceeded: 40 ms (budget: 30 ms)"), 1u);
+    EXPECT_EQ(output.find("(0x"), std::string::npos);
+}
+
+TEST_F(ApplicationTickBudgetLogTest, TickBudgetWarning_UnnamedAndEmptyName_FallbackToIndexAndPointer) {
+    Application app;
+    MockSlowTickable unnamedMod(30, nullptr, 40);
+    MockSlowTickable emptyNameMod(30, "", 40);
+    app.disableWifi();
+    ASSERT_TRUE(app.registerTickable(&unnamedMod));
+    ASSERT_TRUE(app.registerTickable(&emptyNameMod));
+
+    FrameworkConfig cfg;
+    ASSERT_TRUE(app.begin(cfg));
+
+    setMockMillis(1000);
+    testing::internal::CaptureStdout();
+    app.tick();
+    std::string output = testing::internal::GetCapturedStdout();
+
+    EXPECT_EQ(countOccurrences(output, "Module [0] (0x"), 1u);
+    EXPECT_EQ(countOccurrences(output, "Module [1] (0x"), 1u);
+    EXPECT_EQ(countOccurrences(output, "tick budget exceeded: 40 ms (budget: 30 ms)"), 2u);
+}
+
+TEST_F(ApplicationTickBudgetLogTest, TickBudgetWarning_RateLimitsAndReportsSuppressedCount) {
+    Application app;
+    MockSlowTickable mod(30, "SlowMod", 40);
+    app.disableWifi();
+    ASSERT_TRUE(app.registerTickable(&mod));
+
+    FrameworkConfig cfg;
+    ASSERT_TRUE(app.begin(cfg));
+
+    // First overrun emits immediately with no suppressed suffix; lastLogMs records endMs (1040).
+    constexpr uint32_t firstStartMs = 1000;
+    constexpr uint32_t firstEndMs = firstStartMs + 40;
+    setMockMillis(firstStartMs);
+    testing::internal::CaptureStdout();
+    app.tick();
+    std::string firstOutput = testing::internal::GetCapturedStdout();
+    EXPECT_EQ(countOccurrences(firstOutput, "Module [SlowMod] tick budget exceeded: 40 ms (budget: 30 ms)"), 1u);
+    EXPECT_EQ(firstOutput.find("suppressed"), std::string::npos);
+
+    // Repeated overruns within 10 s are suppressed (including exact +9999 ms from endMs).
+    testing::internal::CaptureStdout();
+    setMockMillis(2000);
+    app.tick();
+    setMockMillis(5000);
+    app.tick();
+    setMockMillis(firstEndMs + 9999u - 40u); // endMs == firstEndMs + 9999
+    app.tick();
+    std::string suppressedOutput = testing::internal::GetCapturedStdout();
+    EXPECT_EQ(countOccurrences(suppressedOutput, "tick budget exceeded"), 0u);
+
+    // At exactly +10000 ms from endMs, warning emits with drained suppressed count (3).
+    constexpr uint32_t secondStartMs = firstEndMs + 10000u - 40u;
+    constexpr uint32_t secondEndMs = secondStartMs + 40u;
+    testing::internal::CaptureStdout();
+    setMockMillis(secondStartMs); // endMs == firstEndMs + 10000
+    app.tick();
+    std::string reminderOutput = testing::internal::GetCapturedStdout();
+    EXPECT_EQ(countOccurrences(reminderOutput, "Module [SlowMod] tick budget exceeded: 40 ms (budget: 30 ms, 3 suppressed)"), 1u);
+
+    // Next overrun inside new window is suppressed, confirming counter reset cleanly.
+    testing::internal::CaptureStdout();
+    setMockMillis(secondEndMs + 1000u - 40u);
+    app.tick();
+    std::string afterResetSuppressed = testing::internal::GetCapturedStdout();
+    EXPECT_EQ(countOccurrences(afterResetSuppressed, "tick budget exceeded"), 0u);
+
+    testing::internal::CaptureStdout();
+    setMockMillis(secondEndMs + 10000u - 40u);
+    app.tick();
+    std::string afterResetReminder = testing::internal::GetCapturedStdout();
+    EXPECT_EQ(countOccurrences(afterResetReminder, "Module [SlowMod] tick budget exceeded: 40 ms (budget: 30 ms, 1 suppressed)"), 1u);
+}
+
+TEST_F(ApplicationTickBudgetLogTest, TickBudgetWarning_RateLimitHandlesMillisWrapAround) {
+    Application app;
+    MockSlowTickable mod(30, "WrapMod", 40);
+    app.disableWifi();
+    ASSERT_TRUE(app.registerTickable(&mod));
+
+    FrameworkConfig cfg;
+    ASSERT_TRUE(app.begin(cfg));
+
+    constexpr uint32_t firstStartMs = 0xFFFFF000u;
+    constexpr uint32_t firstEndMs = firstStartMs + 40u; // 0xFFFFF028u
+    setMockMillis(firstStartMs);
+    testing::internal::CaptureStdout();
+    app.tick();
+    std::string firstOutput = testing::internal::GetCapturedStdout();
+    EXPECT_EQ(countOccurrences(firstOutput, "Module [WrapMod] tick budget exceeded: 40 ms (budget: 30 ms)"), 1u);
+
+    // Cross 32-bit wrap-around: endMs = firstEndMs + 9999 ms -> still suppressed.
+    setMockMillis(firstEndMs + 9999u - 40u);
+    testing::internal::CaptureStdout();
+    app.tick();
+    std::string beforeWrapReminder = testing::internal::GetCapturedStdout();
+    EXPECT_EQ(countOccurrences(beforeWrapReminder, "tick budget exceeded"), 0u);
+
+    // endMs = firstEndMs + 10000 ms -> emits with 1 suppressed.
+    constexpr uint32_t secondStartMs = firstEndMs + 10000u - 40u;
+    constexpr uint32_t secondEndMs = secondStartMs + 40u;
+    setMockMillis(secondStartMs);
+    testing::internal::CaptureStdout();
+    app.tick();
+    std::string atWrapReminder = testing::internal::GetCapturedStdout();
+    EXPECT_EQ(countOccurrences(atWrapReminder, "Module [WrapMod] tick budget exceeded: 40 ms (budget: 30 ms, 1 suppressed)"), 1u);
+
+    // Subsequent overrun within new 10 s window is suppressed again.
+    setMockMillis(secondEndMs + 1000u - 40u);
+    testing::internal::CaptureStdout();
+    app.tick();
+    std::string afterWrapReminder = testing::internal::GetCapturedStdout();
+    EXPECT_EQ(countOccurrences(afterWrapReminder, "tick budget exceeded"), 0u);
+}
+
+TEST_F(ApplicationTickBudgetLogTest, TickBudgetWarning_PerModuleStateIsIndependent) {
+    Application app;
+    MockSlowTickable modA(30, "ModA", 40);
+    MockSlowTickable modB(30, "ModB", 0);
+    app.disableWifi();
+    ASSERT_TRUE(app.registerTickable(&modA));
+    ASSERT_TRUE(app.registerTickable(&modB));
+
+    FrameworkConfig cfg;
+    ASSERT_TRUE(app.begin(cfg));
+
+    // Tick 1: ModA logs immediately; ModB is within budget.
+    setMockMillis(1000);
+    testing::internal::CaptureStdout();
+    app.tick();
+    std::string tick1 = testing::internal::GetCapturedStdout();
+    EXPECT_EQ(countOccurrences(tick1, "Module [ModA] tick budget exceeded: 40 ms (budget: 30 ms)"), 1u);
+    EXPECT_EQ(countOccurrences(tick1, "Module [ModB]"), 0u);
+
+    // Tick 2: ModA suppressed; ModB exceeds budget for the first time and must log immediately.
+    modB.advanceMs = 40;
+    setMockMillis(2000);
+    testing::internal::CaptureStdout();
+    app.tick();
+    std::string tick2 = testing::internal::GetCapturedStdout();
+    EXPECT_EQ(countOccurrences(tick2, "Module [ModA]"), 0u);
+    EXPECT_EQ(countOccurrences(tick2, "Module [ModB] tick budget exceeded: 40 ms (budget: 30 ms)"), 1u);
+    EXPECT_EQ(tick2.find("suppressed"), std::string::npos);
+}
+
+TEST_F(ApplicationTickBudgetLogTest, TickBudgetWarning_SevereSpikeAndNewMaxBypassRateLimit) {
+    Application app;
+    MockSlowTickable mod(30, "SpikeMod", 40);
+    app.disableWifi();
+    ASSERT_TRUE(app.registerTickable(&mod));
+
+    FrameworkConfig cfg;
+    ASSERT_TRUE(app.begin(cfg));
+
+    // Tick 1: baseline 40 ms overrun logs immediately (maxElapsedMs = 40).
+    setMockMillis(1000);
+    testing::internal::CaptureStdout();
+    app.tick();
+    std::string tick1 = testing::internal::GetCapturedStdout();
+    EXPECT_EQ(countOccurrences(tick1, "Module [SpikeMod] tick budget exceeded: 40 ms (budget: 30 ms)"), 1u);
+
+    // Tick 2: repeated 40 ms overrun is suppressed (suppressedCount = 1).
+    setMockMillis(2000);
+    testing::internal::CaptureStdout();
+    app.tick();
+    std::string tick2 = testing::internal::GetCapturedStdout();
+    EXPECT_EQ(countOccurrences(tick2, "tick budget exceeded"), 0u);
+
+    // Tick 3: new max (45 ms > 40 ms, <= 2*30 ms) bypasses rate-limit and drains 1 suppressed.
+    mod.advanceMs = 45;
+    setMockMillis(3000);
+    testing::internal::CaptureStdout();
+    app.tick();
+    std::string tick3 = testing::internal::GetCapturedStdout();
+    EXPECT_EQ(countOccurrences(tick3, "Module [SpikeMod] tick budget exceeded: 45 ms (budget: 30 ms, 1 suppressed)"), 1u);
+
+    // Tick 4: equal to current max (45 ms) is suppressed (suppressedCount = 1).
+    setMockMillis(4000);
+    testing::internal::CaptureStdout();
+    app.tick();
+    std::string tick4 = testing::internal::GetCapturedStdout();
+    EXPECT_EQ(countOccurrences(tick4, "tick budget exceeded"), 0u);
+
+    // Tick 5: double-budget spike (61 ms > 2*30 ms) bypasses rate-limit and drains 1 suppressed.
+    mod.advanceMs = 61;
+    setMockMillis(5000);
+    testing::internal::CaptureStdout();
+    app.tick();
+    std::string tick5 = testing::internal::GetCapturedStdout();
+    EXPECT_EQ(countOccurrences(tick5, "Module [SpikeMod] tick budget exceeded: 61 ms (budget: 30 ms, 1 suppressed)"), 1u);
+
+    // Tick 6: repeated double-budget spike (61 ms, not a new max) still bypasses immediately with no suppressed suffix.
+    setMockMillis(6000);
+    testing::internal::CaptureStdout();
+    app.tick();
+    std::string tick6 = testing::internal::GetCapturedStdout();
+    EXPECT_EQ(countOccurrences(tick6, "Module [SpikeMod] tick budget exceeded: 61 ms (budget: 30 ms)"), 1u);
+    EXPECT_EQ(tick6.find("suppressed"), std::string::npos);
+
+    // Tick 7: moderate overrun (40 ms) within 10 s is suppressed again.
+    mod.advanceMs = 40;
+    setMockMillis(7000);
+    testing::internal::CaptureStdout();
+    app.tick();
+    std::string tick7 = testing::internal::GetCapturedStdout();
+    EXPECT_EQ(countOccurrences(tick7, "tick budget exceeded"), 0u);
+}
+
+// =============================================================================
 // GoogleTest main entry point
 // =============================================================================
 

@@ -554,6 +554,16 @@ private:
 
     // Module registry vectors (two-tier model)
     std::vector<ITickable*>        _tickables;       ///< Modules receiving tick() dispatches
+#ifndef NDEBUG
+    struct TickBudgetLogState {
+        bool     hasLogged       = false;
+        uint32_t lastLogMs       = 0;
+        uint32_t suppressedCount = 0;
+        uint32_t maxElapsedMs    = 0;
+    };
+    static constexpr uint32_t TICK_BUDGET_LOG_INTERVAL_MS = 10000;
+    std::vector<TickBudgetLogState> _tickBudgetStates; ///< Per-tickable budget warning rate-limit state (#362)
+#endif
     std::vector<IWebContributor*>  _webContributors; ///< Modules that contribute REST API routes
     std::vector<IMCPContributor*>  _mcpContributors; ///< Modules that contribute MCP tools
     std::vector<IDataSource*>      _dataSources;     ///< Background data-fetch workers

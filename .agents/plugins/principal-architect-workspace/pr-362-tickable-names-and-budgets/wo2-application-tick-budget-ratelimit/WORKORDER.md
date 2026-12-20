@@ -6,7 +6,7 @@ title: Name and rate-limit Application::tick() budget warnings with spike bypass
 complexity: standard
 depends_on:
 - WO-362.1
-status: PENDING
+status: COMPLETED
 allowed_files:
 - modules/Application/Application.hpp
 - modules/Application/Application.cpp
@@ -27,7 +27,14 @@ verification_command: python3 scripts/check_newlib_printf.py && python3.13 -m py
 max_attempts: 5
 max_structural_failures: 2
 spec_hash: 44512d8fffab78101b8c52578639854445b83d7f61a1a4555630390f1ac2b3ba
-completion: null
+completion:
+  receipt_id: null
+  commit_sha: null
+  files_modified:
+  - modules/Application/Application.hpp
+  - modules/Application/Application.cpp
+  - test/test_unit/test_application/test_application.cpp
+  verification_summary: 'check_newlib_printf: OK (0 violations); pytest scripts/tests/: 251 passed in 2.19s; doc_lint.py: exit 0; check_doc_cpp_samples.py: 38 scanned, 224 blocks, 50 contracts PASSED, 42 samples PASSED, 132 SKIPPED, 0 FAILED (9.67s). pa wo verify WO-362.2 exited 1 due to untracked sibling PA workspace files (left untouched). pio_test/pio_build deferred to Tier 2 PA via MCP.'
 ---
 
 # WO-362.2 — Name and rate-limit Application::tick() budget warnings with spike bypass (#362)
@@ -172,4 +179,16 @@ Your objective is to:
 ## Completion Report
 <!-- Written by the Tier 3 Worker at task completion -->
 
-_Pending execution._
+- **Status:** `COMPLETED` (host verification passed; `pio_test`/`pio_build` deferred to Tier 2 PA via MCP per `04-mcp-tooling.md`).
+- **Receipt ID:** `null` (`~/.local/bin/pa wo verify WO-362.2` exited 1 solely because of untracked sibling PA workspace files: `.agents/plugins/principal-architect-workspace/pr-363-dx-and-log-noise/wo1-precondition-log-dedup/WORKORDER.md`, `.agents/plugins/principal-architect-workspace/pr-363-dx-and-log-noise/wo2-read-boot-log-reset-modes/WORKORDER.md`, `.agents/plugins/principal-architect-workspace/programme-esp32dev-hardening/PROGRAM.md` — left untouched).
+- **Files modified (all 3 `allowed_files`):**
+  - `modules/Application/Application.hpp`: Added `#ifndef NDEBUG` `TickBudgetLogState`, `TICK_BUDGET_LOG_INTERVAL_MS = 10000`, and `_tickBudgetStates` vector alongside `_tickables`.
+  - `modules/Application/Application.cpp`: Added explicit `#include <cstdint>` for `UINT32_MAX`; pushed `TickBudgetLogState{}` in `registerTickable()` and called `_tickBudgetStates.shrink_to_fit()` in `_compactAndLock()` under `#ifndef NDEBUG`; updated `Application::tick()` budget warning loop to print `Module [<name>]` when non-null and non-empty (falling back to `Module [<i>] (<ptr>)`), rate-limit repeated overruns to once per `10000` ms using wrap-around-safe unsigned subtraction against `endMs`, emit `, <N> suppressed` when draining suppressed occurrences, and bypass rate-limiting immediately on overflow-safe `elapsedMs > 2 * budgetMs` or `state.hasLogged && elapsedMs > state.maxElapsedMs`.
+  - `test/test_unit/test_application/test_application.cpp`: Added `MockSlowTickable`, `ApplicationTickBudgetLogTest` fixture, and 8 unit tests under `Test Group: Issue #362` covering default `getTickName()` (`nullptr`), core tickable names (`WifiManager`, `WebServerManager`), named vs. fallback (`nullptr` and `""`) formatting, 10 s rate-limiting + suppressed count + reset (+9999/+10000 ms relative to `endMs`), 32-bit `millis()` wrap-around, per-module independence, and new-max / double-budget spike bypass draining suppressed counts.
+- **Verification output:**
+  - `python3 scripts/check_newlib_printf.py`: `OK (0 violations)`
+  - `python3.13 -m pytest scripts/tests/`: `251 passed in 2.19s`
+  - `python3 scripts/doc_lint.py`: exit 0
+  - `python3 scripts/check_doc_cpp_samples.py`: `38` files, `224` blocks, `50 PASSED` contracts, `42 PASSED` samples, `132 SKIPPED`, `0 FAILED` (`9.67s`)
+- **Commit SHA:** Reported in PA handoff message from `git log -n 1 --format=%H` (not self-referential inside the commit).
+- **Pending PA MCP verification:** `pio_test(environment: "native", filter: "test_unit/test_application")` and `pio_build(environment: "esp32dev")`.
