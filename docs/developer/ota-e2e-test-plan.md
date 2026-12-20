@@ -59,7 +59,7 @@ This plan verifies every part of the OTA lifecycle that USB-flashed unit and har
    ```bash
    curl -i -X POST http://$DEVICE_IP/api/ota -H 'Content-Type: application/json' -d '{"action":"rollback","confirm":"ROLLBACK"}'
    ```
-   - **Pass Criteria:** Returns **HTTP `409`** (no valid inactive `app1` partition yet).
+   - **Pass Criteria:** Returns **HTTP `409`** (manual rollback requires a verified `"ota_rollback"` NVS predecessor snapshot — `sha256`, `project_name`, security version, and `esp_image_verify` + `0xE9` header magic — so even a stale or incompatible image left in `app1` after a USB reflash is rejected with `409`).
 
 ---
 
@@ -95,7 +95,7 @@ curl -i -F "firmware=@firmware-B.bin" http://$DEVICE_IP/api/ota/upload
   - `prepareUpload` returns **HTTP `202`** (`{"status":"rebooting_for_upload","timeoutSec":120}`).
   - In maintenance boot, `GET /api/ble/status` (or serial log) confirms BLE is `Disabled` (`bleInUse() == false`).
   - `/api/ota/upload` without `.sig` returns **HTTP `400`** (NOT `413`), body contains `"Signature file required"`, calls `Update.abort()`, writes `OtaBootResult`, and reboots back to `BootMode::Normal`.
-  - After reconnect in `BootMode::Normal`, `GET /api/ota` reports `otaMaintenanceMode: false` and `lastError: "Signature file required"`, and `GET /api/ble/status` confirms BLE returned to `Active` / advertising.
+  - After reconnect in `BootMode::Normal`, `GET /api/ota` reports `otaMaintenanceMode: false`, `lastBootOutcome: "failed"`, `lastBootError: "Signature file required"`, and `lastError: "Signature file required"` (falling back to `lastBootError` whenever no transient `_lastOtaError` is set), and `GET /api/ble/status` confirms BLE returned to `Active` / advertising. All three error fields survive `checkOnBoot` and daily automatic checks until cleared by an explicit user action or successful OTA (Option A).
 
 Repeat `prepareUpload` → poll `GET /api/ota`, then upload with `bad.sig`:
 ```bash
@@ -106,7 +106,7 @@ curl -i -F "firmware=@firmware-B.bin" -F "signature=@bad.sig" http://$DEVICE_IP/
 - **Pass Criteria (Corrupted Signature):**
   - Streams the entire firmware binary without HTTP `413`, then returns **HTTP `403`** (`"Signature verification failed — firmware rejected"`).
   - Device writes `OtaBootResult`, flushes `AUDIT_SYNC`, and reboots back to `BootMode::Normal` on `app0` (`Version A`).
-  - `POST /api/ota {"action":"status"}` reports `state: "error"` and `lastError`; BLE returns to `Active` / advertising.
+  - `POST /api/ota {"action":"status"}` reports `state: "error"`, `lastBootOutcome: "failed"`, `lastBootError`, and `lastError` (preserved across `checkOnBoot` and daily auto-checks until cleared by an explicit user action or successful OTA); BLE returns to `Active` / advertising.
 
 ### 1C — Positive: `prepareUpload` → Valid Signed Upload (`app0` → `app1`) & Web Portal Flow
 Re-enter `UploadWindow` via `prepareUpload`, poll `GET /api/ota`, and upload the validly signed image (also test the 1-click **Upload Firmware** button in the Web Portal OTA tab, where `ota.js` preserves your portal login session across the reboot automatically):
@@ -133,7 +133,7 @@ curl -i -F "firmware=@firmware-B.bin" -F "signature=@firmware-B.bin.sig" http://
    ```
    - **Pass Criteria:** Second request returns **HTTP `409`** (`"OTA update already in progress"`); the primary transfer completes uninterrupted.
 2. *(Optional timeout check)* Call `POST /api/ota {"action":"prepareUpload"}` and send no upload for **120 s**:
-   - **Pass Criteria:** Device automatically writes `OtaBootResult(UploadTimeout)`, flushes `AUDIT_SYNC`, and reboots back to `BootMode::Normal` with BLE `Active` and `GET /api/ota` showing `lastError: "OTA upload window expired without upload"`.
+   - **Pass Criteria:** Device automatically writes `OtaBootResult(UploadTimeout)`, flushes `AUDIT_SYNC`, and reboots back to `BootMode::Normal` with BLE `Active` and `GET /api/ota` / `POST /api/ota {"action":"status"}` showing `lastBootOutcome: "upload_timeout"`, `lastBootError: "OTA upload window expired without upload"`, and `lastError` falling back to `lastBootError` across `checkOnBoot` and daily auto-checks until cleared by an explicit user action or successful OTA.
 
 ---
 
@@ -153,9 +153,11 @@ curl -i -X POST http://$DEVICE_IP/api/ota -H 'Content-Type: application/json' -d
 curl -i -X POST http://$DEVICE_IP/api/ota -H 'Content-Type: application/json' -d '{"action":"rollback","confirm":"ROLLBACK"}'
 ```
 - **Pass Criteria:**
-  - Returns **HTTP `200`**, serial logs `_preRebootHook`, `AUDIT_SYNC`, 500 ms flush, and restart.
+  - `POST /api/ota {"action":"rollback","confirm":"ROLLBACK"}` validates the predecessor snapshot and calls `esp_ota_set_boot_partition()` **synchronously before** responding (returning HTTP `409` on eligibility failure or `500` on boot-partition switch error — never `200` on failure).
+  - Returns **HTTP `200`** (`{"status":"ok"}`) only after the boot partition update succeeds, followed by `AUDIT_SYNC`, `_preRebootHook`, 500 ms delay, and `esp_restart()`.
   - After reconnect, `GET /api/system` reports **`ota_running_partition == "app0"`** and **`firmware_version == "<Version A>"`**.
   - Wi-Fi STA, BLE advertising, and persisted config are intact.
+  - Because manual rollback clears the `"ota_rollback"` NVS snapshot, issuing a second rollback request immediately after reboot returns **HTTP `409`** instead of ping-ponging back to `app1`.
 
 ### 2C — Optional: Bootloader Automatic Rollback (`ESP_OTA_IMG_PENDING_VERIFY`)
 To prove ESP-IDF's hardware watchdog / unblessed-image fallback:
@@ -252,7 +254,7 @@ Verify that failures and timeouts inside `BootMode::OtaMaintenance` never strand
 - **Pass Criteria:**
   - Maintenance boot logs `failMaintenanceBoot_()`, writes `OtaBootResult` (`Failed` or `WifiTimeout`) + `AUDIT_SYNC`, and calls `esp_restart()`.
   - Device returns cleanly to `BootMode::Normal` on `app0` with **`GET /api/ble/status` reporting `Active`**.
-  - `GET /api/ota` and `POST /api/ota {"action":"status"}` report `otaMaintenanceMode: false`, `state: "error"`, and a descriptive `lastError` consumed from `OtaBootState`.
+  - `GET /api/ota` and `POST /api/ota {"action":"status"}` report `otaMaintenanceMode: false`, `state: "error"`, `lastBootOutcome` (`"failed"` or `"wifi_timeout"`), `lastBootError`, and `lastError` (falling back to `lastBootError` whenever no transient `_lastOtaError` is set). Under Option A, these fields survive `checkOnBoot` and daily automatic checks until cleared by an explicit user action or successful OTA (and all three are omitted once cleared).
 
 ---
 

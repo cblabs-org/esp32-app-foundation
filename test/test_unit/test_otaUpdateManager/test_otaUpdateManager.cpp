@@ -24,7 +24,9 @@
 #include <ArduinoJson.h>
 #include <HTTPClient.h>
 #include <Preferences.h>
+#include <esp_image_format.h>
 #include <esp_ota_ops.h>
+#include <esp_partition.h>
 #include <esp_system.h>
 #include <atomic>
 #include <chrono>
@@ -47,6 +49,8 @@ protected:
     void SetUp() override {
         Preferences::resetMockStorage();
         _mockOtaOpsState() = MockOtaOpsState{};
+        _mockPartitionState() = MockPartitionState{};
+        _mockImageFormatState() = MockImageFormatState{};
         HTTPClient::resetMocks();
         setMockMillis(0);
         stub_set_reset_reason(ESP_RST_POWERON);
@@ -59,6 +63,8 @@ protected:
     void TearDown() override {
         Preferences::resetMockStorage();
         _mockOtaOpsState() = MockOtaOpsState{};
+        _mockPartitionState() = MockPartitionState{};
+        _mockImageFormatState() = MockImageFormatState{};
         HTTPClient::resetMocks();
         setMockMillis(0);
         stub_set_reset_reason(ESP_RST_POWERON);
@@ -602,12 +608,25 @@ TEST_F(OtaUpdateManagerTest, RollbackFirmware_ValidatesBootablePartitionAndInvok
     EXPECT_EQ(_mockOtaOpsState().setBootPartitionCalls, 0);
     EXPECT_FALSE(hookCalled);
 
-    // 3. Valid bootable partition -> sets boot partition and executes pre-reboot hook
+    // 3. Valid bootable partition with matching predecessor snapshot -> sets boot partition,
+    //    invokes pre-reboot hook, and clears "ota_rollback" so a second rollback is rejected.
     _mockOtaOpsState().partitionDesc.magic_word = ESP_APP_DESC_MAGIC_WORD;
+    std::strncpy(_mockOtaOpsState().runningPartitionDesc.project_name, "esp32-app", 31);
+    std::strncpy(_mockOtaOpsState().runningPartitionDesc.version, "1.0.0", 31);
+    std::strncpy(_mockOtaOpsState().partitionDesc.project_name, "esp32-app", 31);
+    std::memset(_mockPartitionState().runningSha256, 0x42, 32);
+    std::memset(_mockPartitionState().updateSha256, 0x42, 32);
+    ASSERT_TRUE(manager.recordPredecessorSnapshot());
+
     EXPECT_TRUE(manager.canRollback());
     EXPECT_TRUE(manager.rollbackFirmware());
     EXPECT_EQ(_mockOtaOpsState().setBootPartitionCalls, 1);
     EXPECT_TRUE(hookCalled);
+
+    // Predecessor record was cleared on manual rollback to prevent ping-ponging
+    EXPECT_FALSE(manager.canRollback());
+    EXPECT_FALSE(manager.rollbackFirmware());
+    EXPECT_EQ(_mockOtaOpsState().setBootPartitionCalls, 1);
 }
 
 TEST_F(OtaUpdateManagerTest, Precondition_OtaSignature_ReflectsPublicKeyConfig) {
@@ -3018,6 +3037,514 @@ TEST_F(OtaUpdateManagerTest, WorkerOpUpdate_ClearsWorkerBusyOnEarlyAndErrorExits
     AvailableUpdateInfo info{};
     EXPECT_TRUE(manager.getAvailableUpdateInfo(info));
     EXPECT_STREQ(info.version, "v3.4.0");
+}
+
+// ---------------------------------------------------------------------------
+// PR-355 Tests: Predecessor-verified rollback, sync 409/500 ordering,
+//               abort scrub, and preserved maintenance-boot error (Option A)
+// ---------------------------------------------------------------------------
+
+namespace {
+
+void seedMatchingRollbackPredecessor(OTAUpdateManager& mgr,
+                                     const char* projectName = "esp32-app-foundation",
+                                     const char* version = "1.0.0",
+                                     uint8_t shaByte = 0x5A) {
+    _mockOtaOpsState().returnNullUpdatePartition = false;
+    _mockOtaOpsState().updatePartition.address = 0x190000u;
+    _mockOtaOpsState().updatePartition.size = 0x180000u;
+    _mockOtaOpsState().getPartitionDescResult = ESP_OK;
+    _mockOtaOpsState().getRunningPartitionDescResult = ESP_OK;
+    _mockOtaOpsState().partitionDesc = esp_app_desc_t{};
+    _mockOtaOpsState().runningPartitionDesc = esp_app_desc_t{};
+    _mockOtaOpsState().partitionDesc.magic_word = ESP_APP_DESC_MAGIC_WORD;
+    _mockOtaOpsState().runningPartitionDesc.magic_word = ESP_APP_DESC_MAGIC_WORD;
+    std::strncpy(_mockOtaOpsState().partitionDesc.project_name, projectName,
+                 sizeof(_mockOtaOpsState().partitionDesc.project_name) - 1);
+    std::strncpy(_mockOtaOpsState().runningPartitionDesc.project_name, projectName,
+                 sizeof(_mockOtaOpsState().runningPartitionDesc.project_name) - 1);
+    std::strncpy(_mockOtaOpsState().runningPartitionDesc.version, version,
+                 sizeof(_mockOtaOpsState().runningPartitionDesc.version) - 1);
+    std::memset(_mockPartitionState().runningSha256, shaByte, 32);
+    std::memset(_mockPartitionState().updateSha256, shaByte, 32);
+    _mockPartitionState().firstByte = ESP_IMAGE_HEADER_MAGIC;
+    _mockPartitionState().readResult = ESP_OK;
+    _mockPartitionState().getSha256Result = ESP_OK;
+    _mockImageFormatState().verifyResult = ESP_OK;
+    ASSERT_TRUE(mgr.recordPredecessorSnapshot());
+}
+
+RollbackCandidate makeValidRollbackCandidate() {
+    RollbackCandidate c{};
+    c.hasTargetPartition = true;
+    c.targetAppDescValid = true;
+    c.targetHeaderMagicValid = true;
+    c.targetImageVerified = true;
+    c.hasPredecessorRecord = true;
+    c.hasTargetSha256 = true;
+    c.hasRunningProjectName = true;
+    c.hasRecordedSecurityVersion = true;
+    std::strncpy(c.targetProjectName, "esp32-app", sizeof(c.targetProjectName) - 1);
+    std::strncpy(c.runningProjectName, "esp32-app", sizeof(c.runningProjectName) - 1);
+    std::strncpy(c.recordedProjectName, "esp32-app", sizeof(c.recordedProjectName) - 1);
+    std::memset(c.targetSha256, 0x33, 32);
+    std::memset(c.recordedSha256, 0x33, 32);
+    c.targetSecureVersion = 0;
+    c.recordedSecurityVersion = 2;
+    c.storedSecurityVersion = 2;
+    return c;
+}
+
+} // namespace
+
+TEST_F(OtaUpdateManagerTest, EvaluateRollbackEligibility_AllChecksAndSecurityBypass) {
+    // 1. Valid candidate passes
+    {
+        RollbackCandidate c = makeValidRollbackCandidate();
+        EXPECT_EQ(OTAUpdateManager::evaluateRollbackEligibility(c, false),
+                  RollbackCheckError::None);
+    }
+
+    // 2. Missing target partition
+    {
+        RollbackCandidate c = makeValidRollbackCandidate();
+        c.hasTargetPartition = false;
+        EXPECT_EQ(OTAUpdateManager::evaluateRollbackEligibility(c, false),
+                  RollbackCheckError::NoTargetPartition);
+        EXPECT_EQ(OTAUpdateManager::evaluateRollbackEligibility(c, true),
+                  RollbackCheckError::NoTargetPartition);
+    }
+
+    // 3. Invalid header magic / image verify failure rejected even with securityBypass == true
+    {
+        RollbackCandidate c = makeValidRollbackCandidate();
+        c.targetHeaderMagicValid = false;
+        EXPECT_EQ(OTAUpdateManager::evaluateRollbackEligibility(c, false),
+                  RollbackCheckError::InvalidTargetImage);
+        EXPECT_EQ(OTAUpdateManager::evaluateRollbackEligibility(c, true),
+                  RollbackCheckError::InvalidTargetImage);
+    }
+    {
+        RollbackCandidate c = makeValidRollbackCandidate();
+        c.targetImageVerified = false;
+        EXPECT_EQ(OTAUpdateManager::evaluateRollbackEligibility(c, false),
+                  RollbackCheckError::InvalidTargetImage);
+        EXPECT_EQ(OTAUpdateManager::evaluateRollbackEligibility(c, true),
+                  RollbackCheckError::InvalidTargetImage);
+    }
+
+    // 4. Missing predecessor record rejected normally, bypassed when securityBypass == true
+    {
+        RollbackCandidate c = makeValidRollbackCandidate();
+        c.hasPredecessorRecord = false;
+        EXPECT_EQ(OTAUpdateManager::evaluateRollbackEligibility(c, false),
+                  RollbackCheckError::NoPredecessorRecord);
+        EXPECT_EQ(OTAUpdateManager::evaluateRollbackEligibility(c, true),
+                  RollbackCheckError::None);
+    }
+
+    // 5. Wrong project_name (vs running or vs recorded)
+    {
+        RollbackCandidate c = makeValidRollbackCandidate();
+        std::strncpy(c.targetProjectName, "other-firmware", sizeof(c.targetProjectName) - 1);
+        EXPECT_EQ(OTAUpdateManager::evaluateRollbackEligibility(c, false),
+                  RollbackCheckError::ProjectMismatch);
+    }
+
+    // 6. Hardware targetSecureVersion regression (> 0 and < stored)
+    {
+        RollbackCandidate c = makeValidRollbackCandidate();
+        c.targetSecureVersion = 1;
+        c.storedSecurityVersion = 3;
+        EXPECT_EQ(OTAUpdateManager::evaluateRollbackEligibility(c, false),
+                  RollbackCheckError::SecurityVersionRegression);
+        c.targetSecureVersion = 3;
+        EXPECT_EQ(OTAUpdateManager::evaluateRollbackEligibility(c, false),
+                  RollbackCheckError::None);
+    }
+
+    // 7. Software recordedSecurityVersion regression (when targetSecureVersion == 0)
+    {
+        RollbackCandidate c = makeValidRollbackCandidate();
+        c.targetSecureVersion = 0;
+        c.recordedSecurityVersion = 1;
+        c.storedSecurityVersion = 2;
+        EXPECT_EQ(OTAUpdateManager::evaluateRollbackEligibility(c, false),
+                  RollbackCheckError::SecurityVersionRegression);
+
+        c.hasRecordedSecurityVersion = false;
+        EXPECT_EQ(OTAUpdateManager::evaluateRollbackEligibility(c, false),
+                  RollbackCheckError::SecurityVersionRegression);
+    }
+
+    // 8. SHA-256 mismatch
+    {
+        RollbackCandidate c = makeValidRollbackCandidate();
+        c.targetSha256[31] ^= 0xFF;
+        EXPECT_EQ(OTAUpdateManager::evaluateRollbackEligibility(c, false),
+                  RollbackCheckError::PredecessorShaMismatch);
+    }
+}
+
+TEST_F(OtaUpdateManagerTest, Rollback_RestApi_Returns409And500Before200_AndClearsRecordOnSuccess) {
+    Application app;
+    FrameworkConfig cfg;
+    ASSERT_TRUE(app.begin(cfg));
+    manager.begin(app);
+
+    PsychicHttpServer server(80);
+    manager.registerRoutes(server);
+    const auto* postRoute = findRoute(server, "/api/ota", HTTP_POST);
+    ASSERT_NE(postRoute, nullptr);
+
+    // 1. No predecessor record -> HTTP 409, no set_boot_partition, no restart
+    _mockOtaOpsState().partitionDesc.magic_word = ESP_APP_DESC_MAGIC_WORD;
+    {
+        MockOtaHttpRequest req("/api/ota", HTTP_POST, "{\"action\":\"rollback\",\"confirm\":\"ROLLBACK\"}");
+        PsychicResponse res;
+        EXPECT_EQ(postRoute->handler(&req, &res), ESP_OK);
+        ASSERT_EQ(res.sentResponses.size(), 1u);
+        EXPECT_EQ(std::get<0>(res.sentResponses[0]), 409);
+        EXPECT_EQ(_mockOtaOpsState().setBootPartitionCalls, 0);
+        EXPECT_EQ(stub_esp_restart_count(), 0);
+    }
+
+    // 2. Valid predecessor, esp_ota_set_boot_partition fails -> HTTP 500, no restart, NVS NOT cleared
+    seedMatchingRollbackPredecessor(manager);
+    _mockOtaOpsState().setBootPartitionResult = ESP_FAIL;
+    {
+        MockOtaHttpRequest req("/api/ota", HTTP_POST, "{\"action\":\"rollback\",\"confirm\":\"ROLLBACK\"}");
+        PsychicResponse res;
+        EXPECT_EQ(postRoute->handler(&req, &res), ESP_OK);
+        ASSERT_EQ(res.sentResponses.size(), 1u);
+        EXPECT_EQ(std::get<0>(res.sentResponses[0]), 500);
+        EXPECT_EQ(_mockOtaOpsState().setBootPartitionCalls, 1);
+        EXPECT_EQ(stub_esp_restart_count(), 0);
+        EXPECT_TRUE(manager.canRollback());
+    }
+
+    // 3. Valid predecessor, esp_ota_set_boot_partition succeeds -> HTTP 200, restart called once,
+    //    "ota_rollback" cleared so immediate repeat returns 409.
+    _mockOtaOpsState().setBootPartitionCalls = 0;
+    _mockOtaOpsState().setBootPartitionResult = ESP_OK;
+    {
+        MockOtaHttpRequest req("/api/ota", HTTP_POST, "{\"action\":\"rollback\",\"confirm\":\"ROLLBACK\"}");
+        PsychicResponse res;
+        EXPECT_EQ(postRoute->handler(&req, &res), ESP_OK);
+        ASSERT_EQ(res.sentResponses.size(), 1u);
+        EXPECT_EQ(std::get<0>(res.sentResponses[0]), 200);
+        EXPECT_EQ(_mockOtaOpsState().setBootPartitionCalls, 1);
+        EXPECT_EQ(stub_esp_restart_count(), 1);
+    }
+    {
+        MockOtaHttpRequest req("/api/ota", HTTP_POST, "{\"action\":\"rollback\",\"confirm\":\"ROLLBACK\"}");
+        PsychicResponse res;
+        EXPECT_EQ(postRoute->handler(&req, &res), ESP_OK);
+        ASSERT_EQ(res.sentResponses.size(), 1u);
+        EXPECT_EQ(std::get<0>(res.sentResponses[0]), 409);
+        EXPECT_EQ(_mockOtaOpsState().setBootPartitionCalls, 1);
+        EXPECT_EQ(stub_esp_restart_count(), 1);
+    }
+}
+
+TEST_F(OtaUpdateManagerTest, Rollback_RejectsInvalidImageHeaderMagicAndVerifyFailure) {
+    seedMatchingRollbackPredecessor(manager);
+
+    // 1. Valid candidate passes and passes non-null esp_image_metadata_t* to esp_image_verify()
+    EXPECT_TRUE(manager.canRollback());
+    EXPECT_GT(_mockImageFormatState().verifyCalls, 0);
+    EXPECT_TRUE(_mockImageFormatState().lastDataWasNonNull);
+    EXPECT_EQ(_mockImageFormatState().lastOffset, _mockOtaOpsState().updatePartition.address);
+    EXPECT_EQ(_mockImageFormatState().lastSize, _mockOtaOpsState().updatePartition.size);
+
+    // 2. Half-written slot with valid esp_app_desc_t.magic_word but bad byte 0 (!= 0xE9)
+    _mockPartitionState().firstByte = 0xFF;
+    const char* err = nullptr;
+    uint16_t status = 0;
+    EXPECT_FALSE(manager.canRollback());
+    EXPECT_FALSE(manager.selectRollbackPartition(&err, &status, false));
+    EXPECT_EQ(status, 409u);
+    ASSERT_NE(err, nullptr);
+    EXPECT_EQ(_mockOtaOpsState().setBootPartitionCalls, 0);
+
+    // 3. Valid byte 0 (0xE9) but esp_image_verify() fails
+    _mockPartitionState().firstByte = ESP_IMAGE_HEADER_MAGIC;
+    _mockImageFormatState().verifyResult = ESP_FAIL;
+    err = nullptr;
+    status = 0;
+    EXPECT_FALSE(manager.canRollback());
+    EXPECT_FALSE(manager.selectRollbackPartition(&err, &status, false));
+    EXPECT_EQ(status, 409u);
+    ASSERT_NE(err, nullptr);
+    EXPECT_EQ(_mockOtaOpsState().setBootPartitionCalls, 0);
+    EXPECT_TRUE(_mockImageFormatState().lastDataWasNonNull);
+}
+
+TEST_F(OtaUpdateManagerTest, Rollback_SelectPartition_EnforcesSoftwareSecurityVersionAcrossNvs) {
+    auto setSecurityVersion = [](const char* ns, uint32_t value) {
+        Preferences prefs;
+        ASSERT_TRUE(prefs.begin(ns, false));
+        EXPECT_EQ(prefs.putUInt("sec_ver", value), sizeof(uint32_t));
+        prefs.end();
+    };
+
+    // 1. targetDesc.secure_version == 0 with ota_rollback/sec_ver < ota_security/sec_ver
+    //    must fail closed with HTTP 409 and never update the boot partition.
+    seedMatchingRollbackPredecessor(manager);
+    _mockOtaOpsState().partitionDesc.secure_version = 0;
+    _mockOtaOpsState().setBootPartitionCalls = 0;
+    setSecurityVersion("ota_security", 3u);
+    setSecurityVersion("ota_rollback", 2u);
+    {
+        const char* err = nullptr;
+        uint16_t status = 0;
+        EXPECT_FALSE(manager.canRollback());
+        EXPECT_FALSE(manager.selectRollbackPartition(&err, &status, false));
+        EXPECT_EQ(status, 409u);
+        ASSERT_NE(err, nullptr);
+        EXPECT_EQ(_mockOtaOpsState().setBootPartitionCalls, 0);
+    }
+
+    // 2. targetDesc.secure_version == 0 with ota_rollback/sec_ver == ota_security/sec_ver
+    //    must be accepted and update the boot partition.
+    setSecurityVersion("ota_rollback", 3u);
+    {
+        const char* err = nullptr;
+        uint16_t status = 0;
+        EXPECT_TRUE(manager.canRollback());
+        EXPECT_TRUE(manager.selectRollbackPartition(&err, &status, false));
+        EXPECT_EQ(err, nullptr);
+        EXPECT_EQ(status, 0u);
+        EXPECT_EQ(_mockOtaOpsState().setBootPartitionCalls, 1);
+    }
+
+    // 3. targetDesc.secure_version == 0 with ota_rollback/sec_ver > ota_security/sec_ver
+    //    must also be accepted (re-seed because successful rollback clears "ota_rollback").
+    seedMatchingRollbackPredecessor(manager);
+    _mockOtaOpsState().partitionDesc.secure_version = 0;
+    _mockOtaOpsState().setBootPartitionCalls = 0;
+    setSecurityVersion("ota_security", 3u);
+    setSecurityVersion("ota_rollback", 4u);
+    {
+        const char* err = nullptr;
+        uint16_t status = 0;
+        EXPECT_TRUE(manager.canRollback());
+        EXPECT_TRUE(manager.selectRollbackPartition(&err, &status, false));
+        EXPECT_EQ(err, nullptr);
+        EXPECT_EQ(status, 0u);
+        EXPECT_EQ(_mockOtaOpsState().setBootPartitionCalls, 1);
+    }
+}
+
+TEST_F(OtaUpdateManagerTest, UploadAbort_ErasesFirstSectorOfInactiveSlot) {
+    enterMaintenanceUploadWindowForTest();
+    Application app;
+    FrameworkConfig cfg;
+    cfg.otaPublicKey = kTestPemKey;
+    ASSERT_TRUE(app.begin(cfg));
+    manager.begin(app);
+
+    _mockOtaOpsState().updatePartition.address = 0x190000u;
+    _mockOtaOpsState().updatePartition.size = 0x180000u;
+
+    MockOtaHttpRequest req("/api/ota/upload", HTTP_POST, "", 1024);
+    uint8_t bin[16] = {0xE9, 0x01, 0x02, 0x03};
+    EXPECT_EQ(manager.handleSignedUpload(&req, String("firmware.bin"), 0, bin, sizeof(bin), true), ESP_OK);
+
+    // Finalise without .sig triggers cleanupUpload(true) -> abortAndScrubInactiveSlot_()
+    PsychicResponse res;
+    EXPECT_EQ(manager.finaliseSignedUpload(&res), ESP_FAIL);
+    ASSERT_EQ(res.sentResponses.size(), 1u);
+    EXPECT_EQ(std::get<0>(res.sentResponses[0]), 400);
+
+    EXPECT_EQ(_mockPartitionState().eraseCalls, 1);
+    EXPECT_EQ(_mockPartitionState().lastErasedPartition, &_mockOtaOpsState().updatePartition);
+    EXPECT_EQ(_mockPartitionState().lastEraseOffset, 0u);
+    EXPECT_EQ(_mockPartitionState().lastEraseSize, 4096u);
+}
+
+TEST_F(OtaUpdateManagerTest, RecordPredecessorSnapshot_ViaEndUpdateAndFinaliseSignedUpload) {
+    // 1. Direct upload helper endUpdate() records "ota_rollback" snapshot
+    std::memset(_mockPartitionState().runningSha256, 0xA1, 32);
+    std::strncpy(_mockOtaOpsState().runningPartitionDesc.project_name, "proj-direct",
+                 sizeof(_mockOtaOpsState().runningPartitionDesc.project_name) - 1);
+    std::strncpy(_mockOtaOpsState().runningPartitionDesc.version, "1.2.3",
+                 sizeof(_mockOtaOpsState().runningPartitionDesc.version) - 1);
+
+    EXPECT_TRUE(manager.endUpdate());
+    {
+        Preferences prefs;
+        ASSERT_TRUE(prefs.begin("ota_rollback", true));
+        EXPECT_EQ(prefs.getUInt("valid", 0u), 1u);
+        EXPECT_EQ(prefs.getUInt("sec_ver", 0u), static_cast<uint32_t>(SECURITY_VERSION));
+        uint8_t storedSha[32] = {};
+        EXPECT_EQ(prefs.getBytes("sha256", storedSha, sizeof(storedSha)), 32u);
+        EXPECT_EQ(std::memcmp(storedSha, _mockPartitionState().runningSha256, 32), 0);
+        char proj[33] = {};
+        char ver[33] = {};
+        prefs.getString("proj", proj, sizeof(proj));
+        prefs.getString("ver", ver, sizeof(ver));
+        EXPECT_STREQ(proj, "proj-direct");
+        EXPECT_STREQ(ver, "1.2.3");
+        prefs.end();
+    }
+
+    // 2. Signed upload finaliseSignedUpload() records "ota_rollback" snapshot before Update.end(true)
+    Preferences::resetMockStorage();
+    enterMaintenanceUploadWindowForTest();
+    Application app;
+    FrameworkConfig cfg;
+    cfg.otaPublicKey = kTestPemKey;
+    ASSERT_TRUE(app.begin(cfg));
+    manager.begin(app);
+
+    std::memset(_mockPartitionState().runningSha256, 0xB2, 32);
+    _mockOtaOpsState().runningPartitionDesc = esp_app_desc_t{};
+    std::strncpy(_mockOtaOpsState().runningPartitionDesc.project_name, "proj-upload",
+                 sizeof(_mockOtaOpsState().runningPartitionDesc.project_name) - 1);
+    std::strncpy(_mockOtaOpsState().runningPartitionDesc.version, "2.0.0",
+                 sizeof(_mockOtaOpsState().runningPartitionDesc.version) - 1);
+
+    MockOtaHttpRequest req("/api/ota/upload", HTTP_POST, "", 1024);
+    uint8_t sig[256];
+    std::memset(sig, 0xCC, sizeof(sig));
+    uint8_t bin[16] = {0xE9, 0x01, 0x02, 0x03};
+    EXPECT_EQ(manager.handleSignedUpload(&req, String("firmware.sig"), 0, sig, sizeof(sig), true), ESP_OK);
+    EXPECT_EQ(manager.handleSignedUpload(&req, String("firmware.bin"), 0, bin, sizeof(bin), true), ESP_OK);
+    PsychicResponse res;
+    EXPECT_EQ(manager.finaliseSignedUpload(&res), ESP_OK);
+    ASSERT_EQ(res.sentResponses.size(), 1u);
+    EXPECT_EQ(std::get<0>(res.sentResponses[0]), 200);
+
+    {
+        Preferences prefs;
+        ASSERT_TRUE(prefs.begin("ota_rollback", true));
+        EXPECT_EQ(prefs.getUInt("valid", 0u), 1u);
+        EXPECT_EQ(prefs.getUInt("sec_ver", 0u), static_cast<uint32_t>(SECURITY_VERSION));
+        uint8_t storedSha[32] = {};
+        EXPECT_EQ(prefs.getBytes("sha256", storedSha, sizeof(storedSha)), 32u);
+        EXPECT_EQ(std::memcmp(storedSha, _mockPartitionState().runningSha256, 32), 0);
+        char proj[33] = {};
+        char ver[33] = {};
+        prefs.getString("proj", proj, sizeof(proj));
+        prefs.getString("ver", ver, sizeof(ver));
+        EXPECT_STREQ(proj, "proj-upload");
+        EXPECT_STREQ(ver, "2.0.0");
+        prefs.end();
+    }
+}
+
+TEST_F(OtaUpdateManagerTest, MaintenanceBootError_SurvivesCheckOnBootAndDailyCheck_ClearedByUserAction) {
+    // 1. Seed a consumed maintenance-boot failure (OtaBootOutcome::Failed, 403, "Signature verification failed")
+    OtaBootState::resetForTesting();
+    stub_set_reset_reason(ESP_RST_SW);
+    OtaBootState::writeResult(OtaBootOutcome::Failed, 403, "Signature verification failed");
+    OtaBootState::simulateRebootKeepRtcForTesting();
+
+    Application app;
+    FrameworkConfig cfg;
+    cfg.otaManifestUrl = "https://example.com/manifest.json";
+    cfg.otaPublicKey = kTestPemKey;
+    ASSERT_TRUE(app.begin(cfg));
+
+    manager.begin(app);
+    manager.setWifiConnectedOverrideForTesting(true, true);
+    EXPECT_EQ(manager.getState(), OTAState::Error);
+    EXPECT_STREQ(manager.getLastOtaError(), "Signature verification failed");
+
+    time_t now = time(nullptr);
+    struct tm localTm{};
+    localtime_r(&now, &localTm);
+    int otherHour = (localTm.tm_hour + 1) % 24;
+
+    JsonDocument cfgDoc;
+    cfgDoc["autoCheck"] = true;
+    cfgDoc["checkOnBoot"] = true;
+    cfgDoc["checkHour"] = otherHour;
+    manager.applyConfig(cfgDoc.as<JsonObject>());
+
+    PsychicHttpServer server(80);
+    manager.registerRoutes(server);
+    const auto* getRoute = findRoute(server, "/api/ota", HTTP_GET);
+    const auto* postRoute = findRoute(server, "/api/ota", HTTP_POST);
+    ASSERT_NE(getRoute, nullptr);
+    ASSERT_NE(postRoute, nullptr);
+
+    auto assertErrorFields = [&](bool expectPresent) {
+        MockOtaHttpRequest getReq("/api/ota", HTTP_GET);
+        PsychicResponse getRes;
+        EXPECT_EQ(getRoute->handler(&getReq, &getRes), ESP_OK);
+        ASSERT_EQ(getRes.sentResponses.size(), 1u);
+        const std::string& getBody = std::get<2>(getRes.sentResponses[0]);
+        JsonDocument getDoc;
+        ASSERT_EQ(deserializeJson(getDoc, getBody), DeserializationError::Ok);
+
+        MockOtaHttpRequest statusReq("/api/ota", HTTP_POST, "{\"action\":\"status\"}");
+        PsychicResponse statusRes;
+        EXPECT_EQ(postRoute->handler(&statusReq, &statusRes), ESP_OK);
+        ASSERT_EQ(statusRes.sentResponses.size(), 1u);
+        const std::string& statusBody = std::get<2>(statusRes.sentResponses[0]);
+        JsonDocument statusDoc;
+        ASSERT_EQ(deserializeJson(statusDoc, statusBody), DeserializationError::Ok);
+
+        if (expectPresent) {
+            EXPECT_STREQ(getDoc["lastBootError"] | "", "Signature verification failed");
+            EXPECT_STREQ(getDoc["lastBootOutcome"] | "", "failed");
+            EXPECT_STREQ(getDoc["lastError"] | "", "Signature verification failed");
+            EXPECT_STREQ(statusDoc["lastBootError"] | "", "Signature verification failed");
+            EXPECT_STREQ(statusDoc["lastBootOutcome"] | "", "failed");
+            EXPECT_STREQ(statusDoc["lastError"] | "", "Signature verification failed");
+        } else {
+            EXPECT_EQ(getBody.find("lastBootError"), std::string::npos);
+            EXPECT_EQ(getBody.find("lastBootOutcome"), std::string::npos);
+            EXPECT_EQ(getBody.find("lastError"), std::string::npos);
+            EXPECT_EQ(statusBody.find("lastBootError"), std::string::npos);
+            EXPECT_EQ(statusBody.find("lastBootOutcome"), std::string::npos);
+            EXPECT_EQ(statusBody.find("lastError"), std::string::npos);
+        }
+    };
+
+    // 2. Run checkOnBoot via tick() + worker task returning up-to-date (clears _lastOtaError -> Idle)
+    enqueueSignedManifest(buildTestManifestJson("v0.0.0", 1, 500000));
+    manager.tick(100);
+    ASSERT_EQ(manager.getState(), OTAState::Checking);
+    manager.runPendingWorkerOpForTesting();
+    EXPECT_EQ(manager.getState(), OTAState::Idle);
+    EXPECT_STREQ(manager.getLastOtaError(), "Signature verification failed");
+    assertErrorFields(true);
+
+    // 3. Drive daily auto-check at configured checkHour -> still preserved
+    cfgDoc["checkHour"] = localTm.tm_hour;
+    manager.applyConfig(cfgDoc.as<JsonObject>());
+    enqueueSignedManifest(buildTestManifestJson("v0.0.0", 1, 500000));
+    manager.tick(200);
+    ASSERT_EQ(manager.getState(), OTAState::Checking);
+
+    // Busy 409 check while auto-check is running must NOT clear the preserved boot error
+    {
+        MockOtaHttpRequest busyReq("/api/ota", HTTP_POST, "{\"action\":\"check\"}");
+        PsychicResponse busyRes;
+        EXPECT_EQ(postRoute->handler(&busyReq, &busyRes), ESP_OK);
+        ASSERT_EQ(busyRes.sentResponses.size(), 1u);
+        EXPECT_EQ(std::get<0>(busyRes.sentResponses[0]), 409);
+        assertErrorFields(true);
+    }
+
+    manager.runPendingWorkerOpForTesting();
+    EXPECT_EQ(manager.getState(), OTAState::Idle);
+    assertErrorFields(true);
+
+    // 4. Explicit user-triggered POST /api/ota {"action":"check"} clears all three fields
+    enqueueSignedManifest(buildTestManifestJson("v0.0.0", 1, 500000));
+    {
+        MockOtaHttpRequest checkReq("/api/ota", HTTP_POST, "{\"action\":\"check\"}");
+        PsychicResponse checkRes;
+        EXPECT_EQ(postRoute->handler(&checkReq, &checkRes), ESP_OK);
+        ASSERT_EQ(checkRes.sentResponses.size(), 1u);
+        EXPECT_EQ(std::get<0>(checkRes.sentResponses[0]), 200);
+    }
+    EXPECT_EQ(manager.getLastOtaError(), nullptr);
+    assertErrorFields(false);
 }
 
 #endif // WITH_OTA

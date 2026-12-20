@@ -19,15 +19,17 @@
  *              and never creates its own network client.
  *
  * Exported Functions/Classes:
- * - OTAProgressCallback: Function type for download progress notifications
+ * - OTAProgressCallback:  Function type for download progress notifications
+ * - OTAPreCommitCallback: Function type for pre-commit hook before Update.end()
  * - OTADownloadEngine: Download engine class for OTA firmware updates
- *   - setVerifier():         Inject an IOTAVerifier for cryptographic checks
- *   - setProgressCallback(): Register a progress notification callback
- *   - setHttpTimeout():      Configure HTTP client timeout (default 8000ms)
- *   - fetchSignature():      Download .sig file following HTTP redirects
- *   - downloadAndFlash():    Download, verify, and flash a firmware binary
- *   - getLastError():        Retrieve the last OTAError code
- *   - getLastErrorString():  Retrieve a human-readable error description
+ *   - setVerifier():          Inject an IOTAVerifier for cryptographic checks
+ *   - setProgressCallback():  Register a progress notification callback
+ *   - setPreCommitCallback(): Register a pre-commit callback before Update.end()
+ *   - setHttpTimeout():       Configure HTTP client timeout (default 8000ms)
+ *   - fetchSignature():       Download .sig file following HTTP redirects
+ *   - downloadAndFlash():     Download, verify, and flash a firmware binary
+ *   - getLastError():         Retrieve the last OTAError code
+ *   - getLastErrorString():   Retrieve a human-readable error description
  */
 
 #pragma once
@@ -62,6 +64,17 @@
 using OTAProgressCallback = void(*)(void* context, size_t bytesWritten, size_t totalSize);
 
 /**
+ * @brief Callback type invoked immediately before Update.end() commits an OTA image.
+ *
+ * Static function pointer + opaque context to avoid std::function heap overhead
+ * and keep OTADownloadEngine decoupled from NVS/Preferences. Invoked only after
+ * size, SHA-256, and cryptographic signature verification have all passed.
+ *
+ * @param context Opaque pointer forwarded from setPreCommitCallback().
+ */
+using OTAPreCommitCallback = void(*)(void* context);
+
+/**
  * @brief OTA firmware download engine.
  *
  * Handles redirect-following HTTP fetches from release asset URLs,
@@ -92,6 +105,18 @@ public:
      * @param context Opaque pointer forwarded to the callback as its first argument.
      */
     void setProgressCallback(OTAProgressCallback cb, void* context = nullptr);
+
+    /**
+     * @brief Set a pre-commit callback invoked immediately before Update.end().
+     *
+     * Fired only after expected size, SHA-256, and cryptographic signature checks
+     * have all passed — never on aborted or rejected downloads. Returns void so a
+     * best-effort predecessor snapshot hiccup does not block a verified upgrade.
+     *
+     * @param cb      Static function pointer receiving (context).
+     * @param context Opaque pointer forwarded to the callback.
+     */
+    void setPreCommitCallback(OTAPreCommitCallback cb, void* context = nullptr);
 
     /**
      * @brief Set the HTTP client timeout in milliseconds.
@@ -244,6 +269,8 @@ private:
     IOTAVerifier*        _verifier        = nullptr;  // Optional verifier (not owned)
     OTAProgressCallback  _progressCb      = nullptr;  // Progress notification callback
     void*                _progressCtx     = nullptr;  // Opaque context for _progressCb
+    OTAPreCommitCallback _preCommitCb     = nullptr;  // Pre-commit hook before Update.end()
+    void*                _preCommitCtx    = nullptr;  // Opaque context for _preCommitCb
     int                  _httpTimeout     = 8000;     // HTTP client timeout in ms
     OTAError             _lastError       = OTAError::None; // Most recent error
     char                 _expectedVersion[32] = {};   // Expected version for pre-flash validation

@@ -73,6 +73,7 @@
 
 #include <Arduino.h>
 #include <Stream.h>
+#include <esp_partition.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 #include <freertos/semphr.h>
@@ -146,6 +147,46 @@ struct AvailableUpdateInfo {
     uint32_t securityVersion      = 0;
     uint32_t size                 = 0;
     char     releaseNotesUrl[256] = "";
+};
+
+// ---------------------------------------------------------------------------
+// Predecessor-Verified Rollback Types (#355)
+// ---------------------------------------------------------------------------
+
+/**
+ * @brief Deterministic result codes for predecessor-verified rollback checks.
+ */
+enum class RollbackCheckError : uint8_t {
+    None = 0,
+    NoTargetPartition,
+    InvalidTargetImage,
+    NoPredecessorRecord,
+    ProjectMismatch,
+    SecurityVersionRegression,
+    PredecessorShaMismatch,
+};
+
+/**
+ * @brief Snapshot of target partition, running app, and NVS predecessor metadata
+ *        consumed by the pure evaluateRollbackEligibility() helper.
+ */
+struct RollbackCandidate {
+    bool     hasTargetPartition         = false;
+    bool     targetAppDescValid         = false;
+    bool     targetHeaderMagicValid     = false;
+    bool     targetImageVerified        = false;
+    bool     hasPredecessorRecord       = false;
+    bool     hasTargetSha256            = false;
+    bool     hasRunningProjectName      = false;
+    bool     hasRecordedSecurityVersion = false;
+    char     targetProjectName[32]      = {};
+    char     runningProjectName[32]     = {};
+    char     recordedProjectName[32]    = {};
+    uint8_t  targetSha256[32]           = {};
+    uint8_t  recordedSha256[32]         = {};
+    uint32_t targetSecureVersion        = 0;
+    uint32_t recordedSecurityVersion    = 0;
+    uint32_t storedSecurityVersion      = 0;
 };
 
 // ---------------------------------------------------------------------------
@@ -302,14 +343,56 @@ public:
     void markAppValid();
 
     /**
-     * @brief Triggers a rollback to the previous firmware partition and reboots.
-     * @return true if a valid rollback partition was found and set as boot partition, false otherwise.
+     * @brief Pure, host-testable rollback eligibility check (#355).
+     *
+     * Enforces target image validity unconditionally. When securityBypass is false,
+     * also enforces predecessor record presence, project_name match, security version
+     * non-regression (using targetSecureVersion when > 0 or recorded software
+     * SECURITY_VERSION when targetSecureVersion == 0), and SHA-256 match.
+     *
+     * @param candidate      Gathered partition/NVS metadata.
+     * @param securityBypass When true, bypasses predecessor checks for forced
+     *                       anti-rollback recovery inside markAppValid().
+     * @return RollbackCheckError::None when eligible, otherwise the failure reason.
      */
-    bool rollbackFirmware();
+    static RollbackCheckError evaluateRollbackEligibility(const RollbackCandidate& candidate,
+                                                          bool securityBypass = false);
 
     /**
-     * @brief Check whether a valid bootable inactive OTA partition exists for rollback.
-     * @return true if an inactive OTA partition has a valid esp_app_desc_t header.
+     * @brief Record the currently running partition as the verified rollback predecessor
+     *        in the dedicated "ota_rollback" NVS namespace.
+     * @return true if all snapshot keys were persisted successfully.
+     */
+    bool recordPredecessorSnapshot() const;
+
+    /**
+     * @brief Validate the inactive OTA partition and select it for next boot without rebooting.
+     *
+     * On eligibility failure, sets *httpStatusOut = 409 and *errOut to a static message.
+     * On esp_ota_set_boot_partition() failure, sets *httpStatusOut = 500 and *errOut.
+     * On manual success (!securityBypass), clears the "ota_rollback" NVS namespace.
+     *
+     * @param errOut         [out] Optional pointer to static error string on failure.
+     * @param httpStatusOut  [out] Optional HTTP status code (409 or 500) on failure.
+     * @param securityBypass When true, bypasses predecessor checks (for markAppValid()).
+     * @param targetLabelOut [out] Optional partition label captured prior to boot-slot switch.
+     * @return true if the rollback boot partition was set successfully.
+     */
+    bool selectRollbackPartition(const char** errOut = nullptr,
+                                 uint16_t* httpStatusOut = nullptr,
+                                 bool securityBypass = false,
+                                 const char** targetLabelOut = nullptr);
+
+    /**
+     * @brief Triggers a rollback to the previous firmware partition and reboots.
+     * @param securityBypass When true, bypasses predecessor checks (for markAppValid()).
+     * @return true if a valid rollback partition was found and set as boot partition, false otherwise.
+     */
+    bool rollbackFirmware(bool securityBypass = false);
+
+    /**
+     * @brief Check whether a valid, predecessor-verified inactive OTA partition exists for rollback.
+     * @return true if evaluateRollbackEligibility(candidate, false) == RollbackCheckError::None.
      */
     bool canRollback() const;
 
@@ -602,6 +685,8 @@ private:
 
     // Maintenance-boot & cross-reboot error state
     char                  _lastBootErrorMsg[80] = "";       ///< Stable buffer for consumed OtaBootResult message
+    std::atomic<uint8_t>  _lastBootOutcome{0};              ///< Consumed OtaBootOutcome (as uint8_t) until cleared by user action/success
+    std::atomic<bool>     _hasUnackedBootError{false};      ///< True while a consumed maintenance-boot failure awaits user action
     std::atomic<uint32_t> _maintBootEnteredMs{0};           ///< Maintenance boot / idle-window start timestamp
     bool                  _maintPullTriggered = false;      ///< True once PullUpdate boot launched performUpdate()
 
@@ -729,6 +814,38 @@ private:
      * @brief Populate maintenance-boot fields into a status JSON object.
      */
     void populateMaintenanceStatus_(JsonObject& obj, uint32_t nowMs) const;
+
+    /**
+     * @brief Populate preserved boot-failure and transient error fields into a status JSON object.
+     *        Omits lastBootError, lastBootOutcome, and lastError when no error is active.
+     */
+    void populateErrorStatus_(JsonObject& obj) const;
+
+    /**
+     * @brief Clear the unacknowledged maintenance-boot failure flag and outcome.
+     */
+    void clearUnackedBootError_();
+
+    /**
+     * @brief Static pre-commit callback registered with OTADownloadEngine.
+     */
+    static void onPreCommitHook_(void* ctx);
+
+    /**
+     * @brief Abort an in-progress flash update and erase the first 4 KB sector of the inactive slot.
+     */
+    static void abortAndScrubInactiveSlot_();
+
+    /**
+     * @brief Gather partition, image-verify, SHA-256, and NVS predecessor metadata for rollback checks.
+     * @return The candidate inactive OTA partition, or nullptr if none exists.
+     */
+    const esp_partition_t* gatherRollbackCandidate_(RollbackCandidate& candidate) const;
+
+    /**
+     * @brief Audit, run pre-reboot hook, delay briefly, and restart after boot-partition switch.
+     */
+    void finishRollbackReboot_(const char* targetLabel);
 
     /**
      * @brief Persist OtaBootResult, flush audit log, and reboot back to Normal boot.

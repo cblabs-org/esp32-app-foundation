@@ -140,7 +140,7 @@ Normal runtime (`BootMode::Normal`) **never** erases or writes OTA flash partiti
     manifest. Buffer the initial bytes (`>= 288` bytes when expected version is set) to validate the ESP32 magic byte (`0xE9`) and `esp_app_desc_t.version` against `BUILD_VERSION` (injected at build time via CMake `PROJECT_VER`; Gate 3), plus expected `Content-Length` (`OTAError::SizeMismatch`). If any pre-flash check fails, abort before any flash writes occur. Then stream the remaining firmware in 1024-byte chunks, feeding the signature verifier, streaming SHA-256 (`OTAError::Sha256Mismatch`), and the task watchdog.
 12. **Finalise and reboot** — persist `_lastCheckedChannel` if changed, wait 2 seconds for EventBus event propagation, execute `_preRebootHook` if set, flush `AUDIT_SYNC`, and call `esp_restart()` into `BootMode::Normal` on the newly flashed partition.
 
-Any error or timeout inside `BootMode::OtaMaintenance` calls `failMaintenanceBoot_()`, which persists an `OtaBootResult` (`Failed`, `WifiTimeout`, or `UploadTimeout`) in `RTC_NOINIT_ATTR`, flushes `AUDIT_SYNC`, and calls `esp_restart()` back to `BootMode::Normal`, where `OTAUpdateManager::begin()` consumes it into `OTAState::Error` / `lastError`.
+Any error or timeout inside `BootMode::OtaMaintenance` calls `failMaintenanceBoot_()`, which persists an `OtaBootResult` (`Failed`, `WifiTimeout`, or `UploadTimeout`) in `RTC_NOINIT_ATTR`, flushes `AUDIT_SYNC`, and calls `esp_restart()` back to `BootMode::Normal`, where `OTAUpdateManager::begin()` consumes it into `OTAState::Error`, transient `_lastOtaError`, and unacknowledged boot-error fields (`_lastBootErrorMsg`, `_lastBootOutcome`, `_hasUnackedBootError`). `checkOnBoot` and daily automatic checks do **not** clear the unacknowledged boot error — `lastBootError`, `lastBootOutcome`, and the `lastError` fallback remain exposed until cleared by an explicit user action or a successful OTA (Option A).
 
 **Request count summary:**
 
@@ -190,7 +190,7 @@ Downstream applications can customize automatic OTA scheduling and defer automat
   - When the callback returns `true`, automatic checks defer cleanly in `OTAState::Idle` without setting `OTAState::Error` or recording a failure.
   - **Manual Bypass:** Explicit pull-OTA user/agent actions (`checkForUpdate()`, `performUpdate()`, `POST /api/ota/check`, `POST /api/ota` `install`/`checkGithub`, `ota_check_now`, `ota_trigger_update`) bypass the deferral callback.
 - **Boot-Default Setters (`setDefaultAutoCheck`, `setDefaultCheckOnBoot`):** Set the consumer's factory defaults for `autoCheck` and `checkOnBoot` before `ConfigManager::beginAll()`. Honored by `applyDefaults()`, `resetConfig()`, schema v5→v6 migration, and `applyConfig()` when keys are absent, while explicit persisted JSON keys continue to take precedence.
-- **Scheduled-Check Error Recovery:** `tick()` permits automatic boot and daily checks from both `OTAState::Idle` and `OTAState::Error`, clearing `_lastOtaError` when a scheduled check fires so a transient network or download failure never permanently wedges future daily checks.
+- **Scheduled-Check Error Recovery:** `tick()` permits automatic boot and daily checks from both `OTAState::Idle` and `OTAState::Error`, clearing transient `_lastOtaError` when a scheduled check fires so a transient network or download failure never permanently wedges future daily checks. Unacknowledged maintenance-boot failures (`lastBootError` / `lastBootOutcome`, with `lastError` falling back to `lastBootError` whenever `_lastOtaError` is null) are intentionally **preserved** across `checkOnBoot` and daily automatic checks until cleared by an explicit user action or a successful OTA.
 
 ---
 
@@ -562,17 +562,34 @@ configs are at `/mod/<namespace>.json`.
 
 ---
 
-## 10. Anti-Rollback
+## 10. Anti-Rollback & Predecessor-Verified Rollback
 
 The framework enforces a software-based anti-rollback counter using the `SECURITY_VERSION` compile-time macro and an NVS monotonic counter (`"ota_security"` / `"sec_ver"`):
 
 1. **Pre-flash manifest check:** Before downloading firmware, `performUpdateTask()` compares `channel->securityVersion` against `getStoredSecurityVersion()` and aborts if `channel->securityVersion < stored`.
-2. **Post-boot blessing check:** On boot, `markAppValid()` calls `checkSecurityVersion()`, which fails closed (`false`) if compiled `SECURITY_VERSION < stored`, refuses to bless the image, and triggers `rollbackFirmware()`.
+2. **Post-boot blessing check:** On boot, `markAppValid()` calls `checkSecurityVersion()`, which fails closed (`false`) if compiled `SECURITY_VERSION < stored`, refuses to bless the image, and triggers forced recovery via `rollbackFirmware(true)` (`securityBypass = true`).
+
+> **Hardware vs. Software `secure_version`:** `CONFIG_BOOTLOADER_APP_ANTI_ROLLBACK` is **not enabled** in `sdkconfig.defaults`, so hardware `esp_app_desc_t.secure_version` is `0` on current builds. Software anti-rollback tracks `-DSECURITY_VERSION=N` in `"ota_security"` / `"sec_ver"`, and the predecessor snapshot records the running build's `SECURITY_VERSION` in `"ota_rollback"` / `"sec_ver"`.
+
+### Predecessor-Verified Manual Rollback (`"ota_rollback"` NVS)
+
+Manual rollback uses a dedicated NVS namespace (`"ota_rollback"`, separate from `"ota_security"`). Immediately before committing a new image — across all three commit paths: pull-OTA (`OTADownloadEngine::setPreCommitCallback()`), signed upload (`finaliseSignedUpload()`), and direct upload (`endUpdate()`) — `recordPredecessorSnapshot()` persists the currently running partition's `"sha256"`, `"proj"` (`project_name`), `"ver"`, `"sec_ver"` (`SECURITY_VERSION`), and `"valid"=1` (written last so a partial write never marks an incomplete record valid).
+
+`canRollback()` and `selectRollbackPartition()` enforce **5 eligibility checks** via `evaluateRollbackEligibility()`:
+1. **Valid target image:** Inactive OTA partition exists, has a valid `esp_app_desc_t` magic word, starts with `0xE9` (`ESP_IMAGE_HEADER_MAGIC`), and passes `esp_image_verify(ESP_IMAGE_VERIFY_SILENT, ...)`.
+2. **Predecessor record exists:** `"ota_rollback"` has `"valid" == 1` and a 32-byte `"sha256"`.
+3. **Project match:** Target `esp_app_desc_t.project_name` matches the running app and recorded `"proj"` (when non-empty).
+4. **Non-regressing security version:** When `targetSecureVersion > 0`, requires `targetSecureVersion >= getStoredSecurityVersion()`. When `targetSecureVersion == 0` (the default with `CONFIG_BOOTLOADER_APP_ANTI_ROLLBACK` unset) and `storedSecurityVersion > 0`, requires recorded `"ota_rollback"/"sec_ver" >= getStoredSecurityVersion()`.
+5. **SHA-256 match:** Target partition SHA-256 (`esp_partition_get_sha256()`) matches recorded `"ota_rollback"/"sha256"`.
+
+- **Forced `markAppValid()` Bypass:** If `checkSecurityVersion()` fails during post-boot blessing, `markAppValid()` calls `rollbackFirmware(true)` (`securityBypass = true`), bypassing checks 2–5 so the unblessed firmware can still recover to the inactive slot (check 1 still applies).
+- **Clear on Manual Rollback:** After a manual rollback succeeds (`esp_ota_set_boot_partition()` returns `ESP_OK`), the `"ota_rollback"` namespace is cleared so subsequent rollback calls return HTTP `409` instead of ping-ponging back to the reverted image.
+- **Abort Scrub Hygiene:** When an upload fails, is rejected, or hits the 30 s chunk-stall timeout, `abortAndScrubInactiveSlot_()` calls `Update.abort()` and erases sector 0 (first 4 KB) of the inactive OTA slot.
 
 Increment `SECURITY_VERSION` in `platformio.ini` `build_flags` when a release contains a security fix that must not be rolled back past.
 
 > **Warning:** Incrementing `SECURITY_VERSION` is a **one-way operation**. Once
-> devices update past this barrier, they cannot be rolled back to any firmware
+> devices update past this barrier, manual rollback cannot revert to any firmware
 > with a lower security version — even via the web portal rollback button.
 
 > For the full anti-rollback implementation details and check logic, see [Security § Anti-Rollback Protection](security.md#anti-rollback-protection).
@@ -635,15 +652,15 @@ The CI pipeline or local build produces unsigned binaries; the human operator si
 
 | Method | Route | Body | Description |
 |--------|-------|------|-------------|
-| `GET` | `/api/ota` | — | Readiness & maintenance status: `{ "status": "ready" }`, `update_available`, `available_*` metadata, `otaMaintenanceMode` (`bool`), `otaBootIntent` (`"none"` / `"pull"` / `"upload"`), `uploadWindowRemainingSec`, `lastError` (when set), and `release_notes_url` (when configured) |
+| `GET` | `/api/ota` | — | Readiness & maintenance status: `{ "status": "ready" }`, `update_available`, `available_*` metadata, `otaMaintenanceMode` (`bool`), `otaBootIntent` (`"none"` / `"pull"` / `"upload"`), `uploadWindowRemainingSec`, `lastBootError` and `lastBootOutcome` (`"none"` / `"failed"` / `"wifi_timeout"` / `"upload_timeout"`, present while an unacked maintenance-boot failure is active), `lastError` (transient `_lastOtaError`, falling back to `lastBootError` when active; all three error fields omitted when inactive), and `release_notes_url` (when configured) |
 | `POST` | `/api/ota/check` | — | Non-flashing manifest check; returns `update_available`, `available_version`, `channel`, `security_version`, `size`, `release_notes_url` (HTTP 409 if busy, HTTP 500 on fetch/verify error) |
 | `POST` | `/api/ota` | `{ "action": "check" }` | Alias for `POST /api/ota/check` |
 | `POST` | `/api/ota` | `{ "action": "install" }` | Arms `PullUpdate` maintenance boot (`202 {"status":"rebooting_for_ota"}` when cached, or checks manifest first) and restarts into `BootMode::OtaMaintenance` |
 | `POST` | `/api/ota` | `{ "action": "checkGithub" }` | Legacy/one-step check + maintenance-boot handoff if an update is available |
 | `POST` | `/api/ota` | `{ "action": "prepareUpload" }` | Checks `_deferralCheck`, arms `UploadWindow` (carrying active `AuthManager` session token if any), returns `202 {"status":"rebooting_for_upload","timeoutSec":120}` + restarts (or `200 {"status":"ready","otaMaintenanceMode":true}` if already in `UploadWindow`) |
-| `POST` | `/api/ota` | `{ "action": "status" }` | Returns state, version, channel, boardId, autoCheck, checkOnBoot, updatesEnabled, checkHour, dram/stack info, progress, `update_available` + `available_*`, `otaMaintenanceMode`, `otaBootIntent`, `uploadWindowRemainingSec`, `release_notes_url`, and `lastError` |
+| `POST` | `/api/ota` | `{ "action": "status" }` | Returns state, version, channel, boardId, autoCheck, checkOnBoot, updatesEnabled, checkHour, dram/stack info, progress, `update_available` + `available_*`, `otaMaintenanceMode`, `otaBootIntent`, `uploadWindowRemainingSec`, `release_notes_url`, `lastBootError` and `lastBootOutcome` (`"none"` / `"failed"` / `"wifi_timeout"` / `"upload_timeout"`, while unacked), and `lastError` (falling back to `lastBootError` when no transient `_lastOtaError` is set; all three omitted when inactive) |
 | `POST` | `/api/ota` | `{ "action": "setChannel", "channel": "<ch>" }` | Change update channel (`stable`, `beta`, `rc`, `dev`; HTTP 400 otherwise) |
-| `POST` | `/api/ota` | `{ "action": "rollback", "confirm": "ROLLBACK" }` | Rollback to previous firmware |
+| `POST` | `/api/ota` | `{ "action": "rollback", "confirm": "ROLLBACK" }` | Synchronously validates the `"ota_rollback"` predecessor snapshot and updates the boot partition (`409` on eligibility failure, `500` on `esp_ota_set_boot_partition()` error, `200 {"status":"ok"}` only after update succeeds); clears `"ota_rollback"`, runs `AUDIT_SYNC` + `_preRebootHook`, delays 500 ms, and reboots |
 | `POST` | `/api/ota` | `{ "action": "markValid" }` | Bless the running firmware (no-op in `BootMode::OtaMaintenance`) |
 | `POST` | `/api/ota/upload` | Multipart (`firmware-*.bin` + `firmware-*.bin.sig`) | Stream-upload and verify a signed firmware image (requires `BootMode::OtaMaintenance`; returns `HTTP 409` `code: "ota_boot_required"` in `BootMode::Normal`) |
 
@@ -663,8 +680,8 @@ The CI pipeline or local build produces unsigned binaries; the human operator si
   2. Requires `FrameworkConfig::otaPublicKey != nullptr` unless `OTA_ALLOW_UNSIGNED` is defined at build time (HTTP `400` fail-closed).
   3. Validates the ESP32 `0xE9` magic byte on the first firmware chunk (HTTP `400` on mismatch).
   4. Calls `Update.begin(UPDATE_SIZE_UNKNOWN)` and streams chunks simultaneously into `MbedTLSSignatureVerifier::update()` and `Update.write()` while publishing `ota.progress` every `>= 64 KB` and resetting the `120 s` idle window (`OTA_MAINT_UPLOAD_WINDOW_MS`) and `30 s` chunk-stall timer.
-  5. After all multipart parts arrive, `finaliseSignedUpload()` requires a non-empty `.sig` field (HTTP `400` if missing when keyed) and runs `MbedTLSSignatureVerifier::verify()`. Invalid signatures call `Update.abort()` and return HTTP `403`. Valid signatures call `ConfigManifest::snapshotActiveToPrevious()`, `Update.end(true)`, emit `OTA_PROGRESS` (`complete = true`, `success = true`), return HTTP `200`, and reboot into `BootMode::Normal`.
-  6. **Failure / Timeout Recovery:** Any upload rejection, 30 s mid-upload stall, or 120 s idle window expiry calls `failMaintenanceBoot_()`, persisting `OtaBootResult` (`Failed` or `UploadTimeout`) and `AUDIT_SYNC` before rebooting back to `BootMode::Normal`, where `OTAUpdateManager::begin()` exposes the error in `lastError` / `OTAState::Error`.
+  5. After all multipart parts arrive, `finaliseSignedUpload()` requires a non-empty `.sig` field (HTTP `400` if missing when keyed) and runs `MbedTLSSignatureVerifier::verify()`. Invalid signatures call `abortAndScrubInactiveSlot_()` (`Update.abort()` + erase sector 0 / first 4 KB of the inactive slot) and return HTTP `403`. Valid signatures call `ConfigManifest::snapshotActiveToPrevious()`, `recordPredecessorSnapshot()`, `Update.end(true)`, clear any unacknowledged boot error, emit `OTA_PROGRESS` (`complete = true`, `success = true`), return HTTP `200`, and reboot into `BootMode::Normal`.
+  6. **Failure / Timeout Recovery:** Any upload rejection, flash write error, 30 s mid-upload stall (calling `abortAndScrubInactiveSlot_()`), or 120 s idle window expiry calls `failMaintenanceBoot_()`, persisting `OtaBootResult` (`Failed` or `UploadTimeout`) and `AUDIT_SYNC` before rebooting back to `BootMode::Normal`, where `OTAUpdateManager::begin()` exposes the error in `lastBootError`, `lastBootOutcome`, and `lastError` (falling back to `lastBootError` across `checkOnBoot` and daily auto-checks until cleared by an explicit user action or successful OTA).
 
 ### MCP Tools (`IMCPContributor`)
 
@@ -701,7 +718,12 @@ curl -X POST http://<device-ip>/api/ota \
 ```
 
 > **Note:** The `rollback` action requires `"confirm": "ROLLBACK"` in the POST
-> body. Without this exact string, the server responds with HTTP 403.
+> body; without this exact string, the server responds with HTTP `403`. The handler
+> runs `selectRollbackPartition()` synchronously **before** sending a response:
+> HTTP `409` on eligibility failure (see [§10. Anti-Rollback & Predecessor-Verified Rollback](#10-anti-rollback--predecessor-verified-rollback)),
+> HTTP `500` on `esp_ota_set_boot_partition()` failure, and HTTP `200 {"status":"ok"}`
+> only after the boot partition switch succeeds and `"ota_rollback"` is cleared.
+> `AUDIT_SYNC`, `_preRebootHook`, a 500 ms delay, and `esp_restart()` follow the `200` response.
 
 ---
 
@@ -747,7 +769,7 @@ Runtime `ApplicationEvents::OTA_PREPARING` and `BLEOtaMode::Pause` / `FullTeardo
 - **Pre-`setup()` one-shot mailbox (`OtaBootState`):** `OtaBootState::latchEarly()` validates `esp_reset_reason() == ESP_RST_SW`, magic words, schema version, and IEEE CRC-32, copies `OtaBootRequest` into BSS RAM, and immediately zeroes `RTC_NOINIT_ATTR` so any crash, brownout, or watchdog reset automatically returns to `BootMode::Normal`.
 - **Early BT DRAM release (`bleInUse()`):** In `modules/BLEManager/BLEStack.cpp`, `extern "C" bool bleInUse(void)` returns `!OtaBootState::latchEarly().isOtaMaintenance()`, causing `initArduino()` to free ~35–40 KB of BT controller DRAM before `setup()` begins. `BLEManager::begin()` stays `State::Disabled` and `DataManager::begin()` skips creating its background worker task or TLS client.
 - **Minimal service allowlist (`IOtaMaintenanceModule`):** `Application::registerModule<T>()` admits only `IOtaMaintenanceModule` services (plus `IBootReporter` / `IStatusReporter`), while display modules continue receiving `ota.progress` events to render update progress.
-- **Cross-reboot error reporting (`OtaBootResult`):** Any maintenance-boot failure (`Failed`), 45 s Wi-Fi STA timeout (`WifiTimeout`), or 120 s upload window expiry (`UploadTimeout`) persists `OtaBootResult` in `RTC_NOINIT_ATTR` and reboots into `BootMode::Normal`. `OTAUpdateManager::begin()` calls `OtaBootState::consumeResult()`, transitions to `OTAState::Error`, and surfaces `_lastOtaError` in `GET /api/ota`, `POST /api/ota {"action":"status"}`, and the Web Portal.
+- **Cross-reboot error reporting (`OtaBootResult`):** Any maintenance-boot failure (`Failed`), 45 s Wi-Fi STA timeout (`WifiTimeout`), or 120 s upload window expiry (`UploadTimeout`) persists `OtaBootResult` in `RTC_NOINIT_ATTR` and reboots into `BootMode::Normal`. `OTAUpdateManager::begin()` calls `OtaBootState::consumeResult()`, transitions to `OTAState::Error`, and exposes `lastBootError`, `lastBootOutcome`, and `lastError` (falling back to `lastBootError` whenever no transient `_lastOtaError` is set) in `GET /api/ota`, `POST /api/ota {"action":"status"}`, and the Web Portal. Under Option A, this boot-failure record survives `checkOnBoot` and daily automatic checks until cleared by an explicit user action or successful OTA.
 
 ---
 

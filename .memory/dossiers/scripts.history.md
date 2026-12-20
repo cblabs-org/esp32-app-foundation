@@ -14,6 +14,9 @@
 ### [docseed-918a0884] Creates the versioned GitHub Release: `gh release create <tag>`
 `invariant · kind: semantic · anchors: scripts/deploy_release.py · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
 
+### [docseed-95ea1470] `scripts/portalBuilder.py` compiles them at build time into `<yourProject>/include/portal_assets/`, appends `<yourProject>/include` to SCons `CPPPATH`, and `WebServerManager` auto-registers the routes (after contributor routes) and advertises them on `GET /api/app`.
+`invariant · kind: semantic · anchors: scripts/portalBuilder.py, modules/WebServer/WebServer.hpp · source_doc: docs/developer/extending-the-web-portal.md · evidence: doc:docs/developer/extending-the-web-portal.md`
+
 ### [docseed-adca8ee4] Generates `manifest.json` (v2 multi-channel schema) with absolute asset URLs
 `contract · kind: semantic · anchors: scripts/deploy_release.py · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
 
