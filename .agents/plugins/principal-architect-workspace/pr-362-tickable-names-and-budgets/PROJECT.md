@@ -39,17 +39,17 @@ work_orders:
   title: Add ITickable::getTickName(), override core tickables, and tune U8G2 budget
     (#362)
   complexity: standard
-  status: PENDING
-  attempts: 0
-  commit_sha: null
+  status: COMPLETED
+  attempts: 1
+  commit_sha: 87c29bced0f2c5b7c74345bb3529ea5c3fe830a3
 - id: WO-362.2
   slug: wo2-application-tick-budget-ratelimit
   title: Name and rate-limit Application::tick() budget warnings with spike bypass
     (#362)
   complexity: standard
-  status: PENDING
-  attempts: 0
-  commit_sha: null
+  status: COMPLETED
+  attempts: 1
+  commit_sha: 9942188a1cfba0ecbed3fe0c3852ece4ff20ca93
 ---
 
 # PR-362 — feat(app,display): add optional ITickable::tickName(), rate-limit budget logs, and tune U8G2 budget (Resolves #362)
@@ -107,3 +107,15 @@ Two sequential Work Orders keep boundaries crisp and verify the interface additi
 - Because `pa-engineer` does not have `pio_*` MCP access, Tier 2 PA runs `pio_test(environment: "native", filter: "test_unit/test_application")`, `pio_test(environment: "native", filter: "test_unit/test_u8g2Display")`, and `pio_build(environment: "esp32dev")` via MCP tools (confirming non-zero test counts in `.pio-mcp-workspace/logs/test/latest-test.log`).
 
 ## 4. Outcome & Session Log
+
+- `2026-12-20`: `pa pr claim PR-362` completed; historical `pr-144..pr-341` auto-rewrites restored via `git checkout --`.
+- `2026-12-20`: `pa-critic` returned `READY_TO_APPROVE` (no blocking defects); minor test note on `endMs` folded into `WO-362.2`.
+- `2026-12-20`: `pa pr approve-plan PR-362` locked `spec_hash` (2 sequential waves); committed at `77832cf5`.
+- `2026-12-20`: `WO-362.1` completed at `87c29bced0f2c5b7c74345bb3529ea5c3fe830a3` (`receipt_id: null` due to untracked sibling PA workspace files left untouched).
+  - Host floor: `check_newlib_printf: OK (0 violations)`, `pytest`: `251 passed in 2.10s`, `doc_lint.py`: exit 0, `check_doc_cpp_samples.py`: `0 FAILED` (`50` contracts, `42` samples).
+  - `pio_test(environment: "native", filter: "test_unit/test_u8g2Display")`: **222/222 passed** (`4.59s`), including `GetTickBudgetMs_Returns66` and `GetTickName_ReturnsU8G2Display`.
+- `2026-12-20`: `WO-362.2` completed at `9942188a1cfba0ecbed3fe0c3852ece4ff20ca93` (`receipt_id: null` due to untracked sibling PA workspace files left untouched).
+  - Host floor: `check_newlib_printf: OK (0 violations)`, `pytest`: `251 passed in 2.19s`, `doc_lint.py`: exit 0, `check_doc_cpp_samples.py`: `0 FAILED` (`50` contracts, `42` samples).
+  - `pio_test(environment: "native", filter: "test_unit/test_application")`: **74/74 passed** (`3.19s`), including all 8 new `ApplicationTickBudgetLogTest.*` cases.
+- `2026-12-20`: `pio_build(environment: "esp32dev")`: **succeeded** (`1m44s`, RAM `59424` bytes, Flash `1369043` bytes).
+- `2026-12-20`: Staging `PR-362` for Step 6A Cold-Firewall Audit (`pa-auditor`).
