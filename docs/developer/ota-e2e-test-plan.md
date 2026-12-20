@@ -70,15 +70,16 @@ Validates the Normal-boot `HTTP 409` upload gate (`ota_boot_required`), `POST /a
 **Prep:** Build a clean **Version B** binary (`firmware-B.bin` with a distinct `BUILD_VERSION`), sign it (`firmware-B.bin.sig` via RSA-2048 SHA-256 PKCS#1 v1.5 matching the compiled-in public key), and generate a dummy invalid signature (`head -c 256 /dev/zero > bad.sig`).
 
 > [!NOTE]
-> `handleSignedUpload()` in [`modules/OTAUpdateManager/OTAUpdateManager.cpp`](../../modules/OTAUpdateManager/OTAUpdateManager.cpp) identifies multipart fields by `.bin` and `.sig` extension from `Content-Disposition`; either field order works.
+> `handleSignedUpload()` in [`modules/OTAUpdateManager/OTAUpdateManager.cpp`](../../modules/OTAUpdateManager/OTAUpdateManager.cpp) identifies multipart fields by `.bin` and `.sig` extension from `Content-Disposition`. The `signature` part (`.sig`, 256-byte RSA-2048) **MUST** be sent **before** the `firmware` part (`.bin`), matching `ota.js`. At `.bin` `index == 0` (when `otaPublicKey != nullptr`, respecting `OTA_ALLOW_UNSIGNED` when `otaPublicKey == nullptr`), `handleSignedUpload()` validates `.sig` presence and exact 256-byte RSA-2048 length before calling `Update.begin()`.
 
 ### 1A — Normal-Boot Upload Gate (`HTTP 409`)
 While running in `BootMode::Normal` (without calling `prepareUpload`):
 ```bash
-curl -i -F "firmware=@firmware-B.bin" -F "signature=@firmware-B.bin.sig" http://$DEVICE_IP/api/ota/upload
+curl -i -F "signature=@firmware-B.bin.sig" -F "firmware=@firmware-B.bin" http://$DEVICE_IP/api/ota/upload
 ```
 - **Pass Criteria:**
-  - Returns **HTTP `409 Conflict`** with JSON `code: "ota_boot_required"`.
+  - Returns **HTTP `409 Conflict`** with JSON `code: "ota_boot_required"` and `Connection: close`.
+  - In `BootMode::Normal`, `POST /api/ota/upload` is rejected immediately before reading the multipart body by a pre-body `PsychicHandler`, returning `ESP_FAIL` to close the keep-alive socket (and `handleSignedUpload()` also returns `ESP_FAIL` directly).
   - Serial confirms `Update.begin()` was **never** called and `app0` remains untouched.
 
 ### 1B — Enter `UploadWindow` & Negative Checks (Missing / Corrupted Signature)
@@ -94,14 +95,14 @@ curl -i -F "firmware=@firmware-B.bin" http://$DEVICE_IP/api/ota/upload
 - **Pass Criteria (Missing Signature):**
   - `prepareUpload` returns **HTTP `202`** (`{"status":"rebooting_for_upload","timeoutSec":120}`).
   - In maintenance boot, `GET /api/ble/status` (or serial log) confirms BLE is `Disabled` (`bleInUse() == false`).
-  - `/api/ota/upload` without `.sig` returns **HTTP `400`** (NOT `413`), body contains `"Signature file required"`, calls `Update.abort()`, writes `OtaBootResult`, and reboots back to `BootMode::Normal`.
+  - `/api/ota/upload` without `.sig` (or with a wrong-length `.sig`, `!= 256` bytes for RSA-2048) is rejected at `.bin` `index == 0` **before** `Update.begin()` (zero flash erase/write — `Update.abort()` is not needed for a rejected pre-`begin()` upload), returns **HTTP `400`** (NOT `413`) with body containing `"Signature file required"` or `"Invalid signature length (expected 256 bytes)"`, writes `OtaBootResult`, and reboots back to `BootMode::Normal`.
   - After reconnect in `BootMode::Normal`, `GET /api/ota` reports `otaMaintenanceMode: false`, `lastBootOutcome: "failed"`, `lastBootError: "Signature file required"`, and `lastError: "Signature file required"` (falling back to `lastBootError` whenever no transient `_lastOtaError` is set), and `GET /api/ble/status` confirms BLE returned to `Active` / advertising. All three error fields survive `checkOnBoot` and daily automatic checks until cleared by an explicit user action or successful OTA (Option A).
 
 Repeat `prepareUpload` → poll `GET /api/ota`, then upload with `bad.sig`:
 ```bash
 curl -i -X POST http://$DEVICE_IP/api/ota -H 'Content-Type: application/json' -d '{"action":"prepareUpload"}'
 # Poll GET /api/ota until otaMaintenanceMode == true
-curl -i -F "firmware=@firmware-B.bin" -F "signature=@bad.sig" http://$DEVICE_IP/api/ota/upload
+curl -i -F "signature=@bad.sig" -F "firmware=@firmware-B.bin" http://$DEVICE_IP/api/ota/upload
 ```
 - **Pass Criteria (Corrupted Signature):**
   - Streams the entire firmware binary without HTTP `413`, then returns **HTTP `403`** (`"Signature verification failed — firmware rejected"`).
@@ -113,7 +114,7 @@ Re-enter `UploadWindow` via `prepareUpload`, poll `GET /api/ota`, and upload the
 ```bash
 curl -i -X POST http://$DEVICE_IP/api/ota -H 'Content-Type: application/json' -d '{"action":"prepareUpload"}'
 # Poll GET /api/ota until otaMaintenanceMode == true
-curl -i -F "firmware=@firmware-B.bin" -F "signature=@firmware-B.bin.sig" http://$DEVICE_IP/api/ota/upload
+curl -i -F "signature=@firmware-B.bin.sig" -F "firmware=@firmware-B.bin" http://$DEVICE_IP/api/ota/upload
 ```
 - **Pass Criteria:**
   - Returns **HTTP `200`** (`"Firmware verified and flashed — rebooting"`).
@@ -127,11 +128,12 @@ curl -i -F "firmware=@firmware-B.bin" -F "signature=@firmware-B.bin.sig" http://
     - `GET /api/ble/status` reports `Active` / advertising; Wi-Fi STA and saved config remain intact.
 
 ### 1D — Concurrency Guard (`HTTP 409`) & `UploadWindow` Idle Expiry
-1. While an upload (or Phase 3 pull-OTA) is mid-stream, fire a second request from another terminal:
+1. While a non-streaming OTA operation (for example, a pull-OTA or `checkOnBoot` in `Checking` / `Downloading`) is in progress, fire a second request from another terminal:
    ```bash
    curl -i -X POST http://$DEVICE_IP/api/ota -H 'Content-Type: application/json' -d '{"action":"install"}'
    ```
    - **Pass Criteria:** Second request returns **HTTP `409`** (`"OTA update already in progress"`); the primary transfer completes uninterrupted.
+   - **Single-worker `httpd` note (`#359` Option A):** Because `httpd` runs a **single worker task** (no second worker added on no-PSRAM boards), concurrent HTTP requests arriving **during an active streaming multipart upload** may queue or time out while the worker is executing `onUpload` → `Update.write()`. The Web Portal relies on `ota.js` client-side button disabling to avoid overlapping requests during streaming uploads; non-streaming overlaps (such as submitting an upload while a pull-OTA or `checkOnBoot` is in `Checking` / `Downloading`) still return **HTTP `409`** (`"OTA update already in progress"`).
 2. *(Optional timeout check)* Call `POST /api/ota {"action":"prepareUpload"}` and send no upload for **120 s**:
    - **Pass Criteria:** Device automatically writes `OtaBootResult(UploadTimeout)`, flushes `AUDIT_SYNC`, and reboots back to `BootMode::Normal` with BLE `Active` and `GET /api/ota` / `POST /api/ota {"action":"status"}` showing `lastBootOutcome: "upload_timeout"`, `lastBootError: "OTA upload window expired without upload"`, and `lastError` falling back to `lastBootError` across `checkOnBoot` and daily auto-checks until cleared by an explicit user action or successful OTA.
 

@@ -2447,6 +2447,8 @@ bool OTAUpdateManager::rollbackFirmware(bool securityBypass) {
  * @param len      Number of bytes in this chunk.
  * @param final    True when this is the last chunk for this field.
  */
+static constexpr size_t kExpectedRsa2048SigLen = 256u;
+
 esp_err_t OTAUpdateManager::handleSignedUpload(PsychicRequest* request,
                                            const String& filename,
                                            uint64_t index, uint8_t* data,
@@ -2459,7 +2461,7 @@ esp_err_t OTAUpdateManager::handleSignedUpload(PsychicRequest* request,
         if (index == 0) {
             ESP_LOGW(TAG, "Upload rejected: POST /api/ota/upload requires OTA maintenance boot");
         }
-        return ESP_OK;
+        return ESP_FAIL;
     }
     const FrameworkConfig& cfg = *_config;
 
@@ -2587,14 +2589,11 @@ esp_err_t OTAUpdateManager::handleSignedUpload(PsychicRequest* request,
             _uploadUpdateStarted = false;
             oldVerifier = _uploadVerifier;
             _uploadVerifier = nullptr;
-            _state.store(OTAState::Downloading);
-            _lastOtaError.store(nullptr);
         }
         if (needAbort) {
             abortAndScrubInactiveSlot_();
         }
         delete oldVerifier;
-        publishProgress(0.0f, "Uploading firmware...", false, false);
 
 #ifndef OTA_ALLOW_UNSIGNED
         if (cfg.otaPublicKey == nullptr) {
@@ -2615,6 +2614,52 @@ esp_err_t OTAUpdateManager::handleSignedUpload(PsychicRequest* request,
             ESP_LOGW(TAG, "Upload SECURITY WARNING: Unsigned OTA is enabled (OTA_ALLOW_UNSIGNED) and otaPublicKey is null. Proceeding without verification.");
         }
 #endif
+
+        // Enforce that a valid-length RSA-2048 signature part (.sig) arrived before .bin chunk 0
+        if (cfg.otaPublicKey != nullptr) {
+            size_t receivedSigLen = 0;
+            {
+                std::lock_guard<std::recursive_mutex> lock(_stateMutex);
+                receivedSigLen = _uploadSigLen;
+            }
+            if (receivedSigLen == 0) {
+                ESP_LOGE(TAG, "Upload: SECURITY ABORT — no signature provided before firmware binary");
+                {
+                    std::lock_guard<std::recursive_mutex> lock(_stateMutex);
+                    _uploadSigLen    = 0;
+                    memset(_uploadSigBuf, 0, sizeof(_uploadSigBuf));
+                    _uploadAborted   = true;
+                    _uploadHttpError = 400;
+                    _uploadErrorMsg  = "Signature file required";
+                    _state.store(OTAState::Error);
+                    _lastOtaError.store(_uploadErrorMsg);
+                }
+                publishProgress(0.0f, "Signature file required", true, false);
+                return ESP_OK;
+            } else if (receivedSigLen != kExpectedRsa2048SigLen) {
+                ESP_LOGE(TAG, "Upload: SECURITY ABORT — invalid signature length %u (expected %u)",
+                         (unsigned)receivedSigLen, (unsigned)kExpectedRsa2048SigLen);
+                {
+                    std::lock_guard<std::recursive_mutex> lock(_stateMutex);
+                    _uploadSigLen    = 0;
+                    memset(_uploadSigBuf, 0, sizeof(_uploadSigBuf));
+                    _uploadAborted   = true;
+                    _uploadHttpError = 400;
+                    _uploadErrorMsg  = "Invalid signature length (expected 256 bytes)";
+                    _state.store(OTAState::Error);
+                    _lastOtaError.store(_uploadErrorMsg);
+                }
+                publishProgress(0.0f, "Invalid signature length (expected 256 bytes)", true, false);
+                return ESP_OK;
+            }
+        }
+
+        {
+            std::lock_guard<std::recursive_mutex> lock(_stateMutex);
+            _state.store(OTAState::Downloading);
+            _lastOtaError.store(nullptr);
+        }
+        publishProgress(0.0f, "Uploading firmware...", false, false);
 
         // Initialise MbedTLS verifier if a public key is configured
         MbedTLSSignatureVerifier* newVerifier = nullptr;
@@ -2663,10 +2708,6 @@ esp_err_t OTAUpdateManager::handleSignedUpload(PsychicRequest* request,
         // Begin the flash update — size is unknown at this point so use UPDATE_SIZE_UNKNOWN
         // Ensure no screenshots or other deep stack jobs are mid-flight (outside _stateMutex).
         DeepStackExecutor::awaitAllIdle();
-        if (_configManager != nullptr) {
-            _configManager->getManifest().snapshotActiveToPrevious();
-            _configManager->getManifest().save();
-        }
 
         if (!Update.begin(UPDATE_SIZE_UNKNOWN)) {
             ESP_LOGE(TAG, "Upload: Update.begin() failed");
@@ -3374,6 +3415,29 @@ void OTAUpdateManager::registerRoutes(PsychicHttpServer& server) {
     );
 
     // --- POST /api/ota/upload — signed multipart firmware upload ---
+    if (!OtaBootState::latchEarly().isOtaMaintenance()) {
+        class NormalBootUploadRejectHandler : public PsychicHandler {
+        public:
+            bool canHandle(PsychicRequest* /*request*/) override { return true; }
+            esp_err_t handleRequest(PsychicRequest* /*request*/, PsychicResponse* response) override {
+                ESP_LOGW(TAG, "Upload rejected: POST /api/ota/upload requires OTA maintenance boot");
+                if (response != nullptr) {
+                    response->addHeader("Connection", "close");
+                    response->send(409, "application/json",
+                                   "{\"status\":\"error\",\"code\":\"ota_boot_required\",\"msg\":\"Call POST /api/ota {\\\"action\\\":\\\"prepareUpload\\\"} first\"}");
+                }
+                return ESP_FAIL; // Close underlying keep-alive socket so unread multipart body cannot jam httpd (matches PsychicWebHandler.cpp:33-34)
+            }
+        };
+        NormalBootUploadRejectHandler* rejectHandler = new (std::nothrow) NormalBootUploadRejectHandler();
+        if (rejectHandler == nullptr) {
+            ESP_LOGE(TAG, "Failed to allocate NormalBootUploadRejectHandler");
+            return;
+        }
+        server.on("/api/ota/upload", HTTP_POST, rejectHandler);
+        return;
+    }
+
     PsychicUploadHandler* otaUploadHandler = new (std::nothrow) PsychicUploadHandler();
     if (otaUploadHandler == nullptr) {
         ESP_LOGE(TAG, "Failed to allocate PsychicUploadHandler");
