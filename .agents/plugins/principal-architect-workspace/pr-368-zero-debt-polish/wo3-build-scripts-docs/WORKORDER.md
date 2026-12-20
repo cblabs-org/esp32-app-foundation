@@ -6,7 +6,7 @@ title: Give esp32dev_ota distinct BOARD_ID, harden boot-log/size scripts, clarif
   perf-guide docs
 complexity: standard
 depends_on: []
-status: PENDING
+status: COMPLETED
 allowed_files:
 - platformio.ini
 - scripts/read_boot_log.py
@@ -25,7 +25,24 @@ verification_command: python3.13 -m pytest scripts/tests/ && python3 scripts/doc
 max_attempts: 5
 max_structural_failures: 2
 spec_hash: 372644a235d0329f520604c4da5db303457cb4d739347eeba2e09879982ccc2f
-completion: null
+completion:
+  commit_sha: 2909f751340681cd1e05d9d15e3ee935ef219299
+  receipt_id: null
+  files_modified:
+  - platformio.ini
+  - scripts/read_boot_log.py
+  - scripts/check_firmware_size.py
+  - scripts/tests/test_read_boot_log.py
+  - scripts/tests/test_check_firmware_size.py
+  - scripts/tests/test_deploy_release.py
+  - docs/developer/performance-guide.md
+  - docs/developer/ota-update-system.md
+  verification_summary: >-
+    python3.13 -m pytest scripts/tests/ (307 passed in 3.48s),
+    python3 scripts/doc_lint.py (exit 0),
+    python3 scripts/check_doc_cpp_samples.py (50 contracts passed, 42 samples passed, 0 failed),
+    deploy_release.validate_board_ids(['esp32dev_ota'], dry_run=False) (OK).
+    No git commit or pa wo verify receipt created per Wave 1 parallel-workspace coordination; PA owns atomic commit and receipt.
 ---
 
 # WO-368.3 — Give esp32dev_ota distinct BOARD_ID, harden boot-log/size scripts, clarify perf-guide docs
@@ -115,4 +132,25 @@ Close Charter Goal 3 of `PR-368` by:
 ## Completion Report
 <!-- Written by the Tier 3 Worker at task completion -->
 
-_Pending execution._
+All line items for `WO-368.3` are complete within `allowed_files`. No git staging/commit or `pa wo verify` was executed per Wave 1 parallel-workspace instructions (`commit_sha: null`, `receipt_id: null`; PA creates the atomic commit).
+
+### Changes
+- [platformio.ini](file:///Users/mcneillm/Documents/Projects/esp32-app-foundation/platformio.ini): Extracted `[esp32dev_common]` (without `-DBOARD_ID`, mirroring `[esp32s3nano_common]`). `[env:esp32dev]` (and `[env:esp32dev_ha]`) keep `-DBOARD_ID=\"esp32dev\"`; `[env:esp32dev_ota]` extends `env:esp32dev` for board/partitions/cmake/lib_deps and overrides `build_flags` to `${esp32dev_common.build_flags}` + `-DBOARD_ID=\"esp32dev_ota\"` + `-D WITH_OTA` (no duplicate `-DBOARD_ID`).
+- [scripts/tests/test_deploy_release.py](file:///Users/mcneillm/Documents/Projects/esp32-app-foundation/scripts/tests/test_deploy_release.py): Added `"esp32dev_ota"` to `test_repo_platformio_board_ids_match_env_names`.
+- [docs/developer/ota-update-system.md](file:///Users/mcneillm/Documents/Projects/esp32-app-foundation/docs/developer/ota-update-system.md): Updated the `§8.2` INI snippet to reflect `[esp32dev_common]` and `-DBOARD_ID=\"esp32dev_ota\"`, and replaced the obsolete parity-abort callout note.
+- [scripts/read_boot_log.py](file:///Users/mcneillm/Documents/Projects/esp32-app-foundation/scripts/read_boot_log.py): Updated `detect_reset_mode()` and module docstring to match `ttyusb` (`/dev/ttyUSB*`) as `classic` (case-insensitive).
+- [scripts/tests/test_read_boot_log.py](file:///Users/mcneillm/Documents/Projects/esp32-app-foundation/scripts/tests/test_read_boot_log.py): Added `("/dev/ttyUSB0", "classic")` and `("/dev/TTYUSB1", "classic")` parametrized cases.
+- [scripts/check_firmware_size.py](file:///Users/mcneillm/Documents/Projects/esp32-app-foundation/scripts/check_firmware_size.py):
+  - Tightened `_SIZE_RE` and `parse_partition_size()` so `K`/`k`/`M`/`m` suffixes apply only to decimal values (rejecting `0x10K` / `0X2m`).
+  - Switched `find_app_slot()` and `resolve_env_paths()` to `encoding="utf-8-sig"`.
+  - Added `${section.key}` / `${env.key}` PlatformIO interpolation in `resolve_env_paths()` (using `partition(".")` for dotted option names like `board_build.partitions`, mapping `env` to `start_section`, checking `extends` trees, and guarding against unresolved references, cycles via per-branch `frozenset`, and max depth 16).
+- [scripts/tests/test_check_firmware_size.py](file:///Users/mcneillm/Documents/Projects/esp32-app-foundation/scripts/tests/test_check_firmware_size.py): Moved `"0x10K"` and `"0X2m"` to `test_parse_partition_size_invalid`; added UTF-8 BOM tests for both `partitions.csv` and `platformio.ini`; added valid, missing-target, and cyclic interpolation tests.
+- [docs/developer/performance-guide.md](file:///Users/mcneillm/Documents/Projects/esp32-app-foundation/docs/developer/performance-guide.md): Clarified line 508 to distinguish `CORE_DEBUG_LEVEL` (Arduino `log_*` macros in `platformio.ini`) from `CONFIG_LOG_MAXIMUM_LEVEL` (ESP-IDF `ESP_LOGI`/`ESP_LOGW` in `sdkconfig.defaults`).
+
+### Verification
+- `python3.13 -m pytest scripts/tests/` -> **307 passed in 3.48s**
+- `python3 scripts/doc_lint.py` -> **exit 0**
+- `python3 scripts/check_doc_cpp_samples.py` -> **50 contracts PASSED, 42 samples PASSED, 132 SKIPPED, 0 FAILED**
+- `python3.13 -c "import sys; sys.path.insert(0, 'scripts'); import deploy_release as dr; dr.validate_board_ids(['esp32dev_ota'], dry_run=False); print('OK')"` -> **OK**
+- `generate_manifest.detect_board_id_from_platformio` check -> `esp32dev -> esp32dev`, `esp32dev_ha -> esp32dev`, `esp32dev_ota -> esp32dev_ota`, `esp32s3nano -> esp32s3nano`, `esp32s3nano_ble_ota -> esp32s3nano_ble_ota`, `crowpanel-128-rotary -> crowpanel-128-rotary`
+- Expanded `build_flags` check -> single `-DBOARD_ID` in each of `env:esp32dev`, `env:esp32dev_ha`, and `env:esp32dev_ota`

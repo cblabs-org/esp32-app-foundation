@@ -44,32 +44,32 @@ work_orders:
   title: Scrub inactive slot on pull-OTA aborts, investigate 409 flush, fix esp_partition_t
     linkage
   complexity: standard
-  status: PENDING
-  attempts: 0
-  commit_sha: null
+  status: COMPLETED
+  attempts: 1
+  commit_sha: be13c76fdb17e38023bd6aebca18c9fe28bcc55a
 - id: WO-368.2
   slug: wo2-app-and-tests
   title: Fix AP-mode APP_CONFIGURING republish, add tick-name/boundary tests, silence
     test_wifi noise
   complexity: standard
-  status: PENDING
-  attempts: 0
-  commit_sha: null
+  status: COMPLETED
+  attempts: 1
+  commit_sha: 3835d544ad1cab7ecb908a2f4435dc58eff9a3fb
 - id: WO-368.3
   slug: wo3-build-scripts-docs
   title: Give esp32dev_ota distinct BOARD_ID, harden boot-log/size scripts, clarify
     perf-guide docs
   complexity: standard
-  status: PENDING
-  attempts: 0
-  commit_sha: null
+  status: COMPLETED
+  attempts: 1
+  commit_sha: 2909f751340681cd1e05d9d15e3ee935ef219299
 - id: WO-368.4
   slug: wo4-playwright-flake
   title: Fix display.spec.ts brightness slider hydration flake under parallel workers
   complexity: mechanical
-  status: PENDING
-  attempts: 0
-  commit_sha: null
+  status: COMPLETED
+  attempts: 1
+  commit_sha: 645e019cfb9b912fe2df47e652464b03d9ce8a6a
 ---
 
 # PR-368 — fix(ota,app,ci,tests): close all audit non-blocking items and tech debt from esp32dev hardening
@@ -126,3 +126,16 @@ All four Work Orders have strictly disjoint `allowed_files` and zero cross-WO de
 6. **Dirty tree / `.memory/` safety**: Pre-existing dirty `.memory/`, `PROGRAM.md`, `pr-362/PROJECT.md`, and `pr-363-*/wo*` must never be stashed, discarded, or included in PR commits.
 
 ## 4. Outcome & Session Log
+
+- `2026-12-20`: `pa-critic` reviewed decomposition (`NEEDS_REVISION`: corrected `WO-368.2` AP-mode `WifiManager` 2 s Init timer FSM sequence and added `WO-368.3` `split(".", 1)` note). Plan approved and locked via `pa pr approve-plan PR-368` (4 WOs, 1 parallel wave).
+- `2026-12-20`: Wave 1 executed in parallel across all 4 disjoint WOs (`WO-368.1`..`WO-368.4`).
+  - `WO-368.1`: `be13c76fdb17e38023bd6aebca18c9fe28bcc55a` (`receipt_id: null` — pre-existing dirty `PROGRAM.md` / `pr-362` / `pr-363-*` / `.memory/` left untouched).
+  - `WO-368.2`: `3835d544ad1cab7ecb908a2f4435dc58eff9a3fb` (`receipt_id: null`; added `app.disableWifi()` in `RepeatedIdenticalCallsSuppressLogWhileEventStillPublishes` after fixing AP-mode IP check). Surfaced follow-up note: `WifiManager::resetConfig()` (`modules/WifiManager/WifiManager.cpp:252-253`, outside `allowed_modules`) calls `esp_wifi_restore()` after `WiFi.disconnect(true, true)`.
+  - `WO-368.3`: `2909f751340681cd1e05d9d15e3ee935ef219299` (`receipt_id: null`).
+  - `WO-368.4`: `645e019cfb9b912fe2df47e652464b03d9ce8a6a` (`receipt_id: null`).
+- `2026-12-20`: PA Verification results (all PASS):
+  - Native GoogleTest (via `pio_test`): `test_application` **76/76**, `test_ota_download_engine` **20/20**, `test_otaUpdateManager` **68/68**, `test_u8g2Display` **222/222**, `test_webServer` **37/37**, `test_wifiManager` **57/57** (**480/480 total**).
+  - Firmware builds (via `pio_build`): `esp32dev_ota` OK (`RAM: 66280 B`, `Flash: 1463971 B`, app slot `1464368 / 1572864 B` = `93.1%`, `106.0 KB free`); `esp32s3nano_ble_ota` OK (`RAM: 72100 B`, `Flash: 1817903 B`, app slot `1818304 / 4194304 B` = `43.4%`, `2320.3 KB free`).
+  - Hardware test compile check (via `pio_test`, `compileOnly: true`): `esp32dev:test_hardware/test_wifi` compiled cleanly (`997751 B`).
+  - Verification floor: `check_newlib_printf.py` OK (`0 violations`), `python3.13 -m pytest scripts/tests/` **307 passed**, `doc_lint.py` exit `0`, `check_doc_cpp_samples.py` `50 contracts / 42 samples PASSED, 0 FAILED`, `validate_board_ids(['esp32dev_ota'], dry_run=False)` OK, `run_web_tests.py` **111 passed, 0 failed** (`display.spec.ts --repeat-each=10` **130/130**).
+  - `-Wnon-c-typedef-for-linkage` absent from `test_ota_download_engine` build log.

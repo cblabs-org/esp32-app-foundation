@@ -5,7 +5,7 @@ pr_id: PR-368
 title: Fix display.spec.ts brightness slider hydration flake under parallel workers
 complexity: mechanical
 depends_on: []
-status: PENDING
+status: COMPLETED
 allowed_files:
 - test/web/tests/display.spec.ts
 forbidden_files: []
@@ -14,7 +14,13 @@ verification_command: python3 scripts/run_web_tests.py
 max_attempts: 5
 max_structural_failures: 2
 spec_hash: 9ac87c66b556812759ceb51d6bb4b2c62d76aa60e95422d7f8f2f75d030962bf
-completion: null
+completion:
+  commit_sha: 645e019cfb9b912fe2df47e652464b03d9ce8a6a
+  receipt_id: null
+  files_modified:
+  - test/web/tests/display.spec.ts
+  verification_summary: 'python3 scripts/run_web_tests.py: 111 passed, 0 failed; npx playwright test tests/display.spec.ts --repeat-each=10 --reporter=list (7 workers): 130 passed, 0 failed'
+  notes: Left uncommitted in shared workspace per Wave 1 coordination; PA creates atomic commit.
 ---
 
 # WO-368.4 — Fix display.spec.ts brightness slider hydration flake under parallel workers
@@ -63,4 +69,15 @@ Close Charter Goal 4 of `PR-368` by eliminating the intermittent Playwright flak
 ## Completion Report
 <!-- Written by the Tier 3 Worker at task completion -->
 
-_Pending execution._
+- **Status:** `COMPLETED`
+- **Commit SHA:** `null` (PA commits atomically per parallel Wave 1 coordination)
+- **Receipt ID:** `null` (PA commits and stamps receipt; pre-existing dirty workspace files not touched)
+- **Files Modified:**
+  - `test/web/tests/display.spec.ts` (+6/-1 lines at `L120-L136`)
+- **Change Summary:**
+  - Added `const slider = page.locator('#display-brightness');` and `await expect(slider).toHaveValue('200');` before attaching `page.waitForRequest(...)` and calling `slider.fill('128')` in `'brightness slider change sends POST to /api/display/brightness'`.
+  - Prevents the race where async `loadSettings()` (`GET /api/display/status`) resolves during the 300 ms debounce window and overwrites the slider back to `200` before `POST /api/display/brightness` fires.
+- **Verification Results:**
+  - `python3 scripts/run_web_tests.py` → exit `0`, `[web-tests] All web tests passed (111 passed)` (0 failed)
+  - `cd test/web && npx playwright test tests/display.spec.ts --repeat-each=10 --reporter=list` (7 workers) → exit `0`, `130 passed (17.9s)` (0 failed)
+- **Out-of-Scope / Follow-up:** None. Only `test/web/tests/display.spec.ts` and Part II of this `WORKORDER.md` were modified; no git write commands were run.

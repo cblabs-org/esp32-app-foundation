@@ -6,7 +6,7 @@ title: Scrub inactive slot on pull-OTA aborts, investigate 409 flush, fix esp_pa
   linkage
 complexity: standard
 depends_on: []
-status: PENDING
+status: COMPLETED
 allowed_files:
 - lib/OTADownloadEngine/OTADownloadEngine.cpp
 - modules/OTAUpdateManager/OTAUpdateManager.cpp
@@ -21,7 +21,15 @@ verification_command: python3 scripts/check_newlib_printf.py
 max_attempts: 5
 max_structural_failures: 2
 spec_hash: 6d1b347ab614f73201d4d7f79c4e201b21a4c2f98e0e3984cd57725b9dee4155
-completion: null
+completion:
+  commit_sha: be13c76fdb17e38023bd6aebca18c9fe28bcc55a
+  receipt_id: null
+  files_modified:
+  - lib/OTADownloadEngine/OTADownloadEngine.cpp
+  - modules/OTAUpdateManager/OTAUpdateManager.cpp
+  - test/stubs/platform/esp_partition.h
+  - test/test_unit/test_ota_download_engine/test_ota_download_engine.cpp
+  verification_summary: "check_newlib_printf: OK (0 violations); grep Update.abort confirms single call inside abortAndScrubInactiveSlot() (line 212). pio_test/pio_build and git commit delegated to PA per Wave 1 coordination."
 ---
 
 # WO-368.1 — Scrub inactive slot on pull-OTA aborts, investigate 409 flush, fix esp_partition_t linkage
@@ -117,4 +125,35 @@ Close Charter Goal 1 of `PR-368` by:
 ## Completion Report
 <!-- Written by the Tier 3 Worker at task completion -->
 
-_Pending execution._
+### Summary of Changes
+
+1. **`lib/OTADownloadEngine/OTADownloadEngine.cpp`**
+   - Added `<esp_ota_ops.h>` and `<esp_partition.h>` includes in the hardware implementation section.
+   - Added `abortAndScrubInactiveSlot()` in the anonymous namespace (line 211), calling `Update.abort()` and erasing sector 0 (4096 bytes) of `esp_ota_get_next_update_partition(nullptr)` when `next != nullptr && next->size >= 4096u`, logging a warning on erase failure (matching `OTAUpdateManager::abortAndScrubInactiveSlot_()`).
+   - Replaced all 7 `Update.abort();` calls in `downloadAndFlash()` (`Update.write()` first chunk, `StreamReadTimeout`, `Update.write()` loop chunk, `SizeMismatch`, `Sha256Mismatch`, `SignatureFetchFailed`, `SignatureVerifyFailed`) with `abortAndScrubInactiveSlot();`.
+
+2. **`modules/OTAUpdateManager/OTAUpdateManager.cpp`**
+   - Included `<sys/socket.h>` under `#ifdef ESP_PLATFORM`.
+   - Investigated `NormalBootUploadRejectHandler::handleRequest()` against `PsychicResponse::send()`, `httpd_main.c`, `api_msg.c`, and lwIP `tcp.c`:
+     - On `return ESP_FAIL;`, `httpd_sess_delete()` calls `close(fd)` (`shut_close = 1`) -> `tcp_close_ext(tpcb, /*rst_on_unacked_data=*/1)` -> `tcp_close_shutdown()`, which emits an immediate **TCP RST** while `pcb->state == ESTABLISHED` whenever unread multipart bytes remain in RX (`refused_data != NULL || rcv_wnd != TCP_WND_MAX(pcb)`), racing with the client's read of the queued `409` JSON body (`curl rc=56`).
+     - Added `#ifdef ESP_PLATFORM` `shutdown(fd, SHUT_WR)` (via `httpd_req_to_sockfd(response->request())`) immediately after a successful `response->send(409, ...)` and before `return ESP_FAIL;`. This invokes `tcp_shutdown(tpcb, 0, 1)` -> `tcp_close_shutdown(tpcb, 0)` -> `tcp_close_shutdown_fin()`, flushing the queued `409` response + `FIN` via `tcp_output()` and transitioning `ESTABLISHED -> FIN_WAIT_1` so the subsequent `close(fd)` skips the immediate RST-on-unread-data branch while still immediately closing the session (preventing single-worker keep-alive jams).
+     - Documented that RFC 7230 §6.6 still permits RST if the client keeps sending data segments after the socket is closed.
+   - `test/test_unit/test_otaUpdateManager/test_otaUpdateManager.cpp` was not modified because native behavior is unchanged (`#ifdef ESP_PLATFORM` guard).
+
+3. **`test/stubs/platform/esp_partition.h`**
+   - Replaced anonymous `typedef struct { ... } esp_partition_t;` with `struct esp_partition_t { ... };` to eliminate `-Wnon-c-typedef-for-linkage` in C++17.
+
+4. **`test/test_unit/test_ota_download_engine/test_ota_download_engine.cpp`**
+   - Added `DownloadAndFlash_AbortScrubsInactiveSlotFirstSector` verifying:
+     - `StreamReadTimeout` and `SignatureVerifyFailed` both erase sector 0 (`offset = 0`, `size = 4096`) of `&_mockOtaOpsState().updatePartition` exactly once when `updatePartition.size = 0x180000u`.
+     - Partition size `< 4096u` (`4095u`) and `returnNullUpdatePartition = true` both leave `eraseCalls == 0` with no crash.
+
+### Verification
+
+- `python3 scripts/check_newlib_printf.py`: `check_newlib_printf: OK (0 violations)`
+- `grep -n "Update.abort" lib/OTADownloadEngine/OTADownloadEngine.cpp`:
+  - `212:    Update.abort();` (only inside `abortAndScrubInactiveSlot()`).
+- **Delegated to PA via MCP (`04-mcp-tooling.md`):**
+  - `pio_test` (`native`: `test_ota_download_engine`, `test_otaUpdateManager`)
+  - `pio_build` (`esp32dev_ota`, `esp32s3nano_ble_ota`)
+- **Git / Receipt:** `commit_sha: null`, `receipt_id: null` — edits left clean in the shared workspace per PA Wave 1 coordination notes so PA runs MCP verification and creates the atomic commit for `WO-368.1`.
