@@ -514,15 +514,22 @@ manifest covers all channels and all boards:
 Each PlatformIO environment defines a `BOARD_ID` macro:
 
 ```ini
+[esp32dev_common]
+build_flags =
+    ${env:base_esp32.build_flags}
+    -DBOARD_HEADER=\"hardware/esp32dev/board.h\"
+    # ...shared flags...
+
 [env:esp32dev]
 build_flags =
+    ${esp32dev_common.build_flags}
     -DBOARD_ID=\"esp32dev\"
-    -DSECURITY_VERSION=1
 
 [env:esp32dev_ota]
 extends = env:esp32dev
 build_flags =
-    ${env:esp32dev.build_flags}
+    ${esp32dev_common.build_flags}
+    -DBOARD_ID=\"esp32dev_ota\"
     -D WITH_OTA
 lib_deps =
     ${env:esp32dev.lib_deps}
@@ -530,12 +537,12 @@ lib_deps =
 
 [env:esp32s3nano]
 build_flags =
+    ${esp32s3nano_common.build_flags}
     -DBOARD_ID=\"esp32s3nano\"
-    -DSECURITY_VERSION=1
 ```
 
 > [!NOTE]
-> **`scripts/deploy_release.py` compatibility:** `validate_board_ids()` (`scripts/deploy_release.py:565-603`, verified by `test_repo_platformio_board_ids_match_env_names`) enforces `compiled_id == board_env_name`. Because `[env:esp32dev_ota]` intentionally inherits `-DBOARD_ID="esp32dev"` so manifest asset lookup matches `"esp32dev"`, running `deploy_release.py --boards esp32dev_ota` currently aborts in live mode (and warns in `--dry-run`). `DEFAULT_BOARDS` remains `["esp32dev", "esp32s3nano"]` pending a maintainer decision on either an explicit env-to-board-id mapping in `deploy_release.py` or a distinct `BOARD_ID`.
+> **`scripts/deploy_release.py` parity:** `[env:esp32dev_ota]` uses `[esp32dev_common]` + `-DBOARD_ID=\"esp32dev_ota\"` (mirroring `[env:esp32s3nano_ble_ota]`), passing `validate_board_ids(["esp32dev_ota"], dry_run=False)`. `test_repo_platformio_board_ids_match_env_names` enforces parity across environments.
 
 The orchestrator calls `findAssetForBoard(channelEntry, BOARD_ID)` to resolve
 the correct firmware binary for the running board from the manifest's channel

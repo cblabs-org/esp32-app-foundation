@@ -505,7 +505,7 @@ To reclaim flash headroom on 4 MB `esp32dev` builds without resizing partitions:
 
 | Knob | Recommendation | Trade-off / Notes |
 | :--- | :--- | :--- |
-| `CORE_DEBUG_LEVEL` | Reduce from `3` (`INFO`) to `2` (`WARN`) or `1` (`ERROR`) | Strips `ESP_LOGI`/`ESP_LOGW` format strings and call sites |
+| `CORE_DEBUG_LEVEL` / `CONFIG_LOG_MAXIMUM_LEVEL` | Reduce from `3` (`INFO`) to `2` (`WARN`) or `1` (`ERROR`) | `CORE_DEBUG_LEVEL` (in `platformio.ini`) controls Arduino `log_*` macros (`log_e`/`log_w`/`log_i`/`log_d`/`log_v`); `CONFIG_LOG_MAXIMUM_LEVEL` (in `sdkconfig.defaults`) controls ESP-IDF `ESP_LOGI`/`ESP_LOGW` format strings and call sites |
 | TLS certificate bundle | Keep `CONFIG_MBEDTLS_CERTIFICATE_BUNDLE=y` + `CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_DEFAULT_CMN=y` (~16 KB); avoid `DEFAULT_FULL` (~62 KB) | Do **NOT** set `CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_DEFAULT_NONE=y` (`sdkconfig.defaults:232-233`: ESP-IDF CMake `.S` bug). `CONFIG_MBEDTLS_CERTIFICATE_BUNDLE=n` saves ~16 KB only if manual CA pinning is used and nothing calls `esp_crt_bundle_attach()`. |
 | U8G2 fonts | Keep `-DU8G2_WITHOUT_FONT_ROTATION` and `-DU8G2_WITHOUT_UNICODE`; avoid linking unused large fonts | Preserves flash without affecting core glyph rendering |
 | Optional modules | Drop `-D WITH_MCP`, `-D WITH_AUDIT`, or `-D WITH_HOMEASSISTANT` if not needed by the consumer app | Disables unused APIs, registries, and handlers |

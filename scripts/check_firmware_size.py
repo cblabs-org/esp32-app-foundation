@@ -32,7 +32,9 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-_SIZE_RE = re.compile(r"^(0[xX][0-9a-fA-F]+|[0-9]+)([kKmM])?$")
+_SIZE_RE = re.compile(r"^(?:0[xX][0-9a-fA-F]+|[0-9]+[kKmM]?)$")
+_INTERP_RE = re.compile(r"\$\{([^{}]+)\}")
+_MAX_INTERP_DEPTH = 16
 _MULTIPLIERS: dict[str, int] = {
     "": 1,
     "k": 1024,
@@ -59,20 +61,24 @@ class SizeReport:
 def parse_partition_size(raw: str) -> int:
     """Parse an Espressif partition size value into a positive integer byte count.
 
-    Supports decimal, hexadecimal (0x/0X), and optional K/k/M/m binary suffixes.
-    Inline '#' comments and surrounding whitespace are stripped before parsing.
+    Supports decimal (with optional K/k/M/m binary suffixes) and hexadecimal
+    (0x/0X, no suffix). Inline '#' comments and surrounding whitespace are
+    stripped before parsing.
     """
     cleaned = raw.split("#", 1)[0].strip()
     if not cleaned:
         raise ValueError("Partition size is empty")
 
-    match = _SIZE_RE.match(cleaned)
-    if not match:
+    if not _SIZE_RE.match(cleaned):
         raise ValueError(f"Invalid partition size value: {raw!r}")
 
-    num_str, suffix = match.groups()
-    base = 16 if num_str.startswith(("0x", "0X")) else 10
-    size_bytes = int(num_str, base) * _MULTIPLIERS[suffix or ""]
+    if cleaned.startswith(("0x", "0X")):
+        size_bytes = int(cleaned, 16)
+    elif cleaned[-1] in _MULTIPLIERS:
+        size_bytes = int(cleaned[:-1], 10) * _MULTIPLIERS[cleaned[-1]]
+    else:
+        size_bytes = int(cleaned, 10)
+
     if size_bytes <= 0:
         raise ValueError(f"Partition size must be positive, got {size_bytes} from {raw!r}")
     return size_bytes
@@ -90,7 +96,7 @@ def find_app_slot(partitions_csv: Path) -> tuple[str, str, int]:
         Tuple of (name, subtype, size_bytes).
     """
     csv_path = Path(partitions_csv)
-    content = csv_path.read_text(encoding="utf-8")
+    content = csv_path.read_text(encoding="utf-8-sig")
 
     ota0_match: tuple[str, str, int] | None = None
     app0_match: tuple[str, str, int] | None = None
@@ -141,7 +147,7 @@ def resolve_env_paths(project_dir: Path, env: str) -> tuple[Path, Path]:
 
     parser = configparser.ConfigParser(interpolation=None, strict=False)
     try:
-        read_files = parser.read(ini_path, encoding="utf-8")
+        read_files = parser.read(ini_path, encoding="utf-8-sig")
     except (configparser.Error, OSError) as exc:
         raise ValueError(f"Failed to parse {ini_path}: {exc}") from exc
     if not read_files:
@@ -151,35 +157,79 @@ def resolve_env_paths(project_dir: Path, env: str) -> tuple[Path, Path]:
     if not parser.has_section(start_section):
         raise ValueError(f"Section [{start_section}] not found in {ini_path}")
 
+    def _find_option_in_tree(root_section: str, option: str) -> tuple[str, str] | None:
+        stack: list[str] = [root_section]
+        visited: set[str] = set()
+        while stack:
+            section = stack.pop()
+            if section in visited or not parser.has_section(section):
+                continue
+            visited.add(section)
+
+            if parser.has_option(section, option):
+                return section, parser.get(section, option)
+
+            if parser.has_option(section, "extends"):
+                raw_extends = parser.get(section, "extends")
+                parents = [token for token in _EXTENDS_SPLIT_RE.split(raw_extends.strip()) if token]
+                # Push in reverse order so earlier parents are visited first (DFS).
+                for parent in reversed(parents):
+                    if parser.has_section(parent):
+                        target = parent
+                    elif not parent.startswith("env:") and parser.has_section(f"env:{parent}"):
+                        target = f"env:{parent}"
+                    else:
+                        continue
+                    if target not in visited:
+                        stack.append(target)
+        return None
+
+    def _resolve_value(raw_value: str, depth: int, active: frozenset[tuple[str, str]]) -> str:
+        if depth > _MAX_INTERP_DEPTH:
+            raise ValueError(
+                f"Interpolation depth exceeded (>{_MAX_INTERP_DEPTH}) while resolving {raw_value!r} in {ini_path}"
+            )
+
+        def _replace(match: re.Match[str]) -> str:
+            expr = match.group(1).strip()
+            section_ref, sep, option = expr.partition(".")
+            if not sep or not section_ref or not option:
+                raise ValueError(f"Invalid interpolation reference '${{{expr}}}' in {ini_path}")
+
+            if section_ref == "env":
+                target_section = start_section
+            elif parser.has_section(section_ref):
+                target_section = section_ref
+            elif not section_ref.startswith("env:") and parser.has_section(f"env:{section_ref}"):
+                target_section = f"env:{section_ref}"
+            else:
+                raise ValueError(f"Unresolved interpolation reference '${{{expr}}}' in {ini_path}")
+
+            found = _find_option_in_tree(target_section, option)
+            if found is None:
+                raise ValueError(f"Unresolved interpolation reference '${{{expr}}}' in {ini_path}")
+
+            found_section, ref_raw = found
+            key = (found_section, option.lower())
+            if key in active:
+                raise ValueError(f"Cyclic interpolation detected for '${{{expr}}}' in {ini_path}")
+
+            return _resolve_value(ref_raw.strip(), depth + 1, active | {key})
+
+        return _INTERP_RE.sub(_replace, raw_value)
+
+    found_partitions = _find_option_in_tree(start_section, "board_build.partitions")
     raw_partitions: str | None = None
-    stack: list[str] = [start_section]
-    visited: set[str] = set()
-
-    while stack:
-        section = stack.pop()
-        if section in visited or not parser.has_section(section):
-            continue
-        visited.add(section)
-
-        if parser.has_option(section, "board_build.partitions"):
-            candidate = parser.get(section, "board_build.partitions").strip().strip('"').strip("'")
-            if candidate:
-                raw_partitions = candidate
-                break
-
-        if parser.has_option(section, "extends"):
-            raw_extends = parser.get(section, "extends")
-            parents = [token for token in _EXTENDS_SPLIT_RE.split(raw_extends.strip()) if token]
-            # Push in reverse order so earlier parents are visited first (DFS).
-            for parent in reversed(parents):
-                if parser.has_section(parent):
-                    target = parent
-                elif not parent.startswith("env:") and parser.has_section(f"env:{parent}"):
-                    target = f"env:{parent}"
-                else:
-                    continue
-                if target not in visited:
-                    stack.append(target)
+    if found_partitions is not None:
+        part_section, part_value = found_partitions
+        expanded = _resolve_value(
+            part_value.strip(),
+            0,
+            frozenset({(part_section, "board_build.partitions")}),
+        )
+        candidate = expanded.strip().strip('"').strip("'")
+        if candidate:
+            raw_partitions = candidate
 
     if raw_partitions is None:
         raise ValueError(

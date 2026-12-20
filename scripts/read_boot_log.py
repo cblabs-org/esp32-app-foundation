@@ -5,7 +5,7 @@ Usage:
     python3 scripts/read_boot_log.py /dev/cu.usbmodem1101 [--baud 115200] [--seconds 15] [--reset {classic,usb-cdc,none}]
 
 Reset mode defaults to auto-detection by port name:
-    - Ports containing ``usbserial`` or ``wchusbserial`` -> ``classic`` (CP210x/CH340)
+    - Ports containing ``usbserial``, ``wchusbserial``, or ``ttyusb`` (e.g. ``/dev/ttyUSB*``) -> ``classic`` (CP210x/CH340)
     - All other ports (including ``usbmodem``) -> ``usb-cdc``
 
 Diagnostic helper for when the PlatformIO MCP serial tools are unavailable.
@@ -19,7 +19,7 @@ import time
 def detect_reset_mode(port: str) -> str:
     """Choose the default reset sequence based on the serial port name."""
     port_lower = port.lower()
-    if "usbserial" in port_lower or "wchusbserial" in port_lower:
+    if "usbserial" in port_lower or "wchusbserial" in port_lower or "ttyusb" in port_lower:
         return "classic"
     return "usb-cdc"
 
