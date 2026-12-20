@@ -23,12 +23,20 @@ max_attempts: 5
 max_structural_failures: 2
 spec_hash: f60b82b2cf7efd2d8443905427d302217d2bf1f84b9ba517f13a0e4892480710
 completion:
-  commit_sha: 2069c1923001fc3da74e92ae0bc66cbd33a2a9c7
+  status: COMPLETED
+  attempt_num: 1
   receipt_id: null
+  commit_sha: 2069c1923001fc3da74e92ae0bc66cbd33a2a9c7
   files_modified:
   - scripts/check_firmware_size.py
   - scripts/tests/test_check_firmware_size.py
-  verification_summary: 50 passed in 0.07s (python3.13 -m pytest scripts/tests/test_check_firmware_size.py -v); python3 scripts/check_firmware_size.py --help exited 0; pa wo verify flagged untracked sibling PA files so receipt_id is null.
+  verification_summary: 50 passed in 0.07s (python3.13 -m pytest scripts/tests/test_check_firmware_size.py
+    -v); python3 scripts/check_firmware_size.py --help exited 0; pa wo verify flagged
+    untracked sibling PA files so receipt_id is null.
+  out_of_scope_findings: []
+  escalation_request: null
+  decisions_made: []
+  dead_ends: []
 ---
 
 # WO-361.1 — Add `scripts/check_firmware_size.py` app-slot size gate and unit tests

@@ -25,13 +25,20 @@ max_attempts: 5
 max_structural_failures: 2
 spec_hash: 43c8f448d8668037862bffe6a36575666fb336137555f687b14f57697ed8bbf7
 completion:
-  commit_sha: a62e05ddbcd4f29e85a499be286dfaa6b997180a
+  status: COMPLETED
+  attempt_num: 1
   receipt_id: null
+  commit_sha: a62e05ddbcd4f29e85a499be286dfaa6b997180a
   files_modified:
   - docs/developer/performance-guide.md
   - docs/developer/ota-update-system.md
   - docs/developer/build-system.md
-  verification_summary: python3 scripts/doc_lint.py exited 0 (no warnings/errors); python3 scripts/check_doc_cpp_samples.py exited 0 (38 scanned files, 224 C++ blocks, 50 contracts PASSED, 42 samples PASSED, 132 SKIPPED, 0 FAILED in 9.78s); pa wo verify WO-361.3 flagged untracked sibling PA files so receipt_id is null.
+  verification_summary: doc_lint.py exited 0; check_doc_cpp_samples.py exited 0 (50
+    contracts, 42 samples, 0 FAILED); receipt_id null due to sibling PA files.
+  out_of_scope_findings: []
+  escalation_request: null
+  decisions_made: []
+  dead_ends: []
 ---
 
 # WO-361.3 — Document lean `esp32dev` profile, `esp32dev_ota` env, and OTA channel gap

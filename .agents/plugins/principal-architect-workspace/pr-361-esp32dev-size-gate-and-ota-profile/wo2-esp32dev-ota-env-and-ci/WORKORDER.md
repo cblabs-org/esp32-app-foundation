@@ -23,12 +23,20 @@ max_attempts: 5
 max_structural_failures: 2
 spec_hash: 592a5abe9fffbd0d8048706328180fcc20c27d1110034b41999a0c6847b459ac
 completion:
-  commit_sha: 52400050519523bd64a5d6beaa4499346025693a
+  status: COMPLETED
+  attempt_num: 1
   receipt_id: null
+  commit_sha: 52400050519523bd64a5d6beaa4499346025693a
   files_modified:
   - platformio.ini
   - .github/workflows/ci.yml
-  verification_summary: 117 passed in 1.57s (python3.13 -m pytest scripts/tests/test_deploy_release.py scripts/tests/test_check_firmware_size.py -q); YAML OK; detect_board_id_from_platformio('esp32dev_ota') == 'esp32dev'; resolve_env_paths resolves hardware/esp32dev/partitions.csv; pa wo verify flagged untracked sibling PA files so receipt_id is null.
+  verification_summary: 117 passed in 1.57s (test_deploy_release.py + test_check_firmware_size.py);
+    YAML OK; detect_board_id('esp32dev_ota') == 'esp32dev'; receipt_id null due to
+    sibling PA files.
+  out_of_scope_findings: []
+  escalation_request: null
+  decisions_made: []
+  dead_ends: []
 ---
 
 # WO-361.2 — Add `[env:esp32dev_ota]` to `platformio.ini` and wire CI matrix + size gate

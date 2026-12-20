@@ -29,7 +29,7 @@ charter:
     && python3 scripts/doc_lint.py && python3 scripts/check_doc_cpp_samples.py
   charter_locked: true
   charter_hash: b34d2e43ea20636610b6588e41047be60004315cdafabf3aba6964293c338782
-status: AUDIT_APPROVED
+status: APPROVED
 approved_at: '2026-12-20T09:56:21.560183Z'
 github_pr: null
 work_orders:
@@ -54,6 +54,14 @@ work_orders:
   status: COMPLETED
   attempts: 1
   commit_sha: b32bf6a7694925debd96e4a30f0751e0953e17cf
+- id: WO-361.4
+  slug: wo4-ci-size-gate-fix
+  title: Run check_firmware_size.py inside CI build loop and cap esp32dev_all_on fail
+    threshold at 100%
+  complexity: standard
+  status: PENDING
+  attempts: 0
+  commit_sha: null
 ---
 
 # PR-361 — feat(build,ci,ota): add CI app-slot size gate, official esp32dev_ota env, and lean/channel docs (Resolves #361, #365)
