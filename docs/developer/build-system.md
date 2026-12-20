@@ -12,13 +12,18 @@ This guide covers the project's build system and toolchain. The ESP32 App Founda
 
 ## 1. PlatformIO Environments
 
-The project defines three build environments in [platformio.ini](../../platformio.ini):
+The project defines the following build environments in [platformio.ini](../../platformio.ini):
 
 | Environment | Board | Purpose |
 |:---|:---|:---|
-| `esp32dev` | ESP-WROOM-32 (4MB flash) | Primary hardware target — generic ESP32 |
-| `esp32s3nano` | Waveshare ESP32-S3-Nano (8MB flash, QSPI PSRAM) | Secondary hardware target — ESP32-S3 variant |
-| `native` | Host CPU | GoogleTest runner — no hardware required |
+| `esp32dev` | ESP-WROOM-32 (4 MB flash) | Primary hardware target — generic ESP32 (no OTA) |
+| `esp32dev_ha` | ESP-WROOM-32 (4 MB flash) | Extends `esp32dev` with `-D WITH_HOMEASSISTANT` |
+| `esp32dev_ota` | ESP-WROOM-32 (4 MB flash) | Extends `esp32dev` with `-D WITH_OTA` and `OTAUpdateManager` (keeps `-DBOARD_ID="esp32dev"` — 8 chars < `kMaxBoardIdLen = 24` so manifest asset lookup matches) |
+| `esp32s3nano` | Waveshare ESP32-S3-Nano (16 MB flash configured, QSPI/OPI PSRAM) | Secondary hardware target — ESP32-S3 variant |
+| `esp32s3nano_ble` | Waveshare ESP32-S3-Nano | Extends `esp32s3nano` with `-D WITH_BLE` and `BLEManager` |
+| `esp32s3nano_ble_ota` | Waveshare ESP32-S3-Nano | Extends `esp32s3nano_ble` with `-D WITH_OTA`, `OTAUpdateManager`, and `-DBOARD_ID="esp32s3nano_ble_ota"` |
+| `crowpanel-128-rotary` | Elecrow CrowPanel 1.28" ESP32-S3 HMI (16 MB flash, PSRAM) | LVGL rotary display hardware target |
+| `native` | Host CPU | GoogleTest runner — no hardware required (`native_ha` adds `-D WITH_HOMEASSISTANT`) |
 
 ### Shared Base Configuration
 
@@ -36,7 +41,7 @@ Both hardware environments extend a common `[env:base_esp32]` section that defin
 Each hardware environment adds:
 - **`BOARD_ID`** — compile-time board identifier used for OTA manifest matching (e.g., `"esp32dev"`, `"esp32s3nano"`)
 - **Display pin assignments** — SPI pin mappings for the attached OLED/LCD display
-- **Partition table** — custom partition layout (e.g., `partitions.esp32dev.csv`)
+- **Partition table** — custom partition layout (e.g., `hardware/esp32dev/partitions.csv`)
 - **Library dependencies** — `ArduinoJson`, `PsychicHttp`, `U8g2`
 
 ### Native Environment
@@ -244,17 +249,47 @@ The partition scheme determines how much flash is available for firmware, OTA, a
 
 | Flash Size | Typical Board | Partition File | App Partition Size | Notes |
 |:---|:---|:---|:---|:---|
-| 4MB | ESP-WROOM-32 | `partitions.esp32dev.csv` | ~1.2MB (OTA) or ~1.9MB (no OTA) | LittleFS space heavily restricted |
-| 8MB | ESP32-S3-Nano | `partitions.esp32s3nano.csv` | ~3.0MB per app partition | Generous LittleFS space |
-| 16MB | ESP32-S3 (16MB variant) | Custom CSV | ~3.2MB per app partition | Massive LittleFS space (>8MB) for web assets and cache |
+| 4 MB | ESP-WROOM-32 (`esp32dev`) | `hardware/esp32dev/partitions.csv` | `1.5 MiB` (`0x180000` = `1,572,864` B) per OTA slot (`app0`/`app1`) | `config` `0x40000`, `storage` `0x20000`, `coredump` `0x10000` |
+| 16 MB | ESP32-S3-Nano (`esp32s3nano`) | `hardware/esp32s3nano/partitions.csv` | `4.0 MiB` (`0x400000`) per OTA slot (`app0`/`app1`) | `config` `0x100000`, `storage` `0x2C0000`, `coredump` `0x10000` (`board_upload.flash_size = 16MB`) |
+| 16 MB | ESP32-S3 (16 MB variant) | Custom CSV | ~3.2 MB–4.0 MB per app partition | Generous LittleFS space for web assets and cache |
 
 > [!IMPORTANT]
 > OTA requires **two** `app` partitions of equal size. A 2MB firmware requires at least 4MB of flash dedicated to app partitions alone. Keep compiled firmware below 2.0MB whenever possible.
 
 Partition schemes are specified per-environment in `platformio.ini`:
 ```ini
-board_build.partitions = partitions.esp32dev.csv
+board_build.partitions = hardware/esp32dev/partitions.csv
 ```
+
+### App-Slot Size Gate (`scripts/check_firmware_size.py`)
+
+`scripts/check_firmware_size.py` parses `ota_0`/`app0`/`factory` from `partitions.csv` and compares `firmware.bin` against the slot size. In `.github/workflows/ci.yml`, the `firmware-build` job runs it as a non-breaking visibility step (warns above `85%`, fails above `98%`):
+
+```bash
+# Explicit paths mode
+python3 scripts/check_firmware_size.py \
+    --firmware .pio/build/esp32dev_ota/firmware.bin \
+    --partitions hardware/esp32dev/partitions.csv \
+    --env esp32dev_ota \
+    --warn-pct 85 \
+    --fail-pct 98
+
+# PlatformIO auto-resolve mode (used in CI; supports `extends` inheritance)
+python3 scripts/check_firmware_size.py \
+    --project-dir . \
+    --env esp32dev_ota \
+    --warn-pct 85 \
+    --fail-pct 98 \
+    --github-annotations
+```
+
+Current measured `esp32dev_ota` output (`1,456,192 / 1,572,864` bytes, `92.6%` used, `113.9 KB` free):
+
+```text
+[WARNING] esp32dev_ota: 1456192 / 1572864 bytes (92.6% used, 113.9 KB free) [slot app0/ota_0, warn > 85.0%]
+```
+
+See [Performance Guide §8 (Lean `esp32dev` Profile)](performance-guide.md#8-flash-size-budgeting) for flash-budget tuning recommendations and [OTA Update System (Channel Gap & `esp32dev_ota`)](ota-update-system.md#43-channel-configuration) for OTA channel and release caveats.
 
 ### Compiler Optimisation Flags
 

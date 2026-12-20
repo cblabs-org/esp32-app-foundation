@@ -239,7 +239,7 @@ The framework's `sdkconfig.defaults` includes mbedTLS tuning (introduced in PR-2
 | :--- | :--- | :--- |
 | `CONFIG_MBEDTLS_DYNAMIC_BUFFER=y` | TX/RX buffers allocated on-demand, freed when idle | ~16–20 KB per idle connection |
 | `CONFIG_MBEDTLS_SSL_KEEP_PEER_CERTIFICATE=n` | Discards peer cert after handshake verification | ~2–3 KB per connection |
-| `CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_DEFAULT_NONE=y` | Disables built-in Mozilla CA bundle by default (`OTA_CA_BUNDLE` pins OTA manifest/sig roots; firmware & `DataManager` use `useDefaultCertBundle()`) | Reduces flash footprint |
+| `CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_DEFAULT_CMN=y` | Includes the most common CAs (~99% of public servers; framework default in `sdkconfig.defaults:234-235`) | ~16 KB flash (vs ~62 KB for `DEFAULT_FULL`) |
 | `CONFIG_MBEDTLS_SSL_RENEGOTIATION=n` | Disables TLS renegotiation (security anti-pattern) | Code size reduction |
 | `CONFIG_MBEDTLS_CLIENT_SSL_SESSION_TICKETS=n` | Disables session tickets (marginal benefit for short-lived connections) | Code size reduction |
 
@@ -258,24 +258,27 @@ After a full CA-validated TLS handshake + GitHub API call, `heap_min_free` never
 
 #### Certificate Bundle Modes
 
-The framework keeps `CONFIG_MBEDTLS_CERTIFICATE_BUNDLE=y` with `DEFAULT_NONE` enabled by default so the full Mozilla CA set is not compiled into flash unless a board enables it. OTA manifest and signature fetches pin root CAs in `lib/OTACerts/OTACerts.h` via `setCACert(OTA_CA_BUNDLE)` (falling back to `useDefaultCertBundle()` on TLS certificate errors), while OTA firmware downloads and `DataManager` external HTTPS calls use `FrameworkSecureClient::useDefaultCertBundle()` (the ESP-IDF root CA bundle). Downstream apps that need the common or full Mozilla CA bundle active by default can override the mode in their board-specific `sdkconfig.defaults.*`:
+The framework enables `CONFIG_MBEDTLS_CERTIFICATE_BUNDLE=y` with `CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_DEFAULT_CMN=y` by default (`sdkconfig.defaults:234-235`), providing broad TLS coverage (~99% of public servers) at ~16 KB flash cost. OTA manifest and signature fetches pin root CAs in `lib/OTACerts/OTACerts.h` via `setCACert(OTA_CA_BUNDLE)` (falling back to `useDefaultCertBundle()` on TLS certificate errors), while OTA firmware downloads and `DataManager` external HTTPS calls use `FrameworkSecureClient::useDefaultCertBundle()` (the ESP-IDF root CA bundle). Boards that need different coverage can override the mode in their board-specific `sdkconfig.defaults`:
 
 | Mode | CAs Included | Flash Cost |
 | :--- | :--- | :--- |
-| `DEFAULT_NONE` | None (framework default) | Minimal |
-| `DEFAULT_CMN` | ~35 most common CAs | ~15 KB |
-| `DEFAULT_FULL` | ~130 CAs (full Mozilla set) | ~60 KB |
+| `DEFAULT_CMN` | Most common CAs (~99% of public servers; framework default) | ~16 KB |
+| `DEFAULT_FULL` | All Mozilla CAs (maximum compatibility) | ~62 KB |
+| `CONFIG_MBEDTLS_CERTIFICATE_BUNDLE=n` | None — manual CA pinning only | Saves ~16 KB |
 
-Override in your board-specific `sdkconfig.defaults.*`:
+Override in your board-specific `sdkconfig.defaults`:
 
 ```ini
-# Re-enable the "Most Common" bundle
-CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_DEFAULT_NONE=n
-CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_DEFAULT_CMN=y
+# Example: upgrade to the full Mozilla CA bundle (avoid on esp32dev)
+CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_DEFAULT_CMN=n
+CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_DEFAULT_FULL=y
+
+# Or disable the bundle completely (only if nothing calls esp_crt_bundle_attach())
+# CONFIG_MBEDTLS_CERTIFICATE_BUNDLE=n
 ```
 
 > [!WARNING]
-> Setting `DEFAULT_NONE` while keeping `CONFIG_MBEDTLS_CERTIFICATE_BUNDLE=y` preserves the bundle API — downstream code can still call `esp_crt_bundle_attach()`. It only removes the default CA certificates. If you disable the bundle entirely (`CONFIG_MBEDTLS_CERTIFICATE_BUNDLE=n`), any code calling the bundle API will fail to link.
+> Do **NOT** set `CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_DEFAULT_NONE=y`. As documented in `sdkconfig.defaults:232-233`, it triggers an ESP-IDF CMake bug that prevents **all** managed component `.S` assembly files from being generated. Setting `CONFIG_MBEDTLS_CERTIFICATE_BUNDLE=n` saves ~16 KB only if manual CA pinning is used everywhere and nothing calls `esp_crt_bundle_attach()` (otherwise linking fails).
 
 ---
 
@@ -453,18 +456,48 @@ Effective flash management determines how large your firmware can grow and wheth
 
 ### Partition Schemes by Variant
 
-| Flash Size | Variant | Partition Scheme | App Partition | LittleFS Space |
+| Flash Size | Variant | Partition Scheme | App Partition | LittleFS / Data Partitions |
 | :--- | :--- | :--- | :--- | :--- |
-| **4 MB** | ESP32 Classic | `default.csv` | ~1.2 MB (OTA) or ~1.9 MB (no OTA) | Heavily restricted |
+| **4 MB** | ESP32 Classic (`esp32dev`) | `hardware/esp32dev/partitions.csv` | `1.5 MiB` (`0x180000` = `1,572,864` B) per OTA slot (`app0`/`app1`) | `config` `0x40000` (256 KB), `storage` `0x20000` (128 KB), `coredump` `0x10000` (64 KB) |
 | **8 MB** | ESP32-S3 | `default_8MB.csv` | ~3.0 MB per app partition | Generous |
-| **16 MB** | ESP32-S3 | `default_16MB.csv` | ~3.2 MB per app partition | Massive (> 8 MB for web assets) |
+| **16 MB** | ESP32-S3 Nano (`esp32s3nano`) | `hardware/esp32s3nano/partitions.csv` | `4.0 MiB` (`0x400000`) per OTA slot (`app0`/`app1`) | `config` `0x100000` (1 MiB), `storage` `0x2C0000` (2.75 MiB), `coredump` `0x10000` (64 KB) |
 
 Select the scheme in `platformio.ini`:
 
 ```ini
-; For ESP32-S3 with 16MB flash
-board_build.partitions = default_16MB.csv
+; For generic 4 MB ESP32 (esp32dev)
+board_build.partitions = hardware/esp32dev/partitions.csv
 ```
+
+### Lean `esp32dev` Tuning Profile (`#361`)
+
+With OTA enabled (`[env:esp32dev_ota]`), the measured `esp32dev` firmware sits at **92.6%** of the `1.5 MiB` (`0x180000`) app slot:
+
+- `pio_build(environment: "esp32dev_ota")`: RAM `66,248` bytes, Flash (PlatformIO summary) `1,455,795` bytes
+- `firmware.bin`: **`1,456,192` bytes** against **`1,572,864` bytes** (`113.9 KB` free; prior `#361` baseline on `8ff36e65` was `1,456,128` bytes)
+
+Check app-slot usage locally with `scripts/check_firmware_size.py` (CI warns above `85%` and fails above `98%`):
+
+```bash
+python3 scripts/check_firmware_size.py --project-dir . --env esp32dev_ota --warn-pct 85 --fail-pct 98
+```
+
+```text
+[WARNING] esp32dev_ota: 1456192 / 1572864 bytes (92.6% used, 113.9 KB free) [slot app0/ota_0, warn > 85.0%]
+```
+
+To reclaim flash headroom on 4 MB `esp32dev` builds without resizing partitions:
+
+| Knob | Recommendation | Trade-off / Notes |
+| :--- | :--- | :--- |
+| `CORE_DEBUG_LEVEL` | Reduce from `3` (`INFO`) to `2` (`WARN`) or `1` (`ERROR`) | Strips `ESP_LOGI`/`ESP_LOGW` format strings and call sites |
+| TLS certificate bundle | Keep `CONFIG_MBEDTLS_CERTIFICATE_BUNDLE=y` + `CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_DEFAULT_CMN=y` (~16 KB); avoid `DEFAULT_FULL` (~62 KB) | Do **NOT** set `CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_DEFAULT_NONE=y` (`sdkconfig.defaults:232-233`: ESP-IDF CMake `.S` bug). `CONFIG_MBEDTLS_CERTIFICATE_BUNDLE=n` saves ~16 KB only if manual CA pinning is used and nothing calls `esp_crt_bundle_attach()`. |
+| U8G2 fonts | Keep `-DU8G2_WITHOUT_FONT_ROTATION` and `-DU8G2_WITHOUT_UNICODE`; avoid linking unused large fonts | Preserves flash without affecting core glyph rendering |
+| Optional modules | Drop `-D WITH_MCP`, `-D WITH_AUDIT`, or `-D WITH_HOMEASSISTANT` if not needed by the consumer app | Disables unused APIs, registries, and handlers |
+| Compiler flag | Use `-Os` (optimise for size) | Slightly slower hot paths vs `-O2` |
+
+> [!NOTE]
+> Shrinking `config` or `storage` in `hardware/esp32dev/partitions.csv` to enlarge `app0`/`app1` is intentionally **not** done here — resizing partitions is a breaking flash layout migration for existing deployed devices.
 
 ### Firmware Size Monitoring
 
