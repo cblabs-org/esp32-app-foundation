@@ -47,7 +47,7 @@
 | modules/PreconditionEngine | module | 21 | 2026-12-15 |
 | modules/TimeManager | module | 12 | 2026-12-20 |
 | modules/U8G2Display | module | 32 | 2026-12-15 |
-| modules/WebServer | module | 85 | 2026-12-20 |
+| modules/WebServer | module | 82 | 2026-12-20 |
 | modules/WifiManager | module | 13 | 2026-12-14 |
 | root | module | 211 | 2026-12-20 |
 | sample-app | module | 38 | 2026-12-20 |

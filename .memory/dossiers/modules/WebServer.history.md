@@ -8,6 +8,9 @@
 ### [docseed-525e9fe0] Returns **HTTP `400`** (NOT `413`), body contains `"Signature file required"`.
 `invariant · kind: semantic · anchors: modules/WebServer/WebServer.cpp, lib/ConfigManifest/ConfigManifest.hpp, include/BUILD_VERSION.h · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`
 
+### [docseed-7409a1a7] **HTTPS parity:** `WebServerManager::begin()` applies both `core_id` and `task_priority` to `_httpServer.config`, `_httpsServer->config`, and `_httpsServer->ssl_config.httpd` (because `PsychicHttpsServer` does not copy all fields from `config` into `ssl_config.httpd`).
+`invariant · kind: semantic · anchors: modules/WebServer/WebServer.hpp · source_doc: docs/developer/performance-guide.md · evidence: doc:docs/developer/performance-guide.md`
+
 ### [docseed-78c8780f] Serial confirms `markAppValid()` succeeded (app blessed).
 `invariant · kind: semantic · anchors: modules/WebServer/WebServer.cpp, lib/ConfigManifest/ConfigManifest.hpp, include/BUILD_VERSION.h · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`
 
@@ -26,11 +29,17 @@
 ### [docseed-cd3156bb] `GET /api/ble/status` confirms BLE returned to `Active` / advertising.
 `invariant · kind: semantic · anchors: modules/WebServer/WebServer.cpp, lib/ConfigManifest/ConfigManifest.hpp, include/BUILD_VERSION.h · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`
 
+### [docseed-ce338787] **Cooperative yield on CPU 0:** `modules/WebServer/WebServer.cpp` calls `yieldAfterHttpResponse()` — which invokes `vTaskDelay(1)` (1 ms at `CONFIG_FREERTOS_HZ=1000`, guarded by `#ifdef ESP_PLATFORM`) — after serving static gzip assets via `serveGzipAssetWithYield()` (built-in portal JS/CSS and consumer branding assets) and after releasing `activeHighMemRequests` on `/` and `/api/system`. T...
+`invariant · kind: semantic · anchors: modules/WebServer/WebServer.cpp · source_doc: docs/developer/performance-guide.md · evidence: doc:docs/developer/performance-guide.md`
+
 ### [docseed-e6a3beee] BLE resumes cleanly; device remains on `app0` (`Version A`).
 `invariant · kind: semantic · anchors: modules/WebServer/WebServer.cpp, lib/ConfigManifest/ConfigManifest.hpp, include/BUILD_VERSION.h · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`
 
 ### [docseed-f3b1ad21] Serial shows `Update.abort()` and `OTA preparing=0`.
 `invariant · kind: semantic · anchors: modules/WebServer/WebServer.cpp, lib/ConfigManifest/ConfigManifest.hpp, include/BUILD_VERSION.h · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`
+
+### [docseed-fb6ce576] **Watchdog integrity:** `CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPU0=y` and `CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPU1=y` remain enabled; the Task Watchdog is never disabled or lengthened to mask stalls.
+`invariant · kind: semantic · anchors: modules/WebServer/WebServer.hpp, hardware/_common/board_contract.h · source_doc: docs/developer/performance-guide.md · evidence: doc:docs/developer/performance-guide.md`
 
 ## Ruled out, failure signatures and gotchas
 

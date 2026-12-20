@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "ops": [
+    {
+      "type": "retire",
+      "entry_id": "docseed-99795f3c",
+      "dossier_scope": "lib/ConfigManifest",
+      "timestamp": "2026-12-20T11:26:14.503982Z",
+      "source": "doc-seed",
+      "fields": {
+        "reason": "source_doc_updated: docs/developer/ota-update-system.md (9ef7809196e7)"
+      }
+    }
+  ],
+  "created_at": "2026-12-20T11:26:14.838107Z",
+  "batch_id": "01MA9K7JSPKHY6PEVTQ9YNCVXS"
+}

@@ -104,9 +104,6 @@
 ### [docseed-709c763b] `HTTP_GET` for queries (e.g., retrieving status or reading variables).
 `contract · kind: semantic · anchors: include/interfaces/IWebContributor.hpp, modules/WebServer/WebServer.hpp, template-app/src/MyApp.cpp, modules/AuthManager/AuthManager.hpp · source_doc: docs/developer/extending-the-web-portal.md · evidence: doc:docs/developer/extending-the-web-portal.md`
 
-### [docseed-7409a1a7] **HTTPS parity:** `WebServerManager::begin()` applies both `core_id` and `task_priority` to `_httpServer.config`, `_httpsServer->config`, and `_httpsServer->ssl_config.httpd` (because `PsychicHttpsServer` does not copy all fields from `config` into `ssl_config.httpd`).
-`invariant · kind: semantic · anchors: modules/WebServer/WebServer.hpp · source_doc: docs/developer/performance-guide.md · evidence: doc:docs/developer/performance-guide.md`
-
 ### [docseed-74437589] `IBootReporter`, `IDisplayModule`, `IWebContributor`, `ITabRegistry`
 `contract · kind: semantic · anchors: include/interfaces/IBootReporter.hpp, include/interfaces/IDisplayModule.hpp, include/interfaces/IWebContributor.hpp, modules/WebServer/WebServer.hpp, include/interfaces/ITabRegistry.hpp · source_doc: docs/design_specification.md · evidence: doc:docs/design_specification.md`
 
@@ -185,9 +182,6 @@
 ### [docseed-cbe0258b] Route handlers take `(PsychicRequest*, PsychicResponse*)` — use `response->send()` to reply.
 `invariant · kind: semantic · anchors: include/interfaces/IWebContributor.hpp, modules/WebServer/WebServer.hpp, template-app/src/MyApp.hpp, platformio.ini, template-app · source_doc: docs/developer/sample-app-walkthrough.md · evidence: doc:docs/developer/sample-app-walkthrough.md`
 
-### [docseed-ce338787] **Cooperative yield on CPU 0:** `modules/WebServer/WebServer.cpp` calls `yieldAfterHttpResponse()` — which invokes `vTaskDelay(1)` (1 ms at `CONFIG_FREERTOS_HZ=1000`, guarded by `#ifdef ESP_PLATFORM`) — after serving static gzip assets via `serveGzipAssetWithYield()` (built-in portal JS/CSS and consumer branding assets) and after releasing `activeHighMemRequests` on `/` and `/api/system`. T...
-`invariant · kind: semantic · anchors: modules/WebServer/WebServer.cpp · source_doc: docs/developer/performance-guide.md · evidence: doc:docs/developer/performance-guide.md`
-
 ### [docseed-d0e1dff0] **SPI Flash Cache Rules During OTA** External PSRAM is inaccessible while the SPI flash cache is disabled during flash write operations. Any access to PSRAM during an OTA write causes a fatal CPU cache fault.
 `invariant · kind: semantic · anchors: modules/WebServer/WebServer.hpp · source_doc: docs/developer/performance-guide.md · evidence: doc:docs/developer/performance-guide.md`
 
@@ -223,9 +217,6 @@
 
 ### [docseed-fb2a2d82] **A11y:** Set `aria-busy="true"` dynamically during async operations to announce loading state to screen readers.
 `invariant · kind: semantic · anchors: include/interfaces/IWebContributor.hpp, modules/WebServer/WebServer.hpp, template-app/src/MyApp.cpp, modules/AuthManager/AuthManager.hpp · source_doc: docs/developer/extending-the-web-portal.md · evidence: doc:docs/developer/extending-the-web-portal.md`
-
-### [docseed-fb6ce576] **Watchdog integrity:** `CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPU0=y` and `CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPU1=y` remain enabled; the Task Watchdog is never disabled or lengthened to mask stalls.
-`invariant · kind: semantic · anchors: modules/WebServer/WebServer.hpp, hardware/_common/board_contract.h · source_doc: docs/developer/performance-guide.md · evidence: doc:docs/developer/performance-guide.md`
 
 ### [docseed-fd808463] **HTTP/MCP Authentication Middleware:** `WebServer.cpp:508-540` guards all `/api/*` routes via `AuthManager::checkPortalAuth()` (`AuthManager.cpp:138-156`) except a minimal public whitelist (`/api/auth/status`, `/api/auth/login`, `/api/auth/password`, exact `path == "/api/system"` so `/api/system/restart` and `/api/system/factory-reset` stay protected, `/api/tabs`, `/api/app`, and `/api/mcp`)....
 `invariant · kind: semantic · anchors: modules/WebServer/WebServer.hpp, modules/AuthManager/AuthManager.hpp · source_doc: docs/release-audits/v1.0.0-beta.1.md · evidence: doc:docs/release-audits/v1.0.0-beta.1.md`
