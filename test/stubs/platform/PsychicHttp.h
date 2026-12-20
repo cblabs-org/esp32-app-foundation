@@ -6,6 +6,7 @@
 #include <functional>
 #include "Arduino.h"
 #include "esp_system.h"
+#include "freertos/task.h"
 
 // Define ESP-IDF error types for native build
 typedef int esp_err_t;
@@ -30,6 +31,8 @@ typedef struct httpd_config {
     int      keep_alive_idle     = 0;
     int      keep_alive_interval = 0;
     int      keep_alive_count    = 0;
+    unsigned task_priority       = 5;
+    int      core_id             = tskNO_AFFINITY;
 } httpd_config_t;
 
 typedef struct httpd_ssl_config {
