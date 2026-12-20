@@ -265,6 +265,7 @@ public:
     // --- ITickable ---
     /** @brief Periodic tick handler. */
     void tick(uint32_t currentMillis) override;
+    const char* getTickName() const override { return "OTAUpdateManager"; }
 
     /**
      * @brief Check for a newer firmware version via manifest without downloading or flashing.

@@ -1252,6 +1252,594 @@ TEST_F(OtaMaintenanceBootTest, OperationalWifiRoleDoesNotBreakMaintenanceBoot) {
 }
 
 // =============================================================================
+// Issue #363: Precondition unsatisfied log deduplication
+// =============================================================================
+
+namespace {
+
+size_t countOccurrences(const std::string& haystack, const std::string& needle) {
+    size_t count = 0;
+    size_t pos = 0;
+    while ((pos = haystack.find(needle, pos)) != std::string::npos) {
+        ++count;
+        pos += needle.size();
+    }
+    return count;
+}
+
+class DedupPreconditionContributor : public IPreconditionContributor {
+public:
+    struct GateConfig {
+        const char* name;
+        PreconditionRole role;
+        bool met;
+        Cause cause;
+        const DampingPolicy* damping = nullptr;
+    };
+
+    GateConfig gates[2] = {
+        {"GateA", PreconditionRole::Startup, false, Cause::NotConfigured, nullptr},
+        {"GateB", PreconditionRole::Startup, true,  Cause::Met,           nullptr}
+    };
+    size_t gateCount = 1;
+
+    void registerPreconditions(IPreconditionRegistry& reg) override {
+        for (size_t i = 0; i < gateCount; ++i) {
+            reg.add(gates[i].name, gates[i].role,
+                [](void* ctx) -> PreconditionStatus {
+                    auto* g = static_cast<GateConfig*>(ctx);
+                    return {g->met, g->met ? Cause::Met : g->cause};
+                },
+                nullptr, &gates[i], nullptr, 0, gates[i].damping);
+        }
+    }
+};
+
+class ApplicationPreconditionLogDedupTest : public ::testing::Test {
+protected:
+    void SetUp() override {
+        setMockMillis(0);
+        WiFi.stub_local_ip = IPAddress(192, 168, 1, 100);
+    }
+
+    void TearDown() override {
+        setMockMillis(0);
+        WiFi.stub_local_ip = IPAddress(192, 168, 1, 100);
+    }
+};
+
+} // namespace
+
+TEST_F(ApplicationPreconditionLogDedupTest, RepeatedIdenticalCallsSuppressLogWhileEventStillPublishes) {
+    Application app;
+    app.setWifiPreconditionRole(PreconditionRole::Operational);
+
+    DedupPreconditionContributor contrib;
+    contrib.gateCount = 1;
+    contrib.gates[0] = {"GateA", PreconditionRole::Startup, false, Cause::NotConfigured, nullptr};
+    app.registerModule(&contrib);
+
+    FrameworkConfig cfg;
+    ASSERT_TRUE(app.begin(cfg));
+    ASSERT_EQ(app.getState(), AppState::Configuring);
+
+    // Warm up at t = 500 ms so initial severity settles (Transient -> NeedsUser)
+    // and baseline log is emitted at t = 500 ms.
+    setMockMillis(500);
+    WiFi.stub_local_ip = IPAddress(192, 168, 1, 10);
+    app.tick();
+
+    int configuringEventCount = 0;
+    app.getEventBus().subscribe(ApplicationEvents::APP_CONFIGURING,
+        [](const char*, const void*, void* ctx) { (*static_cast<int*>(ctx))++; },
+        &configuringEventCount);
+
+    testing::internal::CaptureStdout();
+    bool toggle = false;
+    for (uint32_t t = 1000; t <= 5000; t += 500) {
+        WiFi.stub_local_ip = toggle ? IPAddress(192, 168, 1, 10) : IPAddress(192, 168, 1, 11);
+        toggle = !toggle;
+        setMockMillis(t);
+        app.tick();
+    }
+    std::string output = testing::internal::GetCapturedStdout();
+
+    EXPECT_EQ(countOccurrences(output, "Precondition unsatisfied:"), 0u);
+    EXPECT_EQ(configuringEventCount, 9);
+}
+
+TEST_F(ApplicationPreconditionLogDedupTest, ReminderEmitsAfter60Seconds) {
+    Application app;
+    app.setWifiPreconditionRole(PreconditionRole::Operational);
+
+    DedupPreconditionContributor contrib;
+    contrib.gateCount = 1;
+    contrib.gates[0] = {"GateA", PreconditionRole::Startup, false, Cause::NotConfigured, nullptr};
+    app.registerModule(&contrib);
+
+    FrameworkConfig cfg;
+    ASSERT_TRUE(app.begin(cfg));
+    ASSERT_EQ(app.getState(), AppState::Configuring);
+
+    // Baseline log settled at t = 500 ms.
+    setMockMillis(500);
+    WiFi.stub_local_ip = IPAddress(192, 168, 1, 10);
+    app.tick();
+
+    int configuringEventCount = 0;
+    app.getEventBus().subscribe(ApplicationEvents::APP_CONFIGURING,
+        [](const char*, const void*, void* ctx) { (*static_cast<int*>(ctx))++; },
+        &configuringEventCount);
+
+    // Elapsed = 59500 ms -> still suppressed
+    testing::internal::CaptureStdout();
+    setMockMillis(60000);
+    WiFi.stub_local_ip = IPAddress(192, 168, 1, 11);
+    app.tick();
+    std::string beforeReminder = testing::internal::GetCapturedStdout();
+    EXPECT_EQ(countOccurrences(beforeReminder, "Precondition unsatisfied:"), 0u);
+
+    // Elapsed = 60000 ms -> reminder fires
+    testing::internal::CaptureStdout();
+    setMockMillis(60500);
+    WiFi.stub_local_ip = IPAddress(192, 168, 1, 12);
+    app.tick();
+    std::string atReminder = testing::internal::GetCapturedStdout();
+    EXPECT_EQ(countOccurrences(atReminder, "Precondition unsatisfied:"), 1u);
+
+    // Elapsed = 1000 ms since reminder -> suppressed again
+    testing::internal::CaptureStdout();
+    setMockMillis(61500);
+    WiFi.stub_local_ip = IPAddress(192, 168, 1, 13);
+    app.tick();
+    std::string afterReminder = testing::internal::GetCapturedStdout();
+    EXPECT_EQ(countOccurrences(afterReminder, "Precondition unsatisfied:"), 0u);
+
+    EXPECT_EQ(configuringEventCount, 3);
+}
+
+TEST_F(ApplicationPreconditionLogDedupTest, ReminderHandlesMillisWrapAround) {
+    setMockMillis(0xFFFFF000u);
+
+    Application app;
+    app.setWifiPreconditionRole(PreconditionRole::Operational);
+
+    DedupPreconditionContributor contrib;
+    contrib.gateCount = 1;
+    contrib.gates[0] = {"GateA", PreconditionRole::Startup, false, Cause::NotConfigured, nullptr};
+    app.registerModule(&contrib);
+
+    FrameworkConfig cfg;
+    ASSERT_TRUE(app.begin(cfg));
+    ASSERT_EQ(app.getState(), AppState::Configuring);
+
+    // Warm up at 0xFFFFF000u: throttle fires (0xFFFFF000 - 0 >= 500), severity settles
+    // (Transient -> NeedsUser), baseline log emitted with timestamp 0xFFFFF000u.
+    WiFi.stub_local_ip = IPAddress(192, 168, 1, 10);
+    app.tick();
+
+    int configuringEventCount = 0;
+    app.getEventBus().subscribe(ApplicationEvents::APP_CONFIGURING,
+        [](const char*, const void*, void* ctx) { (*static_cast<int*>(ctx))++; },
+        &configuringEventCount);
+
+    // Elapsed = 0xE86Bu (59499 ms) across wrap-around -> still suppressed
+    testing::internal::CaptureStdout();
+    setMockMillis(0x0000D86Bu);
+    WiFi.stub_local_ip = IPAddress(192, 168, 1, 11);
+    app.tick();
+    std::string beforeWrapReminder = testing::internal::GetCapturedStdout();
+    EXPECT_EQ(countOccurrences(beforeWrapReminder, "Precondition unsatisfied:"), 0u);
+
+    // Elapsed = 0xEA60u (60000 ms), 501 ms after previous tick -> reminder fires
+    testing::internal::CaptureStdout();
+    setMockMillis(0x0000DA60u);
+    WiFi.stub_local_ip = IPAddress(192, 168, 1, 12);
+    app.tick();
+    std::string atWrapReminder = testing::internal::GetCapturedStdout();
+    EXPECT_EQ(countOccurrences(atWrapReminder, "Precondition unsatisfied:"), 1u);
+
+    // Elapsed = 1000 ms since reminder -> suppressed again
+    testing::internal::CaptureStdout();
+    setMockMillis(0x0000DE48u);
+    WiFi.stub_local_ip = IPAddress(192, 168, 1, 13);
+    app.tick();
+    std::string afterWrapReminder = testing::internal::GetCapturedStdout();
+    EXPECT_EQ(countOccurrences(afterWrapReminder, "Precondition unsatisfied:"), 0u);
+
+    EXPECT_EQ(configuringEventCount, 3);
+}
+
+TEST_F(ApplicationPreconditionLogDedupTest, CauseNameAndRegressionTransitionsEmitImmediately) {
+    // 1. Cause transition emits immediately before 60 s (even with same name and severity)
+    {
+        setMockMillis(0);
+        WiFi.stub_local_ip = IPAddress(192, 168, 1, 100);
+        Application app;
+        app.setWifiPreconditionRole(PreconditionRole::Operational);
+
+        DedupPreconditionContributor contrib;
+        contrib.gateCount = 1;
+        contrib.gates[0] = {"GateA", PreconditionRole::Startup, false, Cause::NotConfigured, nullptr};
+        app.registerModule(&contrib);
+
+        FrameworkConfig cfg;
+        ASSERT_TRUE(app.begin(cfg));
+        ASSERT_EQ(app.getState(), AppState::Configuring);
+
+        setMockMillis(500);
+        WiFi.stub_local_ip = IPAddress(192, 168, 1, 10);
+        app.tick();
+
+        testing::internal::CaptureStdout();
+        contrib.gates[0].cause = Cause::Unreachable;
+        setMockMillis(1000);
+        app.tick();
+        std::string output = testing::internal::GetCapturedStdout();
+        EXPECT_EQ(countOccurrences(output, "Precondition unsatisfied: GateA"), 1u);
+    }
+
+    // 2. Blocking precondition name transition emits immediately before 60 s
+    {
+        setMockMillis(0);
+        WiFi.stub_local_ip = IPAddress(192, 168, 1, 100);
+        Application app;
+        app.setWifiPreconditionRole(PreconditionRole::Operational);
+
+        DedupPreconditionContributor contrib;
+        contrib.gateCount = 2;
+        contrib.gates[0] = {"GateA", PreconditionRole::Startup, false, Cause::NotConfigured, nullptr};
+        contrib.gates[1] = {"GateB", PreconditionRole::Startup, false, Cause::NotConfigured, nullptr};
+        app.registerModule(&contrib);
+
+        FrameworkConfig cfg;
+        ASSERT_TRUE(app.begin(cfg));
+        ASSERT_EQ(app.getState(), AppState::Configuring);
+
+        setMockMillis(500);
+        WiFi.stub_local_ip = IPAddress(192, 168, 1, 10);
+        app.tick();
+
+        testing::internal::CaptureStdout();
+        contrib.gates[0].met = true;
+        setMockMillis(1000);
+        app.tick();
+        std::string output = testing::internal::GetCapturedStdout();
+        EXPECT_EQ(countOccurrences(output, "Precondition unsatisfied: GateB"), 1u);
+    }
+
+    // 3. Configuring -> Running -> Configuring regression emits immediately within 60 s
+    {
+        setMockMillis(0);
+        WiFi.stub_local_ip = IPAddress(192, 168, 1, 100);
+        Application app;
+        app.setWifiPreconditionRole(PreconditionRole::Operational);
+
+        static const DampingPolicy fastDamp{1000, 500, 100, 900000};
+        DedupPreconditionContributor contrib;
+        contrib.gateCount = 1;
+        contrib.gates[0] = {"GateBoth", PreconditionRole::Both, false, Cause::Unreachable, &fastDamp};
+        app.registerModule(&contrib);
+
+        FrameworkConfig cfg;
+        ASSERT_TRUE(app.begin(cfg));
+        ASSERT_EQ(app.getState(), AppState::Configuring);
+
+        setMockMillis(500);
+        WiFi.stub_local_ip = IPAddress(192, 168, 1, 10);
+        app.tick();
+
+        // Transition Configuring -> Running (resets dedup state)
+        contrib.gates[0].met = true;
+        setMockMillis(1000);
+        app.tick();
+        ASSERT_EQ(app.getState(), AppState::Running);
+
+        // Regress Running -> Configuring well within 60 s via fast suppression
+        testing::internal::CaptureStdout();
+        contrib.gates[0].met = false;
+        setMockMillis(2000);
+        app.tick();
+        std::string output = testing::internal::GetCapturedStdout();
+        ASSERT_EQ(app.getState(), AppState::Configuring);
+        EXPECT_EQ(countOccurrences(output, "Precondition unsatisfied: GateBoth"), 1u);
+        EXPECT_NE(output.find("(regression)"), std::string::npos);
+
+        // First non-regression publish flips isRegression true -> false (emits immediately)
+        testing::internal::CaptureStdout();
+        setMockMillis(2500);
+        WiFi.stub_local_ip = IPAddress(192, 168, 1, 11);
+        app.tick();
+        std::string clearedOutput = testing::internal::GetCapturedStdout();
+        EXPECT_EQ(countOccurrences(clearedOutput, "Precondition unsatisfied: GateBoth"), 1u);
+        EXPECT_EQ(clearedOutput.find("(regression)"), std::string::npos);
+
+        // Subsequent identical publish is suppressed
+        testing::internal::CaptureStdout();
+        setMockMillis(3000);
+        WiFi.stub_local_ip = IPAddress(192, 168, 1, 12);
+        app.tick();
+        std::string repeatOutput = testing::internal::GetCapturedStdout();
+        EXPECT_EQ(countOccurrences(repeatOutput, "Precondition unsatisfied:"), 0u);
+    }
+}
+
+// =============================================================================
+// Test Group: Issue #362 — ITickable names and tick budget warning rate-limiting
+// =============================================================================
+
+namespace {
+
+class MockSlowTickable : public ITickable {
+public:
+    uint32_t budget;
+    const char* name;
+    uint32_t advanceMs;
+    int tickCount = 0;
+
+    MockSlowTickable(uint32_t budgetMs, const char* tickName, uint32_t tickAdvanceMs)
+        : budget(budgetMs), name(tickName), advanceMs(tickAdvanceMs) {}
+
+    void tick(uint32_t /*currentMillis*/) override {
+        ++tickCount;
+        setMockMillis(millis() + advanceMs);
+    }
+
+    uint32_t getTickBudgetMs() const override { return budget; }
+    const char* getTickName() const override { return name; }
+};
+
+class ApplicationTickBudgetLogTest : public ::testing::Test {
+protected:
+    void SetUp() override {
+        setMockMillis(0);
+    }
+
+    void TearDown() override {
+        setMockMillis(0);
+    }
+};
+
+} // namespace
+
+TEST_F(ApplicationTickBudgetLogTest, ITickable_DefaultTickName_ReturnsNullptr) {
+    MockTickable tickable;
+    EXPECT_EQ(tickable.getTickName(), nullptr);
+}
+
+TEST_F(ApplicationTickBudgetLogTest, CoreTickables_ExposeNames) {
+    Application app;
+    EXPECT_STREQ(app.getWifiManager().getTickName(), "WifiManager");
+    EXPECT_STREQ(app.getWebServerManager().getTickName(), "WebServerManager");
+}
+
+TEST_F(ApplicationTickBudgetLogTest, TickBudgetWarning_NamedModule_PrintsNameWithoutPointer) {
+    Application app;
+    MockSlowTickable mod(30, "FakeDisplay", 40);
+    app.disableWifi();
+    ASSERT_TRUE(app.registerTickable(&mod));
+
+    FrameworkConfig cfg;
+    ASSERT_TRUE(app.begin(cfg));
+
+    setMockMillis(1000);
+    testing::internal::CaptureStdout();
+    app.tick();
+    std::string output = testing::internal::GetCapturedStdout();
+
+    EXPECT_EQ(countOccurrences(output, "Module [FakeDisplay] tick budget exceeded: 40 ms (budget: 30 ms)"), 1u);
+    EXPECT_EQ(output.find("(0x"), std::string::npos);
+}
+
+TEST_F(ApplicationTickBudgetLogTest, TickBudgetWarning_UnnamedAndEmptyName_FallbackToIndexAndPointer) {
+    Application app;
+    MockSlowTickable unnamedMod(30, nullptr, 40);
+    MockSlowTickable emptyNameMod(30, "", 40);
+    app.disableWifi();
+    ASSERT_TRUE(app.registerTickable(&unnamedMod));
+    ASSERT_TRUE(app.registerTickable(&emptyNameMod));
+
+    FrameworkConfig cfg;
+    ASSERT_TRUE(app.begin(cfg));
+
+    setMockMillis(1000);
+    testing::internal::CaptureStdout();
+    app.tick();
+    std::string output = testing::internal::GetCapturedStdout();
+
+    EXPECT_EQ(countOccurrences(output, "Module [0] (0x"), 1u);
+    EXPECT_EQ(countOccurrences(output, "Module [1] (0x"), 1u);
+    EXPECT_EQ(countOccurrences(output, "tick budget exceeded: 40 ms (budget: 30 ms)"), 2u);
+}
+
+TEST_F(ApplicationTickBudgetLogTest, TickBudgetWarning_RateLimitsAndReportsSuppressedCount) {
+    Application app;
+    MockSlowTickable mod(30, "SlowMod", 40);
+    app.disableWifi();
+    ASSERT_TRUE(app.registerTickable(&mod));
+
+    FrameworkConfig cfg;
+    ASSERT_TRUE(app.begin(cfg));
+
+    // First overrun emits immediately with no suppressed suffix; lastLogMs records endMs (1040).
+    constexpr uint32_t firstStartMs = 1000;
+    constexpr uint32_t firstEndMs = firstStartMs + 40;
+    setMockMillis(firstStartMs);
+    testing::internal::CaptureStdout();
+    app.tick();
+    std::string firstOutput = testing::internal::GetCapturedStdout();
+    EXPECT_EQ(countOccurrences(firstOutput, "Module [SlowMod] tick budget exceeded: 40 ms (budget: 30 ms)"), 1u);
+    EXPECT_EQ(firstOutput.find("suppressed"), std::string::npos);
+
+    // Repeated overruns within 10 s are suppressed (including exact +9999 ms from endMs).
+    testing::internal::CaptureStdout();
+    setMockMillis(2000);
+    app.tick();
+    setMockMillis(5000);
+    app.tick();
+    setMockMillis(firstEndMs + 9999u - 40u); // endMs == firstEndMs + 9999
+    app.tick();
+    std::string suppressedOutput = testing::internal::GetCapturedStdout();
+    EXPECT_EQ(countOccurrences(suppressedOutput, "tick budget exceeded"), 0u);
+
+    // At exactly +10000 ms from endMs, warning emits with drained suppressed count (3).
+    constexpr uint32_t secondStartMs = firstEndMs + 10000u - 40u;
+    constexpr uint32_t secondEndMs = secondStartMs + 40u;
+    testing::internal::CaptureStdout();
+    setMockMillis(secondStartMs); // endMs == firstEndMs + 10000
+    app.tick();
+    std::string reminderOutput = testing::internal::GetCapturedStdout();
+    EXPECT_EQ(countOccurrences(reminderOutput, "Module [SlowMod] tick budget exceeded: 40 ms (budget: 30 ms, 3 suppressed)"), 1u);
+
+    // Next overrun inside new window is suppressed, confirming counter reset cleanly.
+    testing::internal::CaptureStdout();
+    setMockMillis(secondEndMs + 1000u - 40u);
+    app.tick();
+    std::string afterResetSuppressed = testing::internal::GetCapturedStdout();
+    EXPECT_EQ(countOccurrences(afterResetSuppressed, "tick budget exceeded"), 0u);
+
+    testing::internal::CaptureStdout();
+    setMockMillis(secondEndMs + 10000u - 40u);
+    app.tick();
+    std::string afterResetReminder = testing::internal::GetCapturedStdout();
+    EXPECT_EQ(countOccurrences(afterResetReminder, "Module [SlowMod] tick budget exceeded: 40 ms (budget: 30 ms, 1 suppressed)"), 1u);
+}
+
+TEST_F(ApplicationTickBudgetLogTest, TickBudgetWarning_RateLimitHandlesMillisWrapAround) {
+    Application app;
+    MockSlowTickable mod(30, "WrapMod", 40);
+    app.disableWifi();
+    ASSERT_TRUE(app.registerTickable(&mod));
+
+    FrameworkConfig cfg;
+    ASSERT_TRUE(app.begin(cfg));
+
+    constexpr uint32_t firstStartMs = 0xFFFFF000u;
+    constexpr uint32_t firstEndMs = firstStartMs + 40u; // 0xFFFFF028u
+    setMockMillis(firstStartMs);
+    testing::internal::CaptureStdout();
+    app.tick();
+    std::string firstOutput = testing::internal::GetCapturedStdout();
+    EXPECT_EQ(countOccurrences(firstOutput, "Module [WrapMod] tick budget exceeded: 40 ms (budget: 30 ms)"), 1u);
+
+    // Cross 32-bit wrap-around: endMs = firstEndMs + 9999 ms -> still suppressed.
+    setMockMillis(firstEndMs + 9999u - 40u);
+    testing::internal::CaptureStdout();
+    app.tick();
+    std::string beforeWrapReminder = testing::internal::GetCapturedStdout();
+    EXPECT_EQ(countOccurrences(beforeWrapReminder, "tick budget exceeded"), 0u);
+
+    // endMs = firstEndMs + 10000 ms -> emits with 1 suppressed.
+    constexpr uint32_t secondStartMs = firstEndMs + 10000u - 40u;
+    constexpr uint32_t secondEndMs = secondStartMs + 40u;
+    setMockMillis(secondStartMs);
+    testing::internal::CaptureStdout();
+    app.tick();
+    std::string atWrapReminder = testing::internal::GetCapturedStdout();
+    EXPECT_EQ(countOccurrences(atWrapReminder, "Module [WrapMod] tick budget exceeded: 40 ms (budget: 30 ms, 1 suppressed)"), 1u);
+
+    // Subsequent overrun within new 10 s window is suppressed again.
+    setMockMillis(secondEndMs + 1000u - 40u);
+    testing::internal::CaptureStdout();
+    app.tick();
+    std::string afterWrapReminder = testing::internal::GetCapturedStdout();
+    EXPECT_EQ(countOccurrences(afterWrapReminder, "tick budget exceeded"), 0u);
+}
+
+TEST_F(ApplicationTickBudgetLogTest, TickBudgetWarning_PerModuleStateIsIndependent) {
+    Application app;
+    MockSlowTickable modA(30, "ModA", 40);
+    MockSlowTickable modB(30, "ModB", 0);
+    app.disableWifi();
+    ASSERT_TRUE(app.registerTickable(&modA));
+    ASSERT_TRUE(app.registerTickable(&modB));
+
+    FrameworkConfig cfg;
+    ASSERT_TRUE(app.begin(cfg));
+
+    // Tick 1: ModA logs immediately; ModB is within budget.
+    setMockMillis(1000);
+    testing::internal::CaptureStdout();
+    app.tick();
+    std::string tick1 = testing::internal::GetCapturedStdout();
+    EXPECT_EQ(countOccurrences(tick1, "Module [ModA] tick budget exceeded: 40 ms (budget: 30 ms)"), 1u);
+    EXPECT_EQ(countOccurrences(tick1, "Module [ModB]"), 0u);
+
+    // Tick 2: ModA suppressed; ModB exceeds budget for the first time and must log immediately.
+    modB.advanceMs = 40;
+    setMockMillis(2000);
+    testing::internal::CaptureStdout();
+    app.tick();
+    std::string tick2 = testing::internal::GetCapturedStdout();
+    EXPECT_EQ(countOccurrences(tick2, "Module [ModA]"), 0u);
+    EXPECT_EQ(countOccurrences(tick2, "Module [ModB] tick budget exceeded: 40 ms (budget: 30 ms)"), 1u);
+    EXPECT_EQ(tick2.find("suppressed"), std::string::npos);
+}
+
+TEST_F(ApplicationTickBudgetLogTest, TickBudgetWarning_SevereSpikeAndNewMaxBypassRateLimit) {
+    Application app;
+    MockSlowTickable mod(30, "SpikeMod", 40);
+    app.disableWifi();
+    ASSERT_TRUE(app.registerTickable(&mod));
+
+    FrameworkConfig cfg;
+    ASSERT_TRUE(app.begin(cfg));
+
+    // Tick 1: baseline 40 ms overrun logs immediately (maxElapsedMs = 40).
+    setMockMillis(1000);
+    testing::internal::CaptureStdout();
+    app.tick();
+    std::string tick1 = testing::internal::GetCapturedStdout();
+    EXPECT_EQ(countOccurrences(tick1, "Module [SpikeMod] tick budget exceeded: 40 ms (budget: 30 ms)"), 1u);
+
+    // Tick 2: repeated 40 ms overrun is suppressed (suppressedCount = 1).
+    setMockMillis(2000);
+    testing::internal::CaptureStdout();
+    app.tick();
+    std::string tick2 = testing::internal::GetCapturedStdout();
+    EXPECT_EQ(countOccurrences(tick2, "tick budget exceeded"), 0u);
+
+    // Tick 3: new max (45 ms > 40 ms, <= 2*30 ms) bypasses rate-limit and drains 1 suppressed.
+    mod.advanceMs = 45;
+    setMockMillis(3000);
+    testing::internal::CaptureStdout();
+    app.tick();
+    std::string tick3 = testing::internal::GetCapturedStdout();
+    EXPECT_EQ(countOccurrences(tick3, "Module [SpikeMod] tick budget exceeded: 45 ms (budget: 30 ms, 1 suppressed)"), 1u);
+
+    // Tick 4: equal to current max (45 ms) is suppressed (suppressedCount = 1).
+    setMockMillis(4000);
+    testing::internal::CaptureStdout();
+    app.tick();
+    std::string tick4 = testing::internal::GetCapturedStdout();
+    EXPECT_EQ(countOccurrences(tick4, "tick budget exceeded"), 0u);
+
+    // Tick 5: double-budget spike (61 ms > 2*30 ms) bypasses rate-limit and drains 1 suppressed.
+    mod.advanceMs = 61;
+    setMockMillis(5000);
+    testing::internal::CaptureStdout();
+    app.tick();
+    std::string tick5 = testing::internal::GetCapturedStdout();
+    EXPECT_EQ(countOccurrences(tick5, "Module [SpikeMod] tick budget exceeded: 61 ms (budget: 30 ms, 1 suppressed)"), 1u);
+
+    // Tick 6: repeated double-budget spike (61 ms, not a new max) still bypasses immediately with no suppressed suffix.
+    setMockMillis(6000);
+    testing::internal::CaptureStdout();
+    app.tick();
+    std::string tick6 = testing::internal::GetCapturedStdout();
+    EXPECT_EQ(countOccurrences(tick6, "Module [SpikeMod] tick budget exceeded: 61 ms (budget: 30 ms)"), 1u);
+    EXPECT_EQ(tick6.find("suppressed"), std::string::npos);
+
+    // Tick 7: moderate overrun (40 ms) within 10 s is suppressed again.
+    mod.advanceMs = 40;
+    setMockMillis(7000);
+    testing::internal::CaptureStdout();
+    app.tick();
+    std::string tick7 = testing::internal::GetCapturedStdout();
+    EXPECT_EQ(countOccurrences(tick7, "tick budget exceeded"), 0u);
+}
+
+// =============================================================================
 // GoogleTest main entry point
 // =============================================================================
 

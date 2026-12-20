@@ -554,6 +554,16 @@ private:
 
     // Module registry vectors (two-tier model)
     std::vector<ITickable*>        _tickables;       ///< Modules receiving tick() dispatches
+#ifndef NDEBUG
+    struct TickBudgetLogState {
+        bool     hasLogged       = false;
+        uint32_t lastLogMs       = 0;
+        uint32_t suppressedCount = 0;
+        uint32_t maxElapsedMs    = 0;
+    };
+    static constexpr uint32_t TICK_BUDGET_LOG_INTERVAL_MS = 10000;
+    std::vector<TickBudgetLogState> _tickBudgetStates; ///< Per-tickable budget warning rate-limit state (#362)
+#endif
     std::vector<IWebContributor*>  _webContributors; ///< Modules that contribute REST API routes
     std::vector<IMCPContributor*>  _mcpContributors; ///< Modules that contribute MCP tools
     std::vector<IDataSource*>      _dataSources;     ///< Background data-fetch workers
@@ -601,6 +611,14 @@ private:
     const char*      _lastPublishedGate   = nullptr;                     ///< Gate name from last APP_CONFIGURING
     Cause            _lastPublishedCause  = Cause::Met;                  ///< Cause from last publish
     Periodic         _configuringPublishThrottle{500};                    ///< Gate re-publish debounce (default 500ms, overridable via FrameworkConfig)
+    // Precondition unsatisfied log deduplication state (#363)
+    static constexpr uint32_t PRECONDITION_LOG_REMINDER_MS = 60000;
+    bool             _hasLoggedPrecondition            = false;
+    const char*      _lastLoggedPreconditionGate       = nullptr;
+    Cause            _lastLoggedPreconditionCause      = Cause::Met;
+    Severity         _lastLoggedPreconditionSeverity   = Severity::Transient;
+    bool             _lastLoggedPreconditionRegression = false;
+    uint32_t         _lastLoggedPreconditionMs         = 0;
     /// Stable buffer for device IP pointer — IPv4 only (max "255.255.255.255\0" = 16 bytes).
     /// If IPv6 support is added, increase to INET6_ADDRSTRLEN (46).
     char             _deviceIPBuf[16] = {};

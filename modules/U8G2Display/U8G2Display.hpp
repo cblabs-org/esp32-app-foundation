@@ -184,6 +184,19 @@ namespace U8G2DisplayEvents {
 #define U8G2_DISPLAY_TYPE U8G2_SSD1306_128X64_NONAME_F_HW_I2C ///< U8g2 Display Type
 #endif
 
+// ---------------------------------------------------------------------------
+// Default tick budget in ms — apps override this via build_flags
+// e.g. -DU8G2_TICK_BUDGET_MS=50
+// Measured on 160 MHz esp32dev (stress3_pr358.json, httpd isolated on CPU 0):
+// full-frame 256x64 SPI renders routinely take 34-64 ms (max 64 ms) under
+// HTTP load, causing 1,194 warnings in 4 min against a 33 ms budget. Default
+// of 66 ms (2x target frame interval) suppresses normal jitter while keeping
+// immediate 2x severe-spike visibility above 132 ms.
+// ---------------------------------------------------------------------------
+#ifndef U8G2_TICK_BUDGET_MS
+#define U8G2_TICK_BUDGET_MS 66 ///< Default tick budget (ms) for full-frame SPI renders
+#endif
+
 /**
  * @brief U8G2 monochrome display module with carousel engine and board slot pool.
  *
@@ -253,7 +266,8 @@ public:
      * renders the current board into the U8G2 display buffer.
      */
     void tick(uint32_t currentMillis) override;
-    uint32_t getTickBudgetMs() const override { return 33; } ///< Match target frame interval (~30 FPS)
+    uint32_t getTickBudgetMs() const override { return U8G2_TICK_BUDGET_MS; } ///< Tuned for full-frame 256x64 SPI at 160 MHz (see U8G2_TICK_BUDGET_MS)
+    const char* getTickName() const override { return "U8G2Display"; }
 
     // -------------------------------------------------------------------------
     // Layer Management
