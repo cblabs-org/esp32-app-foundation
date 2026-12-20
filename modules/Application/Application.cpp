@@ -456,6 +456,8 @@ void Application::tick() {
 
         // Check if all startup preconditions now satisfied
         if (_preconditionEngine.allStartupMet()) {
+            _hasLoggedPrecondition = false;
+            _lastLoggedPreconditionGate = nullptr;
             setState(AppState::Running);
             _onEnterRunning();
             _eventBus.publish(ApplicationEvents::APP_RUNNING);
@@ -825,11 +827,36 @@ void Application::_publishConfiguringEvent(bool isRegression) {
     _configuringPayload.deviceIP = _deviceIPBuf;
 
     _eventBus.publish(ApplicationEvents::APP_CONFIGURING, &_configuringPayload);
-    ESP_LOGI(TAG, "Precondition unsatisfied: %s (cause=%d, severity=%d)%s",
-             blocking->name,
-             static_cast<int>(blocking->dampedStatus.cause),
-             static_cast<int>(blocking->severity),
-             isRegression ? " (regression)" : "");
+
+    const uint32_t nowMs = millis();
+    const bool nameChanged =
+        (_lastLoggedPreconditionGate != blocking->name) &&
+        (!_lastLoggedPreconditionGate || !blocking->name ||
+         strcmp(_lastLoggedPreconditionGate, blocking->name) != 0);
+    const bool stateChanged =
+        !_hasLoggedPrecondition ||
+        nameChanged ||
+        (blocking->dampedStatus.cause != _lastLoggedPreconditionCause) ||
+        (blocking->severity != _lastLoggedPreconditionSeverity) ||
+        (isRegression != _lastLoggedPreconditionRegression);
+    const bool reminderDue =
+        !stateChanged &&
+        (static_cast<uint32_t>(nowMs - _lastLoggedPreconditionMs) >= PRECONDITION_LOG_REMINDER_MS);
+
+    if (stateChanged || reminderDue) {
+        _hasLoggedPrecondition            = true;
+        _lastLoggedPreconditionGate       = blocking->name;
+        _lastLoggedPreconditionCause      = blocking->dampedStatus.cause;
+        _lastLoggedPreconditionSeverity   = blocking->severity;
+        _lastLoggedPreconditionRegression = isRegression;
+        _lastLoggedPreconditionMs         = nowMs;
+
+        ESP_LOGI(TAG, "Precondition unsatisfied: %s (cause=%d, severity=%d)%s",
+                 blocking->name ? blocking->name : "(null)",
+                 static_cast<int>(blocking->dampedStatus.cause),
+                 static_cast<int>(blocking->severity),
+                 isRegression ? " (regression)" : "");
+    }
 }
 
 // ---------------------------------------------------------------------------
