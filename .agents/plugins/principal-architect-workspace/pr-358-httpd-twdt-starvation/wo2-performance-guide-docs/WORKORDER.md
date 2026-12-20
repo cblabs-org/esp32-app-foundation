@@ -19,7 +19,18 @@ verification_command: python3 scripts/doc_lint.py && python3 scripts/check_doc_c
 max_attempts: 5
 max_structural_failures: 2
 spec_hash: 976a79b3b196cc743ef8ed66c22931d73e4f772f17d31df0f6a8129041e2ab58
-completion: null
+completion:
+  status: COMPLETED
+  attempt_num: 1
+  receipt_id: null
+  commit_sha: 0f41067089f2ff05b2929d3f9fec42e579b5a2e2
+  files_modified:
+  - docs/developer/performance-guide.md
+  verification_summary: 'doc_lint.py: exit 0; check_doc_cpp_samples.py: 38 files, 224 blocks, 50 PASSED contracts, 42 PASSED samples, 0 FAILED; full PR verification_floor passed (including run_web_tests.py: 111/111 on retry after 1 transient display.spec.ts:120 flake). Note: pa wo verify skipped because untracked sibling pr-364-*/programme-* files are preserved per Chief Architect handoff.'
+  out_of_scope_findings: []
+  escalation_request: null
+  decisions_made: []
+  dead_ends: []
 ---
 
 # WO-358.2 — Document httpd core affinity, task priority, and cooperative yield in performance-guide.md
