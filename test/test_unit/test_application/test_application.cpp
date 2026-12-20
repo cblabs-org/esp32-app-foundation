@@ -1252,6 +1252,319 @@ TEST_F(OtaMaintenanceBootTest, OperationalWifiRoleDoesNotBreakMaintenanceBoot) {
 }
 
 // =============================================================================
+// Issue #363: Precondition unsatisfied log deduplication
+// =============================================================================
+
+namespace {
+
+size_t countOccurrences(const std::string& haystack, const std::string& needle) {
+    size_t count = 0;
+    size_t pos = 0;
+    while ((pos = haystack.find(needle, pos)) != std::string::npos) {
+        ++count;
+        pos += needle.size();
+    }
+    return count;
+}
+
+class DedupPreconditionContributor : public IPreconditionContributor {
+public:
+    struct GateConfig {
+        const char* name;
+        PreconditionRole role;
+        bool met;
+        Cause cause;
+        const DampingPolicy* damping = nullptr;
+    };
+
+    GateConfig gates[2] = {
+        {"GateA", PreconditionRole::Startup, false, Cause::NotConfigured, nullptr},
+        {"GateB", PreconditionRole::Startup, true,  Cause::Met,           nullptr}
+    };
+    size_t gateCount = 1;
+
+    void registerPreconditions(IPreconditionRegistry& reg) override {
+        for (size_t i = 0; i < gateCount; ++i) {
+            reg.add(gates[i].name, gates[i].role,
+                [](void* ctx) -> PreconditionStatus {
+                    auto* g = static_cast<GateConfig*>(ctx);
+                    return {g->met, g->met ? Cause::Met : g->cause};
+                },
+                nullptr, &gates[i], nullptr, 0, gates[i].damping);
+        }
+    }
+};
+
+class ApplicationPreconditionLogDedupTest : public ::testing::Test {
+protected:
+    void SetUp() override {
+        setMockMillis(0);
+        WiFi.stub_local_ip = IPAddress(192, 168, 1, 100);
+    }
+
+    void TearDown() override {
+        setMockMillis(0);
+        WiFi.stub_local_ip = IPAddress(192, 168, 1, 100);
+    }
+};
+
+} // namespace
+
+TEST_F(ApplicationPreconditionLogDedupTest, RepeatedIdenticalCallsSuppressLogWhileEventStillPublishes) {
+    Application app;
+    app.setWifiPreconditionRole(PreconditionRole::Operational);
+
+    DedupPreconditionContributor contrib;
+    contrib.gateCount = 1;
+    contrib.gates[0] = {"GateA", PreconditionRole::Startup, false, Cause::NotConfigured, nullptr};
+    app.registerModule(&contrib);
+
+    FrameworkConfig cfg;
+    ASSERT_TRUE(app.begin(cfg));
+    ASSERT_EQ(app.getState(), AppState::Configuring);
+
+    // Warm up at t = 500 ms so initial severity settles (Transient -> NeedsUser)
+    // and baseline log is emitted at t = 500 ms.
+    setMockMillis(500);
+    WiFi.stub_local_ip = IPAddress(192, 168, 1, 10);
+    app.tick();
+
+    int configuringEventCount = 0;
+    app.getEventBus().subscribe(ApplicationEvents::APP_CONFIGURING,
+        [](const char*, const void*, void* ctx) { (*static_cast<int*>(ctx))++; },
+        &configuringEventCount);
+
+    testing::internal::CaptureStdout();
+    bool toggle = false;
+    for (uint32_t t = 1000; t <= 5000; t += 500) {
+        WiFi.stub_local_ip = toggle ? IPAddress(192, 168, 1, 10) : IPAddress(192, 168, 1, 11);
+        toggle = !toggle;
+        setMockMillis(t);
+        app.tick();
+    }
+    std::string output = testing::internal::GetCapturedStdout();
+
+    EXPECT_EQ(countOccurrences(output, "Precondition unsatisfied:"), 0u);
+    EXPECT_EQ(configuringEventCount, 9);
+}
+
+TEST_F(ApplicationPreconditionLogDedupTest, ReminderEmitsAfter60Seconds) {
+    Application app;
+    app.setWifiPreconditionRole(PreconditionRole::Operational);
+
+    DedupPreconditionContributor contrib;
+    contrib.gateCount = 1;
+    contrib.gates[0] = {"GateA", PreconditionRole::Startup, false, Cause::NotConfigured, nullptr};
+    app.registerModule(&contrib);
+
+    FrameworkConfig cfg;
+    ASSERT_TRUE(app.begin(cfg));
+    ASSERT_EQ(app.getState(), AppState::Configuring);
+
+    // Baseline log settled at t = 500 ms.
+    setMockMillis(500);
+    WiFi.stub_local_ip = IPAddress(192, 168, 1, 10);
+    app.tick();
+
+    int configuringEventCount = 0;
+    app.getEventBus().subscribe(ApplicationEvents::APP_CONFIGURING,
+        [](const char*, const void*, void* ctx) { (*static_cast<int*>(ctx))++; },
+        &configuringEventCount);
+
+    // Elapsed = 59500 ms -> still suppressed
+    testing::internal::CaptureStdout();
+    setMockMillis(60000);
+    WiFi.stub_local_ip = IPAddress(192, 168, 1, 11);
+    app.tick();
+    std::string beforeReminder = testing::internal::GetCapturedStdout();
+    EXPECT_EQ(countOccurrences(beforeReminder, "Precondition unsatisfied:"), 0u);
+
+    // Elapsed = 60000 ms -> reminder fires
+    testing::internal::CaptureStdout();
+    setMockMillis(60500);
+    WiFi.stub_local_ip = IPAddress(192, 168, 1, 12);
+    app.tick();
+    std::string atReminder = testing::internal::GetCapturedStdout();
+    EXPECT_EQ(countOccurrences(atReminder, "Precondition unsatisfied:"), 1u);
+
+    // Elapsed = 1000 ms since reminder -> suppressed again
+    testing::internal::CaptureStdout();
+    setMockMillis(61500);
+    WiFi.stub_local_ip = IPAddress(192, 168, 1, 13);
+    app.tick();
+    std::string afterReminder = testing::internal::GetCapturedStdout();
+    EXPECT_EQ(countOccurrences(afterReminder, "Precondition unsatisfied:"), 0u);
+
+    EXPECT_EQ(configuringEventCount, 3);
+}
+
+TEST_F(ApplicationPreconditionLogDedupTest, ReminderHandlesMillisWrapAround) {
+    setMockMillis(0xFFFFF000u);
+
+    Application app;
+    app.setWifiPreconditionRole(PreconditionRole::Operational);
+
+    DedupPreconditionContributor contrib;
+    contrib.gateCount = 1;
+    contrib.gates[0] = {"GateA", PreconditionRole::Startup, false, Cause::NotConfigured, nullptr};
+    app.registerModule(&contrib);
+
+    FrameworkConfig cfg;
+    ASSERT_TRUE(app.begin(cfg));
+    ASSERT_EQ(app.getState(), AppState::Configuring);
+
+    // Warm up at 0xFFFFF000u: throttle fires (0xFFFFF000 - 0 >= 500), severity settles
+    // (Transient -> NeedsUser), baseline log emitted with timestamp 0xFFFFF000u.
+    WiFi.stub_local_ip = IPAddress(192, 168, 1, 10);
+    app.tick();
+
+    int configuringEventCount = 0;
+    app.getEventBus().subscribe(ApplicationEvents::APP_CONFIGURING,
+        [](const char*, const void*, void* ctx) { (*static_cast<int*>(ctx))++; },
+        &configuringEventCount);
+
+    // Elapsed = 0xE86Bu (59499 ms) across wrap-around -> still suppressed
+    testing::internal::CaptureStdout();
+    setMockMillis(0x0000D86Bu);
+    WiFi.stub_local_ip = IPAddress(192, 168, 1, 11);
+    app.tick();
+    std::string beforeWrapReminder = testing::internal::GetCapturedStdout();
+    EXPECT_EQ(countOccurrences(beforeWrapReminder, "Precondition unsatisfied:"), 0u);
+
+    // Elapsed = 0xEA60u (60000 ms), 501 ms after previous tick -> reminder fires
+    testing::internal::CaptureStdout();
+    setMockMillis(0x0000DA60u);
+    WiFi.stub_local_ip = IPAddress(192, 168, 1, 12);
+    app.tick();
+    std::string atWrapReminder = testing::internal::GetCapturedStdout();
+    EXPECT_EQ(countOccurrences(atWrapReminder, "Precondition unsatisfied:"), 1u);
+
+    // Elapsed = 1000 ms since reminder -> suppressed again
+    testing::internal::CaptureStdout();
+    setMockMillis(0x0000DE48u);
+    WiFi.stub_local_ip = IPAddress(192, 168, 1, 13);
+    app.tick();
+    std::string afterWrapReminder = testing::internal::GetCapturedStdout();
+    EXPECT_EQ(countOccurrences(afterWrapReminder, "Precondition unsatisfied:"), 0u);
+
+    EXPECT_EQ(configuringEventCount, 3);
+}
+
+TEST_F(ApplicationPreconditionLogDedupTest, CauseNameAndRegressionTransitionsEmitImmediately) {
+    // 1. Cause transition emits immediately before 60 s (even with same name and severity)
+    {
+        setMockMillis(0);
+        WiFi.stub_local_ip = IPAddress(192, 168, 1, 100);
+        Application app;
+        app.setWifiPreconditionRole(PreconditionRole::Operational);
+
+        DedupPreconditionContributor contrib;
+        contrib.gateCount = 1;
+        contrib.gates[0] = {"GateA", PreconditionRole::Startup, false, Cause::NotConfigured, nullptr};
+        app.registerModule(&contrib);
+
+        FrameworkConfig cfg;
+        ASSERT_TRUE(app.begin(cfg));
+        ASSERT_EQ(app.getState(), AppState::Configuring);
+
+        setMockMillis(500);
+        WiFi.stub_local_ip = IPAddress(192, 168, 1, 10);
+        app.tick();
+
+        testing::internal::CaptureStdout();
+        contrib.gates[0].cause = Cause::Unreachable;
+        setMockMillis(1000);
+        app.tick();
+        std::string output = testing::internal::GetCapturedStdout();
+        EXPECT_EQ(countOccurrences(output, "Precondition unsatisfied: GateA"), 1u);
+    }
+
+    // 2. Blocking precondition name transition emits immediately before 60 s
+    {
+        setMockMillis(0);
+        WiFi.stub_local_ip = IPAddress(192, 168, 1, 100);
+        Application app;
+        app.setWifiPreconditionRole(PreconditionRole::Operational);
+
+        DedupPreconditionContributor contrib;
+        contrib.gateCount = 2;
+        contrib.gates[0] = {"GateA", PreconditionRole::Startup, false, Cause::NotConfigured, nullptr};
+        contrib.gates[1] = {"GateB", PreconditionRole::Startup, false, Cause::NotConfigured, nullptr};
+        app.registerModule(&contrib);
+
+        FrameworkConfig cfg;
+        ASSERT_TRUE(app.begin(cfg));
+        ASSERT_EQ(app.getState(), AppState::Configuring);
+
+        setMockMillis(500);
+        WiFi.stub_local_ip = IPAddress(192, 168, 1, 10);
+        app.tick();
+
+        testing::internal::CaptureStdout();
+        contrib.gates[0].met = true;
+        setMockMillis(1000);
+        app.tick();
+        std::string output = testing::internal::GetCapturedStdout();
+        EXPECT_EQ(countOccurrences(output, "Precondition unsatisfied: GateB"), 1u);
+    }
+
+    // 3. Configuring -> Running -> Configuring regression emits immediately within 60 s
+    {
+        setMockMillis(0);
+        WiFi.stub_local_ip = IPAddress(192, 168, 1, 100);
+        Application app;
+        app.setWifiPreconditionRole(PreconditionRole::Operational);
+
+        static const DampingPolicy fastDamp{1000, 500, 100, 900000};
+        DedupPreconditionContributor contrib;
+        contrib.gateCount = 1;
+        contrib.gates[0] = {"GateBoth", PreconditionRole::Both, false, Cause::Unreachable, &fastDamp};
+        app.registerModule(&contrib);
+
+        FrameworkConfig cfg;
+        ASSERT_TRUE(app.begin(cfg));
+        ASSERT_EQ(app.getState(), AppState::Configuring);
+
+        setMockMillis(500);
+        WiFi.stub_local_ip = IPAddress(192, 168, 1, 10);
+        app.tick();
+
+        // Transition Configuring -> Running (resets dedup state)
+        contrib.gates[0].met = true;
+        setMockMillis(1000);
+        app.tick();
+        ASSERT_EQ(app.getState(), AppState::Running);
+
+        // Regress Running -> Configuring well within 60 s via fast suppression
+        testing::internal::CaptureStdout();
+        contrib.gates[0].met = false;
+        setMockMillis(2000);
+        app.tick();
+        std::string output = testing::internal::GetCapturedStdout();
+        ASSERT_EQ(app.getState(), AppState::Configuring);
+        EXPECT_EQ(countOccurrences(output, "Precondition unsatisfied: GateBoth"), 1u);
+        EXPECT_NE(output.find("(regression)"), std::string::npos);
+
+        // First non-regression publish flips isRegression true -> false (emits immediately)
+        testing::internal::CaptureStdout();
+        setMockMillis(2500);
+        WiFi.stub_local_ip = IPAddress(192, 168, 1, 11);
+        app.tick();
+        std::string clearedOutput = testing::internal::GetCapturedStdout();
+        EXPECT_EQ(countOccurrences(clearedOutput, "Precondition unsatisfied: GateBoth"), 1u);
+        EXPECT_EQ(clearedOutput.find("(regression)"), std::string::npos);
+
+        // Subsequent identical publish is suppressed
+        testing::internal::CaptureStdout();
+        setMockMillis(3000);
+        WiFi.stub_local_ip = IPAddress(192, 168, 1, 12);
+        app.tick();
+        std::string repeatOutput = testing::internal::GetCapturedStdout();
+        EXPECT_EQ(countOccurrences(repeatOutput, "Precondition unsatisfied:"), 0u);
+    }
+}
+
+// =============================================================================
 // GoogleTest main entry point
 // =============================================================================
 

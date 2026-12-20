@@ -601,6 +601,14 @@ private:
     const char*      _lastPublishedGate   = nullptr;                     ///< Gate name from last APP_CONFIGURING
     Cause            _lastPublishedCause  = Cause::Met;                  ///< Cause from last publish
     Periodic         _configuringPublishThrottle{500};                    ///< Gate re-publish debounce (default 500ms, overridable via FrameworkConfig)
+    // Precondition unsatisfied log deduplication state (#363)
+    static constexpr uint32_t PRECONDITION_LOG_REMINDER_MS = 60000;
+    bool             _hasLoggedPrecondition            = false;
+    const char*      _lastLoggedPreconditionGate       = nullptr;
+    Cause            _lastLoggedPreconditionCause      = Cause::Met;
+    Severity         _lastLoggedPreconditionSeverity   = Severity::Transient;
+    bool             _lastLoggedPreconditionRegression = false;
+    uint32_t         _lastLoggedPreconditionMs         = 0;
     /// Stable buffer for device IP pointer — IPv4 only (max "255.255.255.255\0" = 16 bytes).
     /// If IPv6 support is added, increase to INET6_ADDRSTRLEN (46).
     char             _deviceIPBuf[16] = {};
