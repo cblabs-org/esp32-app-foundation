@@ -30,7 +30,7 @@ charter:
     && python3 scripts/doc_lint.py && python3 scripts/check_doc_cpp_samples.py
   charter_locked: true
   charter_hash: 889d813425dded22fd657cfcffca6bd4ac4a04a5e0ba375bd0101b6d902110ae
-status: APPROVED
+status: STAGED_FOR_AUDIT
 approved_at: '2026-12-20T10:23:39.290643Z'
 github_pr: null
 work_orders:
