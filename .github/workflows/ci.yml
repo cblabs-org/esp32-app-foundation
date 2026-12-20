@@ -142,7 +142,7 @@ jobs:
         include:
           - name: root-esp32
             dir: .
-            envs: esp32dev esp32dev_ha
+            envs: esp32dev esp32dev_ha esp32dev_ota
             pathb_smoke: false
           - name: root-s3nano
             dir: .
@@ -196,6 +196,20 @@ jobs:
           for env in ${{ matrix.envs }}; do
             pio run -d "${{ matrix.dir }}" -e "$env"
           done
+
+      - name: Check firmware app-slot size
+        run: |
+          set -uo pipefail
+          rc=0
+          for env in ${{ matrix.envs }}; do
+            python3 scripts/check_firmware_size.py \
+              --project-dir "${{ matrix.dir }}" \
+              --env "$env" \
+              --warn-pct 85 \
+              --fail-pct 98 \
+              --github-annotations || rc=$?
+          done
+          exit "$rc"
 
       - name: Path B standalone submodule consumer smoke build
         if: matrix.pathb_smoke
