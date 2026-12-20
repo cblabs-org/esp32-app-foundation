@@ -3,6 +3,6 @@
   "version": "1.0.0",
   "description": "Hardware adapters for LVGL",
   "dependencies": {
-    "lvgl": "^9.5.0"
+    "lvgl": "^9.6.1"
   }
 }
