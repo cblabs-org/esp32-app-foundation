@@ -118,12 +118,17 @@ test.describe('Display Settings Tab', () => {
   });
 
   test('brightness slider change sends POST to /api/display/brightness', async ({ page }) => {
+    const slider = page.locator('#display-brightness');
+    // Wait for async GET /api/display/status hydration to finish before attaching
+    // the request listener and mutating the slider (prevents race under 7-worker parallelism).
+    await expect(slider).toHaveValue('200');
+
     const requestPromise = page.waitForRequest(req =>
       req.url().includes('/api/display/brightness') && req.method() === 'POST'
     );
 
     // Set slider to a new value
-    await page.locator('#display-brightness').fill('128');
+    await slider.fill('128');
 
     const request = await requestPromise;
     const body = request.postDataJSON();

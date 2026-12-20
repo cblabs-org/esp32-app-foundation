@@ -53,6 +53,9 @@
 ### [docseed-3cc6db54] **Heap Guard Semaphore:** `WebServerManager` maintains an atomic counter of concurrent high-memory requests (`MAX_CONCURRENT_HIGH_MEM = 2`). If concurrency exceeds this limit or the largest free DRAM block drops below `HEAP_GUARD_MIN_BLOCK_BYTES` (16 KB), incoming requests receive HTTP 503 "Low memory — retry".
 `invariant · kind: semantic · anchors: modules/WebServer/WebServer.hpp · source_doc: docs/design_specification.md · evidence: doc:docs/design_specification.md`
 
+### [docseed-3d105104] `/api/ota/upload` without `.sig` (or with a wrong-length `.sig`, `!= 256` bytes for RSA-2048) is rejected at `.bin` `index == 0` **before** `Update.begin()` (zero flash erase/write — `Update.abort()` is not needed for a rejected pre-`begin()` upload), returns **HTTP `400`** (NOT `413`) with body containing `"Signature file required"` or `"Invalid signature length (expected 256 bytes)"`, write...
+`invariant · kind: semantic · anchors: include/types/BootMode.hpp, modules/WebServer/WebServer.cpp, lib/ConfigManifest/ConfigManifest.hpp, include/BUILD_VERSION.h · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`
+
 ### [docseed-3dcc34bc] Serial confirms `Update.begin()` was **never** called and `app0` remains untouched.
 `invariant · kind: semantic · anchors: include/types/BootMode.hpp, modules/WebServer/WebServer.cpp, lib/ConfigManifest/ConfigManifest.hpp, include/BUILD_VERSION.h · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`
 
@@ -83,6 +86,9 @@
 ### [docseed-642b1600] Wrap the implementation in `#ifdef ESP_PLATFORM` / `#else` guards for host testing:
 `invariant · kind: semantic · anchors: include/interfaces/IWebContributor.hpp, modules/WebServer/WebServer.hpp, template-app/src/MyApp.hpp, platformio.ini, template-app · source_doc: docs/developer/sample-app-walkthrough.md · evidence: doc:docs/developer/sample-app-walkthrough.md`
 
+### [docseed-644e64fa] **Single-worker `httpd` note (`#359` Option A):** Because `httpd` runs a **single worker task** (no second worker added on no-PSRAM boards), concurrent HTTP requests arriving **during an active streaming multipart upload** may queue or time out while the worker is executing `onUpload` → `Update.write()`. The Web Portal relies on `ota.js` client-side button disabling to avoid overlapping reque...
+`invariant · kind: semantic · anchors: include/types/BootMode.hpp, modules/WebServer/WebServer.cpp, lib/ConfigManifest/ConfigManifest.hpp, include/BUILD_VERSION.h · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`
+
 ### [docseed-66f3a1cd] Renders top-level entries (no `parent` field) in the bottom-nav bar.
 `invariant · kind: semantic · anchors: modules/WebServer/WebServer.hpp, include/interfaces/IWebContributor.hpp · source_doc: docs/developer/extending-the-web-portal.md · evidence: doc:docs/developer/extending-the-web-portal.md`
 
@@ -100,6 +106,9 @@
 
 ### [docseed-74437589] `IBootReporter`, `IDisplayModule`, `IWebContributor`, `ITabRegistry`
 `contract · kind: semantic · anchors: include/interfaces/IBootReporter.hpp, include/interfaces/IDisplayModule.hpp, include/interfaces/IWebContributor.hpp, modules/WebServer/WebServer.hpp, include/interfaces/ITabRegistry.hpp · source_doc: docs/design_specification.md · evidence: doc:docs/design_specification.md`
+
+### [docseed-78c5e145] Returns **HTTP `409 Conflict`** with JSON `code: "ota_boot_required"` and `Connection: close`.
+`invariant · kind: semantic · anchors: include/types/BootMode.hpp, modules/WebServer/WebServer.cpp, lib/ConfigManifest/ConfigManifest.hpp, include/BUILD_VERSION.h · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`
 
 ### [docseed-79dddd66] **Pass Criteria (Corrupted Signature):**
 `invariant · kind: semantic · anchors: include/types/BootMode.hpp, modules/WebServer/WebServer.cpp, lib/ConfigManifest/ConfigManifest.hpp, include/BUILD_VERSION.h · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`
@@ -142,9 +151,6 @@
 
 ### [docseed-b3bffa99] *Note:* If a third variant for clickable list items is needed (e.g. WiFi scan results), use `.card--interactive` inside a `.card-grid`.
 `invariant · kind: semantic · anchors: include/interfaces/IWebContributor.hpp, modules/WebServer/WebServer.hpp, template-app/src/MyApp.cpp, modules/AuthManager/AuthManager.hpp · source_doc: docs/developer/extending-the-web-portal.md · evidence: doc:docs/developer/extending-the-web-portal.md`
-
-### [docseed-b8caa301] Returns **HTTP `409 Conflict`** with JSON `code: "ota_boot_required"`.
-`invariant · kind: semantic · anchors: include/types/BootMode.hpp, modules/WebServer/WebServer.cpp, lib/ConfigManifest/ConfigManifest.hpp, include/BUILD_VERSION.h · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`
 
 ### [docseed-b9b89f4d] **Pass Criteria:** Second request returns **HTTP `409`** (`"OTA update already in progress"`); the primary transfer completes uninterrupted.
 `invariant · kind: semantic · anchors: include/types/BootMode.hpp, modules/WebServer/WebServer.cpp, lib/ConfigManifest/ConfigManifest.hpp, include/BUILD_VERSION.h · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`
@@ -217,9 +223,6 @@
 
 ## Ruled out, failure signatures and gotchas
 
-### [docseed-26b52c69] `POST /api/ota {"action":"status"}` reports `state: "error"` and `lastError`; BLE returns to `Active` / advertising.
-`failure-signature · kind: procedural · anchors: include/types/BootMode.hpp, modules/WebServer/WebServer.cpp, lib/ConfigManifest/ConfigManifest.hpp, include/BUILD_VERSION.h · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`
-
 ### [docseed-54ca5563] If you omit the IIFE wrapper, any `const`, `let`, or `function` declarations at the top level will collide with identically-named symbols from other tabs, causing hard-to-debug runtime errors.
 `failure-signature · kind: procedural · anchors: include/interfaces/IWebContributor.hpp, modules/WebServer/WebServer.hpp, template-app/src/MyApp.cpp, modules/AuthManager/AuthManager.hpp · source_doc: docs/developer/extending-the-web-portal.md · evidence: doc:docs/developer/extending-the-web-portal.md`
 
@@ -229,19 +232,22 @@
 ### [docseed-c9dfa8f7] **`window.showToast(message, type, duration)`** — Slide-in toast notification. Types: `'success'`, `'error'`, `'warning'`, `'info'`.
 `failure-signature · kind: procedural · anchors: include/interfaces/IWebContributor.hpp, modules/WebServer/WebServer.hpp, template-app/src/MyApp.cpp, modules/AuthManager/AuthManager.hpp · source_doc: docs/developer/extending-the-web-portal.md · evidence: doc:docs/developer/extending-the-web-portal.md`
 
+### [docseed-f4cc1460] `POST /api/ota {"action":"status"}` reports `state: "error"`, `lastBootOutcome: "failed"`, `lastBootError`, and `lastError` (preserved across `checkOnBoot` and daily auto-checks until cleared by an explicit user action or successful OTA); BLE returns to `Active` / advertising.
+`failure-signature · kind: procedural · anchors: include/types/BootMode.hpp, modules/WebServer/WebServer.cpp, lib/ConfigManifest/ConfigManifest.hpp, include/BUILD_VERSION.h · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`
+
 ## Procedures / Recipes
 
 ### [docseed-0daee0bc] 1B — Enter `UploadWindow` & Negative Checks (Missing / Corrupted Signature): `curl -i -X POST http://$DEVICE_IP/api/ota -H 'Content-Type: application/json' -d '{"action":"prepareUpload"}'`
 `recipe · kind: procedural · anchors: include/types/BootMode.hpp, modules/WebServer/WebServer.cpp, lib/ConfigManifest/ConfigManifest.hpp, include/BUILD_VERSION.h · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`
 
-### [docseed-49164f60] While an upload (or Phase 3 pull-OTA) is mid-stream, fire a second request from another terminal: (`curl -i -X POST http://$DEVICE_IP/api/ota -H 'Content-Type: application/json' -d '{"action":"install"}'`)
+### [docseed-10354c24] 1A — Normal-Boot Upload Gate (`HTTP 409`): `curl -i -F "signature=@firmware-B.bin.sig" -F "firmware=@firmware-B.bin" http://$DEVICE_IP/api/ota/upload`
+`recipe · kind: procedural · anchors: include/types/BootMode.hpp, modules/WebServer/WebServer.cpp, lib/ConfigManifest/ConfigManifest.hpp, include/BUILD_VERSION.h · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`
+
+### [docseed-14f462a1] While a non-streaming OTA operation (for example, a pull-OTA or `checkOnBoot` in `Checking` / `Downloading`) is in progress, fire a second request from another terminal: (`curl -i -X POST http://$DEVICE_IP/api/ota -H 'Content-Type: application/json' -d '{"action":"install"}'`)
 `recipe · kind: procedural · anchors: include/types/BootMode.hpp, modules/WebServer/WebServer.cpp, lib/ConfigManifest/ConfigManifest.hpp, include/BUILD_VERSION.h · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`
 
 ### [docseed-acfb9f11] In ArduinoJson v7, `StaticJsonDocument` and `DynamicJsonDocument` are removed — use `JsonDocument` instead. Keep POST bodies within the 4096-byte cap enforced by PsychicHttp to bound memory usage under concurrent load.
 `recipe · kind: procedural · anchors: include/interfaces/IWebContributor.hpp, modules/WebServer/WebServer.hpp, template-app/src/MyApp.cpp, modules/AuthManager/AuthManager.hpp · source_doc: docs/developer/extending-the-web-portal.md · evidence: doc:docs/developer/extending-the-web-portal.md`
-
-### [docseed-c980d976] 1A — Normal-Boot Upload Gate (`HTTP 409`): `curl -i -F "firmware=@firmware-B.bin" -F "signature=@firmware-B.bin.sig" http://$DEVICE_IP/api/ota/upload`
-`recipe · kind: procedural · anchors: include/types/BootMode.hpp, modules/WebServer/WebServer.cpp, lib/ConfigManifest/ConfigManifest.hpp, include/BUILD_VERSION.h · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`
 
 ### [docseed-fdb5bfd2] 1C — Positive: `prepareUpload` → Valid Signed Upload (`app0` → `app1`) & Web Portal Flow: `curl -i -X POST http://$DEVICE_IP/api/ota -H 'Content-Type: application/json' -d '{"action":"prepareUpload"}'`
 `recipe · kind: procedural · anchors: include/types/BootMode.hpp, modules/WebServer/WebServer.cpp, lib/ConfigManifest/ConfigManifest.hpp, include/BUILD_VERSION.h · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`

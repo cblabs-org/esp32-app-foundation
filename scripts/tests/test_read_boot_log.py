@@ -127,6 +127,8 @@ def _patch_clock_for_lines(monkeypatch, line_count: int):
         ("/dev/cu.usbserial-5AA70033491", "classic"),
         ("/dev/cu.wchusbserial1410", "classic"),
         ("/dev/cu.USBSERIAL-ABC", "classic"),
+        ("/dev/ttyUSB0", "classic"),
+        ("/dev/TTYUSB1", "classic"),
         ("/dev/cu.usbmodem1101", "usb-cdc"),
         ("COM3", "usb-cdc"),
         ("/dev/ttyACM0", "usb-cdc"),

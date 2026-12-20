@@ -52,8 +52,6 @@ def _write_partitions(path: Path, content: str) -> Path:
         ("128k", 128 * 1024),
         ("2M", 2 * 1024 * 1024),
         ("2m", 2 * 1024 * 1024),
-        ("0x10K", 16 * 1024),
-        ("0X2m", 2 * 1024 * 1024),
         ("  0x180000  # 1.5 MiB app slot", 1572864),
         ("512k # comment", 512 * 1024),
     ],
@@ -78,6 +76,8 @@ def test_parse_partition_size_valid(raw: str, expected: int) -> None:
         "1.5M",
         "1024G",
         "0x",
+        "0x10K",
+        "0X2m",
         "K",
         "10 24",
         "abc",
@@ -378,4 +378,92 @@ def test_resolve_env_paths_missing_ini_and_section(tmp_path: Path) -> None:
 
     (tmp_path / "platformio.ini").write_text("[env:other]\n", encoding="utf-8")
     with pytest.raises(ValueError, match="env:esp32dev"):
+        cfs.resolve_env_paths(tmp_path, "esp32dev")
+
+
+def test_find_app_slot_and_resolve_env_paths_utf8_bom(tmp_path: Path) -> None:
+    csv_file = tmp_path / "partitions.csv"
+    csv_file.write_text("app0, app, ota_0, 0x10000, 0x180000,\n", encoding="utf-8-sig")
+    assert cfs.find_app_slot(csv_file) == ("app0", "ota_0", 0x180000)
+
+    (tmp_path / "platformio.ini").write_text(
+        "[env:esp32dev]\nboard_build.partitions = partitions.csv\n",
+        encoding="utf-8-sig",
+    )
+    _, resolved_part = cfs.resolve_env_paths(tmp_path, "esp32dev")
+    assert resolved_part == csv_file.resolve()
+
+
+def test_resolve_env_paths_interpolation_valid(tmp_path: Path) -> None:
+    part_file = _write_partitions(
+        tmp_path / "hardware" / "esp32dev" / "partitions.csv",
+        "app0, app, ota_0, 0x10000, 0x180000,\n",
+    )
+    (tmp_path / "platformio.ini").write_text(
+        """
+[common]
+hw_dir = hardware
+
+[env:esp32dev]
+board_dir = esp32dev
+part_file = partitions.csv
+board_build.partitions = ${common.hw_dir}/${env.board_dir}/${env.part_file}
+
+[env:esp32dev_ota]
+extends = env:esp32dev
+board_build.partitions = ${env:esp32dev.board_build.partitions}
+""",
+        encoding="utf-8",
+    )
+    _, resolved_part = cfs.resolve_env_paths(tmp_path, "esp32dev_ota")
+    assert resolved_part == part_file.resolve()
+
+    # Also support bare env name reference (${esp32dev.board_build.partitions})
+    (tmp_path / "platformio.ini").write_text(
+        """
+[env:esp32dev]
+board_build.partitions = hardware/esp32dev/partitions.csv
+
+[env:esp32dev_ota]
+board_build.partitions = ${esp32dev.board_build.partitions}
+""",
+        encoding="utf-8",
+    )
+    _, resolved_part2 = cfs.resolve_env_paths(tmp_path, "esp32dev_ota")
+    assert resolved_part2 == part_file.resolve()
+
+
+def test_resolve_env_paths_interpolation_missing_target(tmp_path: Path) -> None:
+    (tmp_path / "platformio.ini").write_text(
+        """
+[env:esp32dev]
+board_build.partitions = ${common.missing_dir}/partitions.csv
+""",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="Unresolved interpolation"):
+        cfs.resolve_env_paths(tmp_path, "esp32dev")
+
+
+def test_resolve_env_paths_interpolation_cycle(tmp_path: Path) -> None:
+    (tmp_path / "platformio.ini").write_text(
+        """
+[env:esp32dev]
+a = ${env.b}
+b = ${env.a}
+board_build.partitions = ${env.a}
+""",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="Cyclic interpolation"):
+        cfs.resolve_env_paths(tmp_path, "esp32dev")
+
+    (tmp_path / "platformio.ini").write_text(
+        """
+[env:esp32dev]
+board_build.partitions = ${env.board_build.partitions}
+""",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="Cyclic interpolation"):
         cfs.resolve_env_paths(tmp_path, "esp32dev")

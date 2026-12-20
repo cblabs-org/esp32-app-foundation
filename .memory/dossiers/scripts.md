@@ -23,12 +23,6 @@
 ### [docseed-36a45e38] `scripts/deploy_release.py` will mark these as `--prerelease` automatically.
 `invariant · kind: semantic · anchors: scripts/deploy_release.py · source_doc: docs/developer/versioning-policy.md · evidence: doc:docs/developer/versioning-policy.md`
 
-### [docseed-3c7afaf4] **Sign** — sign firmware binaries with your RSA-2048 private key
-`invariant · kind: semantic · anchors: include/lwip_dhcp_tz_hooks.h, scripts/inject_version.py, scripts/deploy_release.py, modules · source_doc: docs/developer/build-system.md · evidence: doc:docs/developer/build-system.md`
-
-### [docseed-465af23f] **Build** — compile firmware for all hardware environments
-`invariant · kind: semantic · anchors: include/lwip_dhcp_tz_hooks.h, scripts/inject_version.py, scripts/deploy_release.py, modules · source_doc: docs/developer/build-system.md · evidence: doc:docs/developer/build-system.md`
-
 ### [docseed-4b3fb2d8] **`--private-key`** (required): Path to the local RSA-2048 private key PEM.
 `invariant · kind: semantic · anchors: scripts/deploy_release.py · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
 
@@ -40,12 +34,6 @@
 
 ### [docseed-7c51b4e8] **Prerequisites check (`check_prerequisites`):** Verifies `gh`, `openssl`, the private key file, and `pio` (when `--build` is set).
 `invariant · kind: semantic · anchors: scripts/deploy_release.py · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
-
-### [docseed-7cd218d6] **Arduino compatibility** — use familiar APIs like `Serial`, `WiFi`, `Wire` for rapid prototyping
-`invariant · kind: semantic · anchors: include/lwip_dhcp_tz_hooks.h, scripts/inject_version.py, scripts/deploy_release.py, modules · source_doc: docs/developer/build-system.md · evidence: doc:docs/developer/build-system.md`
-
-### [docseed-83bea622] **PSRAM configuration** — on S3 boards with QSPI PSRAM, ensure `CONFIG_SPIRAM_SUPPORT=y` and set `CONFIG_SPIRAM_MODE_QUAD=y`
-`invariant · kind: semantic · anchors: include/lwip_dhcp_tz_hooks.h, scripts/inject_version.py, scripts/deploy_release.py, modules · source_doc: docs/developer/build-system.md · evidence: doc:docs/developer/build-system.md`
 
 ### [docseed-84525798] Each tag is parsed as SemVer: `vMAJOR.MINOR.PATCH[-CHANNEL.PRE_NUM]`
 `invariant · kind: semantic · anchors: scripts/inject_version.py · source_doc: docs/developer/build-system.md · evidence: doc:docs/developer/build-system.md`
@@ -74,17 +62,11 @@
 ### [docseed-a96fa39a] `beta`, `rc` and stable promote the core of the newest beta-or-higher tag, moving to the next PATCH once that core has reached a higher channel.
 `invariant · kind: semantic · anchors: scripts/next_version.py · source_doc: docs/developer/versioning-policy.md · evidence: doc:docs/developer/versioning-policy.md`
 
-### [docseed-b03657e0] **TLS buffer sizes** — reduce `CONFIG_MBEDTLS_SSL_MAX_CONTENT_LEN` from 16KB to 4KB if you only need to connect to known servers with small payloads
-`invariant · kind: semantic · anchors: include/lwip_dhcp_tz_hooks.h, scripts/inject_version.py, scripts/deploy_release.py, modules · source_doc: docs/developer/build-system.md · evidence: doc:docs/developer/build-system.md`
-
 ### [docseed-b36c5de0] A new tag always sorts **above every existing tag of the same or a higher channel** — it never produces a version regression.
 `invariant · kind: semantic · anchors: scripts/next_version.py · source_doc: docs/developer/versioning-policy.md · evidence: doc:docs/developer/versioning-policy.md`
 
 ### [docseed-b5740a28] `--tag` creates `dev` or `beta` tags **within the current open series**; a `dev` tag that opens a new PATCH or a `beta` tag that starts a new beta series (`dev` → `beta` promotion or new PATCH, `beta.1`) needs `--new-series`, which agents pass only after the user approves. `rc`, `stable`, `MINOR` and `MAJOR` are always tagged by the user.
 `invariant · kind: semantic · anchors: scripts/next_version.py · source_doc: docs/developer/versioning-policy.md · evidence: doc:docs/developer/versioning-policy.md`
-
-### [docseed-baeee31f] **Disable unused components** — if your application is WiFi-only, disable Bluetooth (`CONFIG_BT_ENABLED=n`) to reclaim ~100KB+ of flash and RAM
-`invariant · kind: semantic · anchors: include/lwip_dhcp_tz_hooks.h, scripts/inject_version.py, scripts/deploy_release.py, modules · source_doc: docs/developer/build-system.md · evidence: doc:docs/developer/build-system.md`
 
 ### [docseed-bbb6fb5f] **Gate 1 — Clean working tree (`preflight_gates(..., check_clean=True, check_tag=False)`):** Runs *first*, before mutating any git tags, so ESP-IDF's `git describe --dirty` never appends `-dirty` to `esp_app_desc_t.version`.
 `invariant · kind: semantic · anchors: scripts/deploy_release.py · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
@@ -92,23 +74,14 @@
 ### [docseed-c109e1e6] `dev` continues the newest dev series, or opens the next PATCH once that core already has a `beta`, `rc` or stable tag.
 `invariant · kind: semantic · anchors: scripts/next_version.py · source_doc: docs/developer/versioning-policy.md · evidence: doc:docs/developer/versioning-policy.md`
 
+### [docseed-c3d8e35a] **`scripts/deploy_release.py` parity:** `[env:esp32dev_ota]` uses `[esp32dev_common]` + `-DBOARD_ID=\"esp32dev_ota\"` (mirroring `[env:esp32s3nano_ble_ota]`), passing `validate_board_ids(["esp32dev_ota"], dry_run=False)`. `test_repo_platformio_board_ids_match_env_names` enforces parity across environments.
+`invariant · kind: semantic · anchors: scripts/deploy_release.py · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
+
 ### [docseed-c522fb8c] **No hardcoded version strings in source files** — all version information comes from the injected build flags
 `invariant · kind: semantic · anchors: scripts/inject_version.py · source_doc: docs/developer/build-system.md · evidence: doc:docs/developer/build-system.md`
 
 ### [docseed-c83c8bab] **Tag synchronization (`ensure_tag_on_head`):** Creates or moves `--tag` onto `HEAD` and pushes it to `origin` before building so `scripts/inject_version.py` bakes the exact tag into `BUILD_VERSION` and `.pio/ota_project_ver.cmake` (`PROJECT_VER`).
 `invariant · kind: semantic · anchors: scripts/inject_version.py, .pio/ota_project_ver.cmake, include/BUILD_VERSION.h · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
-
-### [docseed-e2cc3d03] **Adjust FreeRTOS tick rate** — `CONFIG_FREERTOS_HZ` (default 1000) can be lowered for battery applications
-`invariant · kind: semantic · anchors: include/lwip_dhcp_tz_hooks.h, scripts/inject_version.py, scripts/deploy_release.py, modules · source_doc: docs/developer/build-system.md · evidence: doc:docs/developer/build-system.md`
-
-### [docseed-e70018c3] **ESP-IDF access** — use low-level ESP-IDF APIs like `esp_ota_*`, `mbedtls_*`, FreeRTOS primitives (`xTaskCreate`, `xSemaphoreCreateMutex`), and `esp_log` for production features
-`invariant · kind: semantic · anchors: include/lwip_dhcp_tz_hooks.h, scripts/inject_version.py, scripts/deploy_release.py, modules · source_doc: docs/developer/build-system.md · evidence: doc:docs/developer/build-system.md`
-
-### [docseed-e9487a11] OTA requires **two** `app` partitions of equal size. A 2MB firmware requires at least 4MB of flash dedicated to app partitions alone. Keep compiled firmware below 2.0MB whenever possible.
-`invariant · kind: semantic · anchors: include/lwip_dhcp_tz_hooks.h, scripts/inject_version.py, scripts/deploy_release.py, modules · source_doc: docs/developer/build-system.md · evidence: doc:docs/developer/build-system.md`
-
-### [docseed-f2c4f180] **Tag** — create a SemVer git tag (see [Versioning Policy](../../.agents/rules/03-versioning.md))
-`invariant · kind: semantic · anchors: include/lwip_dhcp_tz_hooks.h, scripts/inject_version.py, scripts/deploy_release.py, modules · source_doc: docs/developer/build-system.md · evidence: doc:docs/developer/build-system.md`
 
 ### [docseed-fa41780e] **`--tag`** (optional): Release tag (e.g., `v1.0.0`). When omitted, `resolve_tag()` runs `git tag --points-at HEAD` and deterministically selects the highest SemVer tag (handles multi-tag `HEAD` cleanly without `git describe` ambiguity).
 `invariant · kind: semantic · anchors: scripts/deploy_release.py · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
@@ -152,8 +125,8 @@
 ### [docseed-3fba0428] 11.2 Stage 2: Local Release (`scripts/deploy_release.py`): `python3 scripts/deploy_release.py --local --build --private-key private_key.pem`
 `recipe · kind: procedural · anchors: scripts/deploy_release.py · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
 
-### [docseed-88e555a0] Building the Filesystem Image: `pio run -e esp32dev --target buildfs`
-`recipe · kind: procedural · anchors: include/lwip_dhcp_tz_hooks.h, scripts/inject_version.py, scripts/deploy_release.py, modules · source_doc: docs/developer/build-system.md · evidence: doc:docs/developer/build-system.md`
+### [docseed-5d8b0404] App-Slot Size Gate (`scripts/check_firmware_size.py`): `python3 scripts/check_firmware_size.py \`
+`recipe · kind: procedural · anchors: scripts/check_firmware_size.py · source_doc: docs/developer/build-system.md · evidence: doc:docs/developer/build-system.md`
 
 ### [docseed-9f12a49c] Any device that misses the transitional release will still carry the old public key and will be unable to accept OTA updates signed with the new private key. Those devices must be **manually re-flashed via USB**. Ensure maximum fleet adoption of the transitional release before discarding the old private key.
 `recipe · kind: procedural · anchors: scripts/generate_keys.sh, include/publicKey.hpp · source_doc: docs/developer/security.md · evidence: doc:docs/developer/security.md`
@@ -163,9 +136,6 @@
 
 ### [docseed-c2016331] The script runs as a PlatformIO pre-build hook (via `extra_scripts`)
 `recipe · kind: procedural · anchors: scripts/inject_version.py · source_doc: docs/developer/build-system.md · evidence: doc:docs/developer/build-system.md`
-
-### [docseed-d774da58] **Deploy** — create a GitHub Release with signed binaries and manifest (`python3 scripts/deploy_release.py \`)
-`recipe · kind: procedural · anchors: include/lwip_dhcp_tz_hooks.h, scripts/inject_version.py, scripts/deploy_release.py, modules · source_doc: docs/developer/build-system.md · evidence: doc:docs/developer/build-system.md`
 
 ### [docseed-dc8768d7] **Build / collect or download:** Runs clean per-board PlatformIO builds (`pio run -e <board> -t clean` then `pio run -e <board>`) when `--build` is used so CMake does not cache a stale `PROJECT_VER`, then stages `release/firmware-<board>.bin` (or downloads CI artifacts).
 `recipe · kind: procedural · anchors: scripts/deploy_release.py · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`

@@ -43,8 +43,5 @@
 
 ## Ruled out, failure signatures and gotchas
 
-### [docseed-6b749fb8] `GET /api/ota` and `POST /api/ota {"action":"status"}` report `otaMaintenanceMode: false`, `state: "error"`, and a descriptive `lastError` consumed from `OtaBootState`.
-`failure-signature · kind: procedural · anchors: lib/OtaBootState/OtaBootState.hpp · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`
-
 ### [docseed-bc6fbeda] **Impossible-to-bootloop invariant:** `OtaBootState::latchEarly()` validates `esp_reset_reason() == ESP_RST_SW`, magic, schema version, CRC-32, and `OtaBootIntent` (`PullUpdate` or `UploadWindow`), copies the payload into BSS `OtaBootState::LatchedState`, and **unconditionally zeroes `OtaBootRequest` in `RTC_NOINIT_ATTR` immediately**. Any panic, watchdog reset, brownout, or power loss thereaft...
 `failure-signature · kind: procedural · anchors: lib/OtaBootState/OtaBootState.hpp · source_doc: docs/developer/adr/adr-ota-maintenance-boot.md · evidence: doc:docs/developer/adr/adr-ota-maintenance-boot.md`

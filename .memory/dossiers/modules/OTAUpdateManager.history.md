@@ -5,6 +5,9 @@
 ### [docseed-06f6beb3] `manifest.json` + `manifest.json.sig` fetched over HTTPS and RSA-verified.
 `invariant · kind: semantic · anchors: include/publicKey.hpp, scripts/generate_keys.sh, scripts/deploy_release.py, modules/OTAUpdateManager/OTAUpdateManager.cpp · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`
 
+### [docseed-098520d8] Returns **HTTP `200`**, serial logs `_preRebootHook`, `AUDIT_SYNC`, 500 ms flush, and restart.
+`invariant · kind: semantic · anchors: include/publicKey.hpp, scripts/generate_keys.sh, scripts/deploy_release.py, modules/OTAUpdateManager/OTAUpdateManager.cpp · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`
+
 ### [docseed-23269f88] Status returns `state: "idle"`, `updateAvailable: true`, `availableVersion: "<Version B>"`, `availableChannel: "beta"`, `availableSize > 0`.
 `invariant · kind: semantic · anchors: include/publicKey.hpp, scripts/generate_keys.sh, scripts/deploy_release.py, modules/OTAUpdateManager/OTAUpdateManager.cpp · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`
 
@@ -41,6 +44,9 @@
 ### [docseed-d62484b1] Serial confirms `markAppValid()` succeeded.
 `invariant · kind: semantic · anchors: include/publicKey.hpp, scripts/generate_keys.sh, scripts/deploy_release.py, modules/OTAUpdateManager/OTAUpdateManager.cpp · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`
 
+### [docseed-e277e5bf] `handleSignedUpload()` in [`modules/OTAUpdateManager/OTAUpdateManager.cpp`](../../modules/OTAUpdateManager/OTAUpdateManager.cpp) identifies multipart fields by `.bin` and `.sig` extension from `Content-Disposition`; either field order works.
+`invariant · kind: semantic · anchors: modules/OTAUpdateManager/OTAUpdateManager.cpp · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`
+
 ### [docseed-ef30af9d] **OTA Worker Task Uses Internal DRAM**: `OTAUpdateManager` creates its persistent background worker task with `MALLOC_CAP_INTERNAL` (`OTA_TASK_STACK_BYTES = 16384`).
 `invariant · kind: semantic · anchors: modules/OTAUpdateManager/OTAUpdateManager.hpp · source_doc: docs/developer/performance-guide.md · evidence: doc:docs/developer/performance-guide.md`
 
@@ -48,6 +54,12 @@
 `invariant · kind: semantic · anchors: modules/OTAUpdateManager/OTAUpdateManager.hpp · source_doc: docs/developer/performance-guide.md · evidence: doc:docs/developer/performance-guide.md`
 
 ## Ruled out, failure signatures and gotchas
+
+### [docseed-246d549c] **Cross-reboot error reporting (`OtaBootResult`):** Any maintenance-boot failure (`Failed`), 45 s Wi-Fi STA timeout (`WifiTimeout`), or 120 s upload window expiry (`UploadTimeout`) persists `OtaBootResult` in `RTC_NOINIT_ATTR` and reboots into `BootMode::Normal`. `OTAUpdateManager::begin()` calls `OtaBootState::consumeResult()`, transitions to `OTAState::Error`, and surfaces `_lastOtaError` in...
+`failure-signature · kind: procedural · anchors: include/types/BootMode.hpp, modules/OTAUpdateManager/OTAUpdateManager.hpp, lib/OtaBootState/OtaBootState.hpp · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
+
+### [docseed-cc536f74] **Failure / Timeout Recovery:** Any upload rejection, 30 s mid-upload stall, or 120 s idle window expiry calls `failMaintenanceBoot_()`, persisting `OtaBootResult` (`Failed` or `UploadTimeout`) and `AUDIT_SYNC` before rebooting back to `BootMode::Normal`, where `OTAUpdateManager::begin()` exposes the error in `lastError` / `OTAState::Error`.
+`failure-signature · kind: procedural · anchors: include/types/BootMode.hpp, modules/OTAUpdateManager/OTAUpdateManager.hpp · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
 
 ### [docseed-d1db3cd4] With `FullTeardown` active, force an OTA failure *after* `OTA_PREPARING` (e.g., temporarily block upstream internet/DNS or point a staging manifest asset URL to a 404).
 `failure-signature · kind: procedural · anchors: include/publicKey.hpp, scripts/generate_keys.sh, scripts/deploy_release.py, modules/OTAUpdateManager/OTAUpdateManager.cpp · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`

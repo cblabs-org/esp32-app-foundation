@@ -11,9 +11,6 @@
 ### [docseed-0cb97677] **Maintenance Boot (`BootMode::OtaMaintenance`):**
 `invariant · kind: semantic · anchors: include/types/BootMode.hpp · source_doc: docs/developer/adr/adr-ota-maintenance-boot.md · evidence: doc:docs/developer/adr/adr-ota-maintenance-boot.md`
 
-### [docseed-0d0d0c2f] `/api/ota/upload` without `.sig` returns **HTTP `400`** (NOT `413`), body contains `"Signature file required"`, calls `Update.abort()`, writes `OtaBootResult`, and reboots back to `BootMode::Normal`.
-`invariant · kind: semantic · anchors: include/types/BootMode.hpp · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`
-
 ### [docseed-0f47b731] Any failure, verification rejection, or timeout in maintenance boot calls `failMaintenanceBoot_()`, writing `OtaBootResult` (`Failed`, `WifiTimeout`, or `UploadTimeout`), flushing `AUDIT_SYNC`, and restarting into `BootMode::Normal`.
 `invariant · kind: semantic · anchors: include/types/BootMode.hpp · source_doc: docs/developer/adr/adr-ota-maintenance-boot.md · evidence: doc:docs/developer/adr/adr-ota-maintenance-boot.md`
 
@@ -28,9 +25,6 @@
 
 ### [docseed-20fdd7b1] TLS handshake succeeds via `OTA_CA_BUNDLE` or `esp_crt_bundle` with maximum unfragmented DRAM headroom (`dram_min` stays comfortably positive, zero OOM or TWDT resets).
 `invariant · kind: semantic · anchors: include/types/BootMode.hpp · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`
-
-### [docseed-2154f2f8] **Normal-Boot Upload Gate (`HTTP 409`):** `BootMode::Normal` never erases or writes flash partitions. Calling `POST /api/ota/upload` directly in `BootMode::Normal` drains the multipart stream cleanly without calling `Update.begin()` and returns **HTTP `409 Conflict`**:
-`invariant · kind: semantic · anchors: include/types/BootMode.hpp · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
 
 ### [docseed-225dddd4] **Version comparison** — compare the manifest channel version against the running firmware version (or allow implicit downgrade when `_channel != _lastCheckedChannel`). If no update, stop here (2 HTTP requests total) and return cleanly to `BootMode::Normal`.
 `invariant · kind: semantic · anchors: include/types/BootMode.hpp · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
@@ -91,6 +85,9 @@
 
 ### [docseed-7e1370b8] **Fail-Closed Security Invariant**: When an RSA public key is configured in `FrameworkConfig.otaPublicKey`:
 `invariant · kind: semantic · anchors: include/types/FrameworkConfig.hpp · source_doc: docs/design_specification.md · evidence: doc:docs/design_specification.md`
+
+### [docseed-82b6ae68] In `BootMode::Normal`, `POST /api/ota/upload` is rejected immediately before reading the multipart body by a pre-body `PsychicHandler`, returning `ESP_FAIL` to close the keep-alive socket (and `handleSignedUpload()` also returns `ESP_FAIL` directly).
+`invariant · kind: semantic · anchors: include/types/BootMode.hpp · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`
 
 ### [docseed-82bdec21] `dram_free_bytes` increases by **~70+ KB** compared to `BootMode::Normal` (BT controller ROM/BSS freed by `bleInUse() == false` plus NimBLE host/worker skipped), with zero NimBLE tasks running.
 `invariant · kind: semantic · anchors: include/types/BootMode.hpp · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`
@@ -157,14 +154,17 @@
 ### [docseed-41b90633] Force a Pull-OTA failure after entering `BootMode::OtaMaintenance` (e.g., temporarily point a staging manifest asset URL to a 404 or bad signature, or temporarily disable the AP/upstream router during `PullUpdate` so the **45 s** `OTA_MAINT_WIFI_TIMEOUT_MS` expires).
 `failure-signature · kind: procedural · anchors: include/types/BootMode.hpp · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`
 
-### [docseed-4f3e6e22] After reconnect in `BootMode::Normal`, `GET /api/ota` reports `otaMaintenanceMode: false` and `lastError: "Signature file required"`, and `GET /api/ble/status` confirms BLE returned to `Active` / advertising. (`curl -i -X POST http://$DEVICE_IP/api/ota -H 'Content-Type: application/json' -d '{"action":"prepareUpload"}'`)
-`failure-signature · kind: procedural · anchors: include/types/BootMode.hpp · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`
-
-### [docseed-63cba5a3] **Pass Criteria:** Device automatically writes `OtaBootResult(UploadTimeout)`, flushes `AUDIT_SYNC`, and reboots back to `BootMode::Normal` with BLE `Active` and `GET /api/ota` showing `lastError: "OTA upload window expired without upload"`.
+### [docseed-4281b011] `GET /api/ota` and `POST /api/ota {"action":"status"}` report `otaMaintenanceMode: false`, `state: "error"`, `lastBootOutcome` (`"failed"` or `"wifi_timeout"`), `lastBootError`, and `lastError` (falling back to `lastBootError` whenever no transient `_lastOtaError` is set). Under Option A, these fields survive `checkOnBoot` and daily automatic checks until cleared by an explicit user action or s...
 `failure-signature · kind: procedural · anchors: include/types/BootMode.hpp · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`
 
 ### [docseed-7b0f766b] Direct `POST /api/ota/upload` in `BootMode::Normal` fails closed with `HTTP 409 Conflict` (`{"status":"error","code":"ota_boot_required","msg":"Call POST /api/ota {\"action\":\"prepareUpload\"} first"}`) before touching `Update.begin()`.
 `failure-signature · kind: procedural · anchors: include/types/BootMode.hpp · source_doc: docs/developer/adr/adr-ota-maintenance-boot.md · evidence: doc:docs/developer/adr/adr-ota-maintenance-boot.md`
+
+### [docseed-9eefc951] **Pass Criteria:** Device automatically writes `OtaBootResult(UploadTimeout)`, flushes `AUDIT_SYNC`, and reboots back to `BootMode::Normal` with BLE `Active` and `GET /api/ota` / `POST /api/ota {"action":"status"}` showing `lastBootOutcome: "upload_timeout"`, `lastBootError: "OTA upload window expired without upload"`, and `lastError` falling back to `lastBootError` across `checkOnBoot` and dai...
+`failure-signature · kind: procedural · anchors: include/types/BootMode.hpp · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`
+
+### [docseed-d1eaa3d6] After reconnect in `BootMode::Normal`, `GET /api/ota` reports `otaMaintenanceMode: false`, `lastBootOutcome: "failed"`, `lastBootError: "Signature file required"`, and `lastError: "Signature file required"` (falling back to `lastBootError` whenever no transient `_lastOtaError` is set), and `GET /api/ble/status` confirms BLE returned to `Active` / advertising. All three error fields survive `che...
+`failure-signature · kind: procedural · anchors: include/types/BootMode.hpp · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`
 
 ## Procedures / Recipes
 

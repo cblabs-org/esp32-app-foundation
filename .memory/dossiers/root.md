@@ -125,8 +125,8 @@
 ### [docseed-5d66bdee] All three defence-in-depth gates are active (manifest sig → firmware sig → binary version header)
 `invariant · kind: semantic · anchors: .github/workflows/ci.yml · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
 
-### [docseed-61cf3eec] **Partition table** — custom partition layout (e.g., `partitions.esp32dev.csv`)
-`invariant · kind: semantic · anchors: platformio.ini · source_doc: docs/developer/build-system.md · evidence: doc:docs/developer/build-system.md`
+### [docseed-5d9dbbb1] Rejects non-streaming concurrent OTA activity (for example, submitting an upload while a pull-OTA or `checkOnBoot` is in `Checking` / `Downloading`) with HTTP `409` (`_uploadConflict`). Because `httpd` runs a single worker task (`#359` Option A; no second worker added on no-PSRAM boards), concurrent requests arriving **during an active streaming multipart upload** may queue or time out while th...
+`invariant · kind: semantic · anchors: .github/workflows/ci.yml · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
 
 ### [docseed-64297dbe] **Extract base config** in `platformio.ini` to eliminate duplication
 `invariant · kind: semantic · anchors: platformio.ini · source_doc: docs/archive/comparative_analysis_report.md · evidence: doc:docs/archive/comparative_analysis_report.md`
@@ -203,6 +203,9 @@
 ### [docseed-9e2ed576] `manifestUrl` — self-referencing URL; device stores this for future migration (see [§4.1.2](#412-manifest-url-resilience))
 `contract · kind: semantic · anchors: .github/workflows/ci.yml · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
 
+### [docseed-aae5de72] After all multipart parts arrive, `finaliseSignedUpload()` retains a defense-in-depth non-empty `.sig` check (HTTP `400` if missing when keyed) and runs `MbedTLSSignatureVerifier::verify()`. Invalid signatures call `abortAndScrubInactiveSlot_()` (`Update.abort()` + erase sector 0 / first 4 KB of the inactive slot) and return HTTP `403`. Valid signatures call `ConfigManifest::snapshotActiveToPre...
+`invariant · kind: semantic · anchors: .github/workflows/ci.yml · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
+
 ### [docseed-b1085fb1] After promotion the normal per-PR PATCH rule resumes: the next beta is `v1.0.1-beta.1`, and dev moves on to `v1.0.2-dev.N` once that beta exists.
 `invariant · kind: semantic · anchors: .agents/rules/03-versioning.md · source_doc: docs/developer/versioning-policy.md · evidence: doc:docs/developer/versioning-policy.md`
 
@@ -236,6 +239,9 @@
 ### [docseed-c2f566ec] The `deploy_release.py` script is used for signing (not CI)
 `invariant · kind: semantic · anchors: .github/workflows/ci.yml · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
 
+### [docseed-c75cd1a5] Requires the `.sig` part (256-byte RSA-2048) to arrive **before** `.bin`. At `.bin` `index == 0` (when `otaPublicKey != nullptr`), a missing or wrong-length `.sig` (`!= 256` bytes) is rejected with HTTP `400` (`"Signature file required"` or `"Invalid signature length (expected 256 bytes)"`) **before** `Update.begin()` (zero flash erase/write).
+`invariant · kind: semantic · anchors: .github/workflows/ci.yml · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
+
 ### [docseed-ca8eb068] Strip unused ESP-IDF components via `sdkconfig` (e.g., disable Bluetooth for WiFi-only applications)
 `invariant · kind: semantic · anchors: platformio.ini · source_doc: docs/developer/build-system.md · evidence: doc:docs/developer/build-system.md`
 
@@ -257,9 +263,6 @@
 ### [docseed-d411a1b5] The Espressif SDK build must enable `CONFIG_SPIRAM_ALLOW_STACK_EXTERNAL_MEMORY=y` in `sdkconfig`.
 `invariant · kind: semantic · anchors: platformio.ini · source_doc: docs/developer/custom-boards.md · evidence: doc:docs/developer/custom-boards.md`
 
-### [docseed-d636e458] **Post-boot blessing check:** On boot, `markAppValid()` calls `checkSecurityVersion()`, which fails closed (`false`) if compiled `SECURITY_VERSION < stored`, refuses to bless the image, and triggers `rollbackFirmware()`.
-`invariant · kind: semantic · anchors: .github/workflows/ci.yml · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
-
 ### [docseed-d65493fd] Leave all other permissions at **No access**
 `invariant · kind: semantic · anchors: .github/workflows/ci.yml · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
 
@@ -267,9 +270,6 @@
 `invariant · kind: semantic · anchors: .github/workflows/ci.yml · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
 
 ### [docseed-d9abf684] Do not trust any field from the response
-`invariant · kind: semantic · anchors: .github/workflows/ci.yml · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
-
-### [docseed-db04e088] Calls `Update.begin(UPDATE_SIZE_UNKNOWN)` and streams chunks simultaneously into `MbedTLSSignatureVerifier::update()` and `Update.write()` while publishing `ota.progress` every `>= 64 KB` and resetting the `120 s` idle window (`OTA_MAINT_UPLOAD_WINDOW_MS`) and `30 s` chunk-stall timer.
 `invariant · kind: semantic · anchors: .github/workflows/ci.yml · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
 
 ### [docseed-dd94eaf0] `keys/public_key.pem` — embed in your firmware via a `const char[]`
@@ -299,11 +299,11 @@
 ### [docseed-f0d9dacc] `CONFIG_LWIP_MAX_SOCKETS`: `16` in `sdkconfig.defaults`
 `contract · kind: semantic · anchors: sdkconfig.defaults · source_doc: docs/developer/extending-the-web-portal.md · evidence: doc:docs/developer/extending-the-web-portal.md`
 
+### [docseed-f281da86] **Post-boot blessing check:** On boot, `markAppValid()` calls `checkSecurityVersion()`, which fails closed (`false`) if compiled `SECURITY_VERSION < stored`, refuses to bless the image, and triggers forced recovery via `rollbackFirmware(true)` (`securityBypass = true`).
+`invariant · kind: semantic · anchors: .github/workflows/ci.yml · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
+
 ### [docseed-f3dcc6d2] **Set the `SECURITY_VERSION`** in `platformio.ini` `build_flags`:
 `invariant · kind: semantic · anchors: platformio.ini · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
-
-### [docseed-f5d8f831] Rejects concurrent OTA activity with HTTP `409` (`_uploadConflict`).
-`invariant · kind: semantic · anchors: .github/workflows/ci.yml · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
 
 ### [docseed-f713e081] **4.2 Historical Context: Why Manifest-First?**: Prior versions of the ESP32 App Foundation queried the GitHub REST API (`/repos/{repo}/releases`) directly from the device to discover updates (tracked in Issue #102). This approach was fundamentally flawed for embedded systems:
 `invariant · kind: semantic · anchors: .github/workflows/ci.yml · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
@@ -388,13 +388,13 @@
 ### [docseed-2c162af6] **Runtime Deferral Veto (`setDeferralCheck`):** Registers a GRAVE-05 raw function pointer + opaque context (`bool (*)(void* ctx)`, no `std::function`):
 `failure-signature · kind: procedural · anchors: .github/workflows/ci.yml · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
 
+### [docseed-59ebd73f] Validates the ESP32 `0xE9` magic byte on the first firmware chunk (HTTP `400` on mismatch), calls `Update.begin(UPDATE_SIZE_UNKNOWN)`, and streams chunks simultaneously into `MbedTLSSignatureVerifier::update()` and `Update.write()` while publishing `ota.progress` every `>= 64 KB` and resetting the `120 s` idle window (`OTA_MAINT_UPLOAD_WINDOW_MS`) and `30 s` chunk-stall timer.
+`failure-signature · kind: procedural · anchors: .github/workflows/ci.yml · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
+
 ### [docseed-9470e416] At each major pipeline step (checking, downloading, verifying, complete, error)
 `failure-signature · kind: procedural · anchors: .github/workflows/ci.yml · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
 
-### [docseed-95c4fdb0] Validates the ESP32 `0xE9` magic byte on the first firmware chunk (HTTP `400` on mismatch).
-`failure-signature · kind: procedural · anchors: .github/workflows/ci.yml · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
-
-### [docseed-9bceeac4] **Scheduled-Check Error Recovery:** `tick()` permits automatic boot and daily checks from both `OTAState::Idle` and `OTAState::Error`, clearing `_lastOtaError` when a scheduled check fires so a transient network or download failure never permanently wedges future daily checks.
+### [docseed-97acc2d9] **Scheduled-Check Error Recovery:** `tick()` permits automatic boot and daily checks from both `OTAState::Idle` and `OTAState::Error`, clearing transient `_lastOtaError` when a scheduled check fires so a transient network or download failure never permanently wedges future daily checks. Unacknowledged maintenance-boot failures (`lastBootError` / `lastBootOutcome`, with `lastError` falling back...
 `failure-signature · kind: procedural · anchors: .github/workflows/ci.yml · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
 
 ### [docseed-ad09d16e] Consulted in `tick()` before automatic boot and daily scheduled checks, inside `performUpdateTask()` before download/flash on automatic tasks, and on `POST /api/ota {"action": "prepareUpload"}` (returns `HTTP 409` `code: "ota_deferred"` if vetoed).
@@ -408,9 +408,6 @@
 
 ### [docseed-6ae77809] **Warning:** Treat the PAT like a private key. Never commit it to git. Store it in a separate `otaSecrets.hpp` header that is listed in `.gitignore`.
 `gotcha · kind: semantic · anchors: .gitignore · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
-
-### [docseed-93f89f73] **Warning:** Incrementing `SECURITY_VERSION` is a **one-way operation**. Once devices update past this barrier, they cannot be rolled back to any firmware with a lower security version — even via the web portal rollback button.
-`gotcha · kind: semantic · anchors: platformio.ini · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
 
 ### [docseed-d9e2ce7b] **Don't use non-SemVer branch tags for version tracking** — tags like `pr-18/wo3-display-tab` are branch markers, not version tags, and are ignored by `inject_version.py`. Do not create these with a `v` prefix.
 `gotcha · kind: semantic · anchors: .agents/rules/03-versioning.md · source_doc: docs/developer/versioning-policy.md · evidence: doc:docs/developer/versioning-policy.md`
@@ -559,6 +556,9 @@
 
 ### [docseed-26f885fa] `SECURITY_VERSION` is set in all PlatformIO environments
 `recipe · kind: procedural · anchors: .github/workflows/ci.yml · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
+
+### [docseed-28ac4714] Do **NOT** set `CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_DEFAULT_NONE=y`. As documented in `sdkconfig.defaults:232-233`, it triggers an ESP-IDF CMake bug that prevents **all** managed component `.S` assembly files from being generated. Setting `CONFIG_MBEDTLS_CERTIFICATE_BUNDLE=n` saves ~16 KB only if manual CA pinning is used everywhere and nothing calls `esp_crt_bundle_attach()` (otherwise linking f...
+`recipe · kind: procedural · anchors: sdkconfig.defaults:232-233 · source_doc: docs/developer/performance-guide.md · evidence: doc:docs/developer/performance-guide.md`
 
 ### [docseed-2f113b91] **Retag after housekeeping commits** — if non-firmware commits (agent workspace files, distillery artefacts, doc fixes) land after a release tag, `inject_version.py` will emit a WARNING. Before the next release, the tag must be moved to HEAD: (`git tag <tag> -f && git push origin --force <tag>`)
 `recipe · kind: procedural · anchors: .agents/rules/03-versioning.md · source_doc: docs/developer/versioning-policy.md · evidence: doc:docs/developer/versioning-policy.md`

@@ -29,6 +29,7 @@
 #include <algorithm>
 #include "Application.hpp"
 #include "OTAUpdateManager.hpp"
+#include "TimeManager.hpp"
 #include "interfaces/IMCPContributor.hpp"
 #include "MCPToolRegistry.hpp"
 #include "events/AppConfiguringPayload.hpp"
@@ -1312,6 +1313,7 @@ protected:
 
 TEST_F(ApplicationPreconditionLogDedupTest, RepeatedIdenticalCallsSuppressLogWhileEventStillPublishes) {
     Application app;
+    app.disableWifi();
     app.setWifiPreconditionRole(PreconditionRole::Operational);
 
     DedupPreconditionContributor contrib;
@@ -1564,6 +1566,45 @@ TEST_F(ApplicationPreconditionLogDedupTest, CauseNameAndRegressionTransitionsEmi
     }
 }
 
+TEST_F(ApplicationPreconditionLogDedupTest, ApModeDoesNotRepublishConfiguringEvery500ms) {
+    WiFi.stub_local_ip = IPAddress(0, 0, 0, 0);
+
+    Application app;
+    FrameworkConfig cfg;
+    ASSERT_TRUE(app.begin(cfg));
+    ASSERT_EQ(app.getState(), AppState::Configuring);
+
+    // Advance WifiManager past its 2 s Init debounce (Init -> ApStarting -> startAccessPoint).
+    setMockMillis(0);
+    app.tick();
+    setMockMillis(2000);
+    app.tick();
+    setMockMillis(2001);
+    app.tick();
+    ASSERT_TRUE(app.getWifiManager().getAPMode());
+    ASSERT_EQ(app.getState(), AppState::Configuring);
+
+    // Warm up one throttle interval so WIFI_STATION settles on FallbackEngaged
+    // and baseline AP-mode APP_CONFIGURING event publishes with "192.168.4.1".
+    setMockMillis(2600);
+    app.tick();
+
+    int configuringEventCount = 0;
+    app.getEventBus().subscribe(ApplicationEvents::APP_CONFIGURING,
+        [](const char*, const void*, void* ctx) { (*static_cast<int*>(ctx))++; },
+        &configuringEventCount);
+
+    // Keep WiFi.localIP() at 0.0.0.0 for 9 throttle intervals; AP mode compares
+    // against "192.168.4.1" and must not re-publish identical events every 500 ms.
+    for (uint32_t t = 3100; t <= 7100; t += 500) {
+        WiFi.stub_local_ip = IPAddress(0, 0, 0, 0);
+        setMockMillis(t);
+        app.tick();
+    }
+
+    EXPECT_EQ(configuringEventCount, 0);
+}
+
 // =============================================================================
 // Test Group: Issue #362 — ITickable names and tick budget warning rate-limiting
 // =============================================================================
@@ -1611,6 +1652,14 @@ TEST_F(ApplicationTickBudgetLogTest, CoreTickables_ExposeNames) {
     Application app;
     EXPECT_STREQ(app.getWifiManager().getTickName(), "WifiManager");
     EXPECT_STREQ(app.getWebServerManager().getTickName(), "WebServerManager");
+
+    TimeManager timeMgr;
+    EXPECT_STREQ(timeMgr.getTickName(), "TimeManager");
+
+#ifdef WITH_OTA
+    OTAUpdateManager otaMgr;
+    EXPECT_STREQ(otaMgr.getTickName(), "OTAUpdateManager");
+#endif
 }
 
 TEST_F(ApplicationTickBudgetLogTest, TickBudgetWarning_NamedModule_PrintsNameWithoutPointer) {
@@ -1837,6 +1886,74 @@ TEST_F(ApplicationTickBudgetLogTest, TickBudgetWarning_SevereSpikeAndNewMaxBypas
     app.tick();
     std::string tick7 = testing::internal::GetCapturedStdout();
     EXPECT_EQ(countOccurrences(tick7, "tick budget exceeded"), 0u);
+}
+
+TEST_F(ApplicationTickBudgetLogTest, TickBudgetWarning_DoubleBudgetBoundaryAndOverflowGuard) {
+    // 1. Exact 2 * budgetMs must NOT trigger the double-budget spike bypass.
+    {
+        Application app;
+        MockSlowTickable mod(30, "BoundaryMod", 60); // 60 == 2 * 30
+        app.disableWifi();
+        ASSERT_TRUE(app.registerTickable(&mod));
+
+        FrameworkConfig cfg;
+        ASSERT_TRUE(app.begin(cfg));
+
+        // Tick 1: baseline 60 ms overrun logs immediately (maxElapsedMs = 60).
+        setMockMillis(1000);
+        testing::internal::CaptureStdout();
+        app.tick();
+        std::string tick1 = testing::internal::GetCapturedStdout();
+        EXPECT_EQ(countOccurrences(tick1, "Module [BoundaryMod] tick budget exceeded: 60 ms (budget: 30 ms)"), 1u);
+
+        // Tick 2: within 10 s, elapsedMs == 2 * budgetMs == maxElapsedMs -> suppressed.
+        setMockMillis(2000);
+        testing::internal::CaptureStdout();
+        app.tick();
+        std::string tick2 = testing::internal::GetCapturedStdout();
+        EXPECT_EQ(countOccurrences(tick2, "tick budget exceeded"), 0u);
+
+        // Tick 3: within 10 s, 61 ms > 2 * budgetMs -> bypasses and drains 1 suppressed.
+        mod.advanceMs = 61;
+        setMockMillis(3000);
+        testing::internal::CaptureStdout();
+        app.tick();
+        std::string tick3 = testing::internal::GetCapturedStdout();
+        EXPECT_EQ(countOccurrences(tick3, "Module [BoundaryMod] tick budget exceeded: 61 ms (budget: 30 ms, 1 suppressed)"), 1u);
+    }
+
+    // 2. budgetMs > UINT32_MAX / 2u must NOT overflow budgetMs * 2u to 0 and bypass rate-limit.
+    {
+        constexpr uint32_t largeBudgetMs = (UINT32_MAX / 2u) + 1u; // 0x80000000u
+        constexpr uint32_t overrunMs = largeBudgetMs + 1u;         // 0x80000001u
+
+        Application app;
+        MockSlowTickable mod(largeBudgetMs, "OverflowMod", overrunMs);
+        app.disableWifi();
+        ASSERT_TRUE(app.registerTickable(&mod));
+
+        FrameworkConfig cfg;
+        ASSERT_TRUE(app.begin(cfg));
+
+        // Tick 1: startMs = 0x1000u -> endMs = 0x80001001u. Logs baseline (maxElapsedMs = overrunMs).
+        constexpr uint32_t firstStartMs = 0x1000u;
+        constexpr uint32_t firstEndMs = firstStartMs + overrunMs;
+        setMockMillis(firstStartMs);
+        testing::internal::CaptureStdout();
+        app.tick();
+        std::string tick1 = testing::internal::GetCapturedStdout();
+        EXPECT_EQ(countOccurrences(tick1, "Module [OverflowMod] tick budget exceeded:"), 1u);
+
+        // Tick 2: wrap startMs so endMs == firstEndMs + 1000u (< 10 s window) while
+        // elapsedMs == endMs - startMs == overrunMs (equal to maxElapsedMs).
+        // Without the overflow guard, (largeBudgetMs * 2u) wraps to 0 and elapsedMs > 0 fires.
+        constexpr uint32_t secondStartMs = static_cast<uint32_t>(firstEndMs + 1000u - overrunMs);
+        setMockMillis(secondStartMs);
+        testing::internal::CaptureStdout();
+        app.tick();
+        std::string tick2 = testing::internal::GetCapturedStdout();
+        EXPECT_EQ(countOccurrences(tick2, "tick budget exceeded"), 0u);
+    }
 }
 
 // =============================================================================

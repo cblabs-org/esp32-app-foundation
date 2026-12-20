@@ -5,10 +5,10 @@
 ### [docseed-02df2cda] The ESP32 has no MMU (Memory Management Unit). There is no hardware protection against use-after-free. A dangling pointer silently corrupts memory until the device crashes hours or days later.
 `invariant · kind: semantic · anchors: modules/Application/Application.hpp, modules/OTAUpdateManager/OTAUpdateManager.hpp, modules/ConfigManager/ConfigManager.hpp, modules/WifiManager/WifiManager.hpp · source_doc: docs/developer/coding-patterns.md · evidence: doc:docs/developer/coding-patterns.md`
 
-### [docseed-098520d8] Returns **HTTP `200`**, serial logs `_preRebootHook`, `AUDIT_SYNC`, 500 ms flush, and restart.
+### [docseed-0c01df2c] After reconnect, `GET /api/system` reports **`ota_running_partition == "app0"`** and **`firmware_version == "<Version A>"`**.
 `invariant · kind: semantic · anchors: include/publicKey.hpp, scripts/generate_keys.sh, scripts/deploy_release.py, modules/OTAUpdateManager/OTAUpdateManager.cpp · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`
 
-### [docseed-0c01df2c] After reconnect, `GET /api/system` reports **`ota_running_partition == "app0"`** and **`firmware_version == "<Version A>"`**.
+### [docseed-0f0a3566] Because manual rollback clears the `"ota_rollback"` NVS snapshot, issuing a second rollback request immediately after reboot returns **HTTP `409`** instead of ping-ponging back to `app1`.
 `invariant · kind: semantic · anchors: include/publicKey.hpp, scripts/generate_keys.sh, scripts/deploy_release.py, modules/OTAUpdateManager/OTAUpdateManager.cpp · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`
 
 ### [docseed-112a26a6] **Pass Criteria:** Second check returns `updateAvailable: false` (proves `_lastCheckedChannel` persisted cleanly on success and does not re-flash in an infinite loop).
@@ -74,6 +74,9 @@
 ### [docseed-363c3021] Restore connectivity and run `POST /api/ota/check`.
 `invariant · kind: semantic · anchors: include/publicKey.hpp, scripts/generate_keys.sh, scripts/deploy_release.py, modules/OTAUpdateManager/OTAUpdateManager.cpp · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`
 
+### [docseed-3c7afaf4] **Sign** — sign firmware binaries with your RSA-2048 private key
+`invariant · kind: semantic · anchors: hardware/esp32dev/partitions.csv, modules/OTAUpdateManager/OTAUpdateManager.hpp, modules/BLEManager/BLEManager.hpp, include/lwip_dhcp_tz_hooks.h · source_doc: docs/developer/build-system.md · evidence: doc:docs/developer/build-system.md`
+
 ### [docseed-41b3db21] **Incorrect:** `reading_ready`, `weather`, `update`
 `contract · kind: semantic · anchors: modules/EventBus/EventBus.hpp, modules/Application/Application.hpp, include/events/AppConfiguringPayload.hpp, modules/OTAUpdateManager/OTAUpdateManager.hpp · source_doc: docs/developer/event-bus.md · evidence: doc:docs/developer/event-bus.md`
 
@@ -82,6 +85,9 @@
 
 ### [docseed-4637ef68] `POST /api/ota {"action":"setUpdatesEnabled","updatesEnabled":false}` → `POST /api/ota {"action":"install"}` fails cleanly with `"Firmware updates disabled"`.
 `invariant · kind: semantic · anchors: include/publicKey.hpp, scripts/generate_keys.sh, scripts/deploy_release.py, modules/OTAUpdateManager/OTAUpdateManager.cpp · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`
+
+### [docseed-465af23f] **Build** — compile firmware for all hardware environments
+`invariant · kind: semantic · anchors: hardware/esp32dev/partitions.csv, modules/OTAUpdateManager/OTAUpdateManager.hpp, modules/BLEManager/BLEManager.hpp, include/lwip_dhcp_tz_hooks.h · source_doc: docs/developer/build-system.md · evidence: doc:docs/developer/build-system.md`
 
 ### [docseed-4d330295] `Application::registerModule<T>()` admits **only** modules deriving from `IOtaMaintenanceModule` (plus `IBootReporter` and `IStatusReporter`): `WifiManager`, `AuthManager`, `ConfigManager`, `KeyManager`, `WebServerManager`, `OTAUpdateManager`, `TimeManager`, `AuditModule`, `LVGLDisplayModule`, `U8G2DisplayModule`, and `PreconditionWebContributor`.
 `invariant · kind: semantic · anchors: modules/Application/Application.hpp, include/interfaces/IOtaMaintenanceModule.hpp, include/interfaces/IBootReporter.hpp, include/interfaces/IStatusReporter.hpp, modules/WifiManager/WifiManager.hpp, modules/AuthManager/AuthManager.hpp, modules/ConfigManager/ConfigManager.hpp, modules/KeyManager/KeyManager.hpp, modules/WebServer/WebServer.hpp, modules/OTAUpdateManager/OTAUpdateManager.hpp, modules/TimeManager/TimeManager.hpp, modules/AuditModule/AuditModule.hpp, modules/LVGLDisplay/LVGLDisplay.hpp, modules/U8G2Display/U8G2Display.hpp · source_doc: docs/developer/architecture-overview.md · evidence: doc:docs/developer/architecture-overview.md`
@@ -131,6 +137,15 @@
 ### [docseed-7c8452e8] **Constant Names:** UPPERCASE snake case.
 `invariant · kind: semantic · anchors: modules/EventBus/EventBus.hpp, modules/Application/Application.hpp, include/events/AppConfiguringPayload.hpp, modules/OTAUpdateManager/OTAUpdateManager.hpp · source_doc: docs/developer/event-bus.md · evidence: doc:docs/developer/event-bus.md`
 
+### [docseed-7cd218d6] **Arduino compatibility** — use familiar APIs like `Serial`, `WiFi`, `Wire` for rapid prototyping
+`invariant · kind: semantic · anchors: hardware/esp32dev/partitions.csv, modules/OTAUpdateManager/OTAUpdateManager.hpp, modules/BLEManager/BLEManager.hpp, include/lwip_dhcp_tz_hooks.h · source_doc: docs/developer/build-system.md · evidence: doc:docs/developer/build-system.md`
+
+### [docseed-7ebbe74e] **Current release-channel gap (`#365`):** `OTAUpdateManager` defaults to `"stable"` (retained pending a maintainer policy decision), while published releases in the releases repository currently provide `dev`/`beta` channels (and no `esp32dev` asset yet). Fresh devices on default configuration log: ```text Channel '%s' not found in manifest (channels=%d) — no update for this channel ``` (for...
+`invariant · kind: semantic · anchors: modules/OTAUpdateManager/OTAUpdateManager.hpp · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
+
+### [docseed-83bea622] **PSRAM configuration** — on S3 boards with QSPI PSRAM, ensure `CONFIG_SPIRAM_SUPPORT=y` and set `CONFIG_SPIRAM_MODE_QUAD=y`
+`invariant · kind: semantic · anchors: hardware/esp32dev/partitions.csv, modules/OTAUpdateManager/OTAUpdateManager.hpp, modules/BLEManager/BLEManager.hpp, include/lwip_dhcp_tz_hooks.h · source_doc: docs/developer/build-system.md · evidence: doc:docs/developer/build-system.md`
+
 ### [docseed-861b9d50] `ConfigManifest::snapshotActiveToPrevious()` preserves all on-disk module slots from `/config_manifest.json` even though consumer `IConfigurable`s are not loaded in RAM, and `OTAUpdateManager::markAppValid()` is suppressed until returning to `BootMode::Normal`.
 `invariant · kind: semantic · anchors: lib/ConfigManifest/ConfigManifest.hpp, include/interfaces/IConfigurable.hpp, modules/ConfigManager/ConfigManager.hpp, modules/OTAUpdateManager/OTAUpdateManager.hpp, include/types/BootMode.hpp · source_doc: docs/developer/architecture-overview.md · evidence: doc:docs/developer/architecture-overview.md`
 
@@ -152,6 +167,9 @@
 ### [docseed-9385451c] **No Self-Signed Local HTTPS for Pull-OTA:**
 `invariant · kind: semantic · anchors: include/publicKey.hpp, scripts/generate_keys.sh, scripts/deploy_release.py, modules/OTAUpdateManager/OTAUpdateManager.cpp · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`
 
+### [docseed-a3812523] Returns **HTTP `200`** (`{"status":"ok"}`) only after the boot partition update succeeds, followed by `AUDIT_SYNC`, `_preRebootHook`, 500 ms delay, and `esp_restart()`.
+`invariant · kind: semantic · anchors: include/publicKey.hpp, scripts/generate_keys.sh, scripts/deploy_release.py, modules/OTAUpdateManager/OTAUpdateManager.cpp · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`
+
 ### [docseed-acec60fd] **Constructor Injection:** For mandatory dependencies required for the object to be in a valid state.
 `contract · kind: semantic · anchors: modules/Application/Application.hpp, modules/OTAUpdateManager/OTAUpdateManager.hpp, modules/ConfigManager/ConfigManager.hpp, modules/WifiManager/WifiManager.hpp · source_doc: docs/developer/coding-patterns.md · evidence: doc:docs/developer/coding-patterns.md`
 
@@ -161,11 +179,20 @@
 ### [docseed-ae6ad9af] After reboot, run `POST /api/ota/check` again.
 `invariant · kind: semantic · anchors: include/publicKey.hpp, scripts/generate_keys.sh, scripts/deploy_release.py, modules/OTAUpdateManager/OTAUpdateManager.cpp · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`
 
+### [docseed-b03657e0] **TLS buffer sizes** — reduce `CONFIG_MBEDTLS_SSL_MAX_CONTENT_LEN` from 16KB to 4KB if you only need to connect to known servers with small payloads
+`invariant · kind: semantic · anchors: hardware/esp32dev/partitions.csv, modules/OTAUpdateManager/OTAUpdateManager.hpp, modules/BLEManager/BLEManager.hpp, include/lwip_dhcp_tz_hooks.h · source_doc: docs/developer/build-system.md · evidence: doc:docs/developer/build-system.md`
+
 ### [docseed-b30e838f] Switch to the target channel (`POST /api/ota {"action":"setChannel","channel":"rc"}`).
 `invariant · kind: semantic · anchors: include/publicKey.hpp, scripts/generate_keys.sh, scripts/deploy_release.py, modules/OTAUpdateManager/OTAUpdateManager.cpp · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`
 
+### [docseed-b53b6750] **Normal-Boot Upload Gate (`HTTP 409`):** `BootMode::Normal` never erases or writes flash partitions. In `BootMode::Normal`, `OTAUpdateManager::registerRoutes()` registers a lightweight pre-body `PsychicHandler` on `POST /api/ota/upload` that replies **HTTP `409 Conflict`** with `Connection: close` and returns `ESP_FAIL` (closing the keep-alive socket) without reading the multipart request body...
+`invariant · kind: semantic · anchors: include/types/BootMode.hpp, modules/OTAUpdateManager/OTAUpdateManager.hpp · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
+
 ### [docseed-b606609e] Once Track 2 is green, close `#103` and `#104`, and run Track 3 on Echenon (`ex3-waveshare-nano`) to validate the real consumer binary and active-ride `setDeferralCheck` hook.
 `invariant · kind: semantic · anchors: include/publicKey.hpp, scripts/generate_keys.sh, scripts/deploy_release.py, modules/OTAUpdateManager/OTAUpdateManager.cpp · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`
+
+### [docseed-baeee31f] **Disable unused components** — if your application is WiFi-only, disable Bluetooth (`CONFIG_BT_ENABLED=n`) to reclaim ~100KB+ of flash and RAM
+`invariant · kind: semantic · anchors: hardware/esp32dev/partitions.csv, modules/OTAUpdateManager/OTAUpdateManager.hpp, modules/BLEManager/BLEManager.hpp, include/lwip_dhcp_tz_hooks.h · source_doc: docs/developer/build-system.md · evidence: doc:docs/developer/build-system.md`
 
 ### [docseed-bffab01b] **Does this component need to know about the EventBus or application state?** → It's a Module.
 `invariant · kind: semantic · anchors: modules/Application/Application.hpp, modules/OTAUpdateManager/OTAUpdateManager.hpp, modules/ConfigManager/ConfigManager.hpp, modules/WifiManager/WifiManager.hpp · source_doc: docs/developer/coding-patterns.md · evidence: doc:docs/developer/coding-patterns.md`
@@ -197,11 +224,17 @@
 ### [docseed-e274ffad] **Monotonic `SECURITY_VERSION` in NVS:**
 `invariant · kind: semantic · anchors: include/publicKey.hpp, scripts/generate_keys.sh, scripts/deploy_release.py, modules/OTAUpdateManager/OTAUpdateManager.cpp · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`
 
-### [docseed-e277e5bf] `handleSignedUpload()` in [`modules/OTAUpdateManager/OTAUpdateManager.cpp`](../../modules/OTAUpdateManager/OTAUpdateManager.cpp) identifies multipart fields by `.bin` and `.sig` extension from `Content-Disposition`; either field order works.
-`invariant · kind: semantic · anchors: modules/OTAUpdateManager/OTAUpdateManager.cpp · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`
+### [docseed-e2cc3d03] **Adjust FreeRTOS tick rate** — `CONFIG_FREERTOS_HZ` (default 1000) can be lowered for battery applications
+`invariant · kind: semantic · anchors: hardware/esp32dev/partitions.csv, modules/OTAUpdateManager/OTAUpdateManager.hpp, modules/BLEManager/BLEManager.hpp, include/lwip_dhcp_tz_hooks.h · source_doc: docs/developer/build-system.md · evidence: doc:docs/developer/build-system.md`
+
+### [docseed-e70018c3] **ESP-IDF access** — use low-level ESP-IDF APIs like `esp_ota_*`, `mbedtls_*`, FreeRTOS primitives (`xTaskCreate`, `xSemaphoreCreateMutex`), and `esp_log` for production features
+`invariant · kind: semantic · anchors: hardware/esp32dev/partitions.csv, modules/OTAUpdateManager/OTAUpdateManager.hpp, modules/BLEManager/BLEManager.hpp, include/lwip_dhcp_tz_hooks.h · source_doc: docs/developer/build-system.md · evidence: doc:docs/developer/build-system.md`
 
 ### [docseed-e8ae8288] **Passphrase Caching (`--passphrase-env` / `key-manager`):**
 `invariant · kind: semantic · anchors: include/publicKey.hpp, scripts/generate_keys.sh, scripts/deploy_release.py, modules/OTAUpdateManager/OTAUpdateManager.cpp · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`
+
+### [docseed-e9487a11] OTA requires **two** `app` partitions of equal size. A 2MB firmware requires at least 4MB of flash dedicated to app partitions alone. Keep compiled firmware below 2.0MB whenever possible.
+`invariant · kind: semantic · anchors: hardware/esp32dev/partitions.csv, modules/OTAUpdateManager/OTAUpdateManager.hpp, modules/BLEManager/BLEManager.hpp, include/lwip_dhcp_tz_hooks.h · source_doc: docs/developer/build-system.md · evidence: doc:docs/developer/build-system.md`
 
 ### [docseed-ebf02cc9] [Performance Guide](performance-guide.md) — RAM budgeting and profiling
 `invariant · kind: semantic · anchors: modules/Application/Application.hpp, modules/OTAUpdateManager/OTAUpdateManager.hpp, modules/ConfigManager/ConfigManager.hpp, modules/WifiManager/WifiManager.hpp · source_doc: docs/developer/coding-patterns.md · evidence: doc:docs/developer/coding-patterns.md`
@@ -215,8 +248,14 @@
 ### [docseed-f0e2c6cb] **Mutual-Exclusion Gate**: `DisplayServiceHelper` checks `OTAUpdateManager::getState() != Idle` and returns HTTP 503 if an OTA update is active (and skips `DeepStackExecutor` entirely in `BootMode::OtaMaintenance`).
 `invariant · kind: semantic · anchors: modules/OTAUpdateManager/OTAUpdateManager.hpp, include/types/BootMode.hpp · source_doc: docs/developer/performance-guide.md · evidence: doc:docs/developer/performance-guide.md`
 
+### [docseed-f2c4f180] **Tag** — create a SemVer git tag (see [Versioning Policy](../../.agents/rules/03-versioning.md))
+`invariant · kind: semantic · anchors: hardware/esp32dev/partitions.csv, modules/OTAUpdateManager/OTAUpdateManager.hpp, modules/BLEManager/BLEManager.hpp, include/lwip_dhcp_tz_hooks.h · source_doc: docs/developer/build-system.md · evidence: doc:docs/developer/build-system.md`
+
 ### [docseed-f7b79443] `begin()`: Injects the PEM-encoded public key and initializes the digest context.
 `invariant · kind: semantic · anchors: include/interfaces/IOTAVerifier.hpp, modules/OTAUpdateManager/OTAUpdateManager.hpp · source_doc: docs/design_specification.md · evidence: doc:docs/design_specification.md`
+
+### [docseed-f7d9a542] `handleSignedUpload()` in [`modules/OTAUpdateManager/OTAUpdateManager.cpp`](../../modules/OTAUpdateManager/OTAUpdateManager.cpp) identifies multipart fields by `.bin` and `.sig` extension from `Content-Disposition`. The `signature` part (`.sig`, 256-byte RSA-2048) **MUST** be sent **before** the `firmware` part (`.bin`), matching `ota.js`. At `.bin` `index == 0` (when `otaPublicKey != nullptr`,...
+`invariant · kind: semantic · anchors: modules/OTAUpdateManager/OTAUpdateManager.cpp · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`
 
 ### [docseed-f9bf89c9] `OTAUpdateManager::markAppValid()` is a no-op so an unverified firmware image or `Golden` config manifest is never blessed by a maintenance boot.
 `invariant · kind: semantic · anchors: modules/OTAUpdateManager/OTAUpdateManager.hpp · source_doc: docs/developer/adr/adr-ota-maintenance-boot.md · evidence: doc:docs/developer/adr/adr-ota-maintenance-boot.md`
@@ -238,17 +277,20 @@
 
 ## Ruled out, failure signatures and gotchas
 
-### [docseed-246d549c] **Cross-reboot error reporting (`OtaBootResult`):** Any maintenance-boot failure (`Failed`), 45 s Wi-Fi STA timeout (`WifiTimeout`), or 120 s upload window expiry (`UploadTimeout`) persists `OtaBootResult` in `RTC_NOINIT_ATTR` and reboots into `BootMode::Normal`. `OTAUpdateManager::begin()` calls `OtaBootState::consumeResult()`, transitions to `OTAState::Error`, and surfaces `_lastOtaError` in...
-`failure-signature · kind: procedural · anchors: include/types/BootMode.hpp, modules/OTAUpdateManager/OTAUpdateManager.hpp, lib/OtaBootState/OtaBootState.hpp · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
-
 ### [docseed-4a294dc0] **Clean retry reset** — At `index == 0` of a new upload, `handleSignedUpload()` resets `_uploadAborted`, `_uploadLastReportedBytes`, and any prior `OTAState::Error` / stale `Update` session before checking `_uploadAborted`, ensuring a rejected upload does not permanently block subsequent retries.
 `failure-signature · kind: procedural · anchors: modules/OTAUpdateManager/OTAUpdateManager.hpp, include/interfaces/IWebContributor.hpp, modules/WebServer/WebServer.hpp · source_doc: docs/developer/security.md · evidence: doc:docs/developer/security.md`
+
+### [docseed-4af59a56] **Cross-reboot error reporting (`OtaBootResult`):** Any maintenance-boot failure (`Failed`), 45 s Wi-Fi STA timeout (`WifiTimeout`), or 120 s upload window expiry (`UploadTimeout`) persists `OtaBootResult` in `RTC_NOINIT_ATTR` and reboots into `BootMode::Normal`. `OTAUpdateManager::begin()` calls `OtaBootState::consumeResult()`, transitions to `OTAState::Error`, and exposes `lastBootError`, `la...
+`failure-signature · kind: procedural · anchors: include/types/BootMode.hpp, modules/OTAUpdateManager/OTAUpdateManager.hpp, lib/OtaBootState/OtaBootState.hpp · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
 
 ### [docseed-62402c94] `OTAUpdateManager::begin()` consumes any pending `OtaBootResult` via `OtaBootState::consumeResult()` into `OTAState::Error` and `_lastOtaError`.
 `failure-signature · kind: procedural · anchors: modules/OTAUpdateManager/OTAUpdateManager.hpp, lib/OtaBootState/OtaBootState.hpp · source_doc: docs/developer/adr/adr-ota-maintenance-boot.md · evidence: doc:docs/developer/adr/adr-ota-maintenance-boot.md`
 
-### [docseed-cc536f74] **Failure / Timeout Recovery:** Any upload rejection, 30 s mid-upload stall, or 120 s idle window expiry calls `failMaintenanceBoot_()`, persisting `OtaBootResult` (`Failed` or `UploadTimeout`) and `AUDIT_SYNC` before rebooting back to `BootMode::Normal`, where `OTAUpdateManager::begin()` exposes the error in `lastError` / `OTAState::Error`.
+### [docseed-830e5f4f] **Failure / Timeout Recovery:** Any upload rejection, flash write error, 30 s mid-upload stall (calling `abortAndScrubInactiveSlot_()`), or 120 s idle window expiry calls `failMaintenanceBoot_()`, persisting `OtaBootResult` (`Failed` or `UploadTimeout`) and `AUDIT_SYNC` before rebooting back to `BootMode::Normal`, where `OTAUpdateManager::begin()` exposes the error in `lastBootError`, `lastBoot...
 `failure-signature · kind: procedural · anchors: include/types/BootMode.hpp, modules/OTAUpdateManager/OTAUpdateManager.hpp · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
+
+### [docseed-c9e44b5b] `POST /api/ota {"action":"rollback","confirm":"ROLLBACK"}` validates the predecessor snapshot and calls `esp_ota_set_boot_partition()` **synchronously before** responding (returning HTTP `409` on eligibility failure or `500` on boot-partition switch error — never `200` on failure).
+`failure-signature · kind: procedural · anchors: include/publicKey.hpp, scripts/generate_keys.sh, scripts/deploy_release.py, modules/OTAUpdateManager/OTAUpdateManager.cpp · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`
 
 ### [docseed-d6965720] **Signature field collection** — The `.sig` bytes from the multipart upload are buffered into a 512-byte buffer (`_uploadSigLen` is cleared to `0` on completion and on error/abort).
 `failure-signature · kind: procedural · anchors: modules/OTAUpdateManager/OTAUpdateManager.hpp, include/interfaces/IWebContributor.hpp, modules/WebServer/WebServer.hpp · source_doc: docs/developer/security.md · evidence: doc:docs/developer/security.md`
@@ -270,8 +312,14 @@
 ### [docseed-4de1d8a4] `deploy_release.py` mechanically runs `validate_board_ids()` in pre-flight to abort if any target board exceeds 23 characters or if its PlatformIO `-DBOARD_ID` differs from the manifest `"board"` key.
 `recipe · kind: procedural · anchors: include/publicKey.hpp, scripts/generate_keys.sh, scripts/deploy_release.py, modules/OTAUpdateManager/OTAUpdateManager.cpp · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`
 
+### [docseed-88e555a0] Building the Filesystem Image: `pio run -e esp32dev --target buildfs`
+`recipe · kind: procedural · anchors: hardware/esp32dev/partitions.csv, modules/OTAUpdateManager/OTAUpdateManager.hpp, modules/BLEManager/BLEManager.hpp, include/lwip_dhcp_tz_hooks.h · source_doc: docs/developer/build-system.md · evidence: doc:docs/developer/build-system.md`
+
 ### [docseed-c347da0f] `update()`: Incrementally accumulates SHA-256 hash over incoming network chunks with $O(1)$ memory usage.
 `recipe · kind: procedural · anchors: include/interfaces/IOTAVerifier.hpp, modules/OTAUpdateManager/OTAUpdateManager.hpp · source_doc: docs/design_specification.md · evidence: doc:docs/design_specification.md`
+
+### [docseed-d774da58] **Deploy** — create a GitHub Release with signed binaries and manifest (`python3 scripts/deploy_release.py \`)
+`recipe · kind: procedural · anchors: hardware/esp32dev/partitions.csv, modules/OTAUpdateManager/OTAUpdateManager.hpp, modules/BLEManager/BLEManager.hpp, include/lwip_dhcp_tz_hooks.h · source_doc: docs/developer/build-system.md · evidence: doc:docs/developer/build-system.md`
 
 ### [docseed-e30c5a1e] **Audit Trail Persistence:** (`curl -s http://$DEVICE_IP/api/system/audit | jq .`)
 `recipe · kind: procedural · anchors: include/publicKey.hpp, scripts/generate_keys.sh, scripts/deploy_release.py, modules/OTAUpdateManager/OTAUpdateManager.cpp · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`

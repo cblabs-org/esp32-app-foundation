@@ -2,9 +2,6 @@
 
 ## Invariants & contracts
 
-### [docseed-14469a9d] After all multipart parts arrive, `finaliseSignedUpload()` requires a non-empty `.sig` field (HTTP `400` if missing when keyed) and runs `MbedTLSSignatureVerifier::verify()`. Invalid signatures call `Update.abort()` and return HTTP `403`. Valid signatures call `ConfigManifest::snapshotActiveToPrevious()`, `Update.end(true)`, emit `OTA_PROGRESS` (`complete = true`, `success = true`), return HTTP...
-`invariant · kind: semantic · anchors: lib/ConfigManifest/ConfigManifest.hpp · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
-
 ### [docseed-370bd372] **Active:** The schema version currently running on the device.
 `contract · kind: semantic · anchors: lib/ConfigManifest · source_doc: docs/design_specification.md · evidence: doc:docs/design_specification.md`
 

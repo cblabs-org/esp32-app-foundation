@@ -21,6 +21,7 @@
 #include <Arduino.h>
 #include <unity.h>
 #include <LittleFS.h>
+#include <WiFi.h>
 #include <memory>
 
 #include "WifiManager.hpp"
@@ -116,7 +117,15 @@ void test_wifi_manager_reset_config() {
     TEST_ASSERT_TRUE(wifiMgr->hasCredentials());
     TEST_ASSERT_TRUE(wifiMgr->hasPassword());
 
+    // Initialize the ESP-IDF WiFi driver in STA mode before resetConfig() so
+    // WiFi.disconnect(true, true) does not emit ESP_ERR_WIFI_NOT_INIT /
+    // "STA not started!" noise. (Note: WifiManager::resetConfig() calls
+    // esp_wifi_restore() after WiFi.disconnect(true, true), which calls
+    // esp_wifi_deinit() on STA-only teardown; moving esp_wifi_restore()
+    // before teardown belongs in modules/WifiManager/WifiManager.cpp.)
+    WiFi.mode(WIFI_STA);
     wifiMgr->resetConfig();
+    WiFi.mode(WIFI_OFF);
 
     TEST_ASSERT_FALSE(wifiMgr->hasCredentials());
     TEST_ASSERT_EQUAL_STRING("", wifiMgr->getSSID());

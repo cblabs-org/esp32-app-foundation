@@ -29,7 +29,7 @@ charter:
   - python3 scripts/check_newlib_printf.py && python3.13 -m pytest scripts/tests/
     && python3 scripts/doc_lint.py && python3 scripts/check_doc_cpp_samples.py
   charter_locked: true
-  charter_hash: 889d813425dded22fd657cfcffca6bd4ac4a04a5e0ba375bd0101b6d902110ae
+  charter_hash: 157b6fa43ad0f017df67a9fd39034a56d0674fd2754f0212ce9f2c8ce5bd51bb
 status: AUDIT_APPROVED
 approved_at: '2026-12-20T10:23:39.290643Z'
 github_pr: null
@@ -59,7 +59,7 @@ work_orders:
 **Issue Resolved:** `#362` (tickable budget overruns on `esp32dev` and unnamed raw-pointer warnings).
 
 ### Goals
-1. **Optional `ITickable::tickName()` (`include/interfaces/ITickable.hpp`):**
+1. **Optional `ITickable::getTickName()` (`include/interfaces/ITickable.hpp`):**
    - Add virtual method `virtual const char* getTickName() const { return nullptr; }` (purely additive, backwards-compatible default so downstream consumer `ITickable` subclasses keep compiling unchanged — note check `test/stubs/` or mocks only if needed).
    - Override `getTickName()` on core framework tickables in `allowed_modules` (`U8G2Display`, `TimeManager`, `WifiManager`, `OTAUpdateManager`, `WebServer`).
 2. **Named, rate-limited budget warnings (`modules/Application/`):**

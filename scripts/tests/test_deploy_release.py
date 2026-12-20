@@ -1177,7 +1177,7 @@ def test_validate_board_ids_enforces_parity_and_max_length(tmp_path, capsys):
 def test_repo_platformio_board_ids_match_env_names():
     repo_root = Path(__file__).resolve().parents[2]
     repo_ini = str(repo_root / "platformio.ini")
-    for env_name in ("esp32dev", "esp32s3nano", "esp32s3nano_ble_ota", "crowpanel-128-rotary"):
+    for env_name in ("esp32dev", "esp32dev_ota", "esp32s3nano", "esp32s3nano_ble_ota", "crowpanel-128-rotary"):
         assert gm.detect_board_id_from_platformio(env_name, repo_ini) == env_name
 
 
