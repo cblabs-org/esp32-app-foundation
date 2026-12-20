@@ -6,7 +6,7 @@ title: Pin httpd to CPU 0 at prio 2, add unicore guard, cooperative yield, and u
   tests
 complexity: standard
 depends_on: []
-status: PENDING
+status: COMPLETED
 allowed_files:
 - hardware/_common/board_contract.h
 - modules/WebServer/WebServer.hpp
@@ -28,7 +28,16 @@ verification_command: python3 scripts/check_newlib_printf.py && python3.13 -m py
 max_attempts: 5
 max_structural_failures: 2
 spec_hash: 0b6ea35fd02610000960f6253efba1f055b82020c252c787ff8193b41abc4076
-completion: null
+completion:
+  summary: Pinned httpd to BOARD_HTTP_TASK_CORE (default CPU 0, -1 unicore sentinel -> tskNO_AFFINITY) at BOARD_HTTP_TASK_PRIORITY (default 2) on HTTP, HTTPS, and ssl_config.httpd; added cooperative vTaskDelay(1) yield (#ifdef ESP_PLATFORM) after heavy responses; extended native stubs and unit tests.
+  files_modified:
+  - hardware/_common/board_contract.h
+  - modules/WebServer/WebServer.hpp
+  - modules/WebServer/WebServer.cpp
+  - test/stubs/platform/freertos/task.h
+  - test/stubs/platform/PsychicHttp.h
+  - test/test_unit/test_webServer/test_webServer.cpp
+  verification_summary: check_newlib_printf.py passed (0 violations); python3.13 -m pytest scripts/tests/ passed (233 passed in 1.87s). Native pio_test(test_unit/test_webServer) and pio_build(esp32dev) deferred to PA MCP tools.
 ---
 
 # WO-358.1 — Pin httpd to CPU 0 at prio 2, add unicore guard, cooperative yield, and unit tests
@@ -183,4 +192,16 @@ Fix `IDLE1` Task Watchdog starvation under concurrent HTTP load on dual-core no-
 ## Completion Report
 <!-- Written by the Tier 3 Worker at task completion -->
 
-_Pending execution._
+- **Status:** `COMPLETED`
+- **Files modified (strict boundary box):**
+  - `hardware/_common/board_contract.h` — added `#if __has_include("sdkconfig.h")` guard and overridable `BOARD_HTTP_TASK_CORE` (`0` dual-core, `(-1)` unicore sentinel) and `BOARD_HTTP_TASK_PRIORITY` (`2`) fallbacks without FreeRTOS includes.
+  - `modules/WebServer/WebServer.hpp` — mirrored `sdkconfig.h` include and `#ifndef` fallback macros with Doxygen `///<` comments.
+  - `test/stubs/platform/freertos/task.h` — added guarded `tskIDLE_PRIORITY` (`((unsigned int)0U)`) and `tskNO_AFFINITY` (`((int)0x7FFFFFFF)`) constants independent of `FreeRTOS.h` typedef order.
+  - `test/stubs/platform/PsychicHttp.h` — included `"freertos/task.h"` and added `task_priority = 5` and `core_id = tskNO_AFFINITY` defaults to `struct httpd_config`.
+  - `modules/WebServer/WebServer.cpp` — included `"freertos/FreeRTOS.h"` and `"freertos/task.h"`; added `yieldAfterHttpResponse()` (`#ifdef ESP_PLATFORM` `vTaskDelay(1)`) and `serveGzipAssetWithYield()`; wired `core_id` and `task_priority` (with `CONFIG_FREERTOS_UNICORE` and negative-sentinel guards) on `_httpServer.config`, `_httpsServer->config`, and `_httpsServer->ssl_config.httpd` plus `ESP_LOGI` telemetry; updated `registerConsumerGzipRoute()` and all 10 built-in gzip static asset routes to call `serveGzipAssetWithYield()`; called `yieldAfterHttpResponse()` immediately after `activeHighMemRequests--` on `/` and `/api/system`.
+  - `test/test_unit/test_webServer/test_webServer.cpp` — included `"freertos/task.h"`; added `core_id` and `task_priority` assertions in `BeginEnablesLruPurgeAndTcpKeepAliveOnHttp` (`< 5u`) and `BeginTlsConfiguresSslConfigHttpdAndPort80Redirect` (covering `https.config`, `https.ssl_config.httpd`, and port-80 redirect server); added `HeavyAssetAndSystemRoutes_CallableWithoutYieldThrow` verifying `/`, `/app.css`, and `/api/system` return `ESP_OK` / HTTP `200` without throwing `StubTaskYieldException`.
+- **Verification run:**
+  - `python3 scripts/check_newlib_printf.py && python3.13 -m pytest scripts/tests/` → exit `0` (`check_newlib_printf: OK (0 violations)`, `233 passed in 1.87s`).
+- **Deferred to PA (MCP tools unavailable to `pa-engineer`):**
+  - `pio_test(environment="native", filter="test_unit/test_webServer")`
+  - `pio_build(environment="esp32dev")`

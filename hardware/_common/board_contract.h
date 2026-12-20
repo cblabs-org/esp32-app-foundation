@@ -10,6 +10,10 @@
 #include "board_pins.h"
 
 // ── WebServer Configuration Fallbacks ───────────────────────────────────────
+#if __has_include("sdkconfig.h")
+#include "sdkconfig.h"
+#endif
+
 #ifndef BOARD_HTTP_STACK_SIZE
 #define BOARD_HTTP_STACK_SIZE 8192          // safe for all non-screenshot routes (compression is offloaded, WO2)
 #endif
@@ -20,6 +24,18 @@
 
 #ifndef BOARD_HTTPS_MAX_OPEN_SOCKETS
 #define BOARD_HTTPS_MAX_OPEN_SOCKETS 2      // conservative TLS default for no-PSRAM boards; PSRAM boards override upward
+#endif
+
+#ifndef BOARD_HTTP_TASK_CORE
+#if defined(CONFIG_FREERTOS_UNICORE) && CONFIG_FREERTOS_UNICORE
+#define BOARD_HTTP_TASK_CORE (-1)           // single-core sentinel: mapped to tskNO_AFFINITY in WebServer.cpp
+#else
+#define BOARD_HTTP_TASK_CORE 0              // pin httpd to CPU 0 so loopTask (CPU 1) and IDLE1 stay unstarved
+#endif
+#endif
+
+#ifndef BOARD_HTTP_TASK_PRIORITY
+#define BOARD_HTTP_TASK_PRIORITY 2          // tskIDLE_PRIORITY + 2 (below ESP-IDF default 5 and worker tasks at 5)
 #endif
 
 // ── Audit Budget Fallback ─────────────────────────────────────────────────

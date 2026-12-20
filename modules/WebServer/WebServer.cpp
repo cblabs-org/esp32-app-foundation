@@ -28,6 +28,8 @@
 
     #include "esp_heap_caps.h"
     #include "esp_task_wdt.h"
+    #include "freertos/FreeRTOS.h"
+    #include "freertos/task.h"
 #ifdef ESP_PLATFORM
     #include "sdkconfig.h"
 #endif
@@ -156,6 +158,24 @@ const char* WebServerManager::resolveBrandIcon(const char* overridePath,
 }
 
 namespace {
+inline void yieldAfterHttpResponse() {
+#ifdef ESP_PLATFORM
+    // Yield 1 FreeRTOS tick (1 ms at CONFIG_FREERTOS_HZ=1000) after heavy
+    // responses so httpd pinned to CPU 0 (prio > IDLE0) cannot starve IDLE0
+    // and trigger TWDT under concurrent HTTP bursts. taskYIELD() only switches
+    // to equal-or-higher priority tasks and would never schedule IDLE0.
+    vTaskDelay(1);
+#endif
+}
+
+esp_err_t serveGzipAssetWithYield(PsychicRequest* request, PsychicResponse* response,
+                                  const uint8_t* data, size_t len,
+                                  const char* etag, const char* mime) {
+    esp_err_t err = serveGzipAsset(request, response, data, len, etag, mime);
+    yieldAfterHttpResponse();
+    return err;
+}
+
 struct ConsumerStaticAsset {
     const char* uri;
     const uint8_t* data;
@@ -166,7 +186,7 @@ struct ConsumerStaticAsset {
 
 void registerConsumerGzipRoute(PsychicHttpServer& server, const ConsumerStaticAsset& asset) {
     server.on(asset.uri, HTTP_GET, [asset](PsychicRequest* request, PsychicResponse* response) {
-        return serveGzipAsset(request, response, asset.data, asset.len, asset.etag, asset.mime);
+        return serveGzipAssetWithYield(request, response, asset.data, asset.len, asset.etag, asset.mime);
     });
 }
 } // namespace
@@ -291,8 +311,22 @@ void WebServerManager::begin(const std::vector<IWebContributor*>& contributors,
 
     // Configure HTTP server (port 80) — always enable LRU eviction and TCP
     // keep-alive so idle browser keep-alives / dead peers cannot deadlock accept().
+    // Pin httpd to BOARD_HTTP_TASK_CORE (CPU 0 on dual-core targets) at
+    // BOARD_HTTP_TASK_PRIORITY (default 2) so loopTask (CPU 1) and IDLE1 stay
+    // unstarved under concurrent HTTP load.
+#if defined(CONFIG_FREERTOS_UNICORE) && CONFIG_FREERTOS_UNICORE
+    const BaseType_t httpCoreId = tskNO_AFFINITY;
+#else
+    const BaseType_t httpCoreId = (BOARD_HTTP_TASK_CORE < 0)
+        ? tskNO_AFFINITY
+        : static_cast<BaseType_t>(BOARD_HTTP_TASK_CORE);
+#endif
+    const unsigned httpTaskPriority = static_cast<unsigned>(BOARD_HTTP_TASK_PRIORITY);
+
     _httpServer.config.stack_size          = _httpStackSize;
     _httpServer.config.max_open_sockets    = static_cast<uint16_t>(budgets.httpSockets);
+    _httpServer.config.core_id             = httpCoreId;
+    _httpServer.config.task_priority       = httpTaskPriority;
     _httpServer.config.lru_purge_enable    = true;
     _httpServer.config.keep_alive_enable   = true;
     _httpServer.config.keep_alive_idle     = kKeepAliveIdleSec;
@@ -304,14 +338,21 @@ void WebServerManager::begin(const std::vector<IWebContributor*>& contributors,
         // only syncs max_uri_handlers + stack_size from config, so configure
         // ssl_config.httpd directly.
         _httpsServer->config.stack_size                     = _httpStackSize;
+        _httpsServer->config.core_id                        = httpCoreId;
+        _httpsServer->config.task_priority                  = httpTaskPriority;
         _httpsServer->ssl_config.httpd.stack_size           = _httpStackSize;
         _httpsServer->ssl_config.httpd.max_open_sockets     = static_cast<uint16_t>(budgets.httpsSockets);
+        _httpsServer->ssl_config.httpd.core_id              = httpCoreId;
+        _httpsServer->ssl_config.httpd.task_priority        = httpTaskPriority;
         _httpsServer->ssl_config.httpd.lru_purge_enable     = true;
         _httpsServer->ssl_config.httpd.keep_alive_enable    = true;
         _httpsServer->ssl_config.httpd.keep_alive_idle      = kKeepAliveIdleSec;
         _httpsServer->ssl_config.httpd.keep_alive_interval  = kKeepAliveIntervalSec;
         _httpsServer->ssl_config.httpd.keep_alive_count     = kKeepAliveCount;
     }
+
+    ESP_LOGI(TAG, "Configured httpd task: core_id=%d, task_priority=%u",
+             static_cast<int>(httpCoreId), httpTaskPriority);
 
     // Select the active server for route registration
     // TLS mode: routes on HTTPS server; HTTP server becomes redirect-only
@@ -336,47 +377,48 @@ void WebServerManager::begin(const std::vector<IWebContributor*>& contributors,
         esp_err_t err = serveGzipAsset(request, response, index_html_gz, index_html_gz_len, index_html_gz_etag, "text/html");
 
         activeHighMemRequests--;
+        yieldAfterHttpResponse();
         return err;
     });
 
     activeServer->on("/app.css", HTTP_GET, [](PsychicRequest* request, PsychicResponse* response) {
-        return serveGzipAsset(request, response, app_css_gz, app_css_gz_len, app_css_gz_etag, "text/css");
+        return serveGzipAssetWithYield(request, response, app_css_gz, app_css_gz_len, app_css_gz_etag, "text/css");
     });
 
     activeServer->on("/app.js", HTTP_GET, [](PsychicRequest* request, PsychicResponse* response) {
-        return serveGzipAsset(request, response, app_js_gz, app_js_gz_len, app_js_gz_etag, "application/javascript");
+        return serveGzipAssetWithYield(request, response, app_js_gz, app_js_gz_len, app_js_gz_etag, "application/javascript");
     });
 
     activeServer->on("/system.js", HTTP_GET, [](PsychicRequest* request, PsychicResponse* response) {
-        return serveGzipAsset(request, response, system_js_gz, system_js_gz_len, system_js_gz_etag, "application/javascript");
+        return serveGzipAssetWithYield(request, response, system_js_gz, system_js_gz_len, system_js_gz_etag, "application/javascript");
     });
 
     activeServer->on("/wifi.js", HTTP_GET, [](PsychicRequest* request, PsychicResponse* response) {
-        return serveGzipAsset(request, response, wifi_js_gz, wifi_js_gz_len, wifi_js_gz_etag, "application/javascript");
+        return serveGzipAssetWithYield(request, response, wifi_js_gz, wifi_js_gz_len, wifi_js_gz_etag, "application/javascript");
     });
 
     activeServer->on("/utils.js", HTTP_GET, [](PsychicRequest* request, PsychicResponse* response) {
-        return serveGzipAsset(request, response, utils_js_gz, utils_js_gz_len, utils_js_gz_etag, "application/javascript");
+        return serveGzipAssetWithYield(request, response, utils_js_gz, utils_js_gz_len, utils_js_gz_etag, "application/javascript");
     });
 
     activeServer->on("/backup.js", HTTP_GET, [](PsychicRequest* request, PsychicResponse* response) {
-        return serveGzipAsset(request, response, backup_js_gz, backup_js_gz_len, backup_js_gz_etag, "application/javascript");
+        return serveGzipAssetWithYield(request, response, backup_js_gz, backup_js_gz_len, backup_js_gz_etag, "application/javascript");
     });
 
     activeServer->on("/keys.js", HTTP_GET, [](PsychicRequest* request, PsychicResponse* response) {
-        return serveGzipAsset(request, response, keys_js_gz, keys_js_gz_len, keys_js_gz_etag, "application/javascript");
+        return serveGzipAssetWithYield(request, response, keys_js_gz, keys_js_gz_len, keys_js_gz_etag, "application/javascript");
     });
 
     activeServer->on("/appconfig.js", HTTP_GET, [](PsychicRequest* request, PsychicResponse* response) {
-        return serveGzipAsset(request, response, appconfig_js_gz, appconfig_js_gz_len, appconfig_js_gz_etag, "application/javascript");
+        return serveGzipAssetWithYield(request, response, appconfig_js_gz, appconfig_js_gz_len, appconfig_js_gz_etag, "application/javascript");
     });
 
     activeServer->on("/auth.js", HTTP_GET, [](PsychicRequest* request, PsychicResponse* response) {
-        return serveGzipAsset(request, response, auth_js_gz, auth_js_gz_len, auth_js_gz_etag, "application/javascript");
+        return serveGzipAssetWithYield(request, response, auth_js_gz, auth_js_gz_len, auth_js_gz_etag, "application/javascript");
     });
 
     activeServer->on("/credits.js", HTTP_GET, [](PsychicRequest* request, PsychicResponse* response) {
-        return serveGzipAsset(request, response, credits_js_gz, credits_js_gz_len, credits_js_gz_etag, "application/javascript");
+        return serveGzipAssetWithYield(request, response, credits_js_gz, credits_js_gz_len, credits_js_gz_etag, "application/javascript");
     });
 
     // --- Register all IWebContributor routes and build tabs array ---
@@ -629,6 +671,7 @@ void WebServerManager::begin(const std::vector<IWebContributor*>& contributors,
         esp_err_t err = response->send(200, "application/json", out.c_str());
 
         activeHighMemRequests--;
+        yieldAfterHttpResponse();
         return err;
     });
 

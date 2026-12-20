@@ -14,6 +14,7 @@
 #include "ConfigRoot.hpp"
 #include "OtaBootState.hpp"
 #include "OTAUpdateManager.hpp"
+#include "freertos/task.h"
 #include "interfaces/IWebContributor.hpp"
 #include "../test_helpers/MockTabRegistry.hpp"
 
@@ -652,8 +653,18 @@ TEST(WebServerManagerTest, BeginEnablesLruPurgeAndTcpKeepAliveOnHttp) {
     manager.begin({});
 
     const auto& cfg = manager.getHttpServer().config;
+#if defined(CONFIG_FREERTOS_UNICORE) && CONFIG_FREERTOS_UNICORE
+    const int expectedCoreId = tskNO_AFFINITY;
+#else
+    const int expectedCoreId = (BOARD_HTTP_TASK_CORE < 0) ? tskNO_AFFINITY : BOARD_HTTP_TASK_CORE;
+#endif
+    const unsigned expectedPriority = static_cast<unsigned>(BOARD_HTTP_TASK_PRIORITY);
+
     EXPECT_EQ(cfg.stack_size, 8192u);
     EXPECT_EQ(cfg.max_open_sockets, 5u);
+    EXPECT_EQ(cfg.core_id, expectedCoreId);
+    EXPECT_EQ(cfg.task_priority, expectedPriority);
+    EXPECT_LT(cfg.task_priority, 5u);
     EXPECT_TRUE(cfg.lru_purge_enable);
     EXPECT_TRUE(cfg.keep_alive_enable);
     EXPECT_EQ(cfg.keep_alive_idle, WebServerManager::kKeepAliveIdleSec);
@@ -802,6 +813,17 @@ TEST(WebServerManagerTest, BeginTlsConfiguresSslConfigHttpdAndPort80Redirect) {
 
     // Native builds lack CONFIG_LWIP_MAX_SOCKETS so kLwipMaxSockets defaults to 10;
     // verify ssl_config.httpd is wired directly with LRU, keep-alive, and clamped caps.
+#if defined(CONFIG_FREERTOS_UNICORE) && CONFIG_FREERTOS_UNICORE
+    const int expectedCoreId = tskNO_AFFINITY;
+#else
+    const int expectedCoreId = (BOARD_HTTP_TASK_CORE < 0) ? tskNO_AFFINITY : BOARD_HTTP_TASK_CORE;
+#endif
+    const unsigned expectedPriority = static_cast<unsigned>(BOARD_HTTP_TASK_PRIORITY);
+
+    EXPECT_EQ(https.config.core_id, expectedCoreId);
+    EXPECT_EQ(https.config.task_priority, expectedPriority);
+    EXPECT_EQ(https.ssl_config.httpd.core_id, expectedCoreId);
+    EXPECT_EQ(https.ssl_config.httpd.task_priority, expectedPriority);
     EXPECT_TRUE(https.ssl_config.httpd.lru_purge_enable);
     EXPECT_TRUE(https.ssl_config.httpd.keep_alive_enable);
     EXPECT_EQ(https.ssl_config.httpd.keep_alive_idle, WebServerManager::kKeepAliveIdleSec);
@@ -811,6 +833,8 @@ TEST(WebServerManagerTest, BeginTlsConfiguresSslConfigHttpdAndPort80Redirect) {
     EXPECT_EQ(https.ssl_config.httpd.max_open_sockets, 2u);
 
     // Port-80 redirect server must be capped and send Connection: close
+    EXPECT_EQ(manager.getHttpServer().config.core_id, expectedCoreId);
+    EXPECT_EQ(manager.getHttpServer().config.task_priority, expectedPriority);
     EXPECT_LE(manager.getHttpServer().config.max_open_sockets, 2u);
     EXPECT_TRUE(manager.getHttpServer().config.lru_purge_enable);
     ASSERT_TRUE(manager.getHttpServer().notFoundHandler != nullptr);
@@ -860,6 +884,27 @@ TEST(WebServerManagerTest, TouchClientLru_GuardsStateAndCallsHttpd) {
     EXPECT_EQ(stub_httpd_lru_state().callCount, 1);
     EXPECT_EQ(stub_httpd_lru_state().lastHandle, manager.getServer().server);
     EXPECT_EQ(stub_httpd_lru_state().lastSockfd, 42);
+}
+
+TEST(WebServerManagerTest, HeavyAssetAndSystemRoutes_CallableWithoutYieldThrow) {
+    stub_reset_heap_caps();
+    OtaBootState::resetForTesting();
+
+    WebServerManager manager;
+    manager.begin({});
+
+    for (const char* uri : {"/", "/app.css", "/api/system"}) {
+        const auto* route = findRoute(manager.getServer(), uri, HTTP_GET);
+        ASSERT_NE(route, nullptr) << "Missing route: " << uri;
+
+        MockBodyLimitRequest req(uri, HTTP_GET, 0);
+        PsychicResponse res;
+        esp_err_t err = ESP_FAIL;
+        EXPECT_NO_THROW({ err = route->handler(&req, &res); }) << "Unexpected throw on " << uri;
+        EXPECT_EQ(err, ESP_OK) << "Expected ESP_OK on " << uri;
+        ASSERT_EQ(res.sentResponses.size(), 1u) << "Expected 1 response on " << uri;
+        EXPECT_EQ(std::get<0>(res.sentResponses[0]), 200) << "Expected HTTP 200 on " << uri;
+    }
 }
 
 int main(int argc, char** argv) {
