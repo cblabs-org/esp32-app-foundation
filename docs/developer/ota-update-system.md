@@ -322,6 +322,15 @@ Invalid channel names (anything outside `{"stable", "beta", "rc", "dev"}`) are r
 
 **Change channel via web portal:** Use the OTA tab → Channel dropdown (`Stable`, `Beta`, `RC`, `Dev`).
 
+> [!WARNING]
+> **Current release-channel gap (`#365`):** `OTAUpdateManager` defaults to `"stable"` (retained pending a maintainer policy decision), while published releases in the releases repository currently provide `dev`/`beta` channels (and no `esp32dev` asset yet). Fresh devices on default configuration log:
+>
+> ```text
+> Channel '%s' not found in manifest (channels=%d) — no update for this channel
+> ```
+>
+> (for example, `Channel 'stable' not found in manifest (channels=...) — no update for this channel`; see `modules/OTAUpdateManager/OTAUpdateManager.cpp:789,1111`). This is fail-closed and non-fatal; devices remain idle until switched via `POST /api/ota {"action": "setChannel", "channel": "dev"}` (or `"beta"`) or the Web Portal OTA tab, or until a `stable` release with an `esp32dev` asset is published.
+
 ### 4.4 Implicit Downgrade
 
 When the channel changes (e.g., `beta` → `stable` or `rc` → `stable`), `performUpdateTask()` detects
@@ -510,11 +519,23 @@ build_flags =
     -DBOARD_ID=\"esp32dev\"
     -DSECURITY_VERSION=1
 
+[env:esp32dev_ota]
+extends = env:esp32dev
+build_flags =
+    ${env:esp32dev.build_flags}
+    -D WITH_OTA
+lib_deps =
+    ${env:esp32dev.lib_deps}
+    OTAUpdateManager
+
 [env:esp32s3nano]
 build_flags =
     -DBOARD_ID=\"esp32s3nano\"
     -DSECURITY_VERSION=1
 ```
+
+> [!NOTE]
+> **`scripts/deploy_release.py` compatibility:** `validate_board_ids()` (`scripts/deploy_release.py:565-603`, verified by `test_repo_platformio_board_ids_match_env_names`) enforces `compiled_id == board_env_name`. Because `[env:esp32dev_ota]` intentionally inherits `-DBOARD_ID="esp32dev"` so manifest asset lookup matches `"esp32dev"`, running `deploy_release.py --boards esp32dev_ota` currently aborts in live mode (and warns in `--dry-run`). `DEFAULT_BOARDS` remains `["esp32dev", "esp32s3nano"]` pending a maintainer decision on either an explicit env-to-board-id mapping in `deploy_release.py` or a distinct `BOARD_ID`.
 
 The orchestrator calls `findAssetForBoard(channelEntry, BOARD_ID)` to resolve
 the correct firmware binary for the running board from the manifest's channel
@@ -600,7 +621,7 @@ Increment `SECURITY_VERSION` in `platformio.ini` `build_flags` when a release co
 
 ### 11.1 Stage 1: GitHub Actions (CI)
 
-The [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) workflow runs lint/secret scans, Playwright web tests, native unit tests + doc C++ sample compilation, and the `firmware-build` matrix across `esp32dev`, `esp32dev_ha`, `esp32s3nano`, `esp32s3nano_ble`, `crowpanel-128-rotary`, `sample-app`, and `template-app` (plus a Path B standalone submodule smoke test).
+The [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) workflow runs lint/secret scans, Playwright web tests, native unit tests + doc C++ sample compilation, and the `firmware-build` matrix across `esp32dev`, `esp32dev_ha`, `esp32dev_ota`, `esp32s3nano`, `esp32s3nano_ble`, `crowpanel-128-rotary`, `sample-app`, and `template-app` (plus a Path B standalone submodule smoke test). After building each matrix entry, CI runs `scripts/check_firmware_size.py --project-dir <dir> --env <env> --warn-pct 85 --fail-pct 98 --github-annotations` to report app-slot utilization.
 
 You can either build locally (`deploy_release.py --local --build`) or download unsigned build artifacts from a CI workflow run (`deploy_release.py --run-id <run-id>`).
 
