@@ -171,9 +171,9 @@ sample-app/
 ## Dependencies
 
 - **`bblanchon/ArduinoJson@^7.4.3`**: Canonical framework JSON library used for config serialization, REST payloads, and filtered HTTP response parsing. No separate streaming JSON parser is required.
-- **`hoeken/PsychicHttp@^3.0.0`**: High-performance asynchronous HTTP server with WebSocket support.
+- **`hoeken/PsychicHttp@^3.1.2`**: High-performance asynchronous HTTP server with WebSocket support.
 - **`olikraus/U8g2@2.36.18`**: Monochrome graphics display library powering the OLED carousel.
-- **`h2zero/esp-nimble-cpp@^2.1.0`**: Lightweight BLE stack (used in BLE-enabled targets).
+- **`h2zero/esp-nimble-cpp@^2.6.0`**: Lightweight BLE stack (used in BLE-enabled targets).
 
 ---
 

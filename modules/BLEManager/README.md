@@ -24,11 +24,11 @@ BLE functionality is opt-in and zero-overhead when disabled. To enable BLE in yo
    ```
 
 2. **Add NimBLE library dependency**:
-   Add `h2zero/esp-nimble-cpp@^2.1.0` to `lib_deps` (or inherit from `[ble]`):
+   Add `h2zero/esp-nimble-cpp@^2.6.0` to `lib_deps` (or inherit from `[ble]`):
    ```ini
    lib_deps =
        ${env:my_board.lib_deps}
-       h2zero/esp-nimble-cpp@^2.1.0
+       h2zero/esp-nimble-cpp@^2.6.0
    ```
 
 3. **Include the BLE sdkconfig defaults fragment**:
