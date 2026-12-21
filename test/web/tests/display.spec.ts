@@ -90,8 +90,14 @@ async function bootPortal(page: Page, displayOverrides?: Partial<typeof MOCK_DIS
 
 /** Navigate to the Display top-level tab and wait for the Settings sub-pill to render. */
 async function navigateToDisplayTab(page: Page) {
-  // Click the Display top-level tab
-  await page.locator('#bottom-nav .tab-link[data-target="tab-display"]').click();
+  const displayTab = page.locator('#bottom-nav .tab-link[data-target="tab-display"]');
+  if ((await displayTab.getAttribute('aria-selected')) !== 'true') {
+    const statusDone = page.waitForResponse(
+      res => res.url().includes('/api/display/status') && res.status() === 200
+    );
+    await displayTab.click();
+    await statusDone;
+  }
   // Wait for the Settings sub-pill content to render
   await page.locator('#display-brightness').waitFor({ state: 'visible' });
 }
