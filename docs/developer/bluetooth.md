@@ -43,7 +43,7 @@ extends = env:esp32s3nano, ble
 When configuring manually without the mix-in:
  
 1. **Preprocessor Flag**: Add `-D WITH_BLE` to `build_flags`.
-2. **Library Dependency**: Add `h2zero/esp-nimble-cpp@^2.1.0` to `lib_deps`.
+2. **Library Dependency**: Add `h2zero/esp-nimble-cpp@^2.6.0` to `lib_deps`.
 3. **SDKCONFIG Defaults**: Layer `hardware/_common/sdkconfig.ble.defaults` in `board_build.cmake_extra_args`:
    ```ini
    board_build.cmake_extra_args = -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;hardware/_common/sdkconfig.ble.defaults"

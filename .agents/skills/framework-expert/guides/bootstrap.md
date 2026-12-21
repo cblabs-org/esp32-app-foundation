@@ -288,9 +288,8 @@ build_flags           =
     <display_flags_if_applicable>
 lib_deps              =
     bblanchon/ArduinoJson@^7.4.3
-    hoeken/PsychicHttp@^3.0.0
+    hoeken/PsychicHttp@^3.1.2
     olikraus/U8g2@^2.36.18
-    squix78/JsonStreamingParser@^1.0.5
 ```
 
 **Known board substitution values:**
