@@ -1,0 +1,1021 @@
+{
+  "version": 1,
+  "ops": [
+    {
+      "type": "amend",
+      "entry_id": "docseed-76239f3a",
+      "dossier_scope": "modules/BLEManager",
+      "timestamp": "2026-12-21T10:59:24.007501Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/BLEManager/BLEManager.hpp"
+        ],
+        "entry_type": "recipe",
+        "evidence": [
+          "doc:docs/developer/bluetooth.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "ee99b531415b5a11f0cebdd36ed6e2ed98880906",
+        "source_doc_path": "docs/developer/bluetooth.md",
+        "text": "**Preprocessor Flag**: Add `-D WITH_BLE` to `build_flags`."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-260a132c",
+      "dossier_scope": "modules/BLEManager",
+      "timestamp": "2026-12-21T10:59:24.007501Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/BLEManager/BLEManager.hpp"
+        ],
+        "entry_type": "recipe",
+        "evidence": [
+          "doc:docs/developer/bluetooth.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "ee99b531415b5a11f0cebdd36ed6e2ed98880906",
+        "source_doc_path": "docs/developer/bluetooth.md",
+        "text": "**Library Dependency**: Add `h2zero/esp-nimble-cpp@^2.6.0` to `lib_deps`."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-3eb566ee",
+      "dossier_scope": "hardware",
+      "timestamp": "2026-12-21T10:59:24.007501Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "hardware/_common/sdkconfig.ble.defaults"
+        ],
+        "entry_type": "recipe",
+        "evidence": [
+          "doc:docs/developer/bluetooth.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "ee99b531415b5a11f0cebdd36ed6e2ed98880906",
+        "source_doc_path": "docs/developer/bluetooth.md",
+        "text": "**SDKCONFIG Defaults**: Layer `hardware/_common/sdkconfig.ble.defaults` in `board_build.cmake_extra_args`:"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-6af12b3d",
+      "dossier_scope": "modules/Application",
+      "timestamp": "2026-12-21T10:59:24.007501Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/Application/Application.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/bluetooth.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "ee99b531415b5a11f0cebdd36ed6e2ed98880906",
+        "source_doc_path": "docs/developer/bluetooth.md",
+        "text": "**Static GATT Topology**: In compliance with Bluetooth Core Specification and RFC #225, GATT service registrations are locked when the BLE stack starts. All `registerServiceProvider()` and `registerClientProvider()` calls must occur before `app.begin()`. Registrations attempted after stack initialization are rejected."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-a69a1096",
+      "dossier_scope": "modules/BLEManager",
+      "timestamp": "2026-12-21T10:59:24.007501Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/BLEManager/BLEManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/bluetooth.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "ee99b531415b5a11f0cebdd36ed6e2ed98880906",
+        "source_doc_path": "docs/developer/bluetooth.md",
+        "text": "**`Priority::Required`**: Guaranteed placement in primary advertising. If the primary payload exceeds 31 bytes, a `BLE Advertising` precondition fault is raised."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-ac968b2e",
+      "dossier_scope": "modules/BLEManager",
+      "timestamp": "2026-12-21T10:59:24.007501Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/BLEManager/BLEManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/bluetooth.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "ee99b531415b5a11f0cebdd36ed6e2ed98880906",
+        "source_doc_path": "docs/developer/bluetooth.md",
+        "text": "**`Priority::High`**: Placed in primary advertising if space permits, otherwise spills over into the 31-byte scan response."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-edfe1929",
+      "dossier_scope": "modules/BLEManager",
+      "timestamp": "2026-12-21T10:59:24.007501Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/BLEManager/BLEManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/bluetooth.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "ee99b531415b5a11f0cebdd36ed6e2ed98880906",
+        "source_doc_path": "docs/developer/bluetooth.md",
+        "text": "**`Priority::Normal`**: Placed in scan response if space permits; dropped if full."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-f17b0f47",
+      "dossier_scope": "modules/Application",
+      "timestamp": "2026-12-21T10:59:24.007501Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/BLEManager/BLEManager.hpp",
+          "modules/Application/Application.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/bluetooth.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "ee99b531415b5a11f0cebdd36ed6e2ed98880906",
+        "source_doc_path": "docs/developer/bluetooth.md",
+        "text": "DIS is not added to advertising packets. It is discovered by central devices via GATT service discovery after establishing a connection."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-18988975",
+      "dossier_scope": "modules/Application",
+      "timestamp": "2026-12-21T10:59:24.007501Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/Application/Application.hpp"
+        ],
+        "entry_type": "contract",
+        "evidence": [
+          "doc:docs/developer/bluetooth.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "ee99b531415b5a11f0cebdd36ed6e2ed98880906",
+        "source_doc_path": "docs/developer/bluetooth.md",
+        "text": "**Main Loop Execution**: All provider callbacks (`onPeerConnected`, `onPeerDisconnected`, `onSubscriptionChanged`, `onConnected`, `onNotification`, `onDisconnected`, `onDevicePaired`, `onDeviceForgotten`) run strictly on the **main application loop** during `Application::tick()`."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-904100c9",
+      "dossier_scope": "modules/BLEManager",
+      "timestamp": "2026-12-21T10:59:24.007501Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/BLEManager/BLEManager.hpp"
+        ],
+        "entry_type": "contract",
+        "evidence": [
+          "doc:docs/developer/bluetooth.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "ee99b531415b5a11f0cebdd36ed6e2ed98880906",
+        "source_doc_path": "docs/developer/bluetooth.md",
+        "text": "**No Mutexes Required**: Because callbacks execute in the main loop thread, provider implementations do not need mutexes or thread synchronization against NimBLE tasks."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-2792c83d",
+      "dossier_scope": "modules/BLEManager",
+      "timestamp": "2026-12-21T10:59:24.007501Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/BLEManager/BLEManager.hpp"
+        ],
+        "entry_type": "contract",
+        "evidence": [
+          "doc:docs/developer/bluetooth.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "ee99b531415b5a11f0cebdd36ed6e2ed98880906",
+        "source_doc_path": "docs/developer/bluetooth.md",
+        "text": "**Dedicated Background Worker**: Asynchronous operations that require blocking I/O (initiating central connections, GATT service discovery, pairing negotiation) run on a dedicated worker task (`centralWorkerTask`, 6 KB stack, priority 5). Central connections enforce a bounded **5-second** connect timeout (`setConnectTimeout(5000)`, `setConnectRetries(0)`) in `BLEStack::executeCentralConnect()`,..."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-555f953f",
+      "dossier_scope": "modules/BLEManager",
+      "timestamp": "2026-12-21T10:59:24.007501Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/BLEManager/BLEManager.hpp"
+        ],
+        "entry_type": "contract",
+        "evidence": [
+          "doc:docs/developer/bluetooth.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "ee99b531415b5a11f0cebdd36ed6e2ed98880906",
+        "source_doc_path": "docs/developer/bluetooth.md",
+        "text": "**Queue Protection**: If the FreeRTOS event queue between the host task and main loop fills up under extreme event bursts, dropped events increment a diagnostic counter exposed in `/api/ble/status` and on the web portal."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-cf16f747",
+      "dossier_scope": "modules/BLEManager",
+      "timestamp": "2026-12-21T10:59:24.007501Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/BLEManager/BLEManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/bluetooth.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "ee99b531415b5a11f0cebdd36ed6e2ed98880906",
+        "source_doc_path": "docs/developer/bluetooth.md",
+        "text": "**Timer staggering is NOT a coexistence mechanism.** Coexistence is dynamic hardware-level RF arbitration managed by the ESP32 MAC/PHY layer (`CONFIG_ESP_COEX_SW_COEXIST_ENABLE`). Staggering application timers only smooths FreeRTOS queue contention; it does not arbitrate radio packet collisions."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-22a0509f",
+      "dossier_scope": "modules/BLEManager",
+      "timestamp": "2026-12-21T10:59:24.007501Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/BLEManager/BLEManager.hpp"
+        ],
+        "entry_type": "failure-signature",
+        "evidence": [
+          "doc:docs/developer/bluetooth.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "ee99b531415b5a11f0cebdd36ed6e2ed98880906",
+        "source_doc_path": "docs/developer/bluetooth.md",
+        "text": "**Never re-add `updateConnParams()` to the `PeerConnected` handler.** This was the root cause of Android GATT CONN TIMEOUT errors. The framework relies on the GAP PPCP characteristic and post-MTU supervision timeout update instead."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-bc45e593",
+      "dossier_scope": "modules/WifiManager",
+      "timestamp": "2026-12-21T10:59:24.007501Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/BLEManager/BLEManager.hpp",
+          "modules/WifiManager/WifiManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/bluetooth.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "ee99b531415b5a11f0cebdd36ed6e2ed98880906",
+        "source_doc_path": "docs/developer/bluetooth.md",
+        "text": "**802.11 auth retries**: Congested 2.4 GHz environments or busy IoT routers may take 8–10 seconds of AUTH_EXPIRE retry cycles before a successful auth frame exchange."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-72e313fe",
+      "dossier_scope": "modules/WifiManager",
+      "timestamp": "2026-12-21T10:59:24.007501Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/BLEManager/BLEManager.hpp",
+          "modules/WifiManager/WifiManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/bluetooth.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "ee99b531415b5a11f0cebdd36ed6e2ed98880906",
+        "source_doc_path": "docs/developer/bluetooth.md",
+        "text": "**DHCP lease**: After WiFi association, DHCP typically completes in 1–3 seconds but can take longer on networks with many clients."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-c2f4a122",
+      "dossier_scope": "modules/WifiManager",
+      "timestamp": "2026-12-21T10:59:24.007501Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/WifiManager/WifiManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/bluetooth.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "ee99b531415b5a11f0cebdd36ed6e2ed98880906",
+        "source_doc_path": "docs/developer/bluetooth.md",
+        "text": "**Resilience**: A failed attempt never falls back to AP-only mode when credentials are stored. After 3 minutes of continuous STA downtime, a **fallback AP** starts in `WIFI_AP_STA` mode so the portal remains reachable while STA keeps retrying. The fallback AP is torn down when STA reconnects. See `WifiManager.cpp` and issue #236."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-7b2d96d4",
+      "dossier_scope": "modules/WebServer",
+      "timestamp": "2026-12-21T10:59:24.007501Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IWebContributor.hpp",
+          "modules/WebServer/WebServer.hpp",
+          "modules/BLEManager/BLEManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/bluetooth.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "ee99b531415b5a11f0cebdd36ed6e2ed98880906",
+        "source_doc_path": "docs/developer/bluetooth.md",
+        "text": "**Status Dashboard**: Live state dot, device name, real-time advertising PDU byte-budget meters, hex dumps of raw advertising packets, active peripheral connections, and queue drop diagnostics."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-43a4c8f6",
+      "dossier_scope": "modules/BLEManager",
+      "timestamp": "2026-12-21T10:59:24.007501Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/BLEManager/BLEManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/bluetooth.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "ee99b531415b5a11f0cebdd36ed6e2ed98880906",
+        "source_doc_path": "docs/developer/bluetooth.md",
+        "text": "**Client Cards**: One card per registered `IBLEClientProvider` showing paired device identity, reconnect schedule phase (`Fast`, `Slow`, `Exhausted`), 1-click **Scan** button, interactive scan results table, and an armed 2-click **Forget** button."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-c49477d4",
+      "dossier_scope": "modules/BLEManager",
+      "timestamp": "2026-12-21T10:59:24.007501Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/BLEManager/BLEManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/bluetooth.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "ee99b531415b5a11f0cebdd36ed6e2ed98880906",
+        "source_doc_path": "docs/developer/bluetooth.md",
+        "text": "`GET /api/ble/status` — Operational state, active connections (unredacted MAC addresses for admins), and client provider devices."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-c57e719e",
+      "dossier_scope": "modules/BLEManager",
+      "timestamp": "2026-12-21T10:59:24.007501Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/BLEManager/BLEManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/bluetooth.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "ee99b531415b5a11f0cebdd36ed6e2ed98880906",
+        "source_doc_path": "docs/developer/bluetooth.md",
+        "text": "`POST /api/ble/scan` — Starts 30-second discovery scan for a provider."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-1b7d7f83",
+      "dossier_scope": "modules/BLEManager",
+      "timestamp": "2026-12-21T10:59:24.007501Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/BLEManager/BLEManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/bluetooth.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "ee99b531415b5a11f0cebdd36ed6e2ed98880906",
+        "source_doc_path": "docs/developer/bluetooth.md",
+        "text": "`GET /api/ble/scan/results` — Retrieves discovered peripherals."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-f7537db2",
+      "dossier_scope": "modules/BLEManager",
+      "timestamp": "2026-12-21T10:59:24.007501Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/BLEManager/BLEManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/bluetooth.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "ee99b531415b5a11f0cebdd36ed6e2ed98880906",
+        "source_doc_path": "docs/developer/bluetooth.md",
+        "text": "`POST /api/ble/pair` — Pairs and stores a target device."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-37c4dfff",
+      "dossier_scope": "modules/BLEManager",
+      "timestamp": "2026-12-21T10:59:24.007501Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/BLEManager/BLEManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/bluetooth.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "ee99b531415b5a11f0cebdd36ed6e2ed98880906",
+        "source_doc_path": "docs/developer/bluetooth.md",
+        "text": "`POST /api/ble/forget` — Unpairs and removes stored device."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-090121ad",
+      "dossier_scope": "modules/MCPServer",
+      "timestamp": "2026-12-21T10:59:24.007501Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IMCPContributor.hpp",
+          "modules/MCPServer/MCPServer.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/bluetooth.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "ee99b531415b5a11f0cebdd36ed6e2ed98880906",
+        "source_doc_path": "docs/developer/bluetooth.md",
+        "text": "`ble_status` — Subsystem state, budget meters, connections (MAC addresses strictly redacted)."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-bc99f2f2",
+      "dossier_scope": "modules/MCPServer",
+      "timestamp": "2026-12-21T10:59:24.007501Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IMCPContributor.hpp",
+          "modules/MCPServer/MCPServer.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/bluetooth.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "ee99b531415b5a11f0cebdd36ed6e2ed98880906",
+        "source_doc_path": "docs/developer/bluetooth.md",
+        "text": "`ble_scan` — Starts discovery for a client provider."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-00a9b111",
+      "dossier_scope": "modules/MCPServer",
+      "timestamp": "2026-12-21T10:59:24.007501Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IMCPContributor.hpp",
+          "modules/MCPServer/MCPServer.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/bluetooth.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "ee99b531415b5a11f0cebdd36ed6e2ed98880906",
+        "source_doc_path": "docs/developer/bluetooth.md",
+        "text": "`ble_pair` — Stores target peripheral address."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-fd25e553",
+      "dossier_scope": "modules/PreconditionEngine",
+      "timestamp": "2026-12-21T10:59:24.007501Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IPreconditionContributor.hpp",
+          "modules/PreconditionEngine/PreconditionEngine.hpp",
+          "modules/BLEManager/BLEManager.hpp"
+        ],
+        "entry_type": "failure-signature",
+        "evidence": [
+          "doc:docs/developer/bluetooth.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "ee99b531415b5a11f0cebdd36ed6e2ed98880906",
+        "source_doc_path": "docs/developer/bluetooth.md",
+        "text": "**`BLE Stack`**: Monitors controller and NimBLE host initialization. Evaluates to `Fault` (`Cause::InternalError`) if hardware init fails or provider service creation fails."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-a123752e",
+      "dossier_scope": "modules/PreconditionEngine",
+      "timestamp": "2026-12-21T10:59:24.007501Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IPreconditionContributor.hpp",
+          "modules/PreconditionEngine/PreconditionEngine.hpp",
+          "modules/BLEManager/BLEManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/bluetooth.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "ee99b531415b5a11f0cebdd36ed6e2ed98880906",
+        "source_doc_path": "docs/developer/bluetooth.md",
+        "text": "**`BLE Advertising`**: Monitors advertising packet composition. Evaluates to `Fault` (`Cause::Implausible`) if required advertising elements exceed the 31-byte PDU limit."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-9ffd88ec",
+      "dossier_scope": "modules/BLEManager",
+      "timestamp": "2026-12-21T10:59:24.007501Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/BLEManager/BLEManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/bluetooth.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "ee99b531415b5a11f0cebdd36ed6e2ed98880906",
+        "source_doc_path": "docs/developer/bluetooth.md",
+        "text": "**MAC Address Privacy**: In compliance with RFC #225 §15, all diagnostic logging, EventBus telemetry, and MCP tool outputs mask the first four bytes of device MAC addresses (`**:**:**:**:EE:FF`). Unredacted addresses are only exposed through authenticated REST endpoints."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-eaf5faa1",
+      "dossier_scope": "modules/BLEManager",
+      "timestamp": "2026-12-21T10:59:24.007501Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/BLEManager/BLEManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/bluetooth.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "ee99b531415b5a11f0cebdd36ed6e2ed98880906",
+        "source_doc_path": "docs/developer/bluetooth.md",
+        "text": "**Open GATT Model**: In v1, GATT services operate without required passkey authentication or MITM bonding. Sensitive application characteristics must implement application-level encryption or rely on physical proximity."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-72041d6a",
+      "dossier_scope": "modules/BLEManager",
+      "timestamp": "2026-12-21T10:59:24.007501Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/BLEManager/BLEManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/bluetooth.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "ee99b531415b5a11f0cebdd36ed6e2ed98880906",
+        "source_doc_path": "docs/developer/bluetooth.md",
+        "text": "**Controller Slot Capacity**: `sdkconfig.ble.defaults` allocates 4 controller activity slots (configurable via `CONFIG_BT_CTRL_BLE_MAX_ACT`)."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-956d70a4",
+      "dossier_scope": "modules/BLEManager",
+      "timestamp": "2026-12-21T10:59:24.007501Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/BLEManager/BLEManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/bluetooth.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "ee99b531415b5a11f0cebdd36ed6e2ed98880906",
+        "source_doc_path": "docs/developer/bluetooth.md",
+        "text": "**Legacy Advertising Only**: v1 utilizes standard 31-byte legacy advertising PDUs for universal compatibility with older smartphones and sensors. Extended advertising (BLE 5.0) is not supported."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-b7d8776b",
+      "dossier_scope": "modules/BLEManager",
+      "timestamp": "2026-12-21T10:59:24.007501Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/BLEManager/BLEManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/bluetooth.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "ee99b531415b5a11f0cebdd36ed6e2ed98880906",
+        "source_doc_path": "docs/developer/bluetooth.md",
+        "text": "**Advertising packet truncated / Missing UUID**: Check the Advertising byte meter in the web portal or inspect `ble_status`. If total bytes exceed 31, demote optional UUIDs from `Priority::Required` to `Priority::High` so they spill into the scan response."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-fd684af9",
+      "dossier_scope": "modules/BLEManager",
+      "timestamp": "2026-12-21T10:59:24.007501Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/BLEManager/BLEManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/bluetooth.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "ee99b531415b5a11f0cebdd36ed6e2ed98880906",
+        "source_doc_path": "docs/developer/bluetooth.md",
+        "text": "**Remote client fails to connect**: Inspect device logs using nRF Connect. Verify that the client is requesting connection intervals within the preferred range (`minIntervalUnits = 24`, `maxIntervalUnits = 40`)."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-6e75a5b2",
+      "dossier_scope": "modules/BLEManager",
+      "timestamp": "2026-12-21T10:59:24.007501Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/types/AppState.hpp",
+          "modules/BLEManager/BLEManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/bluetooth.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "ee99b531415b5a11f0cebdd36ed6e2ed98880906",
+        "source_doc_path": "docs/developer/bluetooth.md",
+        "text": "**Scanning fails to start**: Check if `bleManager.inhibitScanning()` was called by a Wi-Fi task, or if the device is still in `AppState::Configuring`. Scanning is only permitted in `AppState::Running`."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-6dfb6cac",
+      "dossier_scope": "include/types",
+      "timestamp": "2026-12-21T10:59:24.007501Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/types/BootMode.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/bluetooth.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "ee99b531415b5a11f0cebdd36ed6e2ed98880906",
+        "source_doc_path": "docs/developer/bluetooth.md",
+        "text": "**BLE init crashes with WDT reset or EM_BASE_REG_LUT dump**: Root cause is Arduino's `initArduino()` releasing BT controller memory when `bleInUse()` returns `false`. `BLEStack.cpp` provides `extern \"C\" bool bleInUse(void) { return !OtaBootState::latchEarly().isOtaMaintenance(); }` so BT controller memory is retained in `BootMode::Normal` and released **only** during `BootMode::OtaMaintenance`..."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-6e7c4215",
+      "dossier_scope": "modules/BLEManager",
+      "timestamp": "2026-12-21T10:59:24.007501Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/BLEManager/BLEManager.hpp"
+        ],
+        "entry_type": "failure-signature",
+        "evidence": [
+          "doc:docs/developer/bluetooth.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "ee99b531415b5a11f0cebdd36ed6e2ed98880906",
+        "source_doc_path": "docs/developer/bluetooth.md",
+        "text": "**Android GATT CONN TIMEOUT (Error 147/0x93 + Error 133/0x85)**: The central drops the connection within 200ms of connecting. Root cause: requesting an L2CAP connection parameter update (`updateConnParams()`) immediately on `PeerConnected` collides with the central's MTU exchange and GATT service discovery. **Fix**: Do NOT call `updateConnParams()` in the `PeerConnected` handler. The framework..."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-3596491d",
+      "dossier_scope": "modules/BLEManager",
+      "timestamp": "2026-12-21T10:59:24.007501Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/BLEManager/BLEManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/bluetooth.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "ee99b531415b5a11f0cebdd36ed6e2ed98880906",
+        "source_doc_path": "docs/developer/bluetooth.md",
+        "text": "**WiFi AUTH_EXPIRE with BLE active**: WiFi auth frames time out (reason 2) when BLE and WiFi are both active. Check: (1) `esp_coex_preference_set()` must NOT be called — the ESP-IDF default (`PREFER_WIFI`) is required for reliable WiFi auth. Both `PREFER_BT` and `PREFER_BALANCE` degrade WiFi. (2) Verify `CONFIG_ESP_COEX_SW_COEXIST_ENABLE=y` is set in sdkconfig. (3) WifiManager's STA-first ret..."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-4d2defb4",
+      "dossier_scope": "modules/BLEManager",
+      "timestamp": "2026-12-21T10:59:24.007501Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/BLEManager/BLEManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/bluetooth.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "ee99b531415b5a11f0cebdd36ed6e2ed98880906",
+        "source_doc_path": "docs/developer/bluetooth.md",
+        "text": "**WiFi connects but falls back to AP mode**: With WO-10 (#236), WifiManager no longer falls back to AP-only mode when credentials are stored. STA retries indefinitely with backoff (5 s / 10 s / 30 s / 60 s). A fallback AP starts in `WIFI_AP_STA` mode after 3 minutes of continuous STA downtime, keeping the portal reachable while STA keeps retrying. The fallback AP is torn down when STA reconnects."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-4c763039",
+      "dossier_scope": "modules/BLEManager",
+      "timestamp": "2026-12-21T10:59:24.007501Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/BLEManager/BLEManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/bluetooth.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "ee99b531415b5a11f0cebdd36ed6e2ed98880906",
+        "source_doc_path": "docs/developer/bluetooth.md",
+        "text": "**Total BLE DRAM cost**: ~69 KB on ESP32-S3 (measured on v0.0.12-dev.65 sample app)"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-533050cc",
+      "dossier_scope": "modules/BLEManager",
+      "timestamp": "2026-12-21T10:59:24.007501Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/BLEManager/BLEManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/bluetooth.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "ee99b531415b5a11f0cebdd36ed6e2ed98880906",
+        "source_doc_path": "docs/developer/bluetooth.md",
+        "text": "BLE controller (proprietary blob): ~35-40 KB — non-negotiable hardware floor"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-8159274a",
+      "dossier_scope": "modules/BLEManager",
+      "timestamp": "2026-12-21T10:59:24.007501Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/BLEManager/BLEManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/bluetooth.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "ee99b531415b5a11f0cebdd36ed6e2ed98880906",
+        "source_doc_path": "docs/developer/bluetooth.md",
+        "text": "NimBLE host (buffers, transport, conn pools): ~25-30 KB — tunable via sdkconfig"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-66f7c37c",
+      "dossier_scope": "modules/BLEManager",
+      "timestamp": "2026-12-21T10:59:24.007501Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/BLEManager/BLEManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/bluetooth.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "ee99b531415b5a11f0cebdd36ed6e2ed98880906",
+        "source_doc_path": "docs/developer/bluetooth.md",
+        "text": "Static DRAM (.bss/.data): only ~6.5 KB (most BLE cost is dynamic heap)"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-e46ff481",
+      "dossier_scope": "modules/BLEManager",
+      "timestamp": "2026-12-21T10:59:24.007501Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/BLEManager/BLEManager.hpp"
+        ],
+        "entry_type": "failure-signature",
+        "evidence": [
+          "doc:docs/developer/bluetooth.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "ee99b531415b5a11f0cebdd36ed6e2ed98880906",
+        "source_doc_path": "docs/developer/bluetooth.md",
+        "text": "**PSRAM limitation**: BLE controller DMA cannot access external PSRAM. ALL BLE memory must be internal DRAM. This is a hardware constraint (ESP32-S3 Xtensa architecture), not a software limitation. `CONFIG_BT_NIMBLE_MEM_ALLOC_MODE_EXTERNAL=y` causes spinlock panics (IDFGH-7560)."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-186b4da5",
+      "dossier_scope": "modules/BLEManager",
+      "timestamp": "2026-12-21T10:59:24.007501Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/BLEManager/BLEManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/bluetooth.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "ee99b531415b5a11f0cebdd36ed6e2ed98880906",
+        "source_doc_path": "docs/developer/bluetooth.md",
+        "text": "**WiFi vs BLE comparison**: WiFi costs similar DRAM (~55 KB) but can offload TX/RX buffers to PSRAM via `CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP=y`. BLE cannot. Running both simultaneously costs ~110 KB of internal DRAM."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-0a97ab20",
+      "dossier_scope": "modules/BLEManager",
+      "timestamp": "2026-12-21T10:59:24.007501Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/BLEManager/BLEManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/bluetooth.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "ee99b531415b5a11f0cebdd36ed6e2ed98880906",
+        "source_doc_path": "docs/developer/bluetooth.md",
+        "text": "**Optimization profiles**: Reference the framework-expert skill's BLE Memory Profiles section for four named profiles (balanced, peripheral-only, gateway, ultra-minimal)."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-27bdfa75",
+      "dossier_scope": "modules/BLEManager",
+      "timestamp": "2026-12-21T10:59:24.007501Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/types/BootMode.hpp",
+          "modules/BLEManager/BLEManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/bluetooth.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "ee99b531415b5a11f0cebdd36ed6e2ed98880906",
+        "source_doc_path": "docs/developer/bluetooth.md",
+        "text": "**OTA headroom (`BootMode::OtaMaintenance`)**: Firmware updates never run alongside an active NimBLE stack. On reboot into `BootMode::OtaMaintenance`, `bleInUse()` returns `false` inside `initArduino()` before `setup()`, releasing ~35–40 KB of BT controller DRAM directly into the fresh boot heap, and `BLEManager::begin()` exits immediately in `State::Disabled` (saving another ~30–35 KB of N..."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-426c5d90",
+      "dossier_scope": "modules/BLEManager",
+      "timestamp": "2026-12-21T10:59:24.007501Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/BLEManager/BLEManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/bluetooth.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "ee99b531415b5a11f0cebdd36ed6e2ed98880906",
+        "source_doc_path": "docs/developer/bluetooth.md",
+        "text": "**`CONFIG_BT_NIMBLE_LOW_SPEED_MODE`**: Saves \u003c1 KB on ESP32-S3 (NimBLE host code is already in flash). Not recommended."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-74336ca5",
+      "dossier_scope": "modules/BLEManager",
+      "timestamp": "2026-12-21T10:59:24.007501Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/BLEManager/BLEManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/bluetooth.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "ee99b531415b5a11f0cebdd36ed6e2ed98880906",
+        "source_doc_path": "docs/developer/bluetooth.md",
+        "text": "**`CONFIG_BT_CTRL_RUN_IN_FLASH_ONLY`**: Saves ~25 KB but EXPERIMENTAL — controller ISR handlers run from flash, causing BLE failures during flash erase. Not suitable as framework default."
+      }
+    }
+  ],
+  "created_at": "2026-12-21T10:59:24.306308Z",
+  "batch_id": "01MAC4350JR8FBEQFE4JP5HWRQ"
+}
