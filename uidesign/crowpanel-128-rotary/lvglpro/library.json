@@ -3,11 +3,11 @@
     "version": "1.0.0",
     "description": "LVGL Pro generated UI for this display environment",
     "dependencies": {
-        "lvgl/lvgl": "^9.5.0"
+        "lvgl/lvgl": "^9.6.1"
     },
     "build": {
         "srcDir": ".",
-        "flags": ["-DLV_LVGL_H_INCLUDE_SIMPLE"],
+        "flags": ["-DLV_LVGL_H_INCLUDE_SIMPLE", "-Wno-deprecated-declarations"],
         "srcFilter": [
             "+<*.c>",
             "+<screens/*.c>",

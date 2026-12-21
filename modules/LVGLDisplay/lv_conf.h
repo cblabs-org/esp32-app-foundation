@@ -23,8 +23,8 @@
    COLOR SETTINGS
  *====================*/
 
-/* Color depth: 1 (1bpp), 8 (RGB332), 16 (RGB565), 24 (RGB888), 32 (ARGB8888) */
-#define LV_COLOR_DEPTH 16
+/* Default color format (replaces deprecated LV_COLOR_DEPTH in LVGL 9.6+) */
+#define LV_COLOR_FORMAT_DEFAULT LV_COLOR_FORMAT_RGB565
 
 /*====================
    MEMORY SETTINGS

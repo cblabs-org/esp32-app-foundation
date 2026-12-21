@@ -80,16 +80,117 @@ Generated automatically from repository memory coverage, open issues, and stalen
 
 ## 2. Suspect / Stale Entries Needing Verification
 
-_No suspect or stale entries._
+- **[docseed-0cc047bc]** (`root`, `recipe`): `lib_ldf_mode = deep` is mandated in `platformio.ini` across all hardware environments.
+  - Anchors: `platformio.ini`
+- **[docseed-0cd5e49f]** (`hardware`, `recipe`): **Tier 3 (Strapping / Boot / Flash Pins)**: Pins with hardware boot obligations or flash bus shared signals (e.g., GPIO 0, 2, 12, 15 on ESP32, or USB D+/D- on S3) and rules for their safe usage.
+  - Anchors: `platformio.ini`, `hardware/_common/board_contract.h`
+- **[docseed-0dc5b61a]** (`root`, `recipe`): 7.3 Deploy Script `--repo` Usage: `python scripts/deploy_release.py --tag v1.0.0 --private-key private_key.pem --local --repo owner/releases-repo`
+  - Anchors: `.github/workflows/ci.yml`
+- **[docseed-26f885fa]** (`root`, `recipe`): `SECURITY_VERSION` is set in all PlatformIO environments
+  - Anchors: `.github/workflows/ci.yml`
+- **[docseed-3172f7a5]** (`root`, `recipe`): Examples: `curl -X POST http://<device-ip>/api/ota \`
+  - Anchors: `.github/workflows/ci.yml`
+- **[docseed-3a0c2987]** (`root`, `recipe`): Examples: `curl -X POST http://<device-ip>/api/ota \`
+  - Anchors: `.github/workflows/ci.yml`
+- **[docseed-3eb566ee]** (`hardware`, `recipe`): **SDKCONFIG Defaults**: Layer `hardware/_common/sdkconfig.ble.defaults` in `board_build.cmake_extra_args`:
+  - Anchors: `hardware/_common/sdkconfig.ble.defaults`
+- **[docseed-4ba80f3c]** (`hardware`, `recipe`): Assigned GPIO numbers and signal names (e.g., `IO18 (SPI_SCK)`).
+  - Anchors: `platformio.ini`, `hardware/_common/board_contract.h`
+- **[docseed-4d35a0dc]** (`root`, `recipe`): 6.1 Generate Keys: `bash scripts/generate_keys.sh`
+  - Anchors: `.github/workflows/ci.yml`
+- **[docseed-51864903]** (`root`, `recipe`): **Sign and deploy** (from your local machine — auto-detects `--boards` and `--security-version` from `platformio.ini`): (`python3 scripts/deploy_release.py --tag v1.0.0 --local --build --private-key keys/private_key.pem`)
+  - Anchors: `platformio.ini`
+- **[docseed-562ba476]** (`hardware`, `recipe`): 1. Clone the repository: `git clone https://github.com/cblabs-org/esp32-app-foundation.git`
+  - Anchors: `hardware/_TEMPLATE/board.h`, `platformio.ini`
+- **[docseed-589e2d8f]** (`hardware`, `recipe`): 2. Build and flash the sample app: `pio run -e esp32dev --target upload`
+  - Anchors: `hardware/_TEMPLATE/board.h`, `platformio.ini`
+- **[docseed-827eb7ef]** (`template-app`, `recipe`): **`[env:esp32s3nano]` 3-target PlatformIO alignment** — Synchronized `sample-app/platformio.ini:72-99` and `template-app/platformio.ini:80-104` with `platformio.ini:90-121` (`board = arduino_nano_esp32`, `upload_protocol = esptool`, `board_upload.arduino.flash_extra_images =`, `-DARDUINO_USB_MODE=1`, `-DARDUINO_USB_CDC_ON_BOOT=1`), verified with clean builds of both consumer templates. **`���...
+  - Anchors: `sample-app/platformio.ini:72-99`, `template-app/platformio.ini:80-104`, `platformio.ini:90-121`
+- **[docseed-83122c1b]** (`hardware`, `recipe`): Selecting a PlatformIO board (e.g., `board = esp32dev` or `board = um_nanos3`) configures the Espressif toolchain and SDK defaults. Pointing `-DBOARD_HEADER` at your custom `board.h` configures how the application and framework modules wire to the physical header pins.
+  - Anchors: `platformio.ini`, `hardware/_common/board_contract.h`
+- **[docseed-88e555a0]** (`modules/OTAUpdateManager`, `recipe`): Building the Filesystem Image: `pio run -e esp32dev --target buildfs`
+  - Anchors: `hardware/esp32dev/partitions.csv`, `modules/OTAUpdateManager/OTAUpdateManager.hpp`, `modules/BLEManager/BLEManager.hpp`, `include/lwip_dhcp_tz_hooks.h`
+- **[docseed-9401c0e4]** (`root`, `recipe`): Examples: `curl -X POST http://<device-ip>/api/ota/check` (`curl -X POST http://<device-ip>/api/ota \`)
+  - Anchors: `.github/workflows/ci.yml`
+- **[docseed-9fbba6ff]** (`hardware`, `recipe`): 4. Open the serial monitor: `pio device monitor`
+  - Anchors: `hardware/_TEMPLATE/board.h`, `platformio.ini`
+- **[docseed-a034cf08]** (`sample-app`, `recipe`): Upload Web Portal Assets: `pio run -t uploadfs -e esp32dev`
+  - Anchors: `platformio.ini`, `sample-app`
+- **[docseed-ab346536]** (`sample-app`, `recipe`): Flash Firmware: `pio run -t upload -e esp32dev`
+  - Anchors: `platformio.ini`, `sample-app`
+- **[docseed-b078b2bc]** (`include`, `recipe`): **Build Parity (`CMakeLists.txt` + `sdkconfig.defaults`):** Inject `include/lwip_dhcp_tz_hooks.h` into the `lwip` CMake component via `ESP_IDF_LWIP_HOOK_FILENAME="lwip_dhcp_tz_hooks.h"` after `project(...)`, and enable `CONFIG_LWIP_SNTP_MAX_SERVERS=3`, `CONFIG_LWIP_DHCP_GET_NTP_SRV=y`, `CONFIG_LWIP_DHCP_MAX_NTP_SERVERS=2`, and `CONFIG_LWIP_HOOK_DHCP_EXTRA_OPTION_DEFAULT=y`.
+  - Anchors: `CMakeLists.txt`, `sdkconfig.defaults`, `include/lwip_dhcp_tz_hooks.h`
+- **[docseed-b61e16e6]** (`root`, `recipe`): **Tag a release** (or let `deploy_release.py` create/push the tag on `HEAD`): (`git tag v1.0.0`)
+  - Anchors: `.github/workflows/ci.yml`
+- **[docseed-bb8f8258]** (`hardware`, `recipe`): 3. Upload the filesystem: `pio run -e esp32dev --target uploadfs`
+  - Anchors: `hardware/_TEMPLATE/board.h`, `platformio.ini`
+- **[docseed-c090fe20]** (`root`, `recipe`): **Always specify the environment explicitly** when building or flashing: ```bash pio run -e esp32dev # Build for ESP32 pio test -e native # Run unit tests ``` Omitting `-e` causes PlatformIO to target all default environments simultaneously, which is rarely what you want.
+  - Anchors: `platformio.ini`
+- **[docseed-cfcca79f]** (`hardware`, `recipe`): The MISO pin is not used (the display is write-only). You do not need to wire MISO. The display's RES# (reset) pin can be left unconnected — the framework performs a software reset via the SSD1322 command set.
+  - Anchors: `hardware/_TEMPLATE/board.h`, `platformio.ini`
+- **[docseed-d4ae1010]** (`hardware`, `recipe`): [Build System](build-system.md) — advanced PlatformIO configuration
+  - Anchors: `hardware/_TEMPLATE/board.h`, `platformio.ini`
+- **[docseed-d774da58]** (`modules/OTAUpdateManager`, `recipe`): **Deploy** — create a GitHub Release with signed binaries and manifest (`python3 scripts/deploy_release.py \`)
+  - Anchors: `hardware/esp32dev/partitions.csv`, `modules/OTAUpdateManager/OTAUpdateManager.hpp`, `modules/BLEManager/BLEManager.hpp`, `include/lwip_dhcp_tz_hooks.h`
+- **[docseed-e346a99f]** (`root`, `recipe`): **Generate an RSA key pair** (see [§6. Key Management](#6-key-management)): (`bash scripts/generate_keys.sh`)
+  - Anchors: `.github/workflows/ci.yml`
 
 ## 3. Uncovered & Low-Coverage Scopes
 
 - **Unmapped directory `include/utils`**: 0 anchored memory entries
 - **Unmapped directory `lib/MD5Utils`**: 0 anchored memory entries
-- **Unmapped directory `lib/OTACerts`**: 0 anchored memory entries
-- **Unmapped directory `lib/OTAManifest`**: 0 anchored memory entries
 - **Unmapped directory `lib/SemVer`**: 0 anchored memory entries
+- **Unmapped directory `managed_components/chmorgan__esp-libhelix-mp3`**: 0 anchored memory entries
+- **Unmapped directory `managed_components/espressif__button`**: 0 anchored memory entries
+- **Unmapped directory `managed_components/espressif__cbor`**: 0 anchored memory entries
+- **Unmapped directory `managed_components/espressif__cjson`**: 0 anchored memory entries
+- **Unmapped directory `managed_components/espressif__cmake_utilities`**: 0 anchored memory entries
+- **Unmapped directory `managed_components/espressif__dl_fft`**: 0 anchored memory entries
+- **Unmapped directory `managed_components/espressif__esp-dl`**: 0 anchored memory entries
+- **Unmapped directory `managed_components/espressif__esp-dsp`**: 0 anchored memory entries
+- **Unmapped directory `managed_components/espressif__esp-modbus`**: 0 anchored memory entries
+- **Unmapped directory `managed_components/espressif__esp-sr`**: 0 anchored memory entries
+- **Unmapped directory `managed_components/espressif__esp-zboss-lib`**: 0 anchored memory entries
+- **Unmapped directory `managed_components/espressif__esp-zigbee-lib`**: 0 anchored memory entries
+- **Unmapped directory `managed_components/espressif__esp_daylight`**: 0 anchored memory entries
+- **Unmapped directory `managed_components/espressif__esp_diag_data_store`**: 0 anchored memory entries
+- **Unmapped directory `managed_components/espressif__esp_diagnostics`**: 0 anchored memory entries
+- **Unmapped directory `managed_components/espressif__esp_insights`**: 0 anchored memory entries
+- **Unmapped directory `managed_components/espressif__esp_modem`**: 0 anchored memory entries
+- **Unmapped directory `managed_components/espressif__esp_new_jpeg`**: 0 anchored memory entries
+- **Unmapped directory `managed_components/espressif__esp_rainmaker`**: 0 anchored memory entries
+- **Unmapped directory `managed_components/espressif__esp_schedule`**: 0 anchored memory entries
+- **Unmapped directory `managed_components/espressif__esp_secure_cert_mgr`**: 0 anchored memory entries
+- **Unmapped directory `managed_components/espressif__jsmn`**: 0 anchored memory entries
+- **Unmapped directory `managed_components/espressif__json_generator`**: 0 anchored memory entries
+- **Unmapped directory `managed_components/espressif__json_parser`**: 0 anchored memory entries
+- **Unmapped directory `managed_components/espressif__libsodium`**: 0 anchored memory entries
+- **Unmapped directory `managed_components/espressif__mdns`**: 0 anchored memory entries
+- **Unmapped directory `managed_components/espressif__network_provisioning`**: 0 anchored memory entries
+- **Unmapped directory `managed_components/espressif__qrcode`**: 0 anchored memory entries
+- **Unmapped directory `managed_components/espressif__rmaker_cmd_resp`**: 0 anchored memory entries
+- **Unmapped directory `managed_components/espressif__rmaker_common`**: 0 anchored memory entries
+- **Unmapped directory `managed_components/espressif__rmaker_common_events`**: 0 anchored memory entries
+- **Unmapped directory `managed_components/espressif__rmaker_console`**: 0 anchored memory entries
+- **Unmapped directory `managed_components/espressif__rmaker_system_ctrl`**: 0 anchored memory entries
+- **Unmapped directory `managed_components/espressif__rmaker_time_sync`**: 0 anchored memory entries
+- **Unmapped directory `managed_components/espressif__rmaker_work_queue`**: 0 anchored memory entries
+- **Unmapped directory `managed_components/joltwallet__littlefs`**: 0 anchored memory entries
+- **Unmapped directory `sample-app/managed_components`**: 0 anchored memory entries
+- **Unmapped directory `sample-app/myenv`**: 0 anchored memory entries
 - **Unmapped directory `sample-app/test`**: 0 anchored memory entries
+- **Unmapped directory `scripts/tests`**: 0 anchored memory entries
+- **Unmapped directory `template-app/managed_components`**: 0 anchored memory entries
 - **Unmapped directory `test/test_hardware`**: 0 anchored memory entries
 - **Unmapped directory `test/test_native`**: 0 anchored memory entries
+- **Unmapped directory `tmp/esp32dev-assess`**: 0 anchored memory entries
+- **Unmapped directory `tmp/ghedit`**: 0 anchored memory entries
+- **Unmapped directory `tmp/hidden`**: 0 anchored memory entries
+- **Unmapped directory `tmp/linker-test`**: 0 anchored memory entries
+- **Unmapped directory `tmp/pathb`**: 0 anchored memory entries
+- **Unmapped directory `tmp/pio`**: 0 anchored memory entries
+- **Unmapped directory `tmp/platform-espressif32`**: 0 anchored memory entries
+- **Unmapped directory `tmp/si_upstream`**: 0 anchored memory entries
+- **Unmapped directory `tmp/soak`**: 0 anchored memory entries
+- **Unmapped directory `tmp/venv`**: 0 anchored memory entries
 

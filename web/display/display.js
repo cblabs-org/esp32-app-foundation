@@ -6,6 +6,7 @@
 
 (function() {
   var initialized = false;
+  var brightnessTimer = null;
 
   // -------------------------------------------------------------------------
   // DOM references (populated on first init)
@@ -142,13 +143,14 @@
   // -------------------------------------------------------------------------
   function wireEventListeners() {
     // --- Brightness slider: live label + debounced POST ---
-    var brightnessTimer = null;
     brightnessSlider.addEventListener('input', function() {
-      brightnessValue.textContent = brightnessSlider.value;
+      var targetBrightness = parseInt(brightnessSlider.value, 10);
+      brightnessValue.textContent = String(targetBrightness);
 
       clearTimeout(brightnessTimer);
       brightnessTimer = setTimeout(function() {
-        postSetting('/api/display/brightness', { value: parseInt(brightnessSlider.value, 10) });
+        brightnessTimer = null;
+        postSetting('/api/display/brightness', { value: targetBrightness });
       }, 300);
     });
 
@@ -213,7 +215,7 @@
       if (!data) return;
 
       // --- Brightness ---
-      if (data.brightness !== undefined) {
+      if (data.brightness !== undefined && !brightnessTimer) {
         brightnessSlider.value = data.brightness;
         brightnessValue.textContent = data.brightness;
       }

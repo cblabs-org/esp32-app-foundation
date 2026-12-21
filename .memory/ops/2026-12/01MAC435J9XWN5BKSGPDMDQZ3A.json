@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "ops": [
+    {
+      "type": "amend",
+      "entry_id": "docseed-3eb566ee",
+      "dossier_scope": "hardware",
+      "timestamp": "2026-12-21T10:59:24.873484Z",
+      "source": "doc-seed",
+      "fields": {
+        "stale_suspect": true
+      }
+    }
+  ],
+  "created_at": "2026-12-21T10:59:24.873484Z",
+  "batch_id": "01MAC435J9XWN5BKSGPDMDQZ3A"
+}

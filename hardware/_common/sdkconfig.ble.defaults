@@ -28,7 +28,7 @@
 # Enable the Bluetooth controller and select NimBLE as the host stack.
 # NimBLE was chosen over Bluedroid for its significantly lower memory footprint
 # (~30 KB DRAM vs ~100 KB), faster boot time, and better ESP-IDF 5.x integration.
-# The framework uses h2zero/esp-nimble-cpp@^2.1.0 as the C++ wrapper.
+# The framework uses h2zero/esp-nimble-cpp@^2.6.0 as the C++ wrapper.
 CONFIG_BT_ENABLED=y
 CONFIG_BT_NIMBLE_ENABLED=y
 

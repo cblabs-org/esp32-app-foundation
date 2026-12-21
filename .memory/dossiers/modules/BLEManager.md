@@ -183,7 +183,7 @@
 
 ## Procedures / Recipes
 
-### [docseed-260a132c] **Library Dependency**: Add `h2zero/esp-nimble-cpp@^2.1.0` to `lib_deps`.
+### [docseed-260a132c] **Library Dependency**: Add `h2zero/esp-nimble-cpp@^2.6.0` to `lib_deps`.
 `recipe · kind: procedural · anchors: modules/BLEManager/BLEManager.hpp · source_doc: docs/developer/bluetooth.md · evidence: doc:docs/developer/bluetooth.md`
 
 ### [docseed-36cbb6e3] **Removed runtime teardown complexity:** Deletes runtime `BLEManager::performOtaFullTeardown_()`, `WorkerCommand::Type::Shutdown`, OTA-triggered `NimBLEDevice::deinit()` / `esp_bt_mem_release(ESP_BT_MODE_BTDM)` calls, `BLEOtaMode` (`Pause` / `FullTeardown`), `otaTeardownThresholdBytes`, `ApplicationEvents::OTA_PREPARING`, and `DataManager` OTA pause/client-teardown logic (`BLEStack::deinit()` r...

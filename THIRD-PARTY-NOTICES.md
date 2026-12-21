@@ -13,10 +13,12 @@ All third-party dependencies listed below utilize permissive open-source license
 | **ArduinoJson** | [github.com/bblanchon/ArduinoJson](https://github.com/bblanchon/ArduinoJson) | MIT | C++ JSON library for IoT & embedded systems |
 | **PsychicHttp** | [github.com/hoeken/PsychicHttp](https://github.com/hoeken/PsychicHttp) | MIT | Asynchronous HTTP server library for ESP32 |
 | **U8g2** | [github.com/olikraus/u8g2](https://github.com/olikraus/u8g2) | BSD-2-Clause | Monochromatic display library for embedded devices |
-| **JsonStreamingParser** | [github.com/squix78/json-streaming-parser](https://github.com/squix78/json-streaming-parser) | MIT | Memory-efficient streaming JSON parser for large payloads |
 | **LVGL (Light and Versatile Graphics Library)** | [github.com/lvgl/lvgl](https://github.com/lvgl/lvgl) | MIT | Embedded graphics library for HMI display interfaces |
-| **ESP32Encoder** | [github.com/Madhephaestus/ESP32Encoder](https://github.com/Madhephaestus/ESP32Encoder) | MIT | Hardware rotary encoder pulse counting library |
 | **LovyanGFX** | [github.com/lovyan03/LovyanGFX](https://github.com/lovyan03/LovyanGFX) | FreeBSD (BSD-2-Clause) | High-performance display driver graphics library |
+| **esp-nimble-cpp** | [github.com/h2zero/esp-nimble-cpp](https://github.com/h2zero/esp-nimble-cpp) | Apache-2.0 | C++ wrapper for the Apache NimBLE stack on ESP32 |
+| **espressif/button** | [github.com/espressif/esp-iot-solution](https://github.com/espressif/esp-iot-solution) | Apache-2.0 | ESP-IDF GPIO/ADC/Matrix button driver component |
+| **joltwallet/littlefs** | [github.com/joltwallet/esp_littlefs](https://github.com/joltwallet/esp_littlefs) | BSD-3-Clause | LittleFS filesystem component for ESP-IDF |
+| **espressif/mdns** | [github.com/espressif/esp-protocols](https://github.com/espressif/esp-protocols) | Apache-2.0 | ESP-IDF multicast DNS service discovery component |
 | **GoogleTest** | [github.com/google/googletest](https://github.com/google/googletest) | BSD-3-Clause | Host C++ unit testing framework (`env:native`) |
 
 ---
