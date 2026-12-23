@@ -1,0 +1,4080 @@
+{
+  "version": 1,
+  "ops": [
+    {
+      "type": "amend",
+      "entry_id": "docseed-fcc79c9c",
+      "dossier_scope": "modules/PreconditionEngine",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/PreconditionEngine/PreconditionEngine.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**Deterministic Lifecycle \u0026 Boot Gating**: A structured 3-state application lifecycle (`Booting` → `Configuring` ↔ `Running`) governed by **`PreconditionEngine`**, which evaluates system prerequisites, gates normal execution, continuously monitors runtime health, and attributes failures with Cause and Severity to prevent wedged device states."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-bfff5cab",
+      "dossier_scope": "modules/WebServer",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/WebServer/WebServer.hpp",
+          "modules/AuthManager/AuthManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**Hardened Web Administration**: High-performance PROGMEM Single Page Application (SPA) served by `PsychicHttpServer`, backed by **`AuthManager`** for robust portal authentication, secure session cookies, JWT bearer tokens, and captive portal provisioning."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-b27ce615",
+      "dossier_scope": "include/interfaces",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/ISanitizer.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**Observability \u0026 Secret Scrubbing**: Structured **`LogPipeline`** coupled with **`Redactor`** (`ISanitizer`) for real-time in-flight scrubbing of Wi-Fi credentials, API keys, and sensitive tokens before writing to serial or remote log ring buffers."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-7eb9d2a2",
+      "dossier_scope": "modules/AuditModule",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/AuditModule/AuditModule.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**Tamper-Evident Audit Trail**: **`AuditModule`** recording critical system events, boot transitions, auth attempts, and configuration mutations into a compact, flash-wear-mitigated, tamper-evident log (`BOARD_AUDIT_BYTES`)."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-d8890eb3",
+      "dossier_scope": "modules/PreconditionEngine",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IConfigurable.hpp",
+          "modules/ConfigManager/ConfigManager.hpp",
+          "include/interfaces/ITickable.hpp",
+          "include/interfaces/IDataSource.hpp",
+          "modules/DataManager/DataManager.hpp",
+          "include/interfaces/IWebContributor.hpp",
+          "modules/WebServer/WebServer.hpp",
+          "include/interfaces/IMCPContributor.hpp",
+          "modules/MCPServer/MCPServer.hpp",
+          "include/interfaces/IPreconditionContributor.hpp",
+          "modules/PreconditionEngine/PreconditionEngine.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**Extensible Module Model**: Defined extension points (`IConfigurable`, `ITickable`, `IDataSource`, `IWebContributor`, `IMCPContributor`, `IPreconditionContributor`) allowing domain modules to self-register via `registerModule()` without touching the kernel."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-f777d532",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "platformio.ini"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**Zero Kernel Changes**: Adding, configuring, or removing optional modules requires only changes to `platformio.ini` and app setup code via the module registration bus."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-00ae23a1",
+      "dossier_scope": "modules/KeyManager",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/KeyManager/KeyManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**Lightweight arrays** (`KeyManager` entries, web routes, config consumers) — `std::vector` that may grow at any time since additions do not affect loop scheduling or carousel timing. No `shrink_to_fit()` required."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-75f8bfc3",
+      "dossier_scope": "modules/Application",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/Application/Application.hpp"
+        ],
+        "entry_type": "gotcha",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "Owns all kernel and domain services as member variables (deterministic lifetime, avoids heap allocation):"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-c72f1e5b",
+      "dossier_scope": "modules/Application",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/Application/Application.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "`ConfigManager _configManager` (centralised LittleFS JSON config gateway)"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-c16d0d83",
+      "dossier_scope": "modules/DataManager",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IDataSource.hpp",
+          "modules/DataManager/DataManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "`DataManager _dataManager` (background `IDataSource` worker task)"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-666ca119",
+      "dossier_scope": "modules/Application",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/Application/Application.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "`EventBus _eventBus` (synchronous pub/sub event broker)"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-f812ec78",
+      "dossier_scope": "modules/Application",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/Application/Application.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "`PreconditionEngine _preconditionEngine` (readiness evaluation, damping, circuit breaking)"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-3106a2e1",
+      "dossier_scope": "modules/Application",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/Application/Application.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "`WebServerManager _webServerManager` (PsychicHttpServer portal and REST API)"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-bf8e0668",
+      "dossier_scope": "modules/Application",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/Application/Application.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "`WifiManager _wifiManager` (WiFi STA state machine and captive portal AP)"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-7724c9aa",
+      "dossier_scope": "modules/Application",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/Application/Application.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "`WifiPreconditionContributor _wifiPrecondition` (built-in WiFi readiness contributor)"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-0c33a33c",
+      "dossier_scope": "modules/Application",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/Application/Application.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "`KeyManager _keyManager` (encrypted API key and credential store)"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-c309d7f4",
+      "dossier_scope": "modules/Application",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/Application/Application.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "`AuthManager _authManager` (portal authentication and MCP access control)"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-f8113138",
+      "dossier_scope": "modules/Application",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/Application/Application.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "`DeviceCrypto _deviceCrypto` (hardware-backed AES-256 encryption)"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-3afa999d",
+      "dossier_scope": "modules/Application",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/Application/Application.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "`NullStatusReporter _nullReporter` (fallback status reporter)"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-967ed168",
+      "dossier_scope": "modules/Application",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/Application/Application.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "`IStatusReporter* _statusReporter` (display adapter for boot status)"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-99fa8c2f",
+      "dossier_scope": "modules/Application",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/Application/Application.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "`IBootReporter* _bootReporter` (display adapter for early hardware init)"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-0788306d",
+      "dossier_scope": "modules/Application",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/Application/Application.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "Exposes kernel services via reference getter methods (DI injection points: `getConfigManager()`, `getDataManager()`, `getEventBus()`, `getPreconditionEngine()`, `getWebServerManager()`, `getWifiManager()`, `getKeyManager()`, `getAuthManager()`, etc.)"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-dd79ebcd",
+      "dossier_scope": "modules/Application",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/Application/Application.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "Maintains registration lists for tickables, config consumers, data sources, web contributors, and MCP contributors via the two-tier vector model"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-fb9c90f4",
+      "dossier_scope": "modules/BLEManager",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/types/AppState.hpp",
+          "modules/BLEManager/BLEManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "Owns and drives the bidirectional `AppState` state machine (`Boot` → `Configuring` ↔ `Running`)"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-857a7109",
+      "dossier_scope": "modules/Application",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/Application/Application.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "Dispatches `begin()` and `tick()` to all registered components in registration order, monitoring execution duration against each module's declared tick budget"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-8d434e17",
+      "dossier_scope": "modules/Application",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/Application/Application.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "Provides `softReset()` for structural changes at runtime"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-e6bb6c34",
+      "dossier_scope": "modules/BLEManager",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/types/AppState.hpp",
+          "modules/BLEManager/BLEManager.hpp",
+          "include/types/FrameworkConfig.hpp",
+          "include/types/FetchContext.hpp",
+          "modules/DataManager/DataManager.hpp"
+        ],
+        "entry_type": "contract",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "Framework lifecycle and configuration types (`AppState.hpp`, `FrameworkConfig.hpp`, `FetchContext.hpp`)"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-a5369772",
+      "dossier_scope": "modules/PreconditionEngine",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/ITickable.hpp",
+          "include/interfaces/IConfigurable.hpp",
+          "modules/ConfigManager/ConfigManager.hpp",
+          "include/interfaces/IDataSource.hpp",
+          "modules/DataManager/DataManager.hpp",
+          "include/interfaces/IStatusReporter.hpp",
+          "include/interfaces/ITabRegistry.hpp",
+          "modules/WebServer/WebServer.hpp",
+          "include/interfaces/IWebContributor.hpp",
+          "include/interfaces/IMCPContributor.hpp",
+          "modules/MCPServer/MCPServer.hpp",
+          "include/interfaces/IPrecondition.hpp",
+          "include/interfaces/IPreconditionRegistry.hpp",
+          "modules/PreconditionEngine/PreconditionEngine.hpp",
+          "include/interfaces/IPreconditionContributor.hpp",
+          "include/interfaces/IOTAVerifier.hpp",
+          "modules/OTAUpdateManager/OTAUpdateManager.hpp",
+          "include/interfaces/ISanitizer.hpp",
+          "include/interfaces/IBootReporter.hpp",
+          "include/interfaces/IDisplayModule.hpp"
+        ],
+        "entry_type": "contract",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "All 14 framework interfaces: `ITickable`, `IConfigurable`, `IDataSource`, `IStatusReporter`, `ITabRegistry`, `IWebContributor`, `IMCPContributor`, `IPrecondition`, `IPreconditionRegistry`, `IPreconditionContributor`, `IOTAVerifier`, `ISanitizer`, `IBootReporter`, `IDisplayModule`"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-51646e92",
+      "dossier_scope": "include/events",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/events/DataSourceHealthPayload.hpp",
+          "include/events/PreconditionHealthPayload.hpp",
+          "include/events/AppConfiguringPayload.hpp"
+        ],
+        "entry_type": "contract",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "EventBus payloads: `DataSourceHealthPayload`, `PreconditionHealthPayload`, `AppConfiguringPayload`"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-46957843",
+      "dossier_scope": "modules/Application",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/Application/Application.hpp",
+          "modules/TimeManager/TimeManager.hpp"
+        ],
+        "entry_type": "contract",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "Concrete Application hub headers (`Application.hpp`, `TimeManager.hpp`) under `#ifdef ESP_PLATFORM` guards (target builds only; host-native test builds omit platform-specific headers and compile against stubs)"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-9cbb9f21",
+      "dossier_scope": "modules/PreconditionEngine",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/ITickable.hpp",
+          "include/interfaces/IConfigurable.hpp",
+          "modules/ConfigManager/ConfigManager.hpp",
+          "include/interfaces/IDataSource.hpp",
+          "modules/DataManager/DataManager.hpp",
+          "include/interfaces/IStatusReporter.hpp",
+          "include/interfaces/IBootReporter.hpp",
+          "include/interfaces/IDisplayModule.hpp",
+          "include/interfaces/IWebContributor.hpp",
+          "modules/WebServer/WebServer.hpp",
+          "include/interfaces/IMCPContributor.hpp",
+          "modules/MCPServer/MCPServer.hpp",
+          "include/interfaces/IPreconditionContributor.hpp",
+          "modules/PreconditionEngine/PreconditionEngine.hpp"
+        ],
+        "entry_type": "contract",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "Implements one or more framework interfaces (`ITickable`, `IConfigurable`, `IDataSource`, `IStatusReporter`, `IBootReporter`, `IDisplayModule`, `IWebContributor`, `IMCPContributor`, `IPreconditionContributor`)"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-9cd251df",
+      "dossier_scope": "modules/Application",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/Application/Application.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "Self-registers with `Application` during app setup (preferring `app.registerModule(\u0026module)`)"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-61dd9e3c",
+      "dossier_scope": "modules/ConfigManager",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/ConfigManager/ConfigManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "Manages its own configuration persistence via `ConfigManager` under `/mod/\u003cnamespace\u003e.json` (never touching LittleFS directly)"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-6d4fb171",
+      "dossier_scope": "modules/WebServer",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IWebContributor.hpp",
+          "modules/WebServer/WebServer.hpp",
+          "include/interfaces/ITabRegistry.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "Registers its own web portal routes and navigation tabs (via `IWebContributor` and `ITabRegistry`)"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-f2114e0f",
+      "dossier_scope": "modules/EventBus",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/EventBus/EventBus.hpp"
+        ],
+        "entry_type": "contract",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**Never directly `#include`s another optional module** (decoupling via interfaces and `EventBus`)"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-f50c4301",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "CMakeLists.txt"
+        ],
+        "entry_type": "gotcha",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**Warning:** `build_src_filter` does NOT work with ESP-IDF (it uses `CMakeLists.txt` for component discovery, not PlatformIO's source filter). Use `lib_extra_dirs` + explicit `lib_deps` instead."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-0bbb069c",
+      "dossier_scope": "include/interfaces",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/ITickable.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "`ITickable` → `registerTickable(module)`"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-932523b5",
+      "dossier_scope": "modules/ConfigManager",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IConfigurable.hpp",
+          "modules/ConfigManager/ConfigManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "`IConfigurable` → `registerConfigurable(module)`"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-1a96771d",
+      "dossier_scope": "modules/WebServer",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IWebContributor.hpp",
+          "modules/WebServer/WebServer.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "`IWebContributor` → `registerWebContributor(module)`"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-82b05bb1",
+      "dossier_scope": "modules/MCPServer",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IMCPContributor.hpp",
+          "modules/MCPServer/MCPServer.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "`IMCPContributor` → `registerMcpContributor(module)`"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-9920b404",
+      "dossier_scope": "modules/DataManager",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IDataSource.hpp",
+          "modules/DataManager/DataManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "`IDataSource` → `registerDataSource(module)`"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-31fe07d9",
+      "dossier_scope": "include/interfaces",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IStatusReporter.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "`IStatusReporter` → `registerStatusReporter(module)`"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-bdf73403",
+      "dossier_scope": "include/interfaces",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IBootReporter.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "`IBootReporter` → `registerBootReporter(module)`"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-90a3a527",
+      "dossier_scope": "modules/PreconditionEngine",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IPreconditionContributor.hpp",
+          "modules/PreconditionEngine/PreconditionEngine.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "`IPreconditionContributor` → `module-\u003eregisterPreconditions(_preconditionEngine)`"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-e771cd00",
+      "dossier_scope": "modules/ConfigManager",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/ITickable.hpp",
+          "include/interfaces/IConfigurable.hpp",
+          "modules/ConfigManager/ConfigManager.hpp",
+          "include/interfaces/IDataSource.hpp",
+          "modules/DataManager/DataManager.hpp",
+          "include/interfaces/IStatusReporter.hpp"
+        ],
+        "entry_type": "contract",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "`ITickable`, `IConfigurable`, `IDataSource`, `IStatusReporter`"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-74437589",
+      "dossier_scope": "modules/WebServer",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IBootReporter.hpp",
+          "include/interfaces/IDisplayModule.hpp",
+          "include/interfaces/IWebContributor.hpp",
+          "modules/WebServer/WebServer.hpp",
+          "include/interfaces/ITabRegistry.hpp"
+        ],
+        "entry_type": "contract",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "`IBootReporter`, `IDisplayModule`, `IWebContributor`, `ITabRegistry`"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-47972415",
+      "dossier_scope": "modules/PreconditionEngine",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IMCPContributor.hpp",
+          "modules/MCPServer/MCPServer.hpp",
+          "include/interfaces/IPreconditionContributor.hpp",
+          "modules/PreconditionEngine/PreconditionEngine.hpp",
+          "include/interfaces/IPreconditionRegistry.hpp"
+        ],
+        "entry_type": "contract",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "`IMCPContributor`, `IPreconditionContributor`, `IPreconditionRegistry`"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-c15de068",
+      "dossier_scope": "modules/OTAUpdateManager",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IPrecondition.hpp",
+          "include/interfaces/ISanitizer.hpp",
+          "include/interfaces/IOTAVerifier.hpp",
+          "modules/OTAUpdateManager/OTAUpdateManager.hpp"
+        ],
+        "entry_type": "contract",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "`IPrecondition`, `ISanitizer`, `IOTAVerifier`"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-033af8d7",
+      "dossier_scope": "modules/ConfigManager",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IConfigurable.hpp",
+          "modules/ConfigManager/ConfigManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**`getConfigNamespace()`**: Returns a unique compile-time string literal (e.g. `\"wifi\"`, `\"display\"`, `\"ota\"`). Determines file location at `/mod/\u003cnamespace\u003e.json`."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-c1e67922",
+      "dossier_scope": "modules/ConfigManager",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IConfigurable.hpp",
+          "modules/ConfigManager/ConfigManager.hpp"
+        ],
+        "entry_type": "contract",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**`getSchemaVersion()`**: Returns the integer schema version (starting at 1). Incremented when configuration key structures change."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-6df301de",
+      "dossier_scope": "modules/ConfigManager",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IConfigurable.hpp",
+          "modules/ConfigManager/ConfigManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**`applyConfig(const JsonObject\u0026 section)`**: Deserializes configuration into internal state during boot (`beginAll()`) or portal configuration imports. The JSON object is guaranteed to be complete."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-87bf075f",
+      "dossier_scope": "modules/ConfigManager",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/ConfigManager/ConfigManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**`serializeConfig(JsonObject\u0026 section)`**: Serializes current configuration state into the JSON object. `ConfigManager` injects the metadata field `_v` automatically."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-30f865e4",
+      "dossier_scope": "modules/ConfigManager",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IConfigurable.hpp",
+          "modules/ConfigManager/ConfigManager.hpp"
+        ],
+        "entry_type": "contract",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**`migrateConfig(JsonObject\u0026 section, int fromVersion)`**: Invoked when stored `_v` is older than `getSchemaVersion()`. Modules modify the JSON object in-place (renaming keys, adding new defaults). Returning `true` persists the migrated format; `false` falls back to defaults."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-ce998b48",
+      "dossier_scope": "modules/ConfigManager",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IConfigurable.hpp",
+          "modules/ConfigManager/ConfigManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**`resetConfig()`**: Resets all module settings to hardcoded factory defaults. Called before factory resets or when configuration files are missing or corrupt."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-6b6dde88",
+      "dossier_scope": "modules/DataManager",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IDataSource.hpp",
+          "modules/DataManager/DataManager.hpp"
+        ],
+        "entry_type": "failure-signature",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**`UpdateStatus`**: Enum indicating fetch result: `Success` (0), `NoChange` (1, HTTP 304), `RateLimited` (2, HTTP 429), `FetchError` (3, network/TLS/timeout), `ParseError` (4, malformed payload), `AuthError` (5, 401/403 or missing credentials), `Skipped` (6, source declined to fetch due to missing prerequisites)."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-11b00dfe",
+      "dossier_scope": "modules/DataManager",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IDataSource.hpp",
+          "modules/DataManager/DataManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**`PriorityTier`**: Scheduling cadence: `High` (0, ~60s), `Normal` (1, ~300s / 5 min), `Low` (2, ~1800s / 30 min)."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-93c9b154",
+      "dossier_scope": "modules/DataManager",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/types/FetchContext.hpp",
+          "modules/DataManager/DataManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**`FetchContext` \u0026 `DeadlineToken`** (`include/types/FetchContext.hpp`): Provides cooperative cancellation and execution budget:"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-d51cc648",
+      "dossier_scope": "modules/DataManager",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IDataSource.hpp",
+          "modules/DataManager/DataManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "`ctx.deadline.isExpired()`: Checked periodically during socket reads and JSON parsing. Total budget is `FETCH_TOTAL_TIMEOUT_MS` (15s), with `CONNECT_TIMEOUT_MS` (5s) for TCP/TLS connection."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-d905850c",
+      "dossier_scope": "modules/DataManager",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IDataSource.hpp",
+          "modules/DataManager/DataManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "`ctx.client`: Framework-provided `WiFiClient*`. When `requiresTls() == true` (default), provides a `WiFiClientSecure` pre-attached to the system certificate bundle (`esp_crt_bundle`). When `false`, provides a plain unencrypted `WiFiClient`. Consumers never instantiate raw clients or call `setInsecure()`."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-b7b72cce",
+      "dossier_scope": "modules/DataManager",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IDataSource.hpp",
+          "modules/DataManager/DataManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**`SourceHealth` System**: Tracks health transitions across 5 states:"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-8a1a5668",
+      "dossier_scope": "modules/DataManager",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IDataSource.hpp",
+          "modules/DataManager/DataManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "`Unknown` (0): Registered but unattempted."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-b09c84b3",
+      "dossier_scope": "modules/DataManager",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IDataSource.hpp",
+          "modules/DataManager/DataManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "`Degraded` (2): Failing and backing off (exponential backoff doubling from 30s up to `getMaxBackoffMs()`)."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-de4af034",
+      "dossier_scope": "modules/DataManager",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IDataSource.hpp",
+          "modules/DataManager/DataManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "`Quarantined` (3): Backoff ceiling reached after 6 consecutive failures. Continues probing at ceiling interval for automatic self-healing."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-5a7eb94f",
+      "dossier_scope": "modules/DataManager",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IDataSource.hpp",
+          "modules/DataManager/DataManager.hpp"
+        ],
+        "entry_type": "failure-signature",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "`Suspended` (4): Hard failure (`AuthError`). Automatic polling ceases until credentials change or manual reset."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-c5d0267f",
+      "dossier_scope": "modules/BLEManager",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/types/AppState.hpp",
+          "modules/BLEManager/BLEManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**`fetchesWhileConfiguring()`**: Returns `true` to allow polling while the framework is in `AppState::Configuring`. Required for data sources that back startup preconditions."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-cd8a41c5",
+      "dossier_scope": "include/interfaces",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IStatusReporter.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**`reportStatus(message, progress)`**: Renders a one-line status string. `progress` is in `[0.0, 1.0]`; negative values indicate an indeterminate spinner or progress bar."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-9bc4335a",
+      "dossier_scope": "include/interfaces",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IStatusReporter.hpp"
+        ],
+        "entry_type": "failure-signature",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**`reportError(errorMessage)`**: Displays a fatal error screen and halt indicator (e.g. storage mount failure)."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-875e83a3",
+      "dossier_scope": "include/interfaces",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IStatusReporter.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**`clearStatus()`**: Dismisses active status overlays, transitioning to normal rendering."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-28cb0d8c",
+      "dossier_scope": "modules/Application",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/Application/Application.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**`NullStatusReporter`**: A private nested class in `Application` that acts as a silent no-op fallback when running headless or in native tests."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-4324c617",
+      "dossier_scope": "modules/Application",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/Application/Application.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**`beginEarly()`**: Called by `Application::begin()` before registration is locked. Initializes display hardware (SPI/I2C buses, framebuffers) and draws an instant boot splash before network and filesystem services initialize. Must be non-blocking and fast."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-dffc5d1b",
+      "dossier_scope": "include/interfaces",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IBootReporter.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**`setAppTitle(title)`**: Updates the displayed boot screen title with the runtime application name."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-00fc801c",
+      "dossier_scope": "modules/WebServer",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/WebServer/WebServer.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**`registerRoutes(PsychicHttpServer\u0026 server)`**: Installs HTTP route handlers on the underlying `PsychicHttpServer`. Global authentication middleware automatically enforces portal auth for `/api/` endpoints."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-6945f8ea",
+      "dossier_scope": "modules/WebServer",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/ITabRegistry.hpp",
+          "modules/WebServer/WebServer.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**`registerTabs(ITabRegistry\u0026 registry)`**: Declares navigation tabs in the web portal via the `ITabRegistry` visitor pattern. Modules with no visible UI provide an empty implementation."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-21be32aa",
+      "dossier_scope": "modules/WebServer",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IWebContributor.hpp",
+          "modules/WebServer/WebServer.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**`getApiPrefix()`**: Returns the route prefix (e.g. `\"/api/mcp\"`) used by the web server's body-size middleware to match incoming POST/PUT requests."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-d4dd93bf",
+      "dossier_scope": "modules/WebServer",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IWebContributor.hpp",
+          "modules/WebServer/WebServer.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**`getMaxPostBody()`**: Overrides the maximum allowed request body size (default: 4096 bytes, ADR-15)."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-4ed49e15",
+      "dossier_scope": "modules/MCPServer",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IMCPContributor.hpp",
+          "modules/MCPServer/MCPServer.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**Stateless Lambdas**: Handlers MUST NOT capture variables (`[]`), preventing hidden heap allocations (`std::function` ban, GRAVE-05)."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-d21a2bbc",
+      "dossier_scope": "modules/MCPServer",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IMCPContributor.hpp",
+          "modules/MCPServer/MCPServer.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**`void* context`**: Pointer to the module instance (`this`), cast back via `static_cast`."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-0b58f23b",
+      "dossier_scope": "modules/MCPServer",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/MCPServer/MCPServer.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**`mutatesState`**: Set to `true` for any action that mutates configuration, writes flash, or controls hardware. When `MCPServer` is operating in read-only mode, mutating tools are automatically rejected."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-96395b9c",
+      "dossier_scope": "modules/PreconditionEngine",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IPreconditionRegistry.hpp",
+          "modules/PreconditionEngine/PreconditionEngine.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**`EvalFn evaluate`** (Hot Path): Non-blocking fast-path function called every tick. Checks a cached flag or state variable and returns `PreconditionStatus{met, cause}`."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-dd291328",
+      "dossier_scope": "modules/PreconditionEngine",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IPreconditionRegistry.hpp",
+          "modules/PreconditionEngine/PreconditionEngine.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**`DescribeFn describe`** (Cold Path): Formats context-sensitive user guidance into a caller-provided buffer based on the current `Cause`. Called on-demand by displays and portal UI."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-b6c108f0",
+      "dossier_scope": "modules/PreconditionEngine",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IPreconditionRegistry.hpp",
+          "modules/PreconditionEngine/PreconditionEngine.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**`edges` / `edgeCount`**: Prerequisite dependencies on other preconditions."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-cde9d578",
+      "dossier_scope": "include/interfaces",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IPrecondition.hpp"
+        ],
+        "entry_type": "failure-signature",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**`Cause`** (12 codes): `Met`, `NotConfigured`, `Connecting`, `Rejected`, `Unreachable`, `RateLimited`, `Implausible`, `DependencyUnmet`, `FallbackEngaged`, `Unavailable`, `Indeterminate`, `InternalError`."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-bd5abe58",
+      "dossier_scope": "include/interfaces",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IPrecondition.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**`Severity`** (6 derived levels): `Transient` (self-healing), `NeedsUser` (human intervention required), `Blocked` (upstream dependency unmet), `Degraded` (fallback operational), `Inactive` (disabled by config), `Persistent` (unwired dependency or code defect)."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-43bfadad",
+      "dossier_scope": "include/interfaces",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IPrecondition.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**`deriveSeverity(Cause cause, bool everMet = false)`**: Maps cause and trust history to operational severity (e.g. `Unreachable` is `Transient` if previously connected, but `NeedsUser` if never connected)."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-5e58944c",
+      "dossier_scope": "include/interfaces",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IPrecondition.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "`Operational`: Monitored at runtime; degrades features but does not block boot."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-b2fd11a0",
+      "dossier_scope": "include/interfaces",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IPrecondition.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "`Startup`: Must be met to transition from `Boot`/`Configuring` to `Running`."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-03a728f0",
+      "dossier_scope": "include/interfaces",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IPrecondition.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "`Both`: Required for startup and triggers regression from `Running` to `Configuring` if suppressed."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-47c9861e",
+      "dossier_scope": "include/interfaces",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IPrecondition.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**`EdgeKind` \u0026 `Edge`**: Dependency graph edges: `Wants` (presentation order), `Requires` (cannot be met without), `BindsTo` (if upstream fails, this condition drops immediately)."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-cde70185",
+      "dossier_scope": "include/interfaces",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IPrecondition.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**`DampingPolicy` \u0026 `RetryPolicy`**: Damping score prevents flap oscillation by accumulating penalty while unmet and decaying exponentially. Circuit breaker state (`Closed`, `Open`, `HalfOpen`) governs retry backoff."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-7367208a",
+      "dossier_scope": "include/interfaces",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IPrecondition.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**`PreconditionNames`**: Well-known constants (`WIFI_STATION`, `TIMEZONE`, `TIME_SYNC`)."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-f7b79443",
+      "dossier_scope": "modules/OTAUpdateManager",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IOTAVerifier.hpp",
+          "modules/OTAUpdateManager/OTAUpdateManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "`begin()`: Injects the PEM-encoded public key and initializes the digest context."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-c347da0f",
+      "dossier_scope": "modules/OTAUpdateManager",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IOTAVerifier.hpp",
+          "modules/OTAUpdateManager/OTAUpdateManager.hpp"
+        ],
+        "entry_type": "recipe",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "`update()`: Incrementally accumulates SHA-256 hash over incoming network chunks with $O(1)$ memory usage."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-fb66b7d4",
+      "dossier_scope": "modules/OTAUpdateManager",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IOTAVerifier.hpp",
+          "modules/OTAUpdateManager/OTAUpdateManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "`verify()`: Finalizes digest and verifies RSA/ECDSA signature against the detached manifest signature."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-e4977cfd",
+      "dossier_scope": "modules/U8G2Display",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/U8G2Display/U8G2Display.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**`render(u8g2)`**: Renders a frame using the native `U8G2` drawing API. Must be fast and non-blocking."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-8be416c6",
+      "dossier_scope": "modules/U8G2Display",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/U8G2Display/U8G2Display.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**`isExpired()`**: Pure virtual query. Permanent boards return `false`; transient notification overlays return `true` when finished to evict themselves from rotation."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-38a54265",
+      "dossier_scope": "modules/U8G2Display",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/U8G2Display/U8G2Display.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**`canAdvance()`**: Bounded pull-based pacing hook. Returns `false` to defer carousel rotation away from this board while a scrolling animation or multi-frame transition is in-flight. The engine bounds this hold (default max 30s) to prevent wedging."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-84edc0e8",
+      "dossier_scope": "modules/U8G2Display",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/U8G2Display/U8G2Display.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**Lifecycle hooks**: `onActivate()`, `onDeactivate()`, and per-frame `tick(currentMillis)`."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-83e214c5",
+      "dossier_scope": "include/interfaces",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IDisplayModule.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**Geometry \u0026 Capability Queries:** `getDisplayWidth()`, `getDisplayHeight()`, `isColor()`, `getDisplayType()`"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-b9e0fee2",
+      "dossier_scope": "include/interfaces",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IDisplayModule.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**Brightness \u0026 Power Control:** `setBrightness(uint8_t)`, `getBrightness()`, `sleep()`, `wake()`, `isSleeping()`"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-4eb64c88",
+      "dossier_scope": "include/interfaces",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IDisplayModule.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**Screensaver Idle Timings:** `setDimTimeoutMs()`, `setBlankTimeoutMs()`, `resetScreensaverActivity()`"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-fb7f9d60",
+      "dossier_scope": "include/interfaces",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IDisplayModule.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**On-Device PNG Streaming:** `capturePNG(BufferStream\u0026 stream)`"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-2c95c21c",
+      "dossier_scope": "include/interfaces",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IDisplayModule.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**System Lifecycle Overlays:** `showSystemState(DisplaySystemState state)`"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-f266abb0",
+      "dossier_scope": "include/interfaces",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IBootReporter.hpp",
+          "include/interfaces/IStatusReporter.hpp"
+        ],
+        "entry_type": "failure-signature",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**Boot Status Integration:** Inherits `IBootReporter` and `IStatusReporter` (`reportStatus`, `reportError`, `clearStatus`)"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-606e31a2",
+      "dossier_scope": "modules/U8G2Display",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/U8G2Display/U8G2Display.hpp"
+        ],
+        "entry_type": "contract",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "U8G2 boards implement the page-buffered `IDisplayBoard` interface (§7.7)."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-b518d496",
+      "dossier_scope": "modules/LVGLDisplay",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/LVGLDisplay/README.md"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "LVGL screens bind directly to LVGL Pro UI designs using reactive `sys_*` subjects (see [`modules/LVGLDisplay/README.md`](../modules/LVGLDisplay/README.md))."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-cf7af44b",
+      "dossier_scope": "adapters/lvgl",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "adapters/lvgl/CrowPanel128Adapter.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**Reference Implementation:** [`CrowPanel128Adapter`](../adapters/lvgl/CrowPanel128Adapter.hpp) supports the CrowPanel 1.28\" circular TFT (GC9A01 display, CST816S touch controller, EC11 rotary encoder)."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-ef4f9c0c",
+      "dossier_scope": "modules/LVGLDisplay",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/LVGLDisplay/LVGLDisplay.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**16 MB Flash Requirement (D9):** Environments with LVGL v9, anti-aliased typography, dual 4 MB OTA app partitions, and compiled-in UI assets strictly require a minimum of 16 MB flash memory (e.g. `esp32s3nano`). 4 MB targets (`esp32dev`) are unsupported."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-35c48b90",
+      "dossier_scope": "modules/LVGLDisplay",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/LVGLDisplay/README.md"
+        ],
+        "entry_type": "contract",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**LVGL Pro Integration:** Binds designer-created UI projects via the `UIDesign` library and standard reactive subjects (`sys_heap`, `sys_state`, `sys_ip`, `sys_wifi`, `sys_ota`). See [`modules/LVGLDisplay/README.md`](../modules/LVGLDisplay/README.md) for full subject contracts and component architecture."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-459c695b",
+      "dossier_scope": "modules/MCPServer",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/MCPServer/MCPServer.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**MCP Tool Registration:** Registers `display_status`, `display_control`, and `capture_display` with the `MCPToolRegistry`."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-fde83576",
+      "dossier_scope": "modules/U8G2Display",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/U8G2Display/U8G2Display.hpp"
+        ],
+        "entry_type": "contract",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**Asymmetric Expiry Model:** `isExpired()` dictates when a board should auto-dismiss:"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-912f8af2",
+      "dossier_scope": "modules/U8G2Display",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/U8G2Display/U8G2Display.hpp"
+        ],
+        "entry_type": "failure-signature",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "`OTAProgressBoard`: Returns `true` only when download completes successfully. Failed OTA persists to display the error."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-84f70e71",
+      "dossier_scope": "modules/U8G2Display",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/U8G2Display/U8G2Display.hpp"
+        ],
+        "entry_type": "failure-signature",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "`ErrorBoard`: Returns `true` only when explicitly dismissed via `dismiss()`."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-00d04fe3",
+      "dossier_scope": "modules/U8G2Display",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/U8G2Display/U8G2Display.hpp"
+        ],
+        "entry_type": "contract",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "`ScreensaverBoard`: Returns `true` when inactive (`!_active`)."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-2f1fe489",
+      "dossier_scope": "modules/U8G2Display",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/U8G2Display/U8G2Display.hpp"
+        ],
+        "entry_type": "contract",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "Transient splash boards auto-expire after their timeout elapses."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-5b6a4a6e",
+      "dossier_scope": "modules/ConfigManager",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IConfigurable.hpp",
+          "modules/ConfigManager/ConfigManager.hpp"
+        ],
+        "entry_type": "contract",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**`getConfigNamespace()`**: Returns a unique, lowercase compile-time string literal (e.g. `\"wifi\"`, `\"display\"`, `\"ota\"`). Determines the filename at `/mod/\u003cnamespace\u003e.json`."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-5f41805f",
+      "dossier_scope": "modules/ConfigManager",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IConfigurable.hpp",
+          "modules/ConfigManager/ConfigManager.hpp"
+        ],
+        "entry_type": "contract",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**`getSchemaVersion()`**: Returns an integer schema version (starting at 1). Incremented whenever configuration keys or types change."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-cef278de",
+      "dossier_scope": "modules/ConfigManager",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IConfigurable.hpp",
+          "modules/ConfigManager/ConfigManager.hpp"
+        ],
+        "entry_type": "contract",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**`applyConfig(const JsonObject\u0026 section)`**: Deserializes JSON settings into internal state. Called at boot (`beginAll()`), after mutations (`saveModuleConfig()`), or upon backup restoration."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-47d1f3c7",
+      "dossier_scope": "modules/ConfigManager",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/ConfigManager/ConfigManager.hpp"
+        ],
+        "entry_type": "contract",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**`serializeConfig(JsonObject\u0026 section) const`**: Serializes current internal state into the JSON object. `ConfigManager` automatically injects the metadata field `_v`."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-2b0be719",
+      "dossier_scope": "modules/ConfigManager",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IConfigurable.hpp",
+          "modules/ConfigManager/ConfigManager.hpp"
+        ],
+        "entry_type": "contract",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**`migrateConfig(JsonObject\u0026 section, int fromVersion)`**: Migrates an older schema in-place. Returning `true` persists the migrated format; `false` triggers a fallback to defaults."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-154065b4",
+      "dossier_scope": "modules/ConfigManager",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IConfigurable.hpp",
+          "modules/ConfigManager/ConfigManager.hpp"
+        ],
+        "entry_type": "contract",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**`resetConfig()`**: Resets all internal settings to hardcoded factory defaults."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-6447b439",
+      "dossier_scope": "modules/ConfigManager",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/ConfigManager/ConfigManager.hpp"
+        ],
+        "entry_type": "contract",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**File Read:** `ConfigManager` loads `/mod/\u003cnamespace\u003e.json`. If missing, it invokes `resetConfig()`, serializes defaults, and writes the initial file."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-370bd372",
+      "dossier_scope": "lib/ConfigManifest",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "lib/ConfigManifest"
+        ],
+        "entry_type": "contract",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**Active:** The schema version currently running on the device."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-649e0037",
+      "dossier_scope": "lib/ConfigManifest",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "lib/ConfigManifest"
+        ],
+        "entry_type": "contract",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**Previous:** The schema version that was active prior to the last OTA update."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-3c601b94",
+      "dossier_scope": "lib/ConfigManifest",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "lib/ConfigManifest"
+        ],
+        "entry_type": "contract",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**Golden:** The last-known-good schema version, snapshotted when the firmware passes validation and is blessed via `snapshotActiveToGolden()`."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-0e711c26",
+      "dossier_scope": "modules/ConfigManager",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IConfigurable.hpp",
+          "modules/ConfigManager/ConfigManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**Export (`exportAllConfig`):** Iterates all registered `IConfigurable` modules and compiles their serialized JSON objects into a single backup envelope:"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-2f69745c",
+      "dossier_scope": "modules/Application",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/types/AppState.hpp",
+          "modules/BLEManager/BLEManager.hpp",
+          "modules/Application/Application.hpp"
+        ],
+        "entry_type": "gotcha",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**`AppState::Boot` (0):** Ephemeral hardware bootstrap phase. DeviceCrypto initializes, filesystems mount, configuration loads, and modules are wired. Valid only during `Application::begin()`."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-12b09484",
+      "dossier_scope": "modules/BLEManager",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/types/AppState.hpp",
+          "modules/BLEManager/BLEManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**`AppState::Configuring` (1):** Kernel services, web portal, captive AP, and background workers are active, but the device is waiting for mandatory configuration or startup preconditions to be satisfied. The display presents `ConfiguringStatusBoard`."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-5f9fb2bb",
+      "dossier_scope": "modules/BLEManager",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/types/AppState.hpp",
+          "modules/BLEManager/BLEManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**`AppState::Running` (2):** Normal operation. All startup preconditions are satisfied. Background data sources fetch on their declared schedules, and the display carousel cycles user boards."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-c378cf34",
+      "dossier_scope": "modules/PreconditionEngine",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/PreconditionEngine/PreconditionEngine.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**`Configuring → Running`:** During `tick()`, `PreconditionEngine::allStartupMet()` becomes true. The framework publishes `ApplicationEvents::APP_RUNNING` (`\"app.running\"`)."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-93aecf5a",
+      "dossier_scope": "include",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/BUILD_VERSION.h"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**Early Boot Banner:** Log `BUILD_VERSION` and framework identifier to serial."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-4178b12a",
+      "dossier_scope": "modules/BLEManager",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/types/AppState.hpp",
+          "modules/BLEManager/BLEManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**Enter BOOT State:** Set `AppState::Boot` and initialize early `_statusReporter`."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-aa9e7884",
+      "dossier_scope": "include/types",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/types/FrameworkConfig.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**Load FrameworkConfig:** Store internal `FrameworkConfig` and configure publishing throttles."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-bbeba043",
+      "dossier_scope": "lib/DeviceCrypto",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "lib/DeviceCrypto/DeviceCrypto.hpp",
+          "modules/KeyManager/KeyManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**Security Subsystems:** Initialize `DeviceCrypto.begin()` and `KeyManager.begin(\u0026_deviceCrypto)`."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-397ed59a",
+      "dossier_scope": "modules/ConfigManager",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/WifiManager/WifiManager.hpp",
+          "modules/AuthManager/AuthManager.hpp",
+          "modules/ConfigManager/ConfigManager.hpp",
+          "modules/KeyManager/KeyManager.hpp",
+          "modules/WebServer/WebServer.hpp",
+          "modules/AuditModule/AuditModule.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**Dependency Injection \u0026 Framework Registrations:** Wire dependencies and register core modules (`WifiManager`, `AuthManager`, `ConfigManager`, `KeyManager`, `WebServerManager`, `PreconditionWebContributor`, `DataSourceWebContributor`, `AuditModule`, WiFi preconditions)."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-63ad876f",
+      "dossier_scope": "modules/Application",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/Application/Application.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**Custom Module Registration:** Register application-specific modules passed via `app.registerModule()`."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-ee7f0049",
+      "dossier_scope": "modules/AuthManager",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/AuthManager/AuthManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**WiFi Event Binding:** Subscribe to `wifi.ap_started` to automatically enable `AuthManager` AP-mode authentication bypass."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-e9b89dad",
+      "dossier_scope": "modules/DataManager",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IDataSource.hpp",
+          "modules/DataManager/DataManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**DataManager Begin:** Start background data worker FreeRTOS task and register all `IDataSource` workers."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-5fb56b0f",
+      "dossier_scope": "modules/TimeManager",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/TimeManager/TimeManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**Time Sync:** Initialize asynchronous NTP synchronization via `TimeManager` if present."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-9f04801d",
+      "dossier_scope": "modules/WifiManager",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/WebServer/WebServer.hpp",
+          "modules/WifiManager/WifiManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**WebServerManager Begin:** Configure `PsychicHttpServer` (and `PsychicHttpsServer` in TLS mode), bind static PROGMEM assets, and register all contributor routes and tabs. The servers are **not** started here: `WebServerManager::tick()` starts them on the loop task once `WifiManager::isReady()` is true. This is deliberately tick-polled rather than EventBus-driven, to keep start-up in a single d..."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-5e3d7054",
+      "dossier_scope": "modules/MCPServer",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IMCPContributor.hpp",
+          "modules/MCPServer/MCPServer.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**MCP Server Init:** Register built-in tools and all `IMCPContributor` tools with `MCPToolRegistry`."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-a5a7e321",
+      "dossier_scope": "modules/PreconditionEngine",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/PreconditionEngine/PreconditionEngine.hpp",
+          "include/types/AppState.hpp",
+          "modules/BLEManager/BLEManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**Heap \u0026 Gate Evaluation (Steps 18–20):** Publish `system.heap`, clear status overlay, evaluate `PreconditionEngine::allStartupMet()`, and transition to either `AppState::Running` or `AppState::Configuring`."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-96c95c11",
+      "dossier_scope": "include/interfaces",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/ITickable.hpp"
+        ],
+        "entry_type": "gotcha",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**Tickable Module Dispatch:** Iterate registered `ITickable` modules in registration order. In debug builds, monitor execution duration against `module-\u003egetTickBudgetMs()` (default 10ms) and emit warnings on budget overruns."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-c8af4c76",
+      "dossier_scope": "modules/WifiManager",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/AuthManager/AuthManager.hpp",
+          "modules/WifiManager/WifiManager.hpp",
+          "modules/AuditModule/AuditModule.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**Service Maintenance:** Pump periodic background maintenance for `AuthManager` session expiration, `WifiManager` connection state, and `AuditModule` flash sync."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-3cc6db54",
+      "dossier_scope": "modules/WebServer",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/WebServer/WebServer.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**Heap Guard Semaphore:** `WebServerManager` maintains an atomic counter of concurrent high-memory requests (`MAX_CONCURRENT_HIGH_MEM = 2`). If concurrency exceeds this limit or the largest free DRAM block drops below `HEAP_GUARD_MIN_BLOCK_BYTES` (16 KB), incoming requests receive HTTP 503 \"Low memory — retry\"."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-2f8fef1d",
+      "dossier_scope": "modules/Application",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/Application/Application.hpp",
+          "modules/AuthManager/AuthManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**Automatic AP Mode Bypass:** When the device starts in AP mode (`wifi.ap_started`), `Application` automatically notifies `AuthManager::setAPMode(true)`. In AP mode, authentication checks on the portal are bypassed, allowing owners to connect and configure the device without pre-existing credentials."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-0811756b",
+      "dossier_scope": "modules/EventBus",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/EventBus/EventBus.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**`EventBus`:** Asynchronous publish/subscribe messaging for cross-module notifications."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-3b85990d",
+      "dossier_scope": "modules/PreconditionEngine",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/ConfigManager/ConfigManager.hpp",
+          "modules/DataManager/DataManager.hpp",
+          "modules/PreconditionEngine/PreconditionEngine.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**Centralized Gateways:** `ConfigManager` for persistence, `DataManager` for background data fetching, `PreconditionEngine` for lifecycle gating."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-89fa130f",
+      "dossier_scope": "modules/ConfigManager",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/ITickable.hpp",
+          "include/interfaces/IConfigurable.hpp",
+          "modules/ConfigManager/ConfigManager.hpp",
+          "include/interfaces/IStatusReporter.hpp",
+          "include/interfaces/IWebContributor.hpp",
+          "modules/WebServer/WebServer.hpp",
+          "include/interfaces/IMCPContributor.hpp",
+          "modules/MCPServer/MCPServer.hpp"
+        ],
+        "entry_type": "contract",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**Pure Interfaces:** Polymorphic contracts (`ITickable`, `IConfigurable`, `IStatusReporter`, `IWebContributor`, `IMCPContributor`)."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-7329f0f1",
+      "dossier_scope": "modules/Application",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/Application/Application.hpp"
+        ],
+        "entry_type": "gotcha",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "(a) A persistent class member variable (e.g. `Application::_systemHeapPayload`), or"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-2d2f8f10",
+      "dossier_scope": "modules/ButtonModule",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/ButtonModule/ButtonModule.hpp"
+        ],
+        "entry_type": "gotcha",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "(b) A ring buffer sized to the maximum publish cadence (e.g. `ButtonModule::_eventRing`)."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-05e0ea51",
+      "dossier_scope": "modules/WebServer",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/WebServer/WebServer.hpp"
+        ],
+        "entry_type": "contract",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "Third-party library interfaces requiring `std::function` (e.g., `PsychicHttpRequestCallback` in `PsychicHttpServer`)."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-3bd402a0",
+      "dossier_scope": "include/interfaces",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IStatusReporter.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**`reportStatus(msg, progress)`:** Displays a one-line status string and optional progress fraction (`[0.0, 1.0]`; negative values indicate indeterminate progress)."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-5c49c29c",
+      "dossier_scope": "include/interfaces",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IStatusReporter.hpp"
+        ],
+        "entry_type": "failure-signature",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**`reportError(errorMessage)`:** Displays a fatal or persistent error overlay."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-34b205b0",
+      "dossier_scope": "include/interfaces",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IStatusReporter.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**`clearStatus()`:** Dismisses active status overlays from the screen."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-277373db",
+      "dossier_scope": "test/stubs/platform",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "test/stubs/platform/esp_log.h"
+        ],
+        "entry_type": "recipe",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**Native Unit Test Builds:** Following the WO1 cleanup, native builds resolve `esp_log.h` through clean test stubs located at `test/stubs/platform/esp_log.h` via PlatformIO native include path flags (`-Itest/stubs/platform`), eliminating `#ifndef NATIVE_BUILD` preprocessor clutter from production headers."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-55cd23a5",
+      "dossier_scope": "modules/Application",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/ISanitizer.hpp",
+          "modules/Application/Application.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**`CompositeSanitizer`:** Implements `ISanitizer` to chain multiple sanitizers together. Registered in `Application.cpp`, chaining `Redactor` globally and adding `StructuralScrubber` for verbose builds (`CONFIG_LOG_MAXIMUM_LEVEL \u003e= 4`)."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-e44584ef",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "CMakeLists.txt"
+        ],
+        "entry_type": "gotcha",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**Warning:** `build_src_filter` does NOT work with ESP-IDF components (ESP-IDF relies on `CMakeLists.txt` for component discovery). Use `lib_extra_dirs` + explicit `lib_deps` instead."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-0cc047bc",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "platformio.ini"
+        ],
+        "entry_type": "recipe",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "`lib_ldf_mode = deep` is mandated in `platformio.ini` across all hardware environments."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-ea0c5caa",
+      "dossier_scope": "test/stubs/platform",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "test/stubs/platform"
+        ],
+        "entry_type": "recipe",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**Stub-Header Architecture**: Native host tests resolve hardware dependencies via stub headers in `test/stubs/platform/`, completely eliminating the need for invasive preprocessor guards in production source files."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-b88dbdb8",
+      "dossier_scope": "modules/LVGLDisplay",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/LVGLDisplay/LVGLDisplay.hpp",
+          "modules/U8G2Display/U8G2Display.hpp"
+        ],
+        "entry_type": "recipe",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "`lib_ignore` selectively disables unused display drivers per target environment (e.g. ignoring `LVGLDisplay` on `esp32dev`, and ignoring `U8G2Display` on `crowpanel-128-rotary`)."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-15b63b1c",
+      "dossier_scope": "lib/DeviceCrypto",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "lib/DeviceCrypto/DeviceCrypto.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**Encryption at Rest**: All secret values are encrypted via `DeviceCrypto` before writing to the filesystem."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-6e7bc585",
+      "dossier_scope": "modules/AuthManager",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/AuthManager/AuthManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "`managedBy`: Identifies the subsystem that registered the secret (e.g. `\"WiFi\"`, `\"AuthManager\"`)."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-864c8262",
+      "dossier_scope": "modules/KeyManager",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/KeyManager/KeyManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "Stored as `SHA-256(salt || password)` inside `KeyManager` under the keys `\"portal_password_salt\"` and `\"portal_password_hash\"`."
+      }
+    },
+    {
+      "type": "add",
+      "entry_id": "docseed-f86f2c4f",
+      "dossier_scope": "scripts",
+      "timestamp": "2026-11-15T23:22:31Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/types/semver_spec.json",
+          "scripts/semver_tags.py",
+          "include/types/SemVer.hpp",
+          "scripts/tests/test_semver_parity.py"
+        ],
+        "entry_type": "contract",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**Canonical Cross-Language Contract**: Channel names/ranks and component limits live in `include/types/semver_spec.json`, consumed directly by `scripts/semver_tags.py` and verified against `include/types/SemVer.hpp` by `scripts/tests/test_semver_parity.py`."
+      }
+    },
+    {
+      "type": "add",
+      "entry_id": "docseed-8eee4e49",
+      "dossier_scope": "include/types",
+      "timestamp": "2026-11-15T23:22:31Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/types/SemVer.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**Comparison**: Relational operators (`\u003c`, `\u003e`, `\u003c=`, `\u003e=`, `==`, `!=`) are `constexpr` and compare `(major, minor, patch, channel, preNum)` lexicographically — no bit-packing or wrap-around."
+      }
+    },
+    {
+      "type": "add",
+      "entry_id": "docseed-0b3450b2",
+      "dossier_scope": "include/types",
+      "timestamp": "2026-11-15T23:22:31Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/types/SemVer.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**Channel Ordering**: `DEV (0) \u003c BETA (1) \u003c RC (2) \u003c STABLE (3)`. A stable release always supersedes any pre-release with matching major, minor, and patch values."
+      }
+    },
+    {
+      "type": "add",
+      "entry_id": "docseed-eaff2c2c",
+      "dossier_scope": "include/types",
+      "timestamp": "2026-11-15T23:22:31Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/types/SemVer.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**Fail-Closed Parsing**: `parseVersionTag(const char*, FirmwareVersion\u0026)` and `parseChannel(const char*, Channel\u0026)` return `bool`, never mutate their output parameter on failure, and reject overflow (`\u003e UINT32_MAX`), unknown channels (e.g. `-alpha.1`), leading zeros, trailing dots, and malformed syntax. `currentFirmwareVersion()` validates injected `VERSION_*` macros at compile time with `stati..."
+      }
+    },
+    {
+      "type": "add",
+      "entry_id": "docseed-e0c83100",
+      "dossier_scope": "include/types",
+      "timestamp": "2026-11-15T23:22:31Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/types/SemVer.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**Anti-Rollback Separation**: `SECURITY_VERSION` is an independent monotonic `uint32_t` counter stored in `esp_app_desc_t` / NVS and is separate from SemVer."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-1236a7b4",
+      "dossier_scope": "modules/OTAUpdateManager",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IOTAVerifier.hpp",
+          "modules/OTAUpdateManager/OTAUpdateManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**Streaming Hash**: Chunks are processed through `IOTAVerifier::update()` as they are received from the network, maintaining an $O(1)$ RAM footprint during multi-megabyte downloads."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-7e1370b8",
+      "dossier_scope": "include/types",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/types/FrameworkConfig.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**Fail-Closed Security Invariant**: When an RSA public key is configured in `FrameworkConfig.otaPublicKey`:"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-3158cd8e",
+      "dossier_scope": "modules/Application",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/Application/Application.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "`Application` invokes `markAppValid()` only at **Step 17b** of the boot sequence, after all hardware, filesystem, network, configuration, and security subsystems have successfully initialized."
+      }
+    },
+    {
+      "type": "move",
+      "entry_id": "docseed-4a0fa697",
+      "dossier_scope": "hardware",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "to_dossier": "hardware/esp32dev"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-4a0fa697",
+      "dossier_scope": "hardware/esp32dev",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "hardware/esp32dev/partitions.csv"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "`hardware/esp32dev/partitions.csv` — Generic ESP32-WROOM-32 (4MB flash)"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-eee8c4b4",
+      "dossier_scope": "hardware/esp32s3nano",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "hardware/esp32s3nano/partitions.csv"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "`hardware/esp32s3nano/partitions.csv` — Waveshare ESP32-S3-Nano (8MB+ flash, QSPI PSRAM)"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-c2139d0a",
+      "dossier_scope": "hardware/crowpanel-128-rotary",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "hardware/crowpanel-128-rotary/partitions.csv"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "`hardware/crowpanel-128-rotary/partitions.csv` — Elecrow 1.28\" Rotary Display (16MB flash, Octal PSRAM)"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-9a1ac3db",
+      "dossier_scope": "modules/BLEManager",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/types/AppState.hpp",
+          "modules/BLEManager/BLEManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**Boot Heap Reserve**: The framework guarantees that upon entering `AppState::RUNNING`, sufficient free DRAM is available to service concurrent WiFi networking, HTTP request dispatching, and TLS handshakes."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-5bd0d3af",
+      "dossier_scope": "web/portal",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "scripts/portalBuilder.py",
+          "web/portal",
+          "include/portal_assets"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**Static Asset Footprint**: Static web portal assets are compiled into PROGMEM gzip byte arrays by `scripts/portalBuilder.py`. The canonical asset inventory is maintained in `web/portal/` and bundled into `include/portal_assets/` during build time."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-549e9d21",
+      "dossier_scope": "modules/Application",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/Application/Application.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**Registration Array Immutability**: All subsystem registration arrays use `std::vector` and are built exclusively during the boot phase. After `Application::begin()` completes Phase 2 (`_compactAndLock()`), structural arrays are permanently locked against runtime mutation."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-32320f82",
+      "dossier_scope": "lib/DeepStackExecutor",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "lib/DeepStackExecutor"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**DeepStackExecutor**: Stack-intensive worker tasks (such as JSON parsing or cryptographic operations) that do not perform flash writes may utilize PSRAM task stacks via `DeepStackExecutor` (`lib/DeepStackExecutor/`) to preserve internal DRAM."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-553c8ec9",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "sdkconfig.defaults"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "`CONFIG_AUTOSTART_ARDUINO=y` in `sdkconfig.defaults` — mandatory for dual-framework (Arduino + ESP-IDF) projects."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-85d7f654",
+      "dossier_scope": "modules/Application",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/Application/Application.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "`Application::softReset()` unlocks the registry, clears structural arrays, invokes the application's re-registration hook, calls `_compactAndLock()`, and resumes execution."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-efe7bb2a",
+      "dossier_scope": "modules/ConfigManager",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/ConfigManager/ConfigManager.hpp"
+        ],
+        "entry_type": "contract",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**Schema Versioning**: `getSchemaVersion()` declares the active schema integer (starts at 1). `ConfigManager` automatically embeds this as a metadata field `\"_v\"` in the JSON payload."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-88a39673",
+      "dossier_scope": "modules/ConfigManager",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/ConfigManager/ConfigManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**Applying Configuration**: On boot and configuration imports, `ConfigManager` parses `/mod/\u003cnamespace\u003e.json` into an ArduinoJson v7 `JsonObject` and calls `applyConfig(section)`."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-716da218",
+      "dossier_scope": "modules/ConfigManager",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/ConfigManager/ConfigManager.hpp"
+        ],
+        "entry_type": "contract",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**Serializing Configuration**: When settings change, the application or web portal triggers a save. `ConfigManager` calls `serializeConfig(section)`, appends the schema version `_v`, and performs an atomic filesystem write."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-730c952c",
+      "dossier_scope": "modules/ConfigManager",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/ConfigManager/ConfigManager.hpp"
+        ],
+        "entry_type": "contract",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**Schema Migration**: When firmware upgrades increase `getSchemaVersion()`, `ConfigManager` detects `stored_v \u003c getSchemaVersion()` and calls `migrateConfig(section, stored_v)`, allowing the module to upgrade legacy fields in-place before `applyConfig()` is invoked."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-5e06c783",
+      "dossier_scope": "modules/PreconditionEngine",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/ITickable.hpp",
+          "include/interfaces/IConfigurable.hpp",
+          "modules/ConfigManager/ConfigManager.hpp",
+          "include/interfaces/IWebContributor.hpp",
+          "modules/WebServer/WebServer.hpp",
+          "include/interfaces/IMCPContributor.hpp",
+          "modules/MCPServer/MCPServer.hpp",
+          "include/interfaces/IPreconditionContributor.hpp",
+          "modules/PreconditionEngine/PreconditionEngine.hpp",
+          "include/interfaces/IDataSource.hpp",
+          "modules/DataManager/DataManager.hpp",
+          "include/interfaces/ISanitizer.hpp",
+          "include/interfaces/IBootReporter.hpp"
+        ],
+        "entry_type": "contract",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**Interface Contracts**: Implements appropriate framework interfaces (`ITickable`, `IConfigurable`, `IWebContributor`, `IMCPContributor`, `IPreconditionContributor`, `IDataSource`, `ISanitizer`, `IBootReporter`)."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-b48b9698",
+      "dossier_scope": "modules/Application",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/Application/Application.hpp"
+        ],
+        "entry_type": "contract",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**Registration**: Module registers cleanly with the application hub via `app.registerModule(\u0026myModule)` with compile-time interface auto-detection."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-8583ff93",
+      "dossier_scope": "modules/PreconditionEngine",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IPreconditionContributor.hpp",
+          "modules/PreconditionEngine/PreconditionEngine.hpp"
+        ],
+        "entry_type": "gotcha",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**Boot Preconditions**: Modules that gate system readiness implement `IPreconditionContributor` and register preconditions with appropriate severity (`Info`, `Warning`, `Critical`)."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-4ef3965c",
+      "dossier_scope": "modules/WebServer",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/WebServer/WebServer.hpp",
+          "include/interfaces/ITabRegistry.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**PsychicHttp Routing**: All HTTP endpoints use `PsychicHttpServer` (`PsychicRequest*`, `PsychicResponse*`) and register navigation tabs via `ITabRegistry`."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-de72c8dc",
+      "dossier_scope": "modules/DataManager",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IDataSource.hpp",
+          "modules/DataManager/DataManager.hpp",
+          "include/types/FetchContext.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**Background Data Sources**: Periodic data fetching implements `IDataSource` and respects `FetchContext` deadline tokens (`DeadlineToken`) to ensure non-blocking cancellation."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-a00be9a6",
+      "dossier_scope": "include/interfaces",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/ISanitizer.hpp",
+          "include/AUDIT.h"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**Audit \u0026 Sanitization**: Sensitive parameters (tokens, passwords) are registered with `Redactor` or sanitized via `ISanitizer` before emission via `AUDIT()` or `AUDIT_SYNC()`."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-8ede6777",
+      "dossier_scope": "include",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/platform/LogShim.h"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**Observability \u0026 Logging**: Uses `#include \"platform/LogShim.h\"` and `ESP_LOGx(TAG, ...)` macros. Never uses raw `Serial.print()` or custom logging macros."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-a9d76537",
+      "dossier_scope": "modules/EventBus",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/EventBus/EventBus.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**Decoupling**: Never directly includes another optional module header. Inter-module communication is conducted via `EventBus` pub/sub topics."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-e9096cd1",
+      "dossier_scope": "modules/DataManager",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/DataManager/DataManager.hpp"
+        ],
+        "entry_type": "recipe",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**`PIO_UNIT_TESTING`**: Defined by PlatformIO during test suite compilation. Used to expose internal test helpers (such as `DataManager::processNext()` or mock injection hooks)."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-5ead17e4",
+      "dossier_scope": "docs",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "docs/design_specification.md"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**Section 17 (`docs/design_specification.md`)** is the canonical summary ledger and index for all framework architectural decisions."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-dea741b5",
+      "dossier_scope": "docs/developer/adr",
+      "timestamp": "2026-12-23T16:59:41.716326Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "docs/developer/adr"
+        ],
+        "entry_type": "contract",
+        "evidence": [
+          "doc:docs/design_specification.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "47d113f9f69c89bdeb255cbb8d929929217f3cad",
+        "source_doc_path": "docs/design_specification.md",
+        "text": "**Detailed ADRs (`docs/developer/adr/`)**: Decisions involving complex trade-offs, interface relocations, or external component evaluations maintain dedicated Architecture Decision Records with full historical context and rationale. Detailed ADRs are cross-linked from this ledger."
+      }
+    }
+  ],
+  "created_at": "2026-12-23T16:59:44.332431Z",
+  "batch_id": "01MAHXGCAC5YQKY528G9DE5JM2"
+}

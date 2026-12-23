@@ -1,0 +1,3477 @@
+{
+  "version": 1,
+  "ops": [
+    {
+      "type": "amend",
+      "entry_id": "docseed-112d8dc2",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "platformio.ini"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/build-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "c0759d826eff08f4c03da51a011f94003285519e",
+        "source_doc_path": "docs/developer/build-system.md",
+        "text": "**Framework:** `arduino, espidf` (dual-framework — see §2)"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-f9868d63",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "platformio.ini"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/build-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "c0759d826eff08f4c03da51a011f94003285519e",
+        "source_doc_path": "docs/developer/build-system.md",
+        "text": "**Common build flags:** `CORE_DEBUG_LEVEL`, `APP_TITLE`, `SECURITY_VERSION`, C++17 standard"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-2306f035",
+      "dossier_scope": "modules",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules"
+        ],
+        "entry_type": "recipe",
+        "evidence": [
+          "doc:docs/developer/build-system.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "c0759d826eff08f4c03da51a011f94003285519e",
+        "source_doc_path": "docs/developer/build-system.md",
+        "text": "**Lib extra dirs:** `modules` — framework kernel modules are treated as PlatformIO libraries"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-8f422481",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "platformio.ini"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/build-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "c0759d826eff08f4c03da51a011f94003285519e",
+        "source_doc_path": "docs/developer/build-system.md",
+        "text": "**Pre-build scripts:** `sync_sdkconfig.py`, `run_web_tests.py`, `portalBuilder.py`, `inject_version.py`"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-6fe3b19d",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "platformio.ini"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/build-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "c0759d826eff08f4c03da51a011f94003285519e",
+        "source_doc_path": "docs/developer/build-system.md",
+        "text": "**`BOARD_ID`** — compile-time board identifier used for OTA manifest matching (e.g., `\"esp32dev\"`, `\"esp32s3nano\"`)"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-7a4270fa",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "platformio.ini"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/build-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "c0759d826eff08f4c03da51a011f94003285519e",
+        "source_doc_path": "docs/developer/build-system.md",
+        "text": "**Display pin assignments** — SPI pin mappings for the attached OLED/LCD display"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-61cf3eec",
+      "dossier_scope": "hardware/esp32dev",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "hardware/esp32dev/partitions.csv"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/build-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "c0759d826eff08f4c03da51a011f94003285519e",
+        "source_doc_path": "docs/developer/build-system.md",
+        "text": "**Partition table** — custom partition layout (e.g., `hardware/esp32dev/partitions.csv`)"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-ee041458",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "platformio.ini"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/build-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "c0759d826eff08f4c03da51a011f94003285519e",
+        "source_doc_path": "docs/developer/build-system.md",
+        "text": "**Library dependencies** — `ArduinoJson`, `PsychicHttp`, `U8g2`"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-b4f3e63b",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "platformio.ini"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/build-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "c0759d826eff08f4c03da51a011f94003285519e",
+        "source_doc_path": "docs/developer/build-system.md",
+        "text": "**Stub-Header Architecture** — `-I test/stubs/platform` is added to the include path. This resolves ESP-IDF and Arduino hardware dependencies to local mock implementations, allowing tests to run on the host CPU without inline `#ifndef ESP_PLATFORM` guards. See the [Testing Architecture](testing.md) guide for details."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-8e831525",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "platformio.ini"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/build-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "c0759d826eff08f4c03da51a011f94003285519e",
+        "source_doc_path": "docs/developer/build-system.md",
+        "text": "**`-DUNIT_TEST`** — signals the test context to framework code"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-6ab253da",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "platformio.ini"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/build-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "c0759d826eff08f4c03da51a011f94003285519e",
+        "source_doc_path": "docs/developer/build-system.md",
+        "text": "**Static version flags** — version is hardcoded because `inject_version.py` is not run for the native environment (no git tag lookup needed at test time)"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-b448c1da",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "platformio.ini"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/build-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "c0759d826eff08f4c03da51a011f94003285519e",
+        "source_doc_path": "docs/developer/build-system.md",
+        "text": "**GoogleTest** — uses the `googletest` test framework with tests filtered to `test_unit/*`"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-c090fe20",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "platformio.ini"
+        ],
+        "entry_type": "recipe",
+        "evidence": [
+          "doc:docs/developer/build-system.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "c0759d826eff08f4c03da51a011f94003285519e",
+        "source_doc_path": "docs/developer/build-system.md",
+        "text": "**Always specify the environment explicitly** when building or flashing: ```bash pio run -e esp32dev # Build for ESP32 pio test -e native # Run unit tests ``` Omitting `-e` causes PlatformIO to target all default environments simultaneously, which is rarely what you want."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-7cd218d6",
+      "dossier_scope": "modules/OTAUpdateManager",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "hardware/esp32dev/partitions.csv",
+          "modules/OTAUpdateManager/OTAUpdateManager.hpp",
+          "modules/BLEManager/BLEManager.hpp",
+          "include/lwip_dhcp_tz_hooks.h"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/build-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "c0759d826eff08f4c03da51a011f94003285519e",
+        "source_doc_path": "docs/developer/build-system.md",
+        "text": "**Arduino compatibility** — use familiar APIs like `Serial`, `WiFi`, `Wire` for rapid prototyping"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-e70018c3",
+      "dossier_scope": "modules/OTAUpdateManager",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "hardware/esp32dev/partitions.csv",
+          "modules/OTAUpdateManager/OTAUpdateManager.hpp",
+          "modules/BLEManager/BLEManager.hpp",
+          "include/lwip_dhcp_tz_hooks.h"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/build-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "c0759d826eff08f4c03da51a011f94003285519e",
+        "source_doc_path": "docs/developer/build-system.md",
+        "text": "**ESP-IDF access** — use low-level ESP-IDF APIs like `esp_ota_*`, `mbedtls_*`, FreeRTOS primitives (`xTaskCreate`, `xSemaphoreCreateMutex`), and `esp_log` for production features"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-9a23c96b",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "sdkconfig.defaults"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/build-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "c0759d826eff08f4c03da51a011f94003285519e",
+        "source_doc_path": "docs/developer/build-system.md",
+        "text": "`sdkconfig.defaults` — shared defaults for all hardware environments"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-4b34801e",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "sdkconfig.defaults"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/build-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "c0759d826eff08f4c03da51a011f94003285519e",
+        "source_doc_path": "docs/developer/build-system.md",
+        "text": "`sdkconfig.defaults.esp32s3nano` — additional S3-specific overrides"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-678fc351",
+      "dossier_scope": "sample-app",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "sdkconfig.defaults",
+          "CMakeLists.txt",
+          "sample-app",
+          "template-app"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/build-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "c0759d826eff08f4c03da51a011f94003285519e",
+        "source_doc_path": "docs/developer/build-system.md",
+        "text": "`CONFIG_LWIP_SNTP_MAX_SERVERS=3` — reserves 3 total SNTP slots (DHCP Option 42 occupies at most 2, leaving trailing slot(s) for configured static fallback servers)."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-5a52d8fa",
+      "dossier_scope": "sample-app",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "sdkconfig.defaults",
+          "CMakeLists.txt",
+          "sample-app",
+          "template-app"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/build-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "c0759d826eff08f4c03da51a011f94003285519e",
+        "source_doc_path": "docs/developer/build-system.md",
+        "text": "`CONFIG_LWIP_DHCP_GET_NTP_SRV=y` and `CONFIG_LWIP_DHCP_MAX_NTP_SERVERS=2` — enables DHCP Option 42 NTP discovery."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-f481cbdb",
+      "dossier_scope": "modules/TimeManager",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/TimeManager/TimeManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/build-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "c0759d826eff08f4c03da51a011f94003285519e",
+        "source_doc_path": "docs/developer/build-system.md",
+        "text": "`CONFIG_LWIP_HOOK_DHCP_EXTRA_OPTION_DEFAULT=y` — emits `__weak lwip_dhcp_on_extra_option()` in `lwip_default_hooks.c` so `TimeManager` overrides it strongly when `WITH_TIME` is enabled while `-UWITH_TIME` builds continue linking cleanly."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-4b509fba",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "CMakeLists.txt"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/build-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "c0759d826eff08f4c03da51a011f94003285519e",
+        "source_doc_path": "docs/developer/build-system.md",
+        "text": "**`CMakeLists.txt` post-`project(...)` LwIP hook injection:**"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-a746e17f",
+      "dossier_scope": "include",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/lwip_dhcp_tz_hooks.h"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/build-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "c0759d826eff08f4c03da51a011f94003285519e",
+        "source_doc_path": "docs/developer/build-system.md",
+        "text": "Injects [include/lwip_dhcp_tz_hooks.h](../../include/lwip_dhcp_tz_hooks.h) into the `lwip` component target via `ESP_IDF_LWIP_HOOK_FILENAME=\"lwip_dhcp_tz_hooks.h\"` so LwIP requests RFC 4833 Options `100` (`PCode`) and `101` (`TCode`) in DHCP Option `55` (`DHCP_ADD_EXTRA_REQUEST_OPTIONS`) and forwards received options to the staging hook."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-bc084d4a",
+      "dossier_scope": "template-app",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "template-app/CMakeLists.txt"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/build-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "c0759d826eff08f4c03da51a011f94003285519e",
+        "source_doc_path": "docs/developer/build-system.md",
+        "text": "In downstream consumer projects using a `framework/` subdirectory, conditionally resolve `${CMAKE_CURRENT_LIST_DIR}/framework/include/lwip_dhcp_tz_hooks.h` (see `template-app/CMakeLists.txt`)."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-baeee31f",
+      "dossier_scope": "modules/OTAUpdateManager",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "hardware/esp32dev/partitions.csv",
+          "modules/OTAUpdateManager/OTAUpdateManager.hpp",
+          "modules/BLEManager/BLEManager.hpp",
+          "include/lwip_dhcp_tz_hooks.h"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/build-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "c0759d826eff08f4c03da51a011f94003285519e",
+        "source_doc_path": "docs/developer/build-system.md",
+        "text": "**Disable unused components** — if your application is WiFi-only, disable Bluetooth (`CONFIG_BT_ENABLED=n`) to reclaim ~100KB+ of flash and RAM"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-e2cc3d03",
+      "dossier_scope": "modules/OTAUpdateManager",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "hardware/esp32dev/partitions.csv",
+          "modules/OTAUpdateManager/OTAUpdateManager.hpp",
+          "modules/BLEManager/BLEManager.hpp",
+          "include/lwip_dhcp_tz_hooks.h"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/build-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "c0759d826eff08f4c03da51a011f94003285519e",
+        "source_doc_path": "docs/developer/build-system.md",
+        "text": "**Adjust FreeRTOS tick rate** — `CONFIG_FREERTOS_HZ` (default 1000) can be lowered for battery applications"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-83bea622",
+      "dossier_scope": "modules/OTAUpdateManager",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "hardware/esp32dev/partitions.csv",
+          "modules/OTAUpdateManager/OTAUpdateManager.hpp",
+          "modules/BLEManager/BLEManager.hpp",
+          "include/lwip_dhcp_tz_hooks.h"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/build-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "c0759d826eff08f4c03da51a011f94003285519e",
+        "source_doc_path": "docs/developer/build-system.md",
+        "text": "**PSRAM configuration** — on S3 boards with QSPI PSRAM, ensure `CONFIG_SPIRAM_SUPPORT=y` and set `CONFIG_SPIRAM_MODE_QUAD=y`"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-b03657e0",
+      "dossier_scope": "modules/OTAUpdateManager",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "hardware/esp32dev/partitions.csv",
+          "modules/OTAUpdateManager/OTAUpdateManager.hpp",
+          "modules/BLEManager/BLEManager.hpp",
+          "include/lwip_dhcp_tz_hooks.h"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/build-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "c0759d826eff08f4c03da51a011f94003285519e",
+        "source_doc_path": "docs/developer/build-system.md",
+        "text": "**TLS buffer sizes** — reduce `CONFIG_MBEDTLS_SSL_MAX_CONTENT_LEN` from 16KB to 4KB if you only need to connect to known servers with small payloads"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-c2016331",
+      "dossier_scope": "scripts",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "scripts/inject_version.py",
+          "scripts/semver_tags.py",
+          "include/types/semver_spec.json"
+        ],
+        "entry_type": "recipe",
+        "evidence": [
+          "doc:docs/developer/build-system.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "c0759d826eff08f4c03da51a011f94003285519e",
+        "source_doc_path": "docs/developer/build-system.md",
+        "text": "The script runs as a PlatformIO pre-build hook (via `extra_scripts`)"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-fda8a857",
+      "dossier_scope": "scripts",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "scripts/inject_version.py",
+          "scripts/semver_tags.py",
+          "include/types/semver_spec.json"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/build-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "c0759d826eff08f4c03da51a011f94003285519e",
+        "source_doc_path": "docs/developer/build-system.md",
+        "text": "It reads all git tags pointing at `HEAD` using `git tag --points-at HEAD`"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-241a84b0",
+      "dossier_scope": "scripts",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "scripts/inject_version.py",
+          "scripts/semver_tags.py",
+          "include/types/semver_spec.json"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/build-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "c0759d826eff08f4c03da51a011f94003285519e",
+        "source_doc_path": "docs/developer/build-system.md",
+        "text": "If no exact tag exists, it falls back to `git describe --tags --abbrev=0 --match 'v*'` (nearest ancestor tag)"
+      }
+    },
+    {
+      "type": "add",
+      "entry_id": "docseed-b62a171a",
+      "dossier_scope": "scripts",
+      "timestamp": "2026-12-20T10:04:56Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "scripts/inject_version.py",
+          "scripts/semver_tags.py",
+          "include/types/semver_spec.json"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/build-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "c0759d826eff08f4c03da51a011f94003285519e",
+        "source_doc_path": "docs/developer/build-system.md",
+        "text": "Each SemVer tag is validated strictly against `semver_spec.json` (`vMAJOR.MINOR.PATCH[-CHANNEL.PRE_NUM]`, components in `[0, UINT32_MAX]`). Invalid or out-of-range SemVer tags on `HEAD` fail the build loudly instead of wrapping or defaulting to `stable`."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-997e117c",
+      "dossier_scope": "scripts",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "scripts/inject_version.py",
+          "scripts/semver_tags.py",
+          "include/types/semver_spec.json"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/build-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "c0759d826eff08f4c03da51a011f94003285519e",
+        "source_doc_path": "docs/developer/build-system.md",
+        "text": "If multiple tags exist, the highest version is selected"
+      }
+    },
+    {
+      "type": "add",
+      "entry_id": "docseed-1da1a0f5",
+      "dossier_scope": "include",
+      "timestamp": "2026-12-20T10:04:56Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/AppFoundation.h"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/build-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "c0759d826eff08f4c03da51a011f94003285519e",
+        "source_doc_path": "docs/developer/build-system.md",
+        "text": "The following build flags are injected (and exposed via `currentFirmwareVersion()` in `AppFoundation.h` with compile-time `static_assert` validation):"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-4bc9b0a8",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "platformio.ini"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/build-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "c0759d826eff08f4c03da51a011f94003285519e",
+        "source_doc_path": "docs/developer/build-system.md",
+        "text": "**No version literals in `platformio.ini`** — the only exception is the `native` environment, which cannot run git at test time and uses static fallback values"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-c522fb8c",
+      "dossier_scope": "scripts",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "scripts/inject_version.py",
+          "scripts/semver_tags.py",
+          "include/types/semver_spec.json"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/build-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "c0759d826eff08f4c03da51a011f94003285519e",
+        "source_doc_path": "docs/developer/build-system.md",
+        "text": "**No hardcoded version strings in source files** — all version information comes from the injected build flags"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-0ddb39eb",
+      "dossier_scope": "scripts",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "scripts/inject_version.py",
+          "scripts/semver_tags.py",
+          "include/types/semver_spec.json"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/build-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "c0759d826eff08f4c03da51a011f94003285519e",
+        "source_doc_path": "docs/developer/build-system.md",
+        "text": "**Tag before build** — when deploying a release, `deploy_release.py` ensures the tag exists on HEAD before building, so `inject_version.py` picks up the correct version"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-88e555a0",
+      "dossier_scope": "modules/OTAUpdateManager",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "hardware/esp32dev/partitions.csv",
+          "modules/OTAUpdateManager/OTAUpdateManager.hpp",
+          "modules/BLEManager/BLEManager.hpp",
+          "include/lwip_dhcp_tz_hooks.h"
+        ],
+        "entry_type": "recipe",
+        "evidence": [
+          "doc:docs/developer/build-system.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "c0759d826eff08f4c03da51a011f94003285519e",
+        "source_doc_path": "docs/developer/build-system.md",
+        "text": "Building the Filesystem Image: `pio run -e esp32dev --target buildfs`"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-e9487a11",
+      "dossier_scope": "modules/OTAUpdateManager",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "hardware/esp32dev/partitions.csv",
+          "modules/OTAUpdateManager/OTAUpdateManager.hpp",
+          "modules/BLEManager/BLEManager.hpp",
+          "include/lwip_dhcp_tz_hooks.h"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/build-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "c0759d826eff08f4c03da51a011f94003285519e",
+        "source_doc_path": "docs/developer/build-system.md",
+        "text": "OTA requires **two** `app` partitions of equal size. A 2MB firmware requires at least 4MB of flash dedicated to app partitions alone. Keep compiled firmware below 2.0MB whenever possible."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-5d8b0404",
+      "dossier_scope": "scripts",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "scripts/check_firmware_size.py"
+        ],
+        "entry_type": "recipe",
+        "evidence": [
+          "doc:docs/developer/build-system.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "c0759d826eff08f4c03da51a011f94003285519e",
+        "source_doc_path": "docs/developer/build-system.md",
+        "text": "App-Slot Size Gate (`scripts/check_firmware_size.py`): `python3 scripts/check_firmware_size.py \\`"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-bcb0a760",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "platformio.ini"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/build-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "c0759d826eff08f4c03da51a011f94003285519e",
+        "source_doc_path": "docs/developer/build-system.md",
+        "text": "Use `-Os` (optimise for size) instead of the default `-O2` (optimise for speed)"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-ca8eb068",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "platformio.ini"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/build-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "c0759d826eff08f4c03da51a011f94003285519e",
+        "source_doc_path": "docs/developer/build-system.md",
+        "text": "Strip unused ESP-IDF components via `sdkconfig` (e.g., disable Bluetooth for WiFi-only applications)"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-f2c4f180",
+      "dossier_scope": "modules/OTAUpdateManager",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "hardware/esp32dev/partitions.csv",
+          "modules/OTAUpdateManager/OTAUpdateManager.hpp",
+          "modules/BLEManager/BLEManager.hpp",
+          "include/lwip_dhcp_tz_hooks.h"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/build-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "c0759d826eff08f4c03da51a011f94003285519e",
+        "source_doc_path": "docs/developer/build-system.md",
+        "text": "**Tag** — create a SemVer git tag (see [Versioning Policy](../../.agents/rules/03-versioning.md))"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-465af23f",
+      "dossier_scope": "modules/OTAUpdateManager",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "hardware/esp32dev/partitions.csv",
+          "modules/OTAUpdateManager/OTAUpdateManager.hpp",
+          "modules/BLEManager/BLEManager.hpp",
+          "include/lwip_dhcp_tz_hooks.h"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/build-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "c0759d826eff08f4c03da51a011f94003285519e",
+        "source_doc_path": "docs/developer/build-system.md",
+        "text": "**Build** — compile firmware for all hardware environments"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-3c7afaf4",
+      "dossier_scope": "modules/OTAUpdateManager",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "hardware/esp32dev/partitions.csv",
+          "modules/OTAUpdateManager/OTAUpdateManager.hpp",
+          "modules/BLEManager/BLEManager.hpp",
+          "include/lwip_dhcp_tz_hooks.h"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/build-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "c0759d826eff08f4c03da51a011f94003285519e",
+        "source_doc_path": "docs/developer/build-system.md",
+        "text": "**Sign** — sign firmware binaries with your RSA-2048 private key"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-d774da58",
+      "dossier_scope": "modules/OTAUpdateManager",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "hardware/esp32dev/partitions.csv",
+          "modules/OTAUpdateManager/OTAUpdateManager.hpp",
+          "modules/BLEManager/BLEManager.hpp",
+          "include/lwip_dhcp_tz_hooks.h"
+        ],
+        "entry_type": "recipe",
+        "evidence": [
+          "doc:docs/developer/build-system.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "c0759d826eff08f4c03da51a011f94003285519e",
+        "source_doc_path": "docs/developer/build-system.md",
+        "text": "**Deploy** — create a GitHub Release with signed binaries and manifest (`python3 scripts/deploy_release.py \\`)"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-eb041aa9",
+      "dossier_scope": "scripts",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "scripts/deploy_release.py"
+        ],
+        "entry_type": "recipe",
+        "evidence": [
+          "doc:docs/developer/build-system.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "c0759d826eff08f4c03da51a011f94003285519e",
+        "source_doc_path": "docs/developer/build-system.md",
+        "text": "The `build.yml` GitHub Actions workflow has been removed from this repository. The local build and sign workflow (see above) is the canonical release path."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-08c8f77e",
+      "dossier_scope": "scripts",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "scripts/deploy_release.py"
+        ],
+        "entry_type": "recipe",
+        "evidence": [
+          "doc:docs/developer/build-system.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "c0759d826eff08f4c03da51a011f94003285519e",
+        "source_doc_path": "docs/developer/build-system.md",
+        "text": "A dedicated release operator handles signing but does not have a full PlatformIO development environment."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-0f3fba80",
+      "dossier_scope": "scripts",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "scripts/deploy_release.py"
+        ],
+        "entry_type": "recipe",
+        "evidence": [
+          "doc:docs/developer/build-system.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "c0759d826eff08f4c03da51a011f94003285519e",
+        "source_doc_path": "docs/developer/build-system.md",
+        "text": "Compliance or audit requirements demand that release binaries are built on a clean, reproducible, third-party environment."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-18a1e85d",
+      "dossier_scope": "scripts",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "scripts/deploy_release.py"
+        ],
+        "entry_type": "recipe",
+        "evidence": [
+          "doc:docs/developer/build-system.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "c0759d826eff08f4c03da51a011f94003285519e",
+        "source_doc_path": "docs/developer/build-system.md",
+        "text": "Build times become prohibitive locally and offloading to GitHub runners becomes worthwhile. (`gh run list --limit 5`)"
+      }
+    },
+    {
+      "type": "retire",
+      "entry_id": "docseed-84525798",
+      "dossier_scope": "scripts",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "reason": "source_doc_updated: docs/developer/build-system.md (c0759d826eff)"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-e346a99f",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          ".github/workflows/ci.yml"
+        ],
+        "entry_type": "recipe",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "**Generate an RSA key pair** (see [§6. Key Management](#6-key-management)): (`bash scripts/generate_keys.sh`)"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-3679cbec",
+      "dossier_scope": "include/types",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/types/FrameworkConfig.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "**Configure `FrameworkConfig`** in your `main.cpp`:"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-f3dcc6d2",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "platformio.ini"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "**Set the `SECURITY_VERSION`** in `platformio.ini` `build_flags`:"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-b61e16e6",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          ".github/workflows/ci.yml"
+        ],
+        "entry_type": "recipe",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "**Tag a release** (or let `deploy_release.py` create/push the tag on `HEAD`): (`git tag v1.0.0`)"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-51864903",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "platformio.ini"
+        ],
+        "entry_type": "recipe",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "**Sign and deploy** (from your local machine — auto-detects `--boards` and `--security-version` from `platformio.ini`): (`python3 scripts/deploy_release.py --tag v1.0.0 --local --build --private-key keys/private_key.pem`)"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-28312104",
+      "dossier_scope": "modules/BLEManager",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/types/BootMode.hpp",
+          "modules/BLEManager/BLEManager.hpp",
+          "modules/DataManager/DataManager.hpp",
+          "include/interfaces/IOtaMaintenanceModule.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "`checkForUpdate()` (manual check) or `performUpdate()` on `ota_worker` (`OTA_TASK_STACK_BYTES = 16384`, priority 5) runs **read-only manifest checks** (steps 1–5 below)."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-2ff57472",
+      "dossier_scope": "lib/OtaBootState",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "lib/OtaBootState/OtaBootState.hpp",
+          "include/types/BootMode.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "If an update is confirmed and not vetoed by `_deferralCheck`, `performUpdateTask()` calls `OtaBootState::armPullUpdate(channel, version)` and `esp_restart()` into `BootMode::OtaMaintenance`. (Similarly, `POST /api/ota {\"action\":\"install\"}` with a cached `AvailableUpdateInfo` arms `OtaBootState::armPullUpdate()` immediately, replies `HTTP 202 {\"status\":\"rebooting_for_ota\"}`, and restarts.)"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-1ab93a68",
+      "dossier_scope": "modules/BLEManager",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/types/BootMode.hpp",
+          "modules/BLEManager/BLEManager.hpp",
+          "modules/DataManager/DataManager.hpp",
+          "include/interfaces/IOtaMaintenanceModule.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "**Guard checks** — firmware updates enabled? `otaManifestUrl` (compiled-in or learned) configured?"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-4ea580ad",
+      "dossier_scope": "lib/OTAManifest",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "lib/OTAManifest/OTAManifest.hpp",
+          "include/types/FrameworkSecureClient.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "**Fetch manifest** — allocate `OTAManifest` (`~10.2 KB`) on the heap inside a short-lived scope (`std::unique_ptr\u003cOTAManifest\u003e(new (std::nothrow) OTAManifest{})`) rather than on the 16 KB DRAM task stack, and download `manifest.json` from the learned URL (or fall back to the compiled-in URL; see [§4.1.2](#412-manifest-url-resilience)) using `FrameworkSecureClient` with `setCACert(OTA_CA_BUND..."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-6567fb26",
+      "dossier_scope": "modules/BLEManager",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/types/BootMode.hpp",
+          "modules/BLEManager/BLEManager.hpp",
+          "modules/DataManager/DataManager.hpp",
+          "include/interfaces/IOtaMaintenanceModule.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "**Verify manifest signature** (Gate 1) — download `manifest.json.sig`, verify the detached RSA-2048 signature. If verification fails on the learned URL, fall back to the compiled-in URL. If both fail, abort (fail-closed)."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-c662c76f",
+      "dossier_scope": "lib/OTAManifest",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "lib/OTAManifest/OTAManifest.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "**Parse manifest** — extract the channel entry for the device's configured channel, check `channel-\u003esecurityVersion \u003e= getStoredSecurityVersion()`, and select the asset matching `BOARD_ID`. Copy only the resolved asset fields out of the temporary `OTAManifest` scope before freeing it."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-225dddd4",
+      "dossier_scope": "include/types",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/types/BootMode.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "**Version comparison** — compare the manifest channel version against the running firmware version (or allow implicit downgrade when `_channel != _lastCheckedChannel`). If no update, stop here (2 HTTP requests total) and return cleanly to `BootMode::Normal`."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-a62d0157",
+      "dossier_scope": "modules/ConfigManager",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "lib/ConfigManifest/ConfigManifest.hpp",
+          "include/interfaces/IConfigurable.hpp",
+          "modules/ConfigManager/ConfigManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "**Config snapshot** — `ConfigManifest::snapshotActiveToPrevious()` + `save()` (preserves all on-disk consumer slots from `/config_manifest.json` even though consumer `IConfigurable`s are not loaded in RAM; see [§9. Config Lifecycle](#9-config-lifecycle))."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-cb59c29a",
+      "dossier_scope": "modules/BLEManager",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/types/BootMode.hpp",
+          "modules/BLEManager/BLEManager.hpp",
+          "modules/DataManager/DataManager.hpp",
+          "include/interfaces/IOtaMaintenanceModule.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "**Init verifier** — load the RSA public key into `MbedTLSSignatureVerifier`."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-39f8ddb5",
+      "dossier_scope": "include/types",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/types/FrameworkSecureClient.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "**Allocate HTTPS client** — `FrameworkSecureClient` on the heap (`std::unique_ptr\u003cFrameworkSecureClient\u003e`) configured with `useDefaultCertBundle()` (ESP-IDF root CA bundle)."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-535b800e",
+      "dossier_scope": "lib/OTADownloadEngine",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "lib/OTADownloadEngine/OTADownloadEngine.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "**Create download engine** — configure `OTADownloadEngine` (expected version, expected `size`, expected `sha256`, device User-Agent, progress callback, and rollover-safe 32-bit timeouts via `isTimeoutElapsed()`)."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-9807b2ba",
+      "dossier_scope": "modules/BLEManager",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/types/BootMode.hpp",
+          "modules/BLEManager/BLEManager.hpp",
+          "modules/DataManager/DataManager.hpp",
+          "include/interfaces/IOtaMaintenanceModule.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "**Fetch `.sig`** (Gate 2) — download the firmware signature file from the absolute URL in the manifest."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-d4c0fc45",
+      "dossier_scope": "include",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/BUILD_VERSION.h"
+        ],
+        "entry_type": "failure-signature",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "**Download and flash** — download firmware from the absolute URL in the manifest. Buffer the initial bytes (`\u003e= 288` bytes when expected version is set) to validate the ESP32 magic byte (`0xE9`) and `esp_app_desc_t.version` against `BUILD_VERSION` (injected at build time via CMake `PROJECT_VER`; Gate 3), plus expected `Content-Length` (`OTAError::SizeMismatch`). If any pre-flash check fails,..."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-5745df4a",
+      "dossier_scope": "include/types",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/types/BootMode.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "**Finalise and reboot** — persist `_lastCheckedChannel` if changed, wait 2 seconds for EventBus event propagation, execute `_preRebootHook` if set, flush `AUDIT_SYNC`, and call `esp_restart()` into `BootMode::Normal` on the newly flashed partition."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-4e7147bd",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          ".github/workflows/ci.yml"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "**Check (`checkForUpdate()`):** Fetches and verifies `manifest.json` + `manifest.json.sig`, checks anti-rollback `securityVersion`, compares SemVer (plus implicit channel changes), and verifies a `BOARD_ID` asset exists. If an update is available, it populates `AvailableUpdateInfo` (`version`, `channel`, `securityVersion`, `size`, `releaseNotesUrl`) and returns to `OTAState::Idle` without reboo..."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-1b3ef799",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          ".github/workflows/ci.yml"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "**Inspect:** Callers read `hasUpdateAvailable()` / `getAvailableUpdateInfo()`, `GET /api/ota`, `POST /api/ota` (`{\"action\": \"status\"}`), or MCP `ota_get_status` (`update_available`, `available_version`, `available_channel`, `available_security_version`, `available_size`, `available_release_notes_url`)."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-e7479437",
+      "dossier_scope": "lib/OtaBootState",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/types/BootMode.hpp",
+          "lib/OtaBootState/OtaBootState.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "**Confirm Install:** The portal renders `#ota-available-panel` with version, release notes link (when configured), channel, security version, size, and **Confirm Install**, which dispatches `POST /api/ota` (`{\"action\": \"install\"}`). In `BootMode::Normal`, this arms `OtaBootState::armPullUpdate()`, returns `HTTP 202 {\"status\": \"rebooting_for_ota\"}`, and restarts into `BootMode::OtaMaintenance` t..."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-6b72f9ea",
+      "dossier_scope": "modules/OTAUpdateManager",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/types/BootMode.hpp",
+          "modules/OTAUpdateManager/OTAUpdateManager.hpp",
+          "modules/Application/Application.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "EventBus, LittleFS mount, FrameworkConfig"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-d578f42f",
+      "dossier_scope": "modules/OTAUpdateManager",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/types/BootMode.hpp",
+          "modules/OTAUpdateManager/OTAUpdateManager.hpp",
+          "modules/Application/Application.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "Display integration, carousel board registration"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-2c162af6",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          ".github/workflows/ci.yml"
+        ],
+        "entry_type": "failure-signature",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "**Runtime Deferral Veto (`setDeferralCheck`):** Registers a GRAVE-05 raw function pointer + opaque context (`bool (*)(void* ctx)`, no `std::function`):"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-ad09d16e",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          ".github/workflows/ci.yml"
+        ],
+        "entry_type": "failure-signature",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "Consulted in `tick()` before automatic boot and daily scheduled checks, inside `performUpdateTask()` before download/flash on automatic tasks, and on `POST /api/ota {\"action\": \"prepareUpload\"}` (returns `HTTP 409` `code: \"ota_deferred\"` if vetoed)."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-f622ea8a",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          ".github/workflows/ci.yml"
+        ],
+        "entry_type": "failure-signature",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "When the callback returns `true`, automatic checks defer cleanly in `OTAState::Idle` without setting `OTAState::Error` or recording a failure."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-b3b61438",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          ".github/workflows/ci.yml"
+        ],
+        "entry_type": "failure-signature",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "**Manual Bypass:** Explicit pull-OTA user/agent actions (`checkForUpdate()`, `performUpdate()`, `POST /api/ota/check`, `POST /api/ota` `install`/`checkGithub`, `ota_check_now`, `ota_trigger_update`) bypass the deferral callback."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-9598b44e",
+      "dossier_scope": "modules/ConfigManager",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/ConfigManager/ConfigManager.hpp"
+        ],
+        "entry_type": "failure-signature",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "**Boot-Default Setters (`setDefaultAutoCheck`, `setDefaultCheckOnBoot`):** Set the consumer's factory defaults for `autoCheck` and `checkOnBoot` before `ConfigManager::beginAll()`. Honored by `applyDefaults()`, `resetConfig()`, schema v5→v6 migration, and `applyConfig()` when keys are absent, while explicit persisted JSON keys continue to take precedence."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-97acc2d9",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          ".github/workflows/ci.yml"
+        ],
+        "entry_type": "failure-signature",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "**Scheduled-Check Error Recovery:** `tick()` permits automatic boot and daily checks from both `OTAState::Idle` and `OTAState::Error`, clearing transient `_lastOtaError` when a scheduled check fires so a transient network or download failure never permanently wedges future daily checks. Unacknowledged maintenance-boot failures (`lastBootError` / `lastBootOutcome`, with `lastError` falling back..."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-d9abf684",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          ".github/workflows/ci.yml"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "Do not trust any field from the response"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-5029c6c9",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          ".github/workflows/ci.yml"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "If this was the learned URL → fall back to the compiled-in URL"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-1978b8cf",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          ".github/workflows/ci.yml"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "If this was the compiled-in URL → abort the check (fail-closed)"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-d1ff705a",
+      "dossier_scope": "include/types",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/types/FrameworkConfig.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "**Compiled-in URL** — set at build time in `FrameworkConfig.otaManifestUrl`, never overwritten, survives factory reset"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-454eeacf",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          ".github/workflows/ci.yml"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "**Learned URL** — stored in OTA module config (`learnedManifestUrl` in `/mod/ota.json`), updated from the `manifestUrl` field in a **verified** manifest response only"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-f713e081",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          ".github/workflows/ci.yml"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "**4.2 Historical Context: Why Manifest-First?**: Prior versions of the ESP32 App Foundation queried the GitHub REST API (`/repos/{repo}/releases`) directly from the device to discover updates (tracked in Issue #102). This approach was fundamentally flawed for embedded systems:"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-1c9d70ab",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          ".github/workflows/ci.yml"
+        ],
+        "entry_type": "failure-signature",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "**Payload Size:** The GitHub releases API returns massive JSON payloads (often \u003e100KB) containing verbose metadata for all release assets. The ESP32 cannot reliably buffer or stream-parse this without risking heap exhaustion or `JSON Parse Error: IncompleteInput` crashes."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-787d2bfd",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          ".github/workflows/ci.yml"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "**Rate Limiting:** Unauthenticated API calls from devices sharing a NAT IP were quickly rate-limited by GitHub (60 requests/hour), breaking update checks entirely."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-96c2f73a",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          ".github/workflows/ci.yml"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "**Pagination Complexity:** Finding the latest beta release often required paginating through multiple API responses on the device."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-801e3339",
+      "dossier_scope": "modules/ConfigManager",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IConfigurable.hpp",
+          "modules/ConfigManager/ConfigManager.hpp"
+        ],
+        "entry_type": "recipe",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "4.3 Channel Configuration: `curl -X POST http://\u003cdevice-ip\u003e/api/ota \\`"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-7ebbe74e",
+      "dossier_scope": "modules/OTAUpdateManager",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/OTAUpdateManager/OTAUpdateManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "**Current release-channel gap (`#365`):** `OTAUpdateManager` defaults to `\"stable\"` (retained pending a maintainer policy decision), while published releases in the releases repository currently provide `dev`/`beta` channels (and no `esp32dev` asset yet). Fresh devices on default configuration log: ```text Channel '%s' not found in manifest (channels=%d) — no update for this channel ``` (for..."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-4d35a0dc",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          ".github/workflows/ci.yml"
+        ],
+        "entry_type": "recipe",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "6.1 Generate Keys: `bash scripts/generate_keys.sh`"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-d7f40493",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          ".github/workflows/ci.yml"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "`keys/private_key.pem` — **keep secret, never commit to git**"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-dd94eaf0",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          ".github/workflows/ci.yml"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "`keys/public_key.pem` — embed in your firmware via a `const char[]`"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-01951060",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          ".github/workflows/ci.yml"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "Go to **GitHub → Settings → Developer settings → Personal access tokens → Fine-grained tokens**"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-647ec66f",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          ".github/workflows/ci.yml"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "Set **Token name** (e.g., `ota_update_token`)"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-f74497a5",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          ".github/workflows/ci.yml"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "Under **Repository access**, select **Only select repositories** → choose your OTA repo"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-b9e5a75c",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          ".github/workflows/ci.yml"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "Under **Repository permissions**, set **Contents** to **Read-only**"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-d65493fd",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          ".github/workflows/ci.yml"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "Leave all other permissions at **No access**"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-4e5a339e",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          ".github/workflows/ci.yml"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "Click **Generate token** and copy the token immediately"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-6ae77809",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          ".gitignore"
+        ],
+        "entry_type": "gotcha",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "**Warning:** Treat the PAT like a private key. Never commit it to git. Store it in a separate `otaSecrets.hpp` header that is listed in `.gitignore`."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-0dc5b61a",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          ".github/workflows/ci.yml"
+        ],
+        "entry_type": "recipe",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "7.3 Deploy Script `--repo` Usage: `python scripts/deploy_release.py --tag v1.0.0 --private-key private_key.pem --local --repo owner/releases-repo`"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-9c94b1f4",
+      "dossier_scope": "modules/ConfigManager",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IConfigurable.hpp",
+          "modules/ConfigManager/ConfigManager.hpp"
+        ],
+        "entry_type": "contract",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "`manifestVersion: 1` — integer schema version, consistent with `IConfigurable::getSchemaVersion()` convention"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-9e2ed576",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          ".github/workflows/ci.yml"
+        ],
+        "entry_type": "contract",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "`manifestUrl` — self-referencing URL; device stores this for future migration (see [§4.1.2](#412-manifest-url-resilience))"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-b56ee74c",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          ".github/workflows/ci.yml"
+        ],
+        "entry_type": "contract",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "`channels` — keyed by channel name, each containing version + per-board assets"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-fa687e76",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          ".github/workflows/ci.yml"
+        ],
+        "entry_type": "contract",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "Asset URLs are **absolute** — no GitHub URL construction needed on-device"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-c3d8e35a",
+      "dossier_scope": "scripts",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "scripts/deploy_release.py"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "**`scripts/deploy_release.py` parity:** `[env:esp32dev_ota]` uses `[esp32dev_common]` + `-DBOARD_ID=\\\"esp32dev_ota\\\"` (mirroring `[env:esp32s3nano_ble_ota]`), passing `validate_board_ids([\"esp32dev_ota\"], dry_run=False)`. `test_repo_platformio_board_ids_match_env_names` enforces parity across environments."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-2ae5ba47",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          ".github/workflows/ci.yml"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "**Pre-flash manifest check:** Before downloading firmware, `performUpdateTask()` compares `channel-\u003esecurityVersion` against `getStoredSecurityVersion()` and aborts if `channel-\u003esecurityVersion \u003c stored`."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-f281da86",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          ".github/workflows/ci.yml"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "**Post-boot blessing check:** On boot, `markAppValid()` calls `checkSecurityVersion()`, which fails closed (`false`) if compiled `SECURITY_VERSION \u003c stored`, refuses to bless the image, and triggers forced recovery via `rollbackFirmware(true)` (`securityBypass = true`)."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-c85bb523",
+      "dossier_scope": "lib/OTADownloadEngine",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "lib/OTADownloadEngine/OTADownloadEngine.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "**Valid target image:** Inactive OTA partition exists, has a valid `esp_app_desc_t` magic word, starts with `0xE9` (`ESP_IMAGE_HEADER_MAGIC`), and passes `esp_image_verify(ESP_IMAGE_VERIFY_SILENT, ...)`."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-1ecf8a5e",
+      "dossier_scope": "lib/OTADownloadEngine",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "lib/OTADownloadEngine/OTADownloadEngine.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "**Predecessor record exists:** `\"ota_rollback\"` has `\"valid\" == 1` and a 32-byte `\"sha256\"`."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-ded6db82",
+      "dossier_scope": "lib/OTADownloadEngine",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "lib/OTADownloadEngine/OTADownloadEngine.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "**Project match:** Target `esp_app_desc_t.project_name` matches the running app and recorded `\"proj\"` (when non-empty)."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-9709cd7d",
+      "dossier_scope": "lib/OTADownloadEngine",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "lib/OTADownloadEngine/OTADownloadEngine.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "**Non-regressing security version:** When `targetSecureVersion \u003e 0`, requires `targetSecureVersion \u003e= getStoredSecurityVersion()`. When `targetSecureVersion == 0` (the default with `CONFIG_BOOTLOADER_APP_ANTI_ROLLBACK` unset) and `storedSecurityVersion \u003e 0`, requires recorded `\"ota_rollback\"/\"sec_ver\" \u003e= getStoredSecurityVersion()`."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-1ba1b0fe",
+      "dossier_scope": "lib/OTADownloadEngine",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "lib/OTADownloadEngine/OTADownloadEngine.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "**SHA-256 match:** Target partition SHA-256 (`esp_partition_get_sha256()`) matches recorded `\"ota_rollback\"/\"sha256\"`."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-76a639a7",
+      "dossier_scope": "lib/OTADownloadEngine",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "lib/OTADownloadEngine/OTADownloadEngine.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "**Forced `markAppValid()` Bypass:** If `checkSecurityVersion()` fails during post-boot blessing, `markAppValid()` calls `rollbackFirmware(true)` (`securityBypass = true`), bypassing checks 2–5 so the unblessed firmware can still recover to the inactive slot (check 1 still applies)."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-ede4fa1e",
+      "dossier_scope": "lib/OTADownloadEngine",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "lib/OTADownloadEngine/OTADownloadEngine.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "**Clear on Manual Rollback:** After a manual rollback succeeds (`esp_ota_set_boot_partition()` returns `ESP_OK`), the `\"ota_rollback\"` namespace is cleared so subsequent rollback calls return HTTP `409` instead of ping-ponging back to the reverted image."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-91ff4b45",
+      "dossier_scope": "lib/OTADownloadEngine",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "lib/OTADownloadEngine/OTADownloadEngine.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "**Abort Scrub Hygiene:** When an upload fails, is rejected, or hits the 30 s chunk-stall timeout, `abortAndScrubInactiveSlot_()` calls `Update.abort()` and erases sector 0 (first 4 KB) of the inactive OTA slot."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-8e9943ee",
+      "dossier_scope": "lib/OTADownloadEngine",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "lib/OTADownloadEngine/OTADownloadEngine.hpp",
+          "platformio.ini"
+        ],
+        "entry_type": "gotcha",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "**Warning:** Incrementing `SECURITY_VERSION` is a **one-way operation**. Once devices update past this barrier, manual rollback cannot revert to any firmware with a lower security version — even via the web portal rollback button."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-3fba0428",
+      "dossier_scope": "scripts",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "scripts/deploy_release.py"
+        ],
+        "entry_type": "recipe",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "11.2 Stage 2: Local Release (`scripts/deploy_release.py`): `python3 scripts/deploy_release.py --local --build --private-key private_key.pem`"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-fa41780e",
+      "dossier_scope": "scripts",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "scripts/deploy_release.py"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "**`--tag`** (optional): Release tag (e.g., `v1.0.0`). When omitted, `resolve_tag()` runs `git tag --points-at HEAD` and deterministically selects the highest SemVer tag (handles multi-tag `HEAD` cleanly without `git describe` ambiguity)."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-4b3fb2d8",
+      "dossier_scope": "scripts",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "scripts/deploy_release.py"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "**`--private-key`** (required): Path to the local RSA-2048 private key PEM."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-11266e6d",
+      "dossier_scope": "scripts",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "scripts/deploy_release.py"
+        ],
+        "entry_type": "recipe",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "**`--local [--build]`** vs **`--run-id \u003cid\u003e`** (mutually exclusive): Use local `.pio/build/\u003cboard\u003e/firmware.bin` artifacts (with optional clean `pio run -t clean \u0026\u0026 pio run` via `--build`) or download unsigned CI artifacts via `gh run download`."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-f03341d1",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "platformio.ini"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "**`--boards`** (optional): Comma-separated board environments. When omitted, auto-detects `[platformio] default_envs` from `platformio.ini`, falling back to `esp32dev,esp32s3nano`."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-b48fdddc",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "platformio.ini"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "**`--security-version`** (optional): Anti-rollback counter (`\u003e= 0`) propagated into the manifest channel's `securityVersion`. When omitted, auto-extracts `-DSECURITY_VERSION=N` from `platformio.ini` (maximum across sections, falling back to `0`)."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-8b1ed968",
+      "dossier_scope": "scripts",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "scripts/deploy_release.py"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "**`--repo`** / **`--releases-dir`** / **`--sign-only`** / **`--dry-run`**: Target GitHub repository slug, local git checkout for `manifest.json` (auto-detects `./releases/` if `.git` exists, else `.`), local sign+hash only without publishing, or dry-run preview."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-bbb6fb5f",
+      "dossier_scope": "scripts",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "scripts/deploy_release.py"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "**Gate 1 — Clean working tree (`preflight_gates(..., check_clean=True, check_tag=False)`):** Runs *first*, before mutating any git tags, so ESP-IDF's `git describe --dirty` never appends `-dirty` to `esp_app_desc_t.version`."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-7c51b4e8",
+      "dossier_scope": "scripts",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "scripts/deploy_release.py"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "**Prerequisites check (`check_prerequisites`):** Verifies `gh`, `openssl`, the private key file, and `pio` (when `--build` is set)."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-c83c8bab",
+      "dossier_scope": "scripts",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "scripts/inject_version.py",
+          ".pio/ota_project_ver.cmake",
+          "include/BUILD_VERSION.h"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "**Tag synchronization (`ensure_tag_on_head`):** Creates or moves `--tag` onto `HEAD` and pushes it to `origin` before building so `scripts/inject_version.py` bakes the exact tag into `BUILD_VERSION` and `.pio/ota_project_ver.cmake` (`PROJECT_VER`)."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-6b8abe2d",
+      "dossier_scope": "scripts",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "scripts/deploy_release.py"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "**Gate 2 — Tag on `HEAD` (`preflight_gates(..., check_clean=False, check_tag=True)`):** Verifies `git tag --points-at HEAD` contains `--tag` (deterministic across multi-tag `HEAD` commits)."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-dc8768d7",
+      "dossier_scope": "scripts",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "scripts/deploy_release.py"
+        ],
+        "entry_type": "recipe",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "**Build / collect or download:** Runs clean per-board PlatformIO builds (`pio run -e \u003cboard\u003e -t clean` then `pio run -e \u003cboard\u003e`) when `--build` is used so CMake does not cache a stale `PROJECT_VER`, then stages `release/firmware-\u003cboard\u003e.bin` (or downloads CI artifacts)."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-10c81fb5",
+      "dossier_scope": "scripts",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "scripts/deploy_release.py"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "**Sign \u0026 hash:** Signs each board binary (`openssl dgst -sha256 -sign \u003ckey\u003e`) and generates `firmware-\u003cboard\u003e.bin.sha256` using Python's built-in `hashlib.sha256` (`generate_manifest.sha256_file()`, cross-platform on macOS and Linux with no external `sha256sum` dependency)."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-63cc953c",
+      "dossier_scope": "scripts",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "scripts/deploy_release.py"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "**GitHub Release (`create_release`):** Creates the versioned GitHub Release (`gh release create`, passing `--prerelease` automatically for `dev`/`beta`/`rc` tags) and uploads `*.bin`, `*.bin.sig`, and `*.bin.sha256`."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-9d3eb864",
+      "dossier_scope": "scripts",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "scripts/deploy_release.py"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "**Git-managed manifest (`update_manifest`):** Pulls `origin/main` in `releases_dir`, reads existing `manifest.json`, calls `generate_manifest.build_channel_entry()` to emit the channel entry with `securityVersion` and per-board `size` (bytes) + `sha256` hex digest on every asset, runs `apply_risk_floor()` (pruning invalid/sub-floor channels, promoting surviving channels when `new_ver \u003e existing..."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-4b7e5a3c",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          ".github/workflows/ci.yml"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "**11.3 Why Sign Locally?**: The private key must **never** be stored in GitHub Secrets or any remote system. The CI pipeline or local build produces unsigned binaries; the human operator signs them and the manifest with the locally-held private key before publishing the release."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-b53b6750",
+      "dossier_scope": "modules/OTAUpdateManager",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/types/BootMode.hpp",
+          "modules/OTAUpdateManager/OTAUpdateManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "**Normal-Boot Upload Gate (`HTTP 409`):** `BootMode::Normal` never erases or writes flash partitions. In `BootMode::Normal`, `OTAUpdateManager::registerRoutes()` registers a lightweight pre-body `PsychicHandler` on `POST /api/ota/upload` that replies **HTTP `409 Conflict`** with `Connection: close` and returns `ESP_FAIL` (closing the keep-alive socket) without reading the multipart request body..."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-7576a068",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          ".github/workflows/ci.yml"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "**Web Portal Automation (`ota.js`):** Clicking **Upload Firmware** executes the 3-step flow automatically while keeping the selected `.bin` and `.sig` `File` objects in browser memory:"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-0fc5450b",
+      "dossier_scope": "lib/OtaBootState",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "lib/OtaBootState/OtaBootState.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "`POST /api/ota {\"action\":\"prepareUpload\"}` (preserves active browser session token across reboot via `OtaBootState`)."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-76c6223f",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          ".github/workflows/ci.yml"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "Poll `GET /api/ota` every 1000 ms (up to 30 s) until `otaMaintenanceMode === true`."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-145b23ef",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          ".github/workflows/ci.yml"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "Stream multipart `POST /api/ota/upload` via `XMLHttpRequest` inside the 120 s `UploadWindow`."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-7157676c",
+      "dossier_scope": "modules/OTAUpdateManager",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IWebContributor.hpp",
+          "modules/WebServer/WebServer.hpp",
+          "modules/OTAUpdateManager/OTAUpdateManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "**Dynamic upload limit (`IWebContributor`):** `OTAUpdateManager` overrides `getApiPrefix()` (`\"/api/ota\"`, capped at `getMaxPostBody()` = `4096` bytes for JSON control calls) and `getUploadPath()` (`\"/api/ota/upload\"`). `WebServerManager` exempts `getUploadPath()` from the small JSON cap and enforces `getMaxUploadSize()` (`0` = server dynamic partition-aware limit `min(ESP.getFreeSketchSpace()..."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-da709407",
+      "dossier_scope": "include/types",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/types/BootMode.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "**Upload lifecycle \u0026 fail-closed checks (in `BootMode::OtaMaintenance`):**"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-5d9dbbb1",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          ".github/workflows/ci.yml"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "Rejects non-streaming concurrent OTA activity (for example, submitting an upload while a pull-OTA or `checkOnBoot` is in `Checking` / `Downloading`) with HTTP `409` (`_uploadConflict`). Because `httpd` runs a single worker task (`#359` Option A; no second worker added on no-PSRAM boards), concurrent requests arriving **during an active streaming multipart upload** may queue or time out while th..."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-2a52701b",
+      "dossier_scope": "include/types",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/types/FrameworkConfig.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "Requires `FrameworkConfig::otaPublicKey != nullptr` unless `OTA_ALLOW_UNSIGNED` is defined at build time (HTTP `400` fail-closed)."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-c75cd1a5",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          ".github/workflows/ci.yml"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "Requires the `.sig` part (256-byte RSA-2048) to arrive **before** `.bin`. At `.bin` `index == 0` (when `otaPublicKey != nullptr`), a missing or wrong-length `.sig` (`!= 256` bytes) is rejected with HTTP `400` (`\"Signature file required\"` or `\"Invalid signature length (expected 256 bytes)\"`) **before** `Update.begin()` (zero flash erase/write)."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-59ebd73f",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          ".github/workflows/ci.yml"
+        ],
+        "entry_type": "failure-signature",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "Validates the ESP32 `0xE9` magic byte on the first firmware chunk (HTTP `400` on mismatch), calls `Update.begin(UPDATE_SIZE_UNKNOWN)`, and streams chunks simultaneously into `MbedTLSSignatureVerifier::update()` and `Update.write()` while publishing `ota.progress` every `\u003e= 64 KB` and resetting the `120 s` idle window (`OTA_MAINT_UPLOAD_WINDOW_MS`) and `30 s` chunk-stall timer."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-aae5de72",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          ".github/workflows/ci.yml"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "After all multipart parts arrive, `finaliseSignedUpload()` retains a defense-in-depth non-empty `.sig` check (HTTP `400` if missing when keyed) and runs `MbedTLSSignatureVerifier::verify()`. Invalid signatures call `abortAndScrubInactiveSlot_()` (`Update.abort()` + erase sector 0 / first 4 KB of the inactive slot) and return HTTP `403`. Valid signatures call `ConfigManifest::snapshotActiveToPre..."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-830e5f4f",
+      "dossier_scope": "modules/OTAUpdateManager",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/types/BootMode.hpp",
+          "modules/OTAUpdateManager/OTAUpdateManager.hpp"
+        ],
+        "entry_type": "failure-signature",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "**Failure / Timeout Recovery:** Any upload rejection, flash write error, 30 s mid-upload stall (calling `abortAndScrubInactiveSlot_()`), or 120 s idle window expiry calls `failMaintenanceBoot_()`, persisting `OtaBootResult` (`Failed` or `UploadTimeout`) and `AUDIT_SYNC` before rebooting back to `BootMode::Normal`, where `OTAUpdateManager::begin()` exposes the error in `lastBootError`, `lastBoot..."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-60611aea",
+      "dossier_scope": "modules/MCPServer",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IMCPContributor.hpp",
+          "modules/MCPServer/MCPServer.hpp"
+        ],
+        "entry_type": "failure-signature",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "**`ota_get_status`** (read-only): Returns `state`, `version`, `channel`, `last_check_ms`, `auto_check`, `check_on_boot`, `updates_enabled`, `update_available`, `available_*` fields when available, and `last_error`."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-2261590d",
+      "dossier_scope": "modules/MCPServer",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IMCPContributor.hpp",
+          "modules/MCPServer/MCPServer.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "**`ota_check_now`** (mutating): Runs `checkForUpdate()` synchronously without flashing and returns `update_available`, `latest_version`, `channel`, `security_version`, `size`, and `release_notes_url`."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-f02b691b",
+      "dossier_scope": "modules/MCPServer",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IMCPContributor.hpp",
+          "modules/MCPServer/MCPServer.hpp"
+        ],
+        "entry_type": "failure-signature",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "**`ota_trigger_update`** (mutating): Clears transient `Error` state and starts the full `performUpdate()` download/flash pipeline."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-9401c0e4",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          ".github/workflows/ci.yml"
+        ],
+        "entry_type": "recipe",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "Examples: `curl -X POST http://\u003cdevice-ip\u003e/api/ota/check` (`curl -X POST http://\u003cdevice-ip\u003e/api/ota \\`)"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-3a0c2987",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          ".github/workflows/ci.yml"
+        ],
+        "entry_type": "recipe",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "Examples: `curl -X POST http://\u003cdevice-ip\u003e/api/ota \\`"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-3172f7a5",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          ".github/workflows/ci.yml"
+        ],
+        "entry_type": "recipe",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "Examples: `curl -X POST http://\u003cdevice-ip\u003e/api/ota \\`"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-9470e416",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          ".github/workflows/ci.yml"
+        ],
+        "entry_type": "failure-signature",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "At each major pipeline step (checking, downloading, verifying, complete, error)"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-4ec47ebd",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          ".github/workflows/ci.yml"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "From a fixed publisher-side ring buffer (`_progressRing`, 8 slots for non-terminal events, plus a separate 2-slot `_terminalProgressRing` reserved exclusively for `complete == true` events so rapid progress bursts can never overwrite a queued terminal payload before asynchronous `esp_event` delivery)"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-69669435",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          ".github/workflows/ci.yml"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "With non-terminal progress throttling: non-terminal `ota.progress` events publish when progress changes by **≥ 2%** (`0.02f`) **or** **≥ 250 ms** have elapsed since the previous publish; initial `0%` events, status string transitions, and terminal `complete == true` events always publish immediately without throttling"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-e2f61ed7",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          ".github/workflows/ci.yml"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "With `complete=true` on both success and failure"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-bdc032ec",
+      "dossier_scope": "lib/OtaBootState",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "lib/OtaBootState/OtaBootState.hpp",
+          "include/types/BootMode.hpp"
+        ],
+        "entry_type": "contract",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "**Pre-`setup()` one-shot mailbox (`OtaBootState`):** `OtaBootState::latchEarly()` validates `esp_reset_reason() == ESP_RST_SW`, magic words, schema version, and IEEE CRC-32, copies `OtaBootRequest` into BSS RAM, and immediately zeroes `RTC_NOINIT_ATTR` so any crash, brownout, or watchdog reset automatically returns to `BootMode::Normal`."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-00fc940f",
+      "dossier_scope": "modules/BLEManager",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "modules/BLEManager/BLEStack.cpp",
+          "modules/BLEManager/BLEManager.hpp",
+          "modules/DataManager/DataManager.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "**Early BT DRAM release (`bleInUse()`):** In `modules/BLEManager/BLEStack.cpp`, `extern \"C\" bool bleInUse(void)` returns `!OtaBootState::latchEarly().isOtaMaintenance()`, causing `initArduino()` to free ~35–40 KB of BT controller DRAM before `setup()` begins. `BLEManager::begin()` stays `State::Disabled` and `DataManager::begin()` skips creating its background worker task or TLS client."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-99e94d2d",
+      "dossier_scope": "modules/Application",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/interfaces/IOtaMaintenanceModule.hpp",
+          "modules/Application/Application.hpp",
+          "include/interfaces/IBootReporter.hpp",
+          "include/interfaces/IStatusReporter.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "**Minimal service allowlist (`IOtaMaintenanceModule`):** `Application::registerModule\u003cT\u003e()` admits only `IOtaMaintenanceModule` services (plus `IBootReporter` / `IStatusReporter`), while display modules continue receiving `ota.progress` events to render update progress."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-4af59a56",
+      "dossier_scope": "modules/OTAUpdateManager",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/types/BootMode.hpp",
+          "modules/OTAUpdateManager/OTAUpdateManager.hpp",
+          "lib/OtaBootState/OtaBootState.hpp"
+        ],
+        "entry_type": "failure-signature",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "**Cross-reboot error reporting (`OtaBootResult`):** Any maintenance-boot failure (`Failed`), 45 s Wi-Fi STA timeout (`WifiTimeout`), or 120 s upload window expiry (`UploadTimeout`) persists `OtaBootResult` in `RTC_NOINIT_ATTR` and reboots into `BootMode::Normal`. `OTAUpdateManager::begin()` calls `OtaBootState::consumeResult()`, transitions to `OTAState::Error`, and exposes `lastBootError`, `la..."
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-693cf001",
+      "dossier_scope": "include/types",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/types/FrameworkConfig.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "`FrameworkConfig.otaPublicKey` is set to your PEM-encoded RSA public key"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-5ccf58ec",
+      "dossier_scope": "include/types",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          "include/types/FrameworkConfig.hpp"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "`FrameworkConfig.otaManifestUrl` points to your git-managed raw `manifest.json` URL (or compiled-in fallback URL)"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-26f885fa",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          ".github/workflows/ci.yml"
+        ],
+        "entry_type": "recipe",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "procedural",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "`SECURITY_VERSION` is set in all PlatformIO environments"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-6f9430fb",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          ".github/workflows/ci.yml"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "`manifest.json` is signed and pushed on every deploy"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-50810fbd",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          ".github/workflows/ci.yml"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "`manifest.json.sig` (detached signature) accompanies the manifest"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-d324dd59",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          ".github/workflows/ci.yml"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "All `.bin` assets have corresponding `.bin.sig` files"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-c2f566ec",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          ".github/workflows/ci.yml"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "The `deploy_release.py` script is used for signing (not CI)"
+      }
+    },
+    {
+      "type": "amend",
+      "entry_id": "docseed-5d66bdee",
+      "dossier_scope": "root",
+      "timestamp": "2026-12-23T16:30:41.980659Z",
+      "source": "doc-seed",
+      "fields": {
+        "anchors": [
+          ".github/workflows/ci.yml"
+        ],
+        "entry_type": "invariant",
+        "evidence": [
+          "doc:docs/developer/ota-update-system.md"
+        ],
+        "kind": "semantic",
+        "source_doc_blob_sha": "8ee3625bb41c3fb8195850c52f7f35c601e1706e",
+        "source_doc_path": "docs/developer/ota-update-system.md",
+        "text": "All three defence-in-depth gates are active (manifest sig → firmware sig → binary version header)"
+      }
+    }
+  ],
+  "created_at": "2026-12-23T16:30:43.411376Z",
+  "batch_id": "01MAHVV86KNPWQK2P15E5V7BM8"
+}

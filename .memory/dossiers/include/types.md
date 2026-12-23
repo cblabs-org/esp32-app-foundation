@@ -8,6 +8,9 @@
 ### [docseed-079f8d4e] Maintenance boot logs `failMaintenanceBoot_()`, writes `OtaBootResult` (`Failed` or `WifiTimeout`) + `AUDIT_SYNC`, and calls `esp_restart()`.
 `invariant · kind: semantic · anchors: include/types/BootMode.hpp · source_doc: docs/developer/ota-e2e-test-plan.md · evidence: doc:docs/developer/ota-e2e-test-plan.md`
 
+### [docseed-0b3450b2] **Channel Ordering**: `DEV (0) < BETA (1) < RC (2) < STABLE (3)`. A stable release always supersedes any pre-release with matching major, minor, and patch values.
+`invariant · kind: semantic · anchors: include/types/SemVer.hpp · source_doc: docs/design_specification.md · evidence: doc:docs/design_specification.md`
+
 ### [docseed-0cb97677] **Maintenance Boot (`BootMode::OtaMaintenance`):**
 `invariant · kind: semantic · anchors: include/types/BootMode.hpp · source_doc: docs/developer/adr/adr-ota-maintenance-boot.md · evidence: doc:docs/developer/adr/adr-ota-maintenance-boot.md`
 
@@ -101,6 +104,9 @@
 ### [docseed-8b6bddee] **`ctx.client`**: Pre-configured `WiFiClient*` using the ESP-IDF certificate bundle (`FrameworkSecureClient`) when `requiresTls() == true` (default), or standard `WiFiClient` when `false`. Consumers do NOT construct their own TLS clients or call `setInsecure()`.
 `contract · kind: semantic · anchors: include/types/FrameworkSecureClient.hpp · source_doc: .agents/skills/framework-expert/SKILL.md · evidence: doc:.agents/skills/framework-expert/SKILL.md`
 
+### [docseed-8eee4e49] **Comparison**: Relational operators (`<`, `>`, `<=`, `>=`, `==`, `!=`) are `constexpr` and compare `(major, minor, patch, channel, preNum)` lexicographically — no bit-packing or wrap-around.
+`invariant · kind: semantic · anchors: include/types/SemVer.hpp · source_doc: docs/design_specification.md · evidence: doc:docs/design_specification.md`
+
 ### [docseed-957363b0] `types/` — Framework value types (FetchContext, AppState, etc.)
 `invariant · kind: semantic · anchors: include/types · source_doc: .agents/skills/framework-expert/SKILL.md · evidence: doc:.agents/skills/framework-expert/SKILL.md`
 
@@ -136,6 +142,12 @@
 
 ### [docseed-dfde6fe4] **`BootMode::OtaMaintenance` (one-shot OTA boot):** Entered only after an `ESP_RST_SW` reset armed with a valid CRC-32 `OtaBootRequest` (`PullUpdate` or `UploadWindow`), which `latchEarly()` immediately zeroes in `RTC_NOINIT_ATTR` so any crash or watchdog reset automatically returns to `BootMode::Normal`.
 `invariant · kind: semantic · anchors: include/types/BootMode.hpp · source_doc: docs/developer/architecture-overview.md · evidence: doc:docs/developer/architecture-overview.md`
+
+### [docseed-e0c83100] **Anti-Rollback Separation**: `SECURITY_VERSION` is an independent monotonic `uint32_t` counter stored in `esp_app_desc_t` / NVS and is separate from SemVer.
+`invariant · kind: semantic · anchors: include/types/SemVer.hpp · source_doc: docs/design_specification.md · evidence: doc:docs/design_specification.md`
+
+### [docseed-eaff2c2c] **Fail-Closed Parsing**: `parseVersionTag(const char*, FirmwareVersion&)` and `parseChannel(const char*, Channel&)` return `bool`, never mutate their output parameter on failure, and reject overflow (`> UINT32_MAX`), unknown channels (e.g. `-alpha.1`), leading zeros, trailing dots, and malformed syntax. `currentFirmwareVersion()` validates injected `VERSION_*` macros at compile time with `stati...
+`invariant · kind: semantic · anchors: include/types/SemVer.hpp · source_doc: docs/design_specification.md · evidence: doc:docs/design_specification.md`
 
 ### [docseed-ebff34e2] **Fail-closed key check** — Unless `OTA_ALLOW_UNSIGNED` is explicitly defined at build time, uploads are rejected with HTTP `400` when `FrameworkConfig::otaPublicKey == nullptr`. Similarly, the `ota_signature` precondition reports `Cause::NotConfigured` (`met = false`) when `otaPublicKey == nullptr` (or `Cause::FallbackEngaged` when `OTA_ALLOW_UNSIGNED` is defined), and `Cause::Met` (`met = t...
 `invariant · kind: semantic · anchors: include/types/FrameworkConfig.hpp · source_doc: docs/developer/security.md · evidence: doc:docs/developer/security.md`

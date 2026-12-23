@@ -17,9 +17,6 @@
 ### [docseed-48f7a979] **An ESP32 board** — either of the above, or a compatible variant.
 `invariant · kind: semantic · anchors: hardware/_TEMPLATE/board.h, platformio.ini · source_doc: docs/developer/hardware-setup.md · evidence: doc:docs/developer/hardware-setup.md`
 
-### [docseed-4a0fa697] `hardware/esp32dev/partitions.csv` — Generic ESP32-WROOM-32 (4MB flash)
-`invariant · kind: semantic · anchors: hardware/esp32dev/partitions.csv · source_doc: docs/design_specification.md · evidence: doc:docs/design_specification.md`
-
 ### [docseed-4b431d13] **Intermediate soldering skills** if wiring directly to display pads.
 `invariant · kind: semantic · anchors: hardware/_TEMPLATE/board.h, platformio.ini · source_doc: docs/developer/hardware-setup.md · evidence: doc:docs/developer/hardware-setup.md`
 
