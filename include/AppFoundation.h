@@ -14,6 +14,10 @@
  * Exported (via transitively included headers):
  * - Application:                The framework hub class (register modules, lifecycle)
  * - FrameworkConfig:            Boot-phase configuration struct
+ * - SemVer (types/SemVer.hpp):  Channel, FirmwareVersion, parseVersionTag(),
+ *                               parseChannel(), channelToString(), formatVersion(),
+ *                               isPreRelease(), meetsChannelFloor(),
+ *                               currentFirmwareVersion()
  * - AppState:                   Lifecycle phase enum (BOOTING → RUNNING)
  * - BootMode:                   Boot operating mode enum (Normal / OtaMaintenance)
  * - IOtaMaintenanceModule:      Compile-time tag interface for OTA Maintenance Boot allowlist
@@ -46,6 +50,7 @@
 
 // Version — must be first; derives BUILD_VERSION from build flags
 #include "build_version.h"
+#include "types/SemVer.hpp"
 
 // Core framework headers — order matters for dependency resolution
 #include "types/AppState.hpp"

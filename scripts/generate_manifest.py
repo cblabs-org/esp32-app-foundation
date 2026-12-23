@@ -65,6 +65,12 @@ import os
 import re
 import sys
 
+_SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+from semver_tags import CHANNELS, parse_channel_strict, parse_tag_strict  # noqa: E402
+
 
 DEFAULT_BOARDS = ["esp32dev", "esp32s3nano"]
 MAX_BOARD_ID_LEN = 23  # Matches OTAManifest kMaxBoardIdLen - 1 (char board[24])
@@ -320,7 +326,7 @@ def parse_args() -> argparse.Namespace:
     single.add_argument(
         "--channel",
         default=None,
-        choices=["stable", "beta", "dev", "rc"],
+        choices=list(CHANNELS),
         help="Release channel",
     )
     single.add_argument(
@@ -419,7 +425,13 @@ def main() -> None:
             sys.exit(1)
 
         for i, ch_name in enumerate(channels):
-            channel_entries[ch_name] = build_channel_entry(
+            try:
+                valid_channel = parse_channel_strict(ch_name)
+                parse_tag_strict(versions[i])
+            except ValueError as exc:
+                print(f"ERROR: {exc}", file=sys.stderr)
+                sys.exit(1)
+            channel_entries[valid_channel] = build_channel_entry(
                 version=versions[i],
                 security_version=int(sec_versions[i]),
                 boards=boards,
@@ -452,7 +464,14 @@ def main() -> None:
         else:
             security_version = detect_security_version_from_platformio()
 
-        channel_entries[args.channel] = build_channel_entry(
+        try:
+            valid_channel = parse_channel_strict(args.channel)
+            parse_tag_strict(args.version)
+        except ValueError as exc:
+            print(f"ERROR: {exc}", file=sys.stderr)
+            sys.exit(1)
+
+        channel_entries[valid_channel] = build_channel_entry(
             version=args.version,
             security_version=security_version,
             boards=boards,

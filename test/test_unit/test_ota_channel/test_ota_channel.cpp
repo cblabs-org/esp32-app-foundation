@@ -7,12 +7,12 @@
  *
  * Test: test/test_unit/test_ota_channel/test_ota_channel.cpp
  * Description: GoogleTest suite for OTA release channel support. Validates
- *              SemVer comparison across channels, channel string conversion
- *              round-trips, and channel ordering correctness.
+ *              SemVer comparison across channels, fail-closed channel parsing,
+ *              stability floor checks, and round-trips.
  */
 
 #include <gtest/gtest.h>
-#include "SemVer.hpp"
+#include "types/SemVer.hpp"
 #include <cstring>
 
 class OTAChannelTest : public ::testing::Test {
@@ -24,98 +24,121 @@ protected:
 // SemVer channel comparison tests
 // ---------------------------------------------------------------------------
 
-/**
- * @brief Stable release should be greater than same-version beta pre-release.
- *
- * v3.1.0 (stable, channel=15) > v3.1.0-beta.1 (channel=2, preNum=1)
- * This validates the packed comparison ordering.
- */
 TEST_F(OTAChannelTest, StableGreaterThanBeta) {
-    FirmwareVersion stable = parseVersionTag("v3.1.0");
-    FirmwareVersion beta   = parseVersionTag("v3.1.0-beta.1");
+    FirmwareVersion stable{};
+    FirmwareVersion beta{};
+    ASSERT_TRUE(parseVersionTag("v3.1.0", stable));
+    ASSERT_TRUE(parseVersionTag("v3.1.0-beta.1", beta));
     EXPECT_GT(stable, beta);
 }
 
-/**
- * @brief Higher pre-release number within the same channel should be greater.
- *
- * v3.1.0-beta.2 > v3.1.0-beta.1 (same major.minor.patch.channel, higher preNum)
- */
 TEST_F(OTAChannelTest, BetaTwoGreaterThanBetaOne) {
-    FirmwareVersion beta2 = parseVersionTag("v3.1.0-beta.2");
-    FirmwareVersion beta1 = parseVersionTag("v3.1.0-beta.1");
+    FirmwareVersion beta2{};
+    FirmwareVersion beta1{};
+    ASSERT_TRUE(parseVersionTag("v3.1.0-beta.2", beta2));
+    ASSERT_TRUE(parseVersionTag("v3.1.0-beta.1", beta1));
     EXPECT_GT(beta2, beta1);
 }
 
-/**
- * @brief Higher minor version should trump channel ordering.
- *
- * v3.2.0-dev.1 > v3.1.0 because minor=2 > minor=1 regardless of channel.
- */
 TEST_F(OTAChannelTest, HigherMinorTrumpsChannel) {
-    FirmwareVersion devHigher = parseVersionTag("v3.2.0-dev.1");
-    FirmwareVersion stable    = parseVersionTag("v3.1.0");
+    FirmwareVersion devHigher{};
+    FirmwareVersion stable{};
+    ASSERT_TRUE(parseVersionTag("v3.2.0-dev.1", devHigher));
+    ASSERT_TRUE(parseVersionTag("v3.1.0", stable));
     EXPECT_GT(devHigher, stable);
 }
 
+TEST_F(OTAChannelTest, DevHighPreNumStaysBelowBeta) {
+    FirmwareVersion dev93{};
+    FirmwareVersion beta4{};
+    ASSERT_TRUE(parseVersionTag("v0.0.12-dev.93", dev93));
+    ASSERT_TRUE(parseVersionTag("v0.0.12-beta.4", beta4));
+    EXPECT_LT(dev93, beta4);
+}
+
 // ---------------------------------------------------------------------------
-// stringToChannel tests
+// parseChannel fail-closed tests
 // ---------------------------------------------------------------------------
 
-TEST_F(OTAChannelTest, StringToChannelBeta) {
-    EXPECT_EQ(stringToChannel("beta"), Channel::BETA);
+TEST_F(OTAChannelTest, ParseChannelBeta) {
+    Channel ch = Channel::STABLE;
+    ASSERT_TRUE(parseChannel("beta", ch));
+    EXPECT_EQ(ch, Channel::BETA);
 }
 
-TEST_F(OTAChannelTest, StringToChannelDev) {
-    EXPECT_EQ(stringToChannel("dev"), Channel::DEV);
+TEST_F(OTAChannelTest, ParseChannelDev) {
+    Channel ch = Channel::STABLE;
+    ASSERT_TRUE(parseChannel("dev", ch));
+    EXPECT_EQ(ch, Channel::DEV);
 }
 
-TEST_F(OTAChannelTest, StringToChannelStable) {
-    EXPECT_EQ(stringToChannel("stable"), Channel::STABLE);
+TEST_F(OTAChannelTest, ParseChannelRC) {
+    Channel ch = Channel::STABLE;
+    ASSERT_TRUE(parseChannel("rc", ch));
+    EXPECT_EQ(ch, Channel::RC);
 }
 
-TEST_F(OTAChannelTest, StringToChannelUnknownDefaultsToStable) {
-    EXPECT_EQ(stringToChannel("nightly"), Channel::STABLE);
+TEST_F(OTAChannelTest, ParseChannelStable) {
+    Channel ch = Channel::DEV;
+    ASSERT_TRUE(parseChannel("stable", ch));
+    EXPECT_EQ(ch, Channel::STABLE);
 }
 
-TEST_F(OTAChannelTest, StringToChannelNullDefaultsToStable) {
-    EXPECT_EQ(stringToChannel(nullptr), Channel::STABLE);
+TEST_F(OTAChannelTest, ParseChannelRejectsUnknown) {
+    Channel ch = Channel::BETA;
+    EXPECT_FALSE(parseChannel("nightly", ch));
+    EXPECT_EQ(ch, Channel::BETA);
+    EXPECT_FALSE(parseChannel("alpha", ch));
+    EXPECT_EQ(ch, Channel::BETA);
+}
+
+TEST_F(OTAChannelTest, ParseChannelRejectsNull) {
+    Channel ch = Channel::DEV;
+    EXPECT_FALSE(parseChannel(nullptr, ch));
+    EXPECT_EQ(ch, Channel::DEV);
 }
 
 // ---------------------------------------------------------------------------
 // channelToString tests
 // ---------------------------------------------------------------------------
 
-TEST_F(OTAChannelTest, ChannelToStringBeta) {
+TEST_F(OTAChannelTest, ChannelToStringValues) {
     EXPECT_STREQ(channelToString(Channel::BETA), "beta");
-}
-
-TEST_F(OTAChannelTest, ChannelToStringDev) {
     EXPECT_STREQ(channelToString(Channel::DEV), "dev");
-}
-
-TEST_F(OTAChannelTest, ChannelToStringStable) {
+    EXPECT_STREQ(channelToString(Channel::RC), "rc");
     EXPECT_STREQ(channelToString(Channel::STABLE), "stable");
+    EXPECT_EQ(channelToString(static_cast<Channel>(99)), nullptr);
 }
 
 // ---------------------------------------------------------------------------
-// Channel round-trip tests
+// Channel round-trip & floor tests
 // ---------------------------------------------------------------------------
 
-TEST_F(OTAChannelTest, RoundTripStable) {
-    EXPECT_EQ(stringToChannel(channelToString(Channel::STABLE)), Channel::STABLE);
+TEST_F(OTAChannelTest, RoundTripAllChannels) {
+    for (Channel expected : { Channel::DEV, Channel::BETA, Channel::RC, Channel::STABLE }) {
+        Channel actual = Channel::DEV;
+        ASSERT_TRUE(parseChannel(channelToString(expected), actual));
+        EXPECT_EQ(actual, expected);
+    }
 }
 
-TEST_F(OTAChannelTest, RoundTripBeta) {
-    EXPECT_EQ(stringToChannel(channelToString(Channel::BETA)), Channel::BETA);
-}
+TEST_F(OTAChannelTest, ChannelFloorOrdering) {
+    FirmwareVersion dev{};
+    FirmwareVersion beta{};
+    FirmwareVersion rc{};
+    FirmwareVersion stable{};
+    ASSERT_TRUE(parseVersionTag("v1.0.0-dev.1", dev));
+    ASSERT_TRUE(parseVersionTag("v1.0.0-beta.1", beta));
+    ASSERT_TRUE(parseVersionTag("v1.0.0-rc.1", rc));
+    ASSERT_TRUE(parseVersionTag("v1.0.0", stable));
 
-TEST_F(OTAChannelTest, RoundTripDev) {
-    EXPECT_EQ(stringToChannel(channelToString(Channel::DEV)), Channel::DEV);
-}
-
-TEST_F(OTAChannelTest, RoundTripRC) {
-    EXPECT_EQ(stringToChannel(channelToString(Channel::RC)), Channel::RC);
+    EXPECT_TRUE(meetsChannelFloor(stable, Channel::DEV));
+    EXPECT_TRUE(meetsChannelFloor(stable, Channel::BETA));
+    EXPECT_TRUE(meetsChannelFloor(stable, Channel::RC));
+    EXPECT_TRUE(meetsChannelFloor(stable, Channel::STABLE));
+    EXPECT_FALSE(meetsChannelFloor(rc, Channel::STABLE));
+    EXPECT_FALSE(meetsChannelFloor(beta, Channel::RC));
+    EXPECT_FALSE(meetsChannelFloor(dev, Channel::BETA));
 }
 
 // ---------------------------------------------------------------------------

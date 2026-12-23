@@ -2079,7 +2079,7 @@ esp32-app-foundation/           ← Monorepo root
     Audit.h                     ← Structured audit macros (AUDIT, AUDIT_SYNC)
     build_version.h             ← Compile-time version injection
     publicKey.hpp               ← Public key PEM definitions
-    types/                      ← Concrete framework types (AppState, FrameworkConfig, PriorityTier)
+    types/                      ← Concrete framework types (AppState, FrameworkConfig, SemVer, PriorityTier)
     interfaces/                 ← Pure abstract interfaces (ITickable, IConfigurable, IDataSource, etc.)
     events/                     ← EventBus event payload structs
     platform/                   ← Platform abstraction headers (LogShim.h)
@@ -2108,7 +2108,6 @@ esp32-app-foundation/           ← Monorepo root
     OTAManifest/                ← Multi-architecture manifest parser and asset resolver
     PngWriter/                  ← Display frame snapshot and compression utilities
     Redactor/                   ← Lock-free Meyer's Singleton secret redaction engine
-    SemVer/                     ← Zero-allocation packed 32-bit SemVer comparison
   modules/                      ← Framework modules (kernel and optional)
     Application/                ← Kernel: Application hub, lifecycle state machine, registerModule()
     AuditModule/                ← Optional: LittleFS JSONL security and operational audit trail
@@ -2380,24 +2379,24 @@ The framework uses a **split-repo OTA model** (PR-37) that decouples firmware bi
    +-------------------------------------------------------+
 ```
 
-#### 13.6.2 SemVer Engine & Packed Tag Comparison
-The `SemVer` library (`lib/SemVer/`) provides zero-allocation firmware version comparison using packed 32-bit integers:
+#### 13.6.2 SemVer Engine (`include/types/SemVer.hpp`)
+The header-only `SemVer` utility (`include/types/SemVer.hpp`, exported via `include/AppFoundation.h`) provides zero-allocation firmware version parsing, formatting, validation, and comparison:
 
+- **Canonical Cross-Language Contract**: Channel names/ranks and component limits live in `include/types/semver_spec.json`, consumed directly by `scripts/semver_tags.py` and verified against `include/types/SemVer.hpp` by `scripts/tests/test_semver_parity.py`.
 - **Version Struct**:
   ```cpp
   struct FirmwareVersion {
-      uint8_t major   = 0;
-      uint8_t minor   = 0;
-      uint8_t patch   = 0;
-      Channel channel = Channel::STABLE;
-      uint8_t preNum  = 0;
+      uint32_t major   = 0;
+      uint32_t minor   = 0;
+      uint32_t patch   = 0;
+      Channel  channel = Channel::STABLE;
+      uint32_t preNum  = 0;
   };
   ```
-- **Bit Packing**: `packVersion()` packs versions into:
-  `MAJOR(8) | MINOR(8) | PATCH(8) | CHANNEL(4) | PRE_NUM(4)`
-  allowing instantaneous single-word numeric comparisons.
-- **Channel Ordering**: `DEV (0) < BETA (2) < RC (3) < STABLE (15)`. A stable release always supersedes any pre-release with matching major, minor, and patch values.
-- **Anti-Rollback Version Packing**: The SemVer tag format packs `CHANNEL(2) | PRE_NUM(6)` into the `SECURITY_VERSION` metadata within `esp_app_desc_t`.
+- **Comparison**: Relational operators (`<`, `>`, `<=`, `>=`, `==`, `!=`) are `constexpr` and compare `(major, minor, patch, channel, preNum)` lexicographically — no bit-packing or wrap-around.
+- **Channel Ordering**: `DEV (0) < BETA (1) < RC (2) < STABLE (3)`. A stable release always supersedes any pre-release with matching major, minor, and patch values.
+- **Fail-Closed Parsing**: `parseVersionTag(const char*, FirmwareVersion&)` and `parseChannel(const char*, Channel&)` return `bool`, never mutate their output parameter on failure, and reject overflow (`> UINT32_MAX`), unknown channels (e.g. `-alpha.1`), leading zeros, trailing dots, and malformed syntax. `currentFirmwareVersion()` validates injected `VERSION_*` macros at compile time with `static_assert`.
+- **Anti-Rollback Separation**: `SECURITY_VERSION` is an independent monotonic `uint32_t` counter stored in `esp_app_desc_t` / NVS and is separate from SemVer.
 
 #### 13.6.3 Release Channels & Implicit Downgrades
 The active release channel is configured via `IConfigurable` (`/mod/ota.json`, schema v5):
@@ -2901,7 +2900,7 @@ Host unit tests are organised under `test/test_unit/` by module and functional s
 | `test/test_unit/test_pngWriter/` | Framebuffer snapshot encoding to PNG byte streams |
 | `test/test_unit/test_precondition_engine/` | Boot gating DAG, severity evaluation, PreconditionHealthPayload |
 | `test/test_unit/test_redactor/` | Lock-free Meyer's Singleton secret redaction, pattern replacement |
-| `test/test_unit/test_semver/` | Packed 32-bit SemVer parsing, sorting, and pre-release precedence |
+| `test/test_unit/test_semver/` | Header-only SemVer strict parsing, wide-field bounds, formatting, and precedence |
 | `test/test_unit/test_structural_scrubber/` | Log sanitization scrubber and secret masking |
 | `test/test_unit/test_timeManager/` | SNTP time synchronization, POSIX timezone parsing, DST rules |
 | `test/test_unit/test_u8g2Display/` | Monochrome display boards, carousel timing, widget hierarchy |

@@ -4,6 +4,12 @@ import os
 import subprocess
 import sys
 
+_SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+from semver_tags import CHANNELS, channel_rank, parse_tag  # noqa: E402
+
 DEFAULT_REPO = "cblabs-org/esp32-app-foundation-releases"
 
 
@@ -25,49 +31,11 @@ def fetch_page(per_page, page, repo=DEFAULT_REPO):
         return None
     return json.loads(result.stdout)
 
-def parse_version(tag):
-    """
-    Simulates SemVer::parseVersionTag().
-    Returns a tuple suitable for comparison: (major, minor, patch, channel, build).
-    Channels: dev=0, alpha=1, beta=2, rc=3, stable=255.
-    """
-    tag = tag.lstrip('v')
-    parts = tag.split('-')
-    
-    main_parts = parts[0].split('.')
-    major = int(main_parts[0]) if len(main_parts) > 0 else 0
-    minor = int(main_parts[1]) if len(main_parts) > 1 else 0
-    patch = int(main_parts[2]) if len(main_parts) > 2 else 0
-    
-    channel = 255 # stable
-    build = 0
-    
-    if len(parts) > 1:
-        pre_parts = parts[1].split('.')
-        chan_str = pre_parts[0]
-        if chan_str == 'dev': channel = 0
-        elif chan_str == 'alpha': channel = 1
-        elif chan_str == 'beta': channel = 2
-        elif chan_str == 'rc': channel = 3
-        
-        if len(pre_parts) > 1:
-            try:
-                build = int(pre_parts[1])
-            except ValueError:
-                pass
-                
-    return (major, minor, patch, channel, build)
-
-def get_channel_floor(chan_str):
-    if chan_str == 'dev': return 0
-    if chan_str == 'alpha': return 1
-    if chan_str == 'beta': return 2
-    if chan_str == 'rc': return 3
-    return 255
-
 def simulate_ota(local_tag, target_channel='dev', per_page=1, max_pages=20, repo=DEFAULT_REPO):
-    current_version = parse_version(local_tag)
-    floor = get_channel_floor(target_channel)
+    current_version = parse_tag(local_tag)
+    if current_version is None:
+        raise ValueError(f"Invalid local SemVer tag: {local_tag!r}")
+    floor = channel_rank(target_channel)
     
     best_ver = None
     best_tag = None
@@ -102,10 +70,13 @@ def simulate_ota(local_tag, target_channel='dev', per_page=1, max_pages=20, repo
                 stop_scanning = True
                 break
                 
-            candidate = parse_version(tag_name)
-            
+            candidate = parse_tag(tag_name)
+            if candidate is None:
+                print(f"    Skipping non-SemVer tag {tag_name}")
+                continue
+
             # Floor check (e.g. if we want beta, we ignore dev)
-            if candidate[3] < floor:
+            if candidate.channel_rank < floor:
                 print(f"    Skipping {tag_name} — does not meet floor '{target_channel}'")
                 continue
                 
@@ -130,7 +101,7 @@ def simulate_ota(local_tag, target_channel='dev', per_page=1, max_pages=20, repo
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Simulate ESP32 OTA pagination logic")
     parser.add_argument("--local", default="v0.0.11-dev.11", help="Current local version tag")
-    parser.add_argument("--channel", default="dev", help="Target channel (dev, beta, stable)")
+    parser.add_argument("--channel", default="dev", choices=CHANNELS, help="Target channel")
     parser.add_argument("--per-page", type=int, default=1, help="Results per page")
     parser.add_argument("--pages", type=int, default=20, help="Max pages to scan")
     parser.add_argument("--repo", default=DEFAULT_REPO, help=f"GitHub repo slug (default: {DEFAULT_REPO})")

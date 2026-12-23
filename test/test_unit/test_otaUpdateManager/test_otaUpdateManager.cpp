@@ -1121,6 +1121,23 @@ TEST_F(OtaUpdateManagerTest, TwoStepCheck_UpToDate_Available_And_AntiRollback) {
     EXPECT_STREQ(manager.getLastOtaError(), "Security version rollback rejected");
 }
 
+TEST_F(OtaUpdateManagerTest, CheckForUpdateRejectsInvalidManifestVersionFailClosed) {
+    Application app;
+    FrameworkConfig cfg;
+    cfg.otaManifestUrl = "https://example.com/manifest.json";
+    cfg.otaPublicKey = kTestPemKey;
+    ASSERT_TRUE(app.begin(cfg));
+    manager.begin(app);
+
+    for (const char* badVersion : { "v1.0.0-alpha.1", "2.foo", "v4294967296.0.0" }) {
+        enqueueSignedManifest(buildTestManifestJson(badVersion, 1, 500000));
+        EXPECT_FALSE(manager.checkForUpdate()) << "Expected fail-closed rejection for " << badVersion;
+        EXPECT_FALSE(manager.hasUpdateAvailable());
+        EXPECT_EQ(manager.getState(), OTAState::Error);
+        EXPECT_STREQ(manager.getLastOtaError(), "Invalid version string in manifest");
+    }
+}
+
 TEST_F(OtaUpdateManagerTest, TwoStepCheck_RestAndMcpEndpointsExposeMetadataAndInstall) {
     Application app;
     FrameworkConfig cfg;

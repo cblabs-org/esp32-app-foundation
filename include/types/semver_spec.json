@@ -1,0 +1,4 @@
+{
+  "channels": ["dev", "beta", "rc", "stable"],
+  "max_component": 4294967295
+}

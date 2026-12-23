@@ -105,9 +105,56 @@ def test_parse_tag_dev():
     }
 
 
-@pytest.mark.parametrize("bad_tag", ["", "not-a-tag", "v1.2", "v1.2.3-alpha.1", "ota-manifest", "v1.2.3.4"])
+def test_parse_tag_overflow_raises():
+    with pytest.raises(ValueError, match="out of range"):
+        inject_version._parse_tag("v4294967296.0.0")
+    with pytest.raises(ValueError, match="out of range"):
+        inject_version._parse_tag("v1.0.0-beta.4294967296")
+
+
+@pytest.mark.parametrize("bad_tag", ["", "not-a-tag", "v1.2", "v1.2.3-alpha.1", "ota-manifest", "v1.2.3.4", "v01.2.3"])
 def test_parse_tag_invalid_returns_none(bad_tag):
     assert inject_version._parse_tag(bad_tag) is None
+
+
+def test_inject_version_high_pre_num_and_large_components(tmp_path, monkeypatch):
+    (tmp_path / "platformio.ini").write_text(
+        "[platformio]\ndefault_envs = esp32dev\n",
+        encoding="utf-8",
+    )
+    fake_env = _FakeEnv(str(tmp_path))
+    monkeypatch.setattr(inject_version, "env", fake_env)
+    monkeypatch.setattr(
+        inject_version,
+        "_get_tags_on_head",
+        lambda: ["ota-manifest", "v0.0.12-dev.93", "v0.0.12-beta.4"],
+    )
+
+    inject_version.inject_version()
+
+    assert "-DVERSION_MAJOR=0" in fake_env.build_flags
+    assert "-DVERSION_MINOR=0" in fake_env.build_flags
+    assert "-DVERSION_PATCH=12" in fake_env.build_flags
+    assert "-DVERSION_CHANNEL=1" in fake_env.build_flags
+    assert "-DVERSION_PRE_NUM=4" in fake_env.build_flags
+    assert '-DBUILD_VERSION=\\"0.0.12-beta.4\\"' in fake_env.build_flags
+
+
+@pytest.mark.parametrize(
+    "bad_head_tag",
+    ["v1.0.0-alpha.1", "v1.0.0-beta.4294967296", "v01.0.0", "v1.0.0-beta."],
+)
+def test_inject_version_fails_loudly_on_invalid_semver_candidate(tmp_path, monkeypatch, bad_head_tag):
+    (tmp_path / "platformio.ini").write_text(
+        "[platformio]\ndefault_envs = esp32dev\n",
+        encoding="utf-8",
+    )
+    fake_env = _FakeEnv(str(tmp_path))
+    monkeypatch.setattr(inject_version, "env", fake_env)
+    monkeypatch.setattr(inject_version, "_get_tags_on_head", lambda: [bad_head_tag])
+
+    with pytest.raises(ValueError, match="Invalid or out-of-range SemVer tag"):
+        inject_version.inject_version()
 
 
 # ---------------------------------------------------------------------------
