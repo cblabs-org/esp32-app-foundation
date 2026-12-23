@@ -89,7 +89,7 @@ static constexpr const char* TAG = "OTAUpdateManager";
 #include "DeepStackExecutor.h"
 #include "Audit.h"
 #include "MCPToolRegistry.hpp"
-#include "SemVer.hpp"
+#include "types/SemVer.hpp"
 #include "portal_assets/ota_js.hpp"
 #include "types/FrameworkSecureClient.hpp"
 
@@ -810,9 +810,16 @@ OTAUpdateManager::CheckOutcome OTAUpdateManager::checkForUpdateImpl_() {
         return outcome;
     }
 
-    FirmwareVersion local = { VERSION_MAJOR, VERSION_MINOR, VERSION_PATCH,
-                              static_cast<Channel>(VERSION_CHANNEL), VERSION_PRE_NUM };
-    FirmwareVersion remote = parseVersionTag(channel->version);
+    const FirmwareVersion local = currentFirmwareVersion();
+    FirmwareVersion remote{};
+    if (!parseVersionTag(channel->version, remote)) {
+        ESP_LOGE(TAG, "Invalid SemVer version in manifest channel '%s': '%s' — rejecting",
+                 channelBuf, channel->version);
+        AUDIT("ota", "invalid_manifest_version", nullptr, channel->version);
+        outcome.targetState = OTAState::Error;
+        outcome.error       = "Invalid version string in manifest";
+        return outcome;
+    }
     bool channelChanged = (strcmp(channelBuf, lastCheckedChannelBuf) != 0 &&
                            lastCheckedChannelBuf[0] != '\0');
     bool isNewer = (remote > local);
@@ -1150,9 +1157,22 @@ void OTAUpdateManager::performUpdateTask() {
         }
 
         // --- Step 3: SemVer comparison — only proceed if remote > local ---
-        FirmwareVersion local = { VERSION_MAJOR, VERSION_MINOR, VERSION_PATCH,
-                                  static_cast<Channel>(VERSION_CHANNEL), VERSION_PRE_NUM };
-        FirmwareVersion remote = parseVersionTag(channel->version);
+        const FirmwareVersion local = currentFirmwareVersion();
+        FirmwareVersion remote{};
+        if (!parseVersionTag(channel->version, remote)) {
+            ESP_LOGE(TAG, "Invalid SemVer version in manifest channel '%s': '%s' — rejecting",
+                     channelBuf, channel->version);
+            AUDIT("ota", "invalid_manifest_version", nullptr, channel->version);
+            _state.store(OTAState::Error);
+            _lastOtaError.store("Invalid version string in manifest");
+            publishProgress(0.0f, "Invalid version string in manifest", true, false);
+            _silentCheck.store(false);
+            if (isMaint) {
+                failMaintenanceBoot_(OtaBootOutcome::Failed, -1,
+                                     "Invalid version string in manifest");
+            }
+            return;
+        }
 
         if (!(remote > local)) {
             // Check for implicit downgrade: channel changed since last check

@@ -38,7 +38,7 @@ KNOWN_SPEC_EXEMPTIONS = {
     ("docs/design_specification.md", 1465): "§9.2.2 free-floating virtual member illustrations",
     # docs/design_specification.md §16.1: Module implementation checklist contains legacy
     # registerTools(MCPServer&) signature pending formal spec-change-request.
-    ("docs/design_specification.md", 2665): "§16.1 legacy checklist template pending spec-change-request",
+    ("docs/design_specification.md", 2664): "§16.1 legacy checklist template pending spec-change-request",
 }
 
 # Interfaces to verify for exact signature parity when defined in documentation.

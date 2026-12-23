@@ -14,6 +14,9 @@
 ### [docseed-8274a29d] **`scripts/deploy_release.py` compatibility:** `validate_board_ids()` (`scripts/deploy_release.py:565-603`, verified by `test_repo_platformio_board_ids_match_env_names`) enforces `compiled_id == board_env_name`. Because `[env:esp32dev_ota]` intentionally inherits `-DBOARD_ID="esp32dev"` so manifest asset lookup matches `"esp32dev"`, running `deploy_release.py --boards esp32dev_ota` currently ab...
 `invariant · kind: semantic · anchors: scripts/deploy_release.py, scripts/deploy_release.py:565-603 · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
 
+### [docseed-84525798] Each tag is parsed as SemVer: `vMAJOR.MINOR.PATCH[-CHANNEL.PRE_NUM]`
+`invariant · kind: semantic · anchors: scripts/inject_version.py · source_doc: docs/developer/build-system.md · evidence: doc:docs/developer/build-system.md`
+
 ### [docseed-918a0884] Creates the versioned GitHub Release: `gh release create <tag>`
 `invariant · kind: semantic · anchors: scripts/deploy_release.py · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
 

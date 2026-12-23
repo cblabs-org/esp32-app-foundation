@@ -5,10 +5,10 @@ PlatformIO pre-build script: scripts/inject_version.py
 Description: Single source of truth for build version and board-count flags.
 
     Golden source: git tags on HEAD — all tags pointing at HEAD are read,
-                   each is parsed as SemVer, and the highest version is
-                   selected. This is robust against multiple tags sharing
-                   the same commit (e.g. v0.0.4 + v0.0.5 both on HEAD).
-    Fallback:      0.0.1-stable.0 (untagged development builds)
+                   each is parsed via scripts/semver_tags.py, and the highest
+                   version is selected. This is robust against multiple tags
+                   sharing the same commit (e.g. v0.0.4 + v0.0.5 both on HEAD).
+    Fallback:      0.0.1 (channel=3/stable, pre_num=0) for untagged builds.
 
     Injects the following build flags:
         -DVERSION_MAJOR=N
@@ -31,7 +31,33 @@ except Exception:
 import configparser
 import os
 import subprocess
-import re
+import sys
+
+
+def _resolve_scripts_dir(scons_env=None):
+    """Resolve the directory containing inject_version.py and semver_tags.py."""
+    if scons_env is not None:
+        try:
+            scripts = scons_env.GetProjectOption("extra_scripts")
+            if isinstance(scripts, str):
+                scripts = [scripts]
+            own = next((s for s in scripts if "inject_version" in s), None)
+            if own:
+                own_path = own.split(":", 1)[-1].strip()
+                if not os.path.isabs(own_path):
+                    project_dir = scons_env.subst("$PROJECT_DIR") or os.getcwd()
+                    own_path = os.path.join(project_dir, own_path)
+                return os.path.dirname(os.path.normpath(os.path.abspath(own_path)))
+        except Exception:
+            pass
+    return os.path.dirname(os.path.abspath(__file__))
+
+
+_SCRIPTS_DIR = _resolve_scripts_dir(env)
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+import semver_tags  # noqa: E402
 
 
 def _count_ota_boards(project_dir=None):
@@ -64,38 +90,32 @@ def _count_ota_boards(project_dir=None):
         return 8
 
 
-# SemVer tag pattern: v3.1.0 or v3.1.0-beta.1
-_SEMVER_RE = re.compile(
-    r"^[vV]?(\d+)\.(\d+)\.(\d+)(?:-(dev|beta|rc)(?:\.(\d+))?)?$"
-)
-# Channel numeric values must match the Channel enum in lib/SemVer/SemVer.hpp.
-# Ordering: DEV(0) < BETA(1) < RC(2) < STABLE(3) — contiguous 2-bit values.
-_CHANNEL_MAP = {"dev": 0, "beta": 1, "rc": 2}
-
-
 def _parse_tag(tag):
-    """Parse a tag string into a sort key and component dict.
+    """Parse a tag string using semver_tags into (sort_key, components_dict).
 
-    Returns (sort_key_tuple, components_dict) or None if the tag does not
-    match the expected SemVer pattern.
-
-    sort_key: (major, minor, patch, channel_numeric, pre_num)
-      Channel numeric for ordering: stable(3) > rc(2) > beta(1) > dev(0).
+    Returns None for non-SemVer tags. Raises ValueError if a matching SemVer
+    tag overflows component bounds.
     """
-    m = _SEMVER_RE.match(tag.strip())
-    if not m:
+    ver = semver_tags.parse_tag(tag)
+    if ver is None:
         return None
-    major    = int(m.group(1))
-    minor    = int(m.group(2))
-    patch    = int(m.group(3))
-    chan_str = m.group(4)           # None for stable releases
-    channel  = _CHANNEL_MAP.get(chan_str, 3)   # 3 = STABLE (matches Channel::STABLE in SemVer.hpp)
-    pre_num  = int(m.group(5)) if m.group(5) else 0
-    sort_key = (major, minor, patch, channel, pre_num)
-    return sort_key, {
-        "major": major, "minor": minor, "patch": patch,
-        "channel": channel, "channel_str": chan_str, "pre_num": pre_num,
+    chan_str = None if ver.channel == "stable" else ver.channel
+    return ver.key, {
+        "major": ver.major,
+        "minor": ver.minor,
+        "patch": ver.patch,
+        "channel": ver.channel_rank,
+        "channel_str": chan_str,
+        "pre_num": ver.pre,
     }
+
+
+def _fail_build(message):
+    """Fail the build loudly under SCons or raise ValueError when run directly."""
+    print(f"[inject_version] ERROR: {message}", file=sys.stderr)
+    if env is not None and hasattr(env, "Exit"):
+        env.Exit(1)
+    raise ValueError(message)
 
 
 def _get_tags_on_head():
@@ -105,17 +125,11 @@ def _get_tags_on_head():
 
     Strategy 1 — exact match (release builds):
         ``git tag --points-at HEAD`` returns every tag whose object is exactly
-        the current HEAD commit.  This is the happy path for a proper release
-        build where the tag was created after all commits were finalised.
+        the current HEAD commit.
 
     Strategy 2 — ancestor search (development / PA-commit builds):
         ``git describe --tags --abbrev=0 --match 'v*'`` walks the commit graph
-        backwards to find the nearest reachable tag.  This handles the common
-        case where one or more housekeeping commits (PA workspace updates,
-        distillery artefacts, doc fixes) were pushed *after* the release tag
-        was created, moving HEAD past the tag and causing Strategy 1 to return
-        nothing.  A WARNING is emitted so the agent knows the tag is not on
-        HEAD and can retag before the next release.
+        backwards to find the nearest reachable tag.
 
     Returns [] only when the repository has no tags at all in its history.
     """
@@ -185,10 +199,8 @@ def inject_version():
     """Read all git tags on HEAD, select the highest SemVer, inject build flags."""
 
     # Defaults for untagged / no-git builds
-    components = {
-        "major": 0, "minor": 0, "patch": 1,
-        "channel": 3, "channel_str": None, "pre_num": 0,
-    }
+    default_ver = semver_tags.Version(0, 0, 1, "stable", 0)
+    selected_ver = default_ver
 
     tags = _get_tags_on_head()
 
@@ -197,20 +209,21 @@ def inject_version():
         # (visible in agent terminal / CI output) so neither path is silent.
         _no_tag_warning = (
             "[inject_version] \u26a0\ufe0f  NO GIT TAGS FOUND in repository history. "
-            "Version will default to 0.0.1-stable.0. "
+            "Version will default to 0.0.1. "
             "This build MUST NOT be released — tag HEAD with a SemVer tag "
             "(e.g. 'git tag v0.1.0') before building for release."
         )
         print(_no_tag_warning)
-        import sys as _sys
-        print(_no_tag_warning, file=_sys.stderr)
+        print(_no_tag_warning, file=sys.stderr)
     else:
-        # Parse all tags, collect those matching SemVer
         parsed = []
         for tag in tags:
-            result = _parse_tag(tag)
-            if result:
-                parsed.append((result[0], tag, result[1]))
+            if semver_tags.is_semver_candidate(tag):
+                try:
+                    ver = semver_tags.parse_tag_strict(tag)
+                except ValueError as exc:
+                    _fail_build(f"Invalid or out-of-range SemVer tag on HEAD '{tag}': {exc}")
+                parsed.append((ver, tag))
             else:
                 print(f"[inject_version] Skipping non-SemVer tag: '{tag}'")
 
@@ -220,11 +233,10 @@ def inject_version():
                 f"SemVer — using defaults (0.0.1)"
             )
         else:
-            # Sort descending by sort_key; pick the highest version
-            parsed.sort(key=lambda x: x[0], reverse=True)
-            _best_key, best_tag, components = parsed[0]
+            parsed.sort(key=lambda x: x[0].key, reverse=True)
+            selected_ver, best_tag = parsed[0]
             if len(parsed) > 1:
-                others = ", ".join(t for _, t, _ in parsed[1:])
+                others = ", ".join(t for _, t in parsed[1:])
                 print(
                     f"[inject_version] {len(parsed)} SemVer tags on HEAD — "
                     f"selected highest: '{best_tag}' (ignored: {others})"
@@ -232,20 +244,13 @@ def inject_version():
             else:
                 print(f"[inject_version] Detected git tag: {best_tag}")
 
-    major    = components["major"]
-    minor    = components["minor"]
-    patch    = components["patch"]
-    channel  = components["channel"]
-    chan_str = components["channel_str"]
-    pre_num  = components["pre_num"]
+    major = selected_ver.major
+    minor = selected_ver.minor
+    patch = selected_ver.patch
+    channel = selected_ver.channel_rank
+    pre_num = selected_ver.pre
+    full_version_str = selected_ver.without_v
 
-    version_str = f"{major}.{minor}.{patch}"
-    # Full version includes channel suffix for non-stable builds.
-    # e.g. "0.0.6-beta.1", "0.0.6-rc.2", "0.0.6" (stable omits suffix).
-    if chan_str:
-        full_version_str = f"{version_str}-{chan_str}.{pre_num}"
-    else:
-        full_version_str = version_str
     print(
         f"[inject_version] Building version: {full_version_str} (channel={channel})"
     )

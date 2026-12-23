@@ -12,7 +12,7 @@ The OTA subsystem follows a layered architecture with strict dependency inversio
 | `OTADownloadEngine` | `lib/OTADownloadEngine/` | Binary download, flash write, signature integration |
 | `IOTAVerifier` | `include/interfaces/` | Verification interface (three-step: begin/update/verify) |
 | `MbedTLSSignatureVerifier` | `lib/OTADownloadEngine/` | RSA+SHA256 verification via mbedtls |
-| `SemVer` | `lib/SemVer/` | Firmware version parsing, packed 32-bit comparison |
+| `SemVer` | `include/types/SemVer.hpp` | Header-only SemVer parsing, formatting, validation, and lexicographical comparison (exported via `AppFoundation.h`) |
 | `OTAManifest` | `lib/OTAManifest/` | Multi-architecture manifest parser |
 | `ConfigManifest` | `lib/ConfigManifest/` | Three-Tier config lifecycle (Active/Previous/Golden) |
 | `GithubClient` | `lib/GithubClient/` | GitHub API client for release queries |
@@ -65,9 +65,9 @@ Pre-release channels use **floating tags** (`latest-dev`, `latest-beta`, etc.) f
 
 ### SemVer Comparison
 
-**Bit layout:** `MAJOR(8) | MINOR(8) | PATCH(8) | CHANNEL(4) | PRE_NUM(4)`
+`include/types/SemVer.hpp` (exported via `AppFoundation.h`) uses wide `uint32_t` components (`major`, `minor`, `patch`, `preNum`) with direct `constexpr` lexicographical comparison (no bit-packing) and strict fail-closed parsing (`parseVersionTag(tag, out)` and `parseChannel(str, out)`).
 
-**Channel ordering:** `DEV(0) < BETA(2) < RC(3) < STABLE(15)` — a stable release always sorts higher than any pre-release of the same major.minor.patch.
+**Channel ordering:** `DEV(0) < BETA(1) < RC(2) < STABLE(3)` — a stable release always sorts higher than any pre-release of the same major.minor.patch. Canonical cross-language contract: `include/types/semver_spec.json` (shared with `scripts/semver_tags.py`).
 
 ## Post-Reboot Self-Test
 

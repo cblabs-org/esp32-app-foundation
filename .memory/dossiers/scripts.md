@@ -3,7 +3,7 @@
 ## Invariants & contracts
 
 ### [docseed-0ddb39eb] **Tag before build** — when deploying a release, `deploy_release.py` ensures the tag exists on HEAD before building, so `inject_version.py` picks up the correct version
-`invariant · kind: semantic · anchors: scripts/inject_version.py · source_doc: docs/developer/build-system.md · evidence: doc:docs/developer/build-system.md`
+`invariant · kind: semantic · anchors: scripts/inject_version.py, scripts/semver_tags.py, include/types/semver_spec.json · source_doc: docs/developer/build-system.md · evidence: doc:docs/developer/build-system.md`
 
 ### [docseed-10c81fb5] **Sign & hash:** Signs each board binary (`openssl dgst -sha256 -sign <key>`) and generates `firmware-<board>.bin.sha256` using Python's built-in `hashlib.sha256` (`generate_manifest.sha256_file()`, cross-platform on macOS and Linux with no external `sha256sum` dependency).
 `invariant · kind: semantic · anchors: scripts/deploy_release.py · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
@@ -15,7 +15,7 @@
 `invariant · kind: semantic · anchors: scripts/deploy_release.py · source_doc: docs/release-audits/v1.0.0-beta.1.md · evidence: doc:docs/release-audits/v1.0.0-beta.1.md`
 
 ### [docseed-241a84b0] If no exact tag exists, it falls back to `git describe --tags --abbrev=0 --match 'v*'` (nearest ancestor tag)
-`invariant · kind: semantic · anchors: scripts/inject_version.py · source_doc: docs/developer/build-system.md · evidence: doc:docs/developer/build-system.md`
+`invariant · kind: semantic · anchors: scripts/inject_version.py, scripts/semver_tags.py, include/types/semver_spec.json · source_doc: docs/developer/build-system.md · evidence: doc:docs/developer/build-system.md`
 
 ### [docseed-277a8cb2] **No** hardcoded version strings in source files.
 `invariant · kind: semantic · anchors: scripts/inject_version.py · source_doc: docs/developer/versioning-policy.md · evidence: doc:docs/developer/versioning-policy.md`
@@ -35,9 +35,6 @@
 ### [docseed-7c51b4e8] **Prerequisites check (`check_prerequisites`):** Verifies `gh`, `openssl`, the private key file, and `pio` (when `--build` is set).
 `invariant · kind: semantic · anchors: scripts/deploy_release.py · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
 
-### [docseed-84525798] Each tag is parsed as SemVer: `vMAJOR.MINOR.PATCH[-CHANNEL.PRE_NUM]`
-`invariant · kind: semantic · anchors: scripts/inject_version.py · source_doc: docs/developer/build-system.md · evidence: doc:docs/developer/build-system.md`
-
 ### [docseed-895d37dc] Synthesizes compilation candidates against real framework headers and verifies syntax, types, and method signatures.
 `invariant · kind: semantic · anchors: scripts/check_doc_cpp_samples.py · source_doc: docs/README.md · evidence: doc:docs/README.md`
 
@@ -48,7 +45,7 @@
 `invariant · kind: semantic · anchors: scripts/deploy_release.py · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
 
 ### [docseed-997e117c] If multiple tags exist, the highest version is selected
-`invariant · kind: semantic · anchors: scripts/inject_version.py · source_doc: docs/developer/build-system.md · evidence: doc:docs/developer/build-system.md`
+`invariant · kind: semantic · anchors: scripts/inject_version.py, scripts/semver_tags.py, include/types/semver_spec.json · source_doc: docs/developer/build-system.md · evidence: doc:docs/developer/build-system.md`
 
 ### [docseed-9d3eb864] **Git-managed manifest (`update_manifest`):** Pulls `origin/main` in `releases_dir`, reads existing `manifest.json`, calls `generate_manifest.build_channel_entry()` to emit the channel entry with `securityVersion` and per-board `size` (bytes) + `sha256` hex digest on every asset, runs `apply_risk_floor()` (pruning invalid/sub-floor channels, promoting surviving channels when `new_ver > existing...
 `invariant · kind: semantic · anchors: scripts/deploy_release.py · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
@@ -68,6 +65,9 @@
 ### [docseed-b5740a28] `--tag` creates `dev` or `beta` tags **within the current open series**; a `dev` tag that opens a new PATCH or a `beta` tag that starts a new beta series (`dev` → `beta` promotion or new PATCH, `beta.1`) needs `--new-series`, which agents pass only after the user approves. `rc`, `stable`, `MINOR` and `MAJOR` are always tagged by the user.
 `invariant · kind: semantic · anchors: scripts/next_version.py · source_doc: docs/developer/versioning-policy.md · evidence: doc:docs/developer/versioning-policy.md`
 
+### [docseed-b62a171a] Each SemVer tag is validated strictly against `semver_spec.json` (`vMAJOR.MINOR.PATCH[-CHANNEL.PRE_NUM]`, components in `[0, UINT32_MAX]`). Invalid or out-of-range SemVer tags on `HEAD` fail the build loudly instead of wrapping or defaulting to `stable`.
+`invariant · kind: semantic · anchors: scripts/inject_version.py, scripts/semver_tags.py, include/types/semver_spec.json · source_doc: docs/developer/build-system.md · evidence: doc:docs/developer/build-system.md`
+
 ### [docseed-bbb6fb5f] **Gate 1 — Clean working tree (`preflight_gates(..., check_clean=True, check_tag=False)`):** Runs *first*, before mutating any git tags, so ESP-IDF's `git describe --dirty` never appends `-dirty` to `esp_app_desc_t.version`.
 `invariant · kind: semantic · anchors: scripts/deploy_release.py · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
 
@@ -78,16 +78,19 @@
 `invariant · kind: semantic · anchors: scripts/deploy_release.py · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
 
 ### [docseed-c522fb8c] **No hardcoded version strings in source files** — all version information comes from the injected build flags
-`invariant · kind: semantic · anchors: scripts/inject_version.py · source_doc: docs/developer/build-system.md · evidence: doc:docs/developer/build-system.md`
+`invariant · kind: semantic · anchors: scripts/inject_version.py, scripts/semver_tags.py, include/types/semver_spec.json · source_doc: docs/developer/build-system.md · evidence: doc:docs/developer/build-system.md`
 
 ### [docseed-c83c8bab] **Tag synchronization (`ensure_tag_on_head`):** Creates or moves `--tag` onto `HEAD` and pushes it to `origin` before building so `scripts/inject_version.py` bakes the exact tag into `BUILD_VERSION` and `.pio/ota_project_ver.cmake` (`PROJECT_VER`).
 `invariant · kind: semantic · anchors: scripts/inject_version.py, .pio/ota_project_ver.cmake, include/BUILD_VERSION.h · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
+
+### [docseed-f86f2c4f] **Canonical Cross-Language Contract**: Channel names/ranks and component limits live in `include/types/semver_spec.json`, consumed directly by `scripts/semver_tags.py` and verified against `include/types/SemVer.hpp` by `scripts/tests/test_semver_parity.py`.
+`contract · kind: semantic · anchors: include/types/semver_spec.json, scripts/semver_tags.py, include/types/SemVer.hpp, scripts/tests/test_semver_parity.py · source_doc: docs/design_specification.md · evidence: doc:docs/design_specification.md`
 
 ### [docseed-fa41780e] **`--tag`** (optional): Release tag (e.g., `v1.0.0`). When omitted, `resolve_tag()` runs `git tag --points-at HEAD` and deterministically selects the highest SemVer tag (handles multi-tag `HEAD` cleanly without `git describe` ambiguity).
 `invariant · kind: semantic · anchors: scripts/deploy_release.py · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`
 
 ### [docseed-fda8a857] It reads all git tags pointing at `HEAD` using `git tag --points-at HEAD`
-`invariant · kind: semantic · anchors: scripts/inject_version.py · source_doc: docs/developer/build-system.md · evidence: doc:docs/developer/build-system.md`
+`invariant · kind: semantic · anchors: scripts/inject_version.py, scripts/semver_tags.py, include/types/semver_spec.json · source_doc: docs/developer/build-system.md · evidence: doc:docs/developer/build-system.md`
 
 ## Ruled out, failure signatures and gotchas
 
@@ -135,7 +138,7 @@
 `recipe · kind: procedural · anchors: scripts/generate_keys.sh, include/publicKey.hpp · source_doc: docs/developer/security.md · evidence: doc:docs/developer/security.md`
 
 ### [docseed-c2016331] The script runs as a PlatformIO pre-build hook (via `extra_scripts`)
-`recipe · kind: procedural · anchors: scripts/inject_version.py · source_doc: docs/developer/build-system.md · evidence: doc:docs/developer/build-system.md`
+`recipe · kind: procedural · anchors: scripts/inject_version.py, scripts/semver_tags.py, include/types/semver_spec.json · source_doc: docs/developer/build-system.md · evidence: doc:docs/developer/build-system.md`
 
 ### [docseed-dc8768d7] **Build / collect or download:** Runs clean per-board PlatformIO builds (`pio run -e <board> -t clean` then `pio run -e <board>`) when `--build` is used so CMake does not cache a stale `PROJECT_VER`, then stages `release/firmware-<board>.bin` (or downloads CI artifacts).
 `recipe · kind: procedural · anchors: scripts/deploy_release.py · source_doc: docs/developer/ota-update-system.md · evidence: doc:docs/developer/ota-update-system.md`

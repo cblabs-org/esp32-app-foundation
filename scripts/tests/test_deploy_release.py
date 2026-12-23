@@ -327,11 +327,32 @@ def test_apply_risk_floor_leaves_urls_untouched_when_repo_slug_unknown(repo_slug
     assert updated["channels"]["stable"]["assets"][0]["firmwareUrl"] == original_url
 
 
-def test_apply_risk_floor_ignores_unparseable_new_version(capsys):
+def test_apply_risk_floor_rejects_unparseable_new_version():
     manifest = {"manifestVersion": 1, "channels": {"stable": {"version": "v1.0.0"}}}
-    result = dr.apply_risk_floor(manifest, "not-a-tag", repo_slug=RELEASES_SLUG)
-    assert result == manifest
-    assert "Cannot parse 'not-a-tag'" in capsys.readouterr().err
+    with pytest.raises(ValueError, match="Invalid SemVer tag"):
+        dr.apply_risk_floor(manifest, "not-a-tag", repo_slug=RELEASES_SLUG)
+
+
+def test_apply_risk_floor_prunes_unknown_channel_key(capsys):
+    manifest = {
+        "manifestVersion": 1,
+        "channels": {
+            "alpha": {"version": "v1.0.0-dev.1"},
+            "stable": {"version": "v1.0.0"},
+        },
+    }
+    updated = dr.apply_risk_floor(manifest, "v1.0.1", repo_slug=RELEASES_SLUG)
+    assert "alpha" not in updated["channels"]
+    assert "unknown channel name" in capsys.readouterr().out
+
+
+def test_parse_channel_and_floor_fail_loudly_on_unknown_input():
+    with pytest.raises(ValueError, match="Invalid SemVer tag"):
+        dr.parse_channel("v1.0.0-alpha.1")
+    with pytest.raises(ValueError, match="Invalid SemVer tag"):
+        dr.parse_channel("not-a-tag")
+    with pytest.raises(ValueError, match="Unknown release channel"):
+        dr.channel_stability_floor("alpha")
 
 
 # --- update_manifest(..., dry_run=True) ---

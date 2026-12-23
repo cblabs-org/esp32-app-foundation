@@ -127,16 +127,16 @@ All `sdkconfig` changes should be made in `sdkconfig.defaults` (or the board-spe
 
 ## 3. Version Injection
 
-The framework derives its version from git tags at build time. The single source of truth is [scripts/inject_version.py](../../scripts/inject_version.py).
+The framework derives its version from git tags at build time. The pre-build hook is [scripts/inject_version.py](../../scripts/inject_version.py), backed by the single Python SemVer parser [scripts/semver_tags.py](../../scripts/semver_tags.py) and the canonical cross-language schema [include/types/semver_spec.json](../../include/types/semver_spec.json).
 
 ### How It Works
 
 1. The script runs as a PlatformIO pre-build hook (via `extra_scripts`)
 2. It reads all git tags pointing at `HEAD` using `git tag --points-at HEAD`
 3. If no exact tag exists, it falls back to `git describe --tags --abbrev=0 --match 'v*'` (nearest ancestor tag)
-4. Each tag is parsed as SemVer: `vMAJOR.MINOR.PATCH[-CHANNEL.PRE_NUM]`
+4. Each SemVer tag is validated strictly against `semver_spec.json` (`vMAJOR.MINOR.PATCH[-CHANNEL.PRE_NUM]`, components in `[0, UINT32_MAX]`). Invalid or out-of-range SemVer tags on `HEAD` fail the build loudly instead of wrapping or defaulting to `stable`.
 5. If multiple tags exist, the highest version is selected
-6. The following build flags are injected:
+6. The following build flags are injected (and exposed via `currentFirmwareVersion()` in `AppFoundation.h` with compile-time `static_assert` validation):
 
 | Flag | Example | Purpose |
 |:---|:---|:---|

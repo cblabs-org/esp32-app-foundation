@@ -61,6 +61,11 @@ if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
 
 import generate_manifest as gm  # noqa: E402
+from semver_tags import (  # noqa: E402
+    channel_rank,
+    parse_tag,
+    parse_tag_strict,
+)
 
 
 # Default board list matching the CI matrix (fallback when platformio.ini lacks default_envs)
@@ -72,70 +77,16 @@ ARTIFACTS_DIR = "./release"
 
 
 
-# Channel stability ordering: dev(0) < beta(1) < rc(2) < stable(3)
-CHANNEL_ORDER = {"dev": 0, "beta": 1, "rc": 2, "stable": 3}
-
-
-# ---------------------------------------------------------------------------
-#  SemVer comparison (mirrors firmware FirmwareVersion logic)
-# ---------------------------------------------------------------------------
-
-_SEMVER_RE = re.compile(
-    r"^[vV]?(\d+)\.(\d+)\.(\d+)(?:-(dev|beta|rc)(?:\.(\d+))?)?$"
-)
 _ENV_VAR_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
-
-
-class FirmwareVersion:
-    """Comparable SemVer representation matching the firmware's SemVer logic.
-
-    Channel ordering: dev(0) < beta(1) < rc(2) < stable(3).
-    A stable version (no pre-release suffix) always beats a pre-release
-    version with the same major.minor.patch.
-    """
-
-    def __init__(self, version_str: str):
-        m = _SEMVER_RE.match(version_str.strip())
-        if not m:
-            raise ValueError(f"Invalid SemVer: {version_str!r}")
-        self.major = int(m.group(1))
-        self.minor = int(m.group(2))
-        self.patch = int(m.group(3))
-        chan_str = m.group(4)  # None for stable
-        self.channel = CHANNEL_ORDER.get(chan_str, 3)  # 3 = stable
-        self.pre_num = int(m.group(5)) if m.group(5) else 0
-        self.raw = version_str.strip()
-
-    def _sort_key(self):
-        return (self.major, self.minor, self.patch, self.channel, self.pre_num)
-
-    def __lt__(self, other):
-        return self._sort_key() < other._sort_key()
-
-    def __le__(self, other):
-        return self._sort_key() <= other._sort_key()
-
-    def __gt__(self, other):
-        return self._sort_key() > other._sort_key()
-
-    def __ge__(self, other):
-        return self._sort_key() >= other._sort_key()
-
-    def __eq__(self, other):
-        return self._sort_key() == other._sort_key()
-
-    def __repr__(self):
-        return f"FirmwareVersion({self.raw!r})"
 
 
 def channel_stability_floor(channel_name: str) -> int:
     """Return the numeric stability floor for a channel name.
 
     A device on channel X should receive an update if the candidate version's
-    stability is >= the channel floor.  This means a stable release is always
-    a valid candidate for dev/beta/rc channels.
+    stability is >= the channel floor. Raises ValueError for unknown channels.
     """
-    return CHANNEL_ORDER.get(channel_name, 0)
+    return channel_rank(channel_name)
 
 
 # ---------------------------------------------------------------------------
@@ -196,14 +147,8 @@ def run(cmd: list[str], dry_run: bool = False, check: bool = True, **kwargs) -> 
 
 
 def parse_channel(tag: str) -> str:
-    """Extract the release channel from a version tag."""
-    pattern = r"^v?\d+\.\d+\.\d+(?:-(dev|beta|rc)(?:\.\d+)?)?$"
-    m = re.match(pattern, tag)
-    if not m:
-        print(f"WARNING: Tag '{tag}' doesn't match SemVer pattern, defaulting to 'stable'",
-              file=sys.stderr)
-        return "stable"
-    return m.group(1) or "stable"
+    """Extract the release channel from a valid SemVer tag, or raise ValueError."""
+    return parse_tag_strict(tag).channel
 
 
 _GITHUB_SLUG_PART_RE = re.compile(r"^[A-Za-z0-9._-]+$")
@@ -707,22 +652,23 @@ def apply_risk_floor(manifest: dict, new_version_str: str, repo_slug: str = None
     Returns:
         Updated manifest dict with risk-floor adjustments applied.
     """
-    try:
-        new_ver = FirmwareVersion(new_version_str)
-    except ValueError:
-        print(f"  WARNING: Cannot parse '{new_version_str}' for risk-floor scan — skipping",
-              file=sys.stderr)
-        return manifest
-
-    new_stability = new_ver.channel  # 0=dev, 1=beta, 2=rc, 3=stable
+    new_version_raw = new_version_str.strip() if isinstance(new_version_str, str) else new_version_str
+    new_ver = parse_tag_strict(new_version_str)
+    new_stability = new_ver.channel_rank  # 0=dev, 1=beta, 2=rc, 3=stable
     channels = manifest.get("channels", {})
     if not isinstance(channels, dict):
         channels = {}
 
-    # Pass 1: Prune invalid or sub-floor channel entries
+    # Pass 1: Prune unknown channels and invalid or sub-floor channel entries
     for ch_name in list(channels.keys()):
         ch_entry = channels[ch_name]
-        ch_floor = channel_stability_floor(ch_name)
+        try:
+            ch_floor = channel_stability_floor(ch_name)
+        except ValueError:
+            print(f"  Pruning invalid channel '{ch_name}': unknown channel name")
+            del channels[ch_name]
+            continue
+
         if not isinstance(ch_entry, dict):
             print(f"  Pruning invalid channel '{ch_name}': entry is not an object")
             del channels[ch_name]
@@ -730,13 +676,13 @@ def apply_risk_floor(manifest: dict, new_version_str: str, repo_slug: str = None
 
         raw_ver = ch_entry.get("version", "")
         try:
-            existing_ver = FirmwareVersion(raw_ver if isinstance(raw_ver, str) else "")
+            existing_ver = parse_tag_strict(raw_ver if isinstance(raw_ver, str) else "")
         except ValueError:
             print(f"  Pruning invalid channel '{ch_name}': invalid version {raw_ver!r}")
             del channels[ch_name]
             continue
 
-        if existing_ver.channel < ch_floor:
+        if existing_ver.channel_rank < ch_floor:
             print(
                 f"  Pruning invalid channel '{ch_name}': version '{raw_ver}' "
                 f"does not meet '{ch_name}' stability floor"
@@ -744,7 +690,7 @@ def apply_risk_floor(manifest: dict, new_version_str: str, repo_slug: str = None
             del channels[ch_name]
 
     # Pass 2: Risk-floor promotion across surviving channels
-    new_channel_name = parse_channel(new_version_str)
+    new_channel_name = new_ver.channel
     new_entry = channels.get(new_channel_name, {})
     if not isinstance(new_entry, dict):
         new_entry = {}
@@ -754,10 +700,11 @@ def apply_risk_floor(manifest: dict, new_version_str: str, repo_slug: str = None
         if new_stability < ch_floor:
             continue
 
-        existing_ver = FirmwareVersion(ch_entry["version"])
+        existing_raw = ch_entry["version"]
+        existing_ver = parse_tag_strict(existing_raw)
         if new_ver > existing_ver:
-            print(f"  Risk-floor: upgrading '{ch_name}' from {existing_ver.raw} → {new_ver.raw}")
-            ch_entry["version"] = new_ver.raw
+            print(f"  Risk-floor: upgrading '{ch_name}' from {existing_raw} → {new_version_raw}")
+            ch_entry["version"] = new_version_raw
             if "assets" in new_entry:
                 ch_entry["assets"] = [
                     dict(asset) if isinstance(asset, dict) else asset
@@ -1012,13 +959,12 @@ def resolve_tag(explicit_tag: str = None) -> str:
             capture_output=True, text=True, check=True, timeout=5,
         )
         tags = [t.strip() for t in result.stdout.strip().splitlines() if t.strip()]
-        # Filter to SemVer tags only
+        # Filter to SemVer tags only (overflow raises ValueError loudly)
         semver_tags = []
         for t in tags:
-            try:
-                semver_tags.append((FirmwareVersion(t), t))
-            except ValueError:
-                continue
+            parsed = parse_tag(t)
+            if parsed is not None:
+                semver_tags.append((parsed, t))
         if semver_tags:
             semver_tags.sort(key=lambda x: (x[0], x[1]), reverse=True)
             tag = semver_tags[0][1]

@@ -2,6 +2,9 @@
 
 ## Invariants & contracts
 
+### [docseed-1da1a0f5] The following build flags are injected (and exposed via `currentFirmwareVersion()` in `AppFoundation.h` with compile-time `static_assert` validation):
+`invariant · kind: semantic · anchors: include/AppFoundation.h · source_doc: docs/developer/build-system.md · evidence: doc:docs/developer/build-system.md`
+
 ### [docseed-2321d582] **Single Include Façade:** Downstream applications should only include a single header: `#include "AppFoundation.h"`. Do not couple application code to internal framework paths.
 `invariant · kind: semantic · anchors: include/AppFoundation.h · source_doc: docs/developer/README.md · evidence: doc:docs/developer/README.md`
 

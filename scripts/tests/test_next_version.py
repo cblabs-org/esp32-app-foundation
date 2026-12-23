@@ -7,7 +7,6 @@ Description: pytest suite for scripts/semver_tags.py and scripts/next_version.py
     Run: python3 -m pytest scripts/tests
 """
 
-import ast
 import os
 import subprocess
 import sys
@@ -19,7 +18,7 @@ sys.path.insert(0, SCRIPTS)
 
 import next_version  # noqa: E402
 from next_version import compute_next  # noqa: E402
-from semver_tags import RANK, SEMVER_RE, parse_tag  # noqa: E402
+from semver_tags import MAX_COMPONENT, RANK, Version, parse_tag  # noqa: E402
 
 
 def tags(*names):
@@ -193,20 +192,21 @@ def test_cli_tags_within_dev_series(repo):
     assert "v0.1.0-dev.2" in tag_list
 
 
-# --- Parity with the firmware build's parser ---
+# --- Overflow and single-source behavior ---
 
-def test_inject_version_parser_matches():
-    """inject_version.py runs inside SCons and keeps its own parser; keep the two in step."""
-    with open(os.path.join(SCRIPTS, "inject_version.py"), encoding="utf-8") as f:
-        tree = ast.parse(f.read())
-    consts = {}
-    for node in tree.body:
-        if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name):
-            name = node.targets[0].id
-            if name == "_SEMVER_RE":
-                consts[name] = node.value.args[0].value
-            elif name == "_CHANNEL_MAP":
-                consts[name] = ast.literal_eval(node.value)
-    assert consts["_SEMVER_RE"] == SEMVER_RE.pattern
-    # inject_version maps a missing suffix to 3 (stable) as its default
-    assert {**consts["_CHANNEL_MAP"], "stable": 3} == RANK
+def test_compute_next_rejects_component_overflow():
+    with pytest.raises(ValueError, match="out of range"):
+        compute_next([Version(1, 0, 0, "beta", MAX_COMPONENT)], "beta")
+
+
+def test_parse_tag_rejects_overflow():
+    with pytest.raises(ValueError, match="out of range"):
+        parse_tag(f"v{MAX_COMPONENT + 1}.0.0")
+
+
+def test_inject_version_reuses_semver_tags():
+    """inject_version.py imports scripts/semver_tags.py directly instead of duplicating it."""
+    import inject_version
+    import semver_tags
+
+    assert inject_version.semver_tags is semver_tags

@@ -57,7 +57,7 @@ The OTA subsystem follows a layered architecture:
        │        │        │        │
 ┌──────▼──┐ ┌──▼────┐ ┌▼──────┐ ┌▼───────────────┐
 │ SemVer  │ │OTAMani│ │Config │ │OTADownloadEngine│
-│ (lib)   │ │fest   │ │Manif. │ │ (lib)           │
+│ (hdr)   │ │fest   │ │Manif. │ │ (lib)           │
 │         │ │(lib)  │ │(lib)  │ │                 │
 └─────────┘ └───────┘ └───────┘ └──────┬──────────┘
                                        │
@@ -85,7 +85,7 @@ coordinated via `lib/OtaBootState/` (see [ADR: Unified Dedicated OTA Maintenance
 | `OTADownloadEngine` | `lib/OTADownloadEngine/` | Binary download, flash write, signature integration |
 | `IOTAVerifier` | `include/interfaces/` | Verification interface (three-step: begin/update/verify) |
 | `MbedTLSSignatureVerifier` | `lib/OTADownloadEngine/` | RSA+SHA256 verification via mbedtls |
-| `SemVer` | `lib/SemVer/` | Firmware version parsing, packed 32-bit comparison |
+| `SemVer` | `include/types/SemVer.hpp` | Header-only SemVer parsing, formatting, validation, and lexicographical comparison (exported via `AppFoundation.h`) |
 | `OTAManifest` | `lib/OTAManifest/` | Multi-channel manifest parser (v2 schema) |
 | `ConfigManifest` | `lib/ConfigManifest/` | Three-Tier config lifecycle (Active/Previous/Golden) |
 
@@ -342,21 +342,23 @@ the device on the old version).
 
 ### 4.5 SemVer Comparison
 
-The `SemVer` library provides zero-allocation version comparison:
+`include/types/SemVer.hpp` (exported via `AppFoundation.h`) provides header-only, zero-allocation, fail-closed version parsing and lexicographical comparison using wide `uint32_t` components (no bit-packing):
 
 ```cpp
-FirmwareVersion running = parseVersionTag("v3.1.0");
-FirmwareVersion remote  = parseVersionTag("v3.2.0-beta.1");
+FirmwareVersion running{};
+FirmwareVersion remote{};
 
-if (packVersion(remote) > packVersion(running)) {
+if (parseVersionTag("v3.1.0", running) &&
+    parseVersionTag("v3.2.0-beta.1", remote) &&
+    remote > running) {
     // Update available
 }
 ```
 
-**Bit layout:** `MAJOR(8) | MINOR(8) | PATCH(8) | CHANNEL(2) | PRE_NUM(6)`
-
 **Channel ordering:** `DEV(0) < BETA(1) < RC(2) < STABLE(3)` — a stable
 release always sorts higher than any pre-release of the same major.minor.patch.
+Canonical cross-language rules live in `include/types/semver_spec.json` and are
+shared with Python release/build tooling via `scripts/semver_tags.py`.
 
 ---
 
