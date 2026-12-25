@@ -17,14 +17,11 @@
 // Generated UI header first so u8g2gl_generated_config.h precedes defaults.
 #include "ui.hpp"
 
-#include <atomic>
-#ifdef WITH_U8G2GL_INPUT
 #include <array>
-#endif
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <mutex>
-#include <string>
 #include <vector>
 
 #include <ArduinoJson.h>
@@ -240,6 +237,10 @@ public:
     void setTickCallback(u8g2gl_tick_cb_t cb);
     u8g2gl_tick_cb_t getTickCallback() const { return _tickCb; }
 
+    static constexpr size_t MAX_SNAPSHOT_BOARDS = 16;
+    static constexpr size_t BOARD_NAME_CAPACITY = 32;
+    static constexpr size_t MAX_PENDING_CONTROL_COMMANDS = 16;
+
 #ifdef WITH_U8G2GL_INPUT
     static constexpr size_t MAX_PENDING_INPUT_EVENTS = 16;
     static constexpr int32_t MAX_ENCODER_STEPS_PER_EVENT = 16;
@@ -258,29 +259,29 @@ private:
     };
 
     struct PendingControlCommand {
+        unsigned long dimTimeout = 0;
+        unsigned long blankTimeout = 0;
+        unsigned long rotationInterval = 0;
+        int showIndex = -1;
         ControlAction action = ControlAction::None;
-        bool hasBrightness = false;
         uint8_t brightness = 0;
+        uint8_t clockFontSize = 2;
+        bool hasBrightness = false;
         bool hasFlip = false;
         bool flip = false;
         bool hasScreensaverEnabled = false;
         bool screensaverEnabled = true;
         bool hasDimTimeout = false;
-        unsigned long dimTimeout = 0;
         bool hasBlankTimeout = false;
-        unsigned long blankTimeout = 0;
         bool hasRotationInterval = false;
-        unsigned long rotationInterval = 0;
         bool hasClockFontSize = false;
-        uint8_t clockFontSize = 2;
         bool hasShowIndex = false;
-        int showIndex = -1;
         bool persist = false;
     };
 
     struct BoardSnapshot {
         int index = 0;
-        std::string name;
+        char name[BOARD_NAME_CAPACITY] = {};
         bool isActive = false;
         bool isExpired = false;
     };
@@ -297,11 +298,11 @@ private:
         bool carouselSuspended = false;
         uint8_t clockFontSize = 2;
         uint8_t targetFps = 30;
-        std::string activeBoard = "none";
-        std::vector<BoardSnapshot> boards;
+        char activeBoard[BOARD_NAME_CAPACITY] = "none";
     };
 
     static uint32_t _defaultTickCb();
+    static void _copyBoundedString(char* dst, size_t dstSize, const char* src, const char* fallback = "");
     uint32_t _currentNowMs() const;
     void _initHardwareAndUi();
     void _drainPendingEvents();
@@ -394,6 +395,8 @@ private:
     // --- Status snapshot for HTTP/MCP readers (never nested with other mutexes) ---
     mutable std::mutex _statusMutex;
     DisplayStatusSnapshot _statusSnapshot;
+    std::array<BoardSnapshot, MAX_SNAPSHOT_BOARDS> _boardSnapshots{};
+    size_t _boardSnapshotCount = 0;
 
     // --- Tear-free 1bpp tile snapshot buffer (2048 bytes on 256x64 SSD1322) ---
     mutable std::mutex _frameSnapshotMutex;
@@ -422,7 +425,8 @@ private:
     std::atomic<bool> _pendingDataSourceHealth{false};
     std::vector<DataSourceHealthPayload> _dataSourceUpdates;
     std::atomic<bool> _pendingControl{false};
-    std::vector<PendingControlCommand> _pendingControlQueue;
+    std::array<PendingControlCommand, MAX_PENDING_CONTROL_COMMANDS> _pendingControlQueue{};
+    size_t _pendingControlCount = 0;
 #ifdef WITH_U8G2GL_INPUT
     std::atomic<bool> _pendingInput{false};
     std::array<u8g2gl_event_t, MAX_PENDING_INPUT_EVENTS> _pendingInputQueue{};
