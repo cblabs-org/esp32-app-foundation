@@ -34,7 +34,7 @@ charter:
     generate --check sample-app/uidesign/ssd1322-256x64/u8g2gl
   charter_locked: true
   charter_hash: 2379111d4cc8fb4ca5238879b7325b2b0666f4e6e134b479f59d817824844051
-status: APPROVED
+status: STAGED_FOR_AUDIT
 approved_at: '2026-12-25T19:00:16.101110Z'
 github_pr: null
 work_orders:
@@ -67,9 +67,9 @@ work_orders:
   title: Sync U8G2GLDisplay README, ADR, framework-expert skill, and CHANGELOG with
     measured PR-383 flash savings
   complexity: standard
-  status: PENDING
-  attempts: 0
-  commit_sha: null
+  status: COMPLETED
+  attempts: 1
+  commit_sha: 3a334695352b66996a6e524ea8ef225a9dd1fb1e
 ---
 
 # PR-383 — perf(display): reclaim ~4 KB flash in U8G2GLDisplay (dots mode, helvR08_tr, fixed snapshot/control arrays)
