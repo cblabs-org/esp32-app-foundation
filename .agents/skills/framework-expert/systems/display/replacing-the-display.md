@@ -1,6 +1,6 @@
 # Replacing the Display
 
-The App Foundation uses `U8G2DisplayModule` by default, but it is architected to allow the complete replacement of the display hardware and rendering paradigm. This document covers how to swap out the display implementation.
+The App Foundation uses [`U8G2GLDisplayModule`](../../../../../modules/U8G2GLDisplay/U8G2GLDisplay.hpp) for monochrome OLED targets (or [`LVGLDisplayModule`](../../../../../modules/LVGLDisplay/LVGLDisplay.hpp) for colour TFTs), and is architected to allow complete replacement of the display hardware and rendering paradigm. This document covers how to swap out the display implementation.
 
 ## How to Swap U8G2 for TFT/E-Ink/Headless
 
@@ -33,7 +33,7 @@ public:
 ### 2. Which Interfaces to Implement?
 
 You must decide which framework patterns you wish to support. 
-- Do you want a carousel? Implement your own `TftCarouselEngine` and define a new `ITftDisplayBoard` interface.
+- Do you want a carousel? Implement your own carousel engine (analogous to `U8G2GLCarouselEngine`) and screen contract (analogous to `IU8G2GLScreen`).
 - Do you want screensaver support? Implement a `ScreensaverController` that turns off the TFT backlight.
 - Do you want to support `IStatusContributor`? Provide an API for modules to push status icons.
 
@@ -41,7 +41,7 @@ You must decide which framework patterns you wish to support.
 
 The `Application` class owns the display so it can guarantee panic rendering. When replacing the display, you must update the application bootstrap:
 
-1. Remove the `U8G2DisplayModule` instantiation in the main application file.
+1. Remove the `U8G2GLDisplayModule` instantiation (and `-D WITH_DISPLAY_U8G2GL` flag) in the main application and `platformio.ini`.
 2. Instantiate your `TftDisplayModule`.
 3. Update the `AppFoundation::panic()` hook to route to your new display module.
 

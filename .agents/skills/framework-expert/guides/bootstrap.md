@@ -82,9 +82,9 @@ Add newly confirmed board IDs to this table in future skill updates.
 
 | Answer | Implication |
 |:---|:---|
-| OLED (SSD1306/SSD1322) | Include `IDisplayBoard`; note U8G2 lib required |
-| TFT | Include `IDisplayBoard`; note display driver dependency |
-| e-ink | Include `IDisplayBoard`; note slow refresh constraints |
+| OLED (SSD1306/SSD1322) | Enable `-D WITH_DISPLAY_U8G2GL`, add `u8g2gl` pin + `uidesign/` (`U8G2GLUI`), implement `IU8G2GLScreen` |
+| TFT | Enable `-D WITH_DISPLAY_LVGL` + `ILVGLHardwareAdapter` + `uidesign/` (16 MB flash min) |
+| e-ink | Implement `IDisplayModule` directly; note slow refresh constraints |
 | None / not sure | Omit display scaffolding |
 
 ---
@@ -262,7 +262,7 @@ build_flags           =
     -I include
     -I framework/include
 build_unflags         = -std=gnu++11
-; NOTE: lib_compat_mode must be 'off' for display builds — U8G2Display uses
+; NOTE: lib_compat_mode must be 'off' for display builds — U8G2GLDisplay uses
 ; SPI.h without declaring it as a dependency in its library.json, which causes
 ; a compile failure under 'strict'. Use 'off' here; the missing dep is benign.
 lib_compat_mode       = off
@@ -406,7 +406,7 @@ class <AppName>
 // , public IConfigurable         // Uncomment for persistent user settings  → quickstart Step 3
 // , public IWebContributor       // Uncomment to add a web portal tab        → quickstart Step 4
 // , public IDataSource           // Uncomment for background network fetches → quickstart Step 5
-// , public IDisplayBoard         // Uncomment to render a display slide      → quickstart Step 6
+// , public IU8G2GLScreen         // Uncomment for a declarative U8G2GL screen → quickstart Step 7
 {
 public:
     // -------------------------------------------------------------------------
@@ -442,11 +442,12 @@ public:
 //      return UpdateStatus::SUCCESS;
 //  }
 
-// ---- IDisplayBoard (uncomment if selected) ----------------------------------
-//  const char* getBoardName() const override { return "<AppName>"; }
-//  void render(U8G2& display) override {
-//      display.drawStr(0, 10, "Hello from <AppName>");
-//  }
+// ---- IU8G2GLScreen (uncomment if using WITH_DISPLAY_U8G2GL) -----------------
+//  // Pair with XML layout under uidesign/<target>/u8g2gl/screens/ (U8G2GLUI)
+//  u8g2gl_screen* screen() override { return &ui_screen_app; }
+//  const u8g2gl_screen* screen() const override { return &ui_screen_app; }
+//  bool isExpired() const override { return false; }
+//  const char* getScreenName() const override { return "<AppName>"; }
 
 private:
     // TODO: Add member variables here.

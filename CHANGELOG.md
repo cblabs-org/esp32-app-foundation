@@ -7,7 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Removed (BREAKING)
+- **Retired legacy `modules/U8G2Display/` (`IDisplayBoard`, `IU8G2SystemScreens`, `CarouselEngine`, `IScreensaverAware`) and `-D WITH_DISPLAY_U8G2`:** This is a **breaking SemVer change** replacing imperative U8G2 board rendering with standalone declarative `modules/U8G2GLDisplay/` (`U8G2GLDisplayModule`, `IU8G2GLScreen`, `U8G2GLCarouselEngine`, `U8G2GLScreensaverController`) and `-D WITH_DISPLAY_U8G2GL`. Defining `-D WITH_DISPLAY_U8G2` now fails loudly via `#error` in `hardware/_common/board_contract.h`, which also enforces mutual exclusion between `WITH_DISPLAY_U8G2GL` and `WITH_DISPLAY_LVGL`.
+
 ### Added
+- **Standalone declarative `U8G2GLDisplayModule` (`PR-380`/`PR-381`/`PR-382`):**
+  - Upstream pin: `https://github.com/cblabs-org/u8g2gl.git#f1882b87f2130c83ea78afe9b7428ec49813d73a` (runtime `0.29.8`, CLI `0.47.12`, schema `0.7`, `olikraus/U8g2 ^2.36.18`, MIT). Generated code owns `ui_binding_pool` via `u8g2gl_set_binding_pool()`, requiring **no SCons `AddBuildMiddleware`** or forced header injection.
+  - 6 framework interfaces: `ITickable`, `IConfigurable` (schema v3), `IWebContributor`, `IMCPContributor`, `IDisplayModule` (incl. `IBootReporter`), and `IOtaMaintenanceModule`.
+  - 8 contracted XML screens (`sys_boot`, `sys_configuring`, `sys_wifi_wizard`, `sys_ota`, `sys_error`, `sys_gate_helper`, `sys_screensaver`, `diagnostics`) with 31 `sys_*` / `diag_*` subjects under `uidesign/ssd1322-256x64/u8g2gl/` (exporting library name `U8G2GLUI`) and deterministic regeneration via `python3 scripts/u8g2gl_generate.py`.
+  - `U8G2GLFaultScreen` as the sole direct-U8G2 fallback (activated only when `!ui_display_matches(_u8g2)`).
+  - Tear-free 1bpp tile snapshot capture (`2,048 B` on 256×64 SSD1322) under `_frameSnapshotMutex` for `capturePNG()`; `captureStoredPNG()` returns `false` to avoid OOM on the 8 KiB `httpd` stack.
+  - `U8G2GLScreensaverController` 3-state machine (`Active` → `Dimmed` → `Blanked`) with `localtime_r()` conversion in `computeLocalDaySeconds(time_t)` (since `u8g2gl_clock` does not apply TZ/DST offsets).
+  - Declarative `sample-app` weather screen (`sample-app/src/WeatherScreenController.{hpp,cpp}`, `sample-app/uidesign/ssd1322-256x64/u8g2gl/`) and `template-app` migration.
+- **Opt-in `-D WITH_U8G2GL_INPUT`:** Guards deferred `ButtonModule` / `EncoderModule` EventBus forwarding into `u8g2gl_dispatch()` (generated `ui_dispatch()` wraps `u8g2gl_dispatch()` when a UI defines focus rings or `<event_cb>` handlers). Guarantees **zero flash/RAM penalty** when undefined.
 - **Two-step OTA Check → Confirm → Install workflow:** Non-flashing `OTAUpdateManager::checkForUpdate()`, `getAvailableUpdateInfo()`, `hasUpdateAvailable()`, `AvailableUpdateInfo`, `POST /api/ota/check`, `POST /api/ota` (`"check"` / `"install"` actions), MCP `ota_check_now`, and portal `#ota-available-panel` confirmation UI.
 - **Consumer OTA scheduling & deferral controls (`#226`):** `OTAUpdateManager::setDeferralCheck()` (raw function pointer + opaque context per GRAVE-05; manual checks/uploads bypass deferral), `setDefaultAutoCheck()`, `setDefaultCheckOnBoot()`, and `applyDefaults()`.
 - **Release notes URL template:** `FrameworkConfig::otaReleaseNotesUrl` exposed as `release_notes_url` in `/api/ota` and `/api/system` and hyperlinked in `ota.js`.
@@ -19,6 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Test coverage:** Aligned hardware OTA suite (`test/test_hardware/test_ota/test_ota.cpp`), expanded hermetic `scripts/tests/test_deploy_release.py` and `scripts/tests/test_inject_version.py`, unit tests for `OTAUpdateManager`, `OTADownloadEngine`, `OTAManifest`, `WebServer`, `MCPServer`, `DataManager`, and `BLEManager`, plus Playwright `ota.spec.ts` specs.
 
 ### Changed
+- **Display build flag & config schema v3:** Renamed `WITH_DISPLAY_U8G2` → `WITH_DISPLAY_U8G2GL`. `/mod/display.json` schema v3 auto-migrates legacy `sleepTimeout` (`dimTimeout = sleepTimeout / 2`, `blankTimeout = sleepTimeout`). All `modules/*/web/*` assets must have unique basenames (`scripts/portalBuilder.py` exits on duplicate basenames; U8G2GL ships `modules/U8G2GLDisplay/web/carousel.js`).
 - **CMake `PROJECT_VER` injection:** `scripts/inject_version.py` writes `.pio/ota_project_ver.cmake` (`set(PROJECT_VER ...)`) included before `project.cmake` in `CMakeLists.txt` (`root`, `sample-app`, `template-app`) so ESP-IDF populates `esp_app_desc_t.version` with `BUILD_VERSION`.
 - **Cross-platform release deployment:** `scripts/deploy_release.py` replaces external `sha256sum` with Python `hashlib.sha256` (`generate_manifest.sha256_file()`), runs `preflight_gates()` clean-tree check before `ensure_tag_on_head()` and tag-gate verification after, and resolves multi-tag `HEAD` deterministically via `git tag --points-at HEAD`.
 - **OTA config & channel lifecycle:** Migrated `ota` config schema to v6 (`checkOnBoot`, `checkHour`), expanded the channel allowlist (`stable`, `beta`, `rc`, `dev`), and enabled scheduled-check `Error` recovery in `OTAUpdateManager::tick()`.
@@ -35,12 +48,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **MCP Serial input overflow (`-32600`):** `MCPServer::tick()` now emits a JSON-RPC `-32600` `Invalid Request: input buffer overflow` error upon newline instead of silently dropping lines exceeding `kMaxInputLen` (`8192` bytes).
 
 ### Performance
+- **U8G2GL flash delta vs legacy `U8G2Display` (Dec 20–23 baselines, `PR-381`):** **`+19.9–21.8 KiB`** (`+20.3–22.3 KB` decimal) across built U8G2GL targets:
+  - `root esp32dev`: `1,390,355 B` / `88.4%` (`+21,080 B`)
+  - `root esp32dev_ota`: `1,485,979 B` / `94.5%` (`+22,008 B`, `86,885 B` = `84.8 KiB` free)
+  - `root esp32s3nano`: `1,420,279 B` / `33.9%` (`+20,348 B`)
+  - `root esp32s3nano_ble_ota`: `1,839,451 B` / `43.9%` (`+21,484 B`)
+  - `sample-app esp32dev`: `1,482,803 B` / `94.3%` (`+20,340 B`)
+  - `sample-app esp32dev_all_on`: `1,550,711 B` / `98.6%` via `WARN` log ceiling in `sample-app/sdkconfig.defaults.esp32dev_all_on` (overflowed at `100.8%` under `INFO`)
+  - `sample-app esp32s3nano_ble`: `1,826,127 B` / `43.5%` (`+22,280 B`)
+  - `template-app esp32dev`: `1,350,107 B` / `85.8%` (`+21,068 B`)
+  - `crowpanel-128-rotary`: `1,947,775 B` / `46.4%` (`+32 B`)
 - **PROGMEM MCP schemas & streaming `tools/list` (`#320`):** Eliminates per-tool persistent `JsonDocument` heap allocations and monolithic `tools/list` response buffering.
 - **ESP32-S3 PSRAM TLS & lwIP offload (`#321`):** Enabled `CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP=y` and `CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=y` in `hardware/esp32s3nano/sdkconfig.defaults` and `hardware/crowpanel-128-rotary/sdkconfig.defaults`, keeping NimBLE (`CONFIG_BT_NIMBLE_MEM_ALLOC_MODE_INTERNAL=y`) and flash-writing task stacks (`httpd`, `ota_worker`, `DataManager`, `Audit`, `loopTask`) in internal DRAM.
 
 ### Security
 - **Anti-rollback & partition rollback validation:** Enforced `SECURITY_VERSION` pre-flash in `checkForUpdate()` / `performUpdateTask()` and post-boot in `markAppValid()` (`checkSecurityVersion()` fail-closed + `rollbackFirmware()`), and hardened `rollbackFirmware()` / `canRollback()` to validate the inactive OTA partition.
 - **Fail-closed OTA verification:** Fixed `ota_signature` precondition (`Cause::NotConfigured` when `otaPublicKey == nullptr`, `Cause::FallbackEngaged` only under `OTA_ALLOW_UNSIGNED`), enforced fail-closed `POST /api/ota/upload` key and RSA-2048 checks, enforced Gate 3 `PROJECT_VER` + 288-byte `esp_app_desc_t.version` validation, and enforced manifest `size` + streaming SHA-256 checks.
+
+### Migration Guide (`U8G2Display` → `U8G2GLDisplay`)
+1. Replace `-D WITH_DISPLAY_U8G2` with `-D WITH_DISPLAY_U8G2GL` in `platformio.ini`, add `lib_deps = https://github.com/cblabs-org/u8g2gl.git#f1882b87f2130c83ea78afe9b7428ec49813d73a`, and add `lib_extra_dirs` pointing at your `uidesign/<target>/` folder exporting `library.json` name `U8G2GLUI`.
+2. Replace `U8G2DisplayModule` includes/types with `U8G2GLDisplayModule` (`U8G2GLDisplay.hpp`).
+3. Convert custom `IDisplayBoard` classes and `IU8G2SystemScreens` overrides into declarative U8G2GL XML screens (`schema="0.7"`) preserving the 8 contracted system/diagnostics screens and 31 `sys_*` / `diag_*` subjects, backed by thin `IU8G2GLScreen` controllers (see `sample-app/src/WeatherScreenController.{hpp,cpp}` and `sample-app/uidesign/ssd1322-256x64/u8g2gl/`).
+4. Regenerate deterministically via `python3 scripts/u8g2gl_generate.py` (no SCons `AddBuildMiddleware`).
+5. Ensure unique basenames across all `modules/*/web/*` (`portalBuilder.py` exits on duplicate basenames).
+6. Opt in to `-D WITH_U8G2GL_INPUT` only if your UI defines focus rings or `<event_cb>` handlers driven by `ButtonModule` / `EncoderModule`.
+7. Note `/mod/display.json` schema v3 migrates legacy `sleepTimeout` automatically (`dimTimeout = sleepTimeout / 2`, `blankTimeout = sleepTimeout`).
+
+### Release Gates & Follow-Ups
+- **Mandatory hardware bench verification gate:** Validate on `esp32s3nano` + `esp32dev` SSD1322 following Tag → Build → Flash (`.agents/rules/03-versioning.md`) before final human merge.
+- **Manual GitHub cleanup:** Close superseded draft PR `#292` on GitHub.
+- **Tracked follow-ups:** Delete 2 obsolete exemptions in `scripts/check_doc_cpp_samples.py` (`custom-branding.md:178`, `sample-app-walkthrough.md:602`); refresh stale comment at `.github/workflows/ci.yml:200-201`; update stale `U8G2DisplayModule` comment at `include/interfaces/IBootReporter.hpp:17`; thread-safe queue `DisplayServiceHelper::registerBrightnessRoute()`.
 
 ## [1.0.0-beta.1] — not yet released
 

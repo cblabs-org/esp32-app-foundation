@@ -269,8 +269,8 @@ the developer must observe (tick budget, static scope, thread safety rules).>
 ### IDataSource _(if selected)_
 <Rationale + what background task it runs + thread safety notes>
 
-### IDisplayBoard _(if selected)_
-<Rationale + board name + what it renders>
+### `IU8G2GLScreen` & Declarative U8G2GL XML _(if selected)_
+<Rationale + screen name + XML layout and `sys_*` / `app_*` subjects>
 
 ### IPreconditionContributor _(if selected)_
 <Rationale for precondition. Cause vocabulary selection. Role (Startup vs Operational). Dependency edges if any. describe() callback content.>
@@ -334,9 +334,9 @@ All portal UI must use the project design system tokens and components
 
 ---
 
-## 9. Display Boards _(if applicable)_
+## 9. Display Screens _(if applicable)_
 
-<For each IDisplayBoard: board name, what it renders, update strategy.>
+<For each `IU8G2GLScreen` / LVGL Pro screen: screen name, XML subjects, update strategy.>
 
 ### `<BoardName>` board
 

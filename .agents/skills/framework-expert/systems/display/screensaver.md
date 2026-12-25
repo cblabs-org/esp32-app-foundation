@@ -1,42 +1,33 @@
-# Screensaver Controller
+# Screensaver Controller (`U8G2GLScreensaverController`)
 
-The `ScreensaverController` is responsible for managing display power states based on user inactivity. It prevents burn-in on OLED displays and saves power on battery-operated devices.
+[`U8G2GLScreensaverController`](../../../../../modules/U8G2GLDisplay/U8G2GLScreensaverController.hpp) manages display power states based on user inactivity using a 3-state machine: **`Active` → `Dimmed` → `Blanked`**. It prevents OLED burn-in via a bouncing clock overlay and saves power on battery-operated devices. (Replaces the legacy `ScreensaverController` / `IScreensaverAware` interface removed in `PR-381`.)
 
-## The Controller API
+## Controller API
 
-The controller exposes methods to interact with the sleep state:
+- `void resetActivity()`: Resets the inactivity timer and schedules wake if dimmed or blanked.
+- `void forceTimeout()`: Forces the screensaver to engage immediately.
+- `bool isActive() const` (`_dimmed || _blanked`), `bool isDimmed() const`, `bool isBlanked() const`: Current power state queries.
+- `void setEnabled(bool enabled)` / `bool isEnabled() const`: Enable or disable inactivity transitions.
+- `void setDimTimeout(unsigned long ms)` / `void setBlankTimeout(unsigned long ms)`: Inactivity thresholds (`DEFAULT_DIM_TIMEOUT_MS = 150000`, `DEFAULT_BLANK_TIMEOUT_MS = 300000`).
+- `void setDimLevel(uint8_t level)`: Panel contrast while dimmed (`DEFAULT_DIM_LEVEL = 1`).
+- `void setPolicy(U8G2GLScreensaverPolicy policy)`: `DimOnly` or `FullSleep` (default).
+- `void setClockFontSize(uint8_t size)`: Bouncing clock size `1–3` (`DEFAULT_CLOCK_FONT_SIZE = 2`).
+- `static uint32_t computeLocalDaySeconds(time_t nowEpoch)`: Converts epoch seconds to local seconds-since-midnight via `localtime_r()` (`u8g2gl_clock` computes `epoch_seconds_ % 86400` without TZ/DST conversion; returns `U8G2GL_TIME_UNKNOWN` if epoch `< 100000` or `localtime_r()` fails).
+- `void tick(uint32_t currentMs, U8G2& display, uint8_t activeBrightness, uint16_t displayWidth, uint16_t displayHeight)`: Advances the state machine and updates `sys_clock_time`, `sys_clock_x`, `sys_clock_y`, and `sys_clock_size` on `ScreensaverScreenController` (`ui_screen_sys_screensaver`).
 
-- `void resetTimer()`: Resets the inactivity timer to zero. Called on any user interaction (e.g., button press).
-- `void wake()`: Forces the display to wake immediately and resets the timer.
-- `void sleep()`: Forces the display to sleep immediately.
-- `bool isSleeping() const`: Returns the current power state.
-- `void setInactivityTimeout(uint32_t ms)`: Configures how long the device must be idle before sleeping.
+## 3-State Inactivity Policy & Bouncing Clock
 
-## Inactivity Policy
+1. **`Active`**: Normal brightness; `U8G2GLCarouselEngine` rotates active `IU8G2GLScreen` panels.
+2. **`Dimmed`** (after `dimTimeout`): Reduces panel contrast to `dimLevel`, shows `ui_screen_sys_screensaver`, and steps the bouncing clock every `BOUNCE_INTERVAL_MS = 100` ms using bounding-box dimensions matching `screen_sys_screensaver.xml`.
+3. **`Blanked`** (after `blankTimeout` when policy is `FullSleep`): Powers down / blanks the display panel until `resetActivity()` wakes it back to `Active`.
 
-The core policy is simple: if the `tick()` loop runs for `timeout` milliseconds without a call to `resetTimer()`, the controller transitions the display to sleep mode. 
-
-When the display is asleep:
-1. The hardware is sent a power-down or dimming command (e.g., U8G2's `setPowerSave(1)`).
-2. The `CarouselEngine` is paused.
-3. The rendering pipeline is halted to save CPU cycles.
+Legacy `/mod/display.json` configs containing `sleepTimeout` migrate automatically in schema v3 to `dimTimeout = sleepTimeout / 2` and `blankTimeout = sleepTimeout`.
 
 ## Display Sleep/Wake Events
 
-Modules often need to know when the screen state changes. For example, a telemetry module might pause expensive I2C sensor polling if the screen is off. 
+Instead of the retired `IScreensaverAware` callback interface, modules subscribe to `EventBus` topics using captureless static callbacks:
 
-Modules can implement the `IScreensaverAware` interface:
+- `U8G2GLDisplayEvents::DISPLAY_SLEEP` (`"display.sleep"`) — emitted when entering sleep/screensaver.
+- `U8G2GLDisplayEvents::DISPLAY_WAKE` (`"display.wake"`) — emitted when returning to active state.
 
-```cpp
-class IScreensaverAware {
-public:
-    virtual void onDisplaySleep() = 0;
-    virtual void onDisplayWake() = 0;
-};
-```
-
-When the `ScreensaverController` transitions state, it iterates through all registered `IScreensaverAware` objects, notifying them of the change.
-
-## Power Implications
-
-The screensaver is a critical component for power management. On ESP32, driving an I2C/SPI display requires significant active time. Halting the rendering loop allows the FreeRTOS idle task to run more frequently, which can drastically reduce the power consumption of the microcontroller, in addition to the hardware power savings from disabling the OLED panel or TFT backlight.
+When `WITH_U8G2GL_INPUT` is defined, `ButtonModule` / `EncoderModule` events always call `resetActivity()` and swallow the waking event before forwarding subsequent inputs to `u8g2gl_dispatch()`.

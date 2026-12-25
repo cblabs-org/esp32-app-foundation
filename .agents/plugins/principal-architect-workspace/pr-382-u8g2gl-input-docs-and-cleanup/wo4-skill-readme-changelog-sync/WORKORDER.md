@@ -6,7 +6,7 @@ title: Sync framework-expert skill, root README.md, and CHANGELOG.md (breaking S
   + migration)
 complexity: standard
 depends_on: []
-status: PENDING
+status: COMPLETED
 allowed_files:
 - .agents/skills/framework-expert/SKILL.md
 - .agents/skills/framework-expert/skill_manifest.json
@@ -53,7 +53,39 @@ verification_command: python3 scripts/doc_lint.py && python3 scripts/check_doc_c
 max_attempts: 5
 max_structural_failures: 2
 spec_hash: 53a2f06c591dac0d6a37bc4075390e1f0a66ea649959189880fbde670500bd5b
-completion: null
+completion:
+  receipt_id: null
+  commit_sha: null
+  files_modified:
+  - .agents/skills/framework-expert/SKILL.md
+  - .agents/skills/framework-expert/skill_manifest.json
+  - .agents/skills/framework-expert/coding-patterns/hierarchical-object-model.md
+  - .agents/skills/framework-expert/coding-patterns/overview.md
+  - .agents/skills/framework-expert/coding-patterns/style-guide.md
+  - .agents/skills/framework-expert/embedded-safety/rejected-approaches.md
+  - .agents/skills/framework-expert/guides/app-developer-quickstart.md
+  - .agents/skills/framework-expert/guides/bootstrap.md
+  - .agents/skills/framework-expert/guides/design-spec.md
+  - .agents/skills/framework-expert/guides/module-developer-guide.md
+  - .agents/skills/framework-expert/interfaces/data-source.md
+  - .agents/skills/framework-expert/interfaces/display-board.md
+  - .agents/skills/framework-expert/interfaces/display-module.md
+  - .agents/skills/framework-expert/references/build-system.md
+  - .agents/skills/framework-expert/references/coding-discipline.md
+  - .agents/skills/framework-expert/references/contribution-protocol.md
+  - .agents/skills/framework-expert/references/issue-management.md
+  - .agents/skills/framework-expert/systems/display/carousel.md
+  - .agents/skills/framework-expert/systems/display/custom-boards.md
+  - .agents/skills/framework-expert/systems/display/lvgl-display.md
+  - .agents/skills/framework-expert/systems/display/overview.md
+  - .agents/skills/framework-expert/systems/display/replacing-the-display.md
+  - .agents/skills/framework-expert/systems/display/screensaver.md
+  - .agents/skills/framework-expert/systems/display/u8g2gl-display.md
+  - .agents/skills/framework-expert/systems/event-bus/framework-topics.md
+  - .agents/skills/framework-expert/systems/mcp-server/overview.md
+  - README.md
+  - CHANGELOG.md
+  verification_summary: "doc_lint.py passed; check_doc_cpp_samples.py passed (3 files, 1 skipped, 0 failed); skill_manifest.json valid JSON; pa wo verify blocked by pre-existing dirty .agents/plugins/principal-architect-workspace/ files in branched worktree (untouched)"
 ---
 
 # WO-382.4 — Sync framework-expert skill, root README.md, and CHANGELOG.md (breaking SemVer + migration)
@@ -110,4 +142,15 @@ You are a Tier 3 Execution Worker (`pa-engineer`) syncing:
 ## Completion Report
 <!-- Written by the Tier 3 Worker at task completion -->
 
-_Pending execution._
+- **Status:** `COMPLETED` (all 28 `allowed_files` updated/created; verification command passed; `pa wo verify` receipt pending integration due to pre-existing dirty `.agents/plugins/principal-architect-workspace/` files from base worktree snapshot).
+- **Files modified/created (28):**
+  - Created `.agents/skills/framework-expert/systems/display/u8g2gl-display.md` and registered it in `.agents/skills/framework-expert/skill_manifest.json` (`lastUpdated: "2026-12-25"`).
+  - Converted `.agents/skills/framework-expert/interfaces/display-board.md` into a retirement/migration notice pointing to `IU8G2GLScreen`.
+  - Updated 23 remaining `.agents/skills/framework-expert/` docs (`SKILL.md`, `coding-patterns/*`, `embedded-safety/rejected-approaches.md`, `guides/*`, `interfaces/{data-source,display-module}.md`, `references/*`, `systems/display/{carousel,custom-boards,lvgl-display,overview,replacing-the-display,screensaver}.md`, `systems/event-bus/framework-topics.md`, `systems/mcp-server/overview.md`), preserving historical precedents in `references/issue-management.md:78` and `references/contribution-protocol.md:94` with the retirement parenthetical.
+  - Updated `README.md` (display feature row and `WITH_DISPLAY_U8G2GL` + opt-in `WITH_U8G2GL_INPUT` flags).
+  - Updated `CHANGELOG.md` strictly under `## [Unreleased]` (`### Removed (BREAKING)`, `### Added`, `### Changed`, `### Performance`, `### Migration Guide`, `### Release Gates & Follow-Ups`); historical `[1.0.0-beta.1]` section untouched.
+- **Verification:**
+  - `python3 scripts/doc_lint.py && python3 scripts/check_doc_cpp_samples.py README.md CHANGELOG.md .agents/skills/framework-expert/systems/display/u8g2gl-display.md && python3 -m json.tool .agents/skills/framework-expert/skill_manifest.json > /dev/null` → exited `0` (`3 scanned, 1 C++ block skipped, 0 FAILED`).
+  - Relative markdown link scan across `.agents/skills/framework-expert/` (skipping fenced code blocks) → all real markdown links valid (only match was inline C++ lambda syntax `[](void* ctx, ...)` in `interfaces/mcp-contributor.md:63`, untouched).
+  - Stale-reference grep audit → only intentional retirement/migration notices, historical precedents with required parenthetical, and `U8G2GL*` replacement names remain.
+  - `pa wo verify WO-382.4 --path "$(pwd)"` → exited `1`: scope hygiene flagged pre-existing modified/untracked files under `.agents/plugins/principal-architect-workspace/` (`pr-144..pr-380` and `programme-u8g2gl-display/PROGRAM.md`). None of those files were modified, reverted, or staged; no receipt trailer was emitted.

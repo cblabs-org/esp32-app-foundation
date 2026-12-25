@@ -103,21 +103,24 @@ public:
 ```
 *Reference:* [`../interfaces/data-source.md`](../interfaces/data-source.md) | *Thread Safety:* [`../embedded-safety/thread-safety.md`](../embedded-safety/thread-safety.md)
 
-## Step 7: Showing Data on the Screen (`IDisplayBoard`)
+## Step 7: Showing Data on the Screen (`IU8G2GLScreen` + U8G2GL XML)
 
-To show a slide on the physical display carousel, implement `IDisplayBoard`.
+To show a slide on the monochrome display carousel, define a declarative U8G2GL XML screen (`schema="0.7"`) under `uidesign/<target>/u8g2gl/screens/` bound to subjects in `globals.xml`, regenerate via `scripts/u8g2gl_generate.py`, and implement a thin `IU8G2GLScreen` controller that updates those subjects without heap allocation in `tick()`.
 
 ```cpp
-class WeatherBoard : public IDisplayBoard {
+class WeatherScreenController : public IU8G2GLScreen {
 public:
-    const char* getBoardName() const override { return "Weather"; }
-    void render(U8G2& display) override {
-        display.drawStr(0, 10, "22°C");
+    u8g2gl_screen* screen() override { return &ui_screen_weather; }
+    const u8g2gl_screen* screen() const override { return &ui_screen_weather; }
+    bool isExpired() const override { return false; }
+    const char* getScreenName() const override { return "Weather"; }
+    void tick(uint32_t currentMillis) override {
+        // Drain atomic dirty flags and call ui_set_weather_*() only on changes
     }
 };
-// Register via CarouselEngine::get().registerBoard()
+// Register via display.getCarousel().add(&weatherScreen);
 ```
-*Reference:* [`../interfaces/display-board.md`](../interfaces/display-board.md) | *System Guide:* [`../systems/display/custom-boards.md`](../systems/display/custom-boards.md)
+*Reference:* [`../systems/display/u8g2gl-display.md`](../systems/display/u8g2gl-display.md) | *System Guide:* [`../systems/display/custom-boards.md`](../systems/display/custom-boards.md) | *Migration from `IDisplayBoard`:* [`../interfaces/display-board.md`](../interfaces/display-board.md)
 
 ## Step 8: Publishing System Events (`EventBus`)
 

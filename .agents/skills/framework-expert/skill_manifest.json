@@ -2,7 +2,7 @@
   "name": "framework-expert",
   "version": "2.5.0",
   "created": "2026-06-15",
-  "lastUpdated": "2026-08-28",
+  "lastUpdated": "2026-12-25",
   "sourceDocsVersion": "PR-75",
   "references": [
     "SKILL.md",
@@ -70,6 +70,7 @@
     "systems/display/overview.md",
     "systems/display/replacing-the-display.md",
     "systems/display/screensaver.md",
+    "systems/display/u8g2gl-display.md",
     "systems/event-bus/custom-topics.md",
     "systems/event-bus/framework-topics.md",
     "systems/event-bus/overview.md",
