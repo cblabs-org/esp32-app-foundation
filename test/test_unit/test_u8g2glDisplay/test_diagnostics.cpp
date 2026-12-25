@@ -13,6 +13,8 @@
 
 #include <gtest/gtest.h>
 
+#include <Arduino.h>
+#include <WiFi.h>
 #include <cstdio>
 #include <cstring>
 
@@ -87,4 +89,23 @@ TEST(DiagnosticsTest, LongSsidTruncatesSafelyWithoutOverflow) {
     EXPECT_EQ(lines.wifi[sizeof(lines.wifi) - 1], '\0');
     EXPECT_EQ(strlen(lines.wifi), sizeof(lines.wifi) - 1);
     EXPECT_STREQ(lines.uptime, "Up: 99h 59m 59s");
+}
+
+TEST(DiagnosticsTest, ReadDiagnosticsInputsNullWifiManagerReturnsSafeDefaults) {
+    WiFi.resetTestStubs();
+    WiFi.stub_is_connected = false;
+    setMockMillis(12345UL);
+
+    const DiagnosticsInputs inputs = readDiagnosticsInputs(nullptr);
+
+    EXPECT_FALSE(inputs.wifiConnected);
+    EXPECT_FALSE(inputs.apMode);
+    EXPECT_STREQ(inputs.ssid, "");
+    EXPECT_STREQ(inputs.hostname, "");
+    EXPECT_STREQ(inputs.ip, "");
+    EXPECT_EQ(inputs.uptimeMs, 12345UL);
+    EXPECT_GT(inputs.freeHeapBytes, 0U);
+
+    WiFi.resetTestStubs();
+    setMockMillis(0);
 }

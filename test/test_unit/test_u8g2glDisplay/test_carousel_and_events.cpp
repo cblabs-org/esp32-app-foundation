@@ -413,7 +413,7 @@ TEST_F(CarouselAndEventsTest, DeferredEventBusDispatchHandlesAllTopics) {
     EXPECT_EQ(display.visibleScreen(), nullptr);
 }
 
-TEST_F(CarouselAndEventsTest, DisplayMessageAndReportStatusReopenBootScreenAfterClear) {
+TEST_F(CarouselAndEventsTest, DisplayMessageReopensBootScreenAfterClear) {
     s_nowMs = 1000;
     EventBus bus;
     U8G2GLDisplayModule display(nullptr, nullptr, &mockTick);
@@ -436,10 +436,22 @@ TEST_F(CarouselAndEventsTest, DisplayMessageAndReportStatusReopenBootScreenAfter
     EXPECT_FALSE(display.getBootScreen().isExpired());
     EXPECT_TRUE(ui_subject_sys_boot_loading.get());
     EXPECT_STREQ(ui_subject_sys_boot_status.get(), "Reopened message");
+}
 
-    // reportStatus() after clearStatus() must also reopen BootScreen cleanly.
+TEST_F(CarouselAndEventsTest, ReportStatusReopensBootScreenAfterClear) {
+    s_nowMs = 1000;
+    EventBus bus;
+    U8G2GLDisplayModule display(nullptr, nullptr, &mockTick);
+    display.getScreensaver().setEnabled(false);
+    display.bootstrapHardware();
+    display.begin(&bus);
+    ASSERT_FALSE(display.isFaultMode());
+
     display.clearStatus();
     EXPECT_TRUE(display.getBootScreen().isExpired());
+    EXPECT_EQ(display.visibleScreen(), nullptr);
+
+    // reportStatus() after clearStatus() must reopen BootScreen cleanly.
     display.reportStatus("Post-boot status", 0.5f);
     s_nowMs += 50;
     display.tick(s_nowMs);
@@ -447,4 +459,36 @@ TEST_F(CarouselAndEventsTest, DisplayMessageAndReportStatusReopenBootScreenAfter
     EXPECT_FALSE(display.getBootScreen().isExpired());
     EXPECT_STREQ(ui_subject_sys_boot_status.get(), "Post-boot status");
     EXPECT_EQ(ui_subject_sys_boot_progress.get(), 50);
+}
+
+TEST_F(CarouselAndEventsTest, ClearModalWhileDimmedPreservesDimContrast) {
+    s_nowMs = 1000;
+    U8G2GLDisplayModule display(nullptr, nullptr, &mockTick);
+    display.setBrightness(200);
+    display.getScreensaver().setDimTimeout(500);
+    display.getScreensaver().setBlankTimeout(5000);
+    display.getScreensaver().setDimLevel(7);
+    display.begin();
+    ASSERT_FALSE(display.isFaultMode());
+
+    display.clearStatus();
+
+    // Advance past dimTimeout so the display enters the dimmed state.
+    s_nowMs = 1500;
+    display.tick(s_nowMs);
+    ASSERT_TRUE(display.getScreensaver().isActive());
+    ASSERT_TRUE(display.isDimmed());
+    EXPECT_EQ(g_u8g2_last_contrast, 7);
+
+    // showModal() schedules a wake on the next tick, so _screensaver.isActive()
+    // is still true when clearModal() runs immediately afterward; clearModal()
+    // must NOT clobber the dim contrast back to _brightness (200).
+    FakeScreen tempModal("TempModal");
+    display.showModal(&tempModal);
+    ASSERT_TRUE(display.getScreensaver().isActive());
+
+    display.clearModal();
+    EXPECT_EQ(tempModal.deactivateCount, 1);
+    EXPECT_TRUE(display.getScreensaver().isActive());
+    EXPECT_EQ(g_u8g2_last_contrast, 7);
 }
