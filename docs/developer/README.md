@@ -18,7 +18,7 @@ For the best developer experience, read the core guides in order:
 5. [Configuration System](config-system.md) — Learn how to save, migrate, and restore module settings via the ConfigManager.
 6. [Extending the Web Portal](extending-the-web-portal.md) — Add custom bottom-nav tabs, page layouts, REST API endpoints, and JWT authentication to the device web portal.
 7. [Event Bus](event-bus.md) — Implement decoupled, event-driven cross-module communication.
-8. [Using Optional Modules](using-optional-modules.md) — The display subsystem (carousel, custom boards, screensaver), replacing the display hardware, and the `ESP_PLATFORM` guard pattern.
+8. [Using Optional Modules](using-optional-modules.md) — The display subsystem (`U8G2GLDisplay` declarative XML screens/carousel/screensaver and `LVGLDisplay`), replacing display hardware, and the `ESP_PLATFORM` guard pattern. See also the [U8G2GLDisplay Module README](../../modules/U8G2GLDisplay/README.md).
 9. [Scheduling Data Fetches](scheduling-data-fetches.md) — Background data workers via `IDataSource` and `DataManager`, including thread safety patterns.
 10. [FetchContext Contract](fetch-context-contract.md) — The data source resilience contract, cooperative deadlines, TLS client lifecycle, and health state machine (#128).
 11. [Build System](build-system.md) — PlatformIO environments, version injection, partition schemes, and the LittleFS filesystem.
@@ -45,4 +45,12 @@ Once you are building or shipping an application, read these for production read
 - **Contract-Based Extension:** Custom modules extend the framework by inheriting from pure interface classes located in `include/interfaces/`.
 - **Static Scope Rule (ADR-16):** All module instances MUST be declared at global or static scope. The ESP32 has no MMU — stack-allocated modules will corrupt memory.
 - **Sample App:** A complete Weather Station at `sample-app/` demonstrates all 7 app-facing interfaces. For a minimal starting point, see `template-app/`.
+
+## Architecture Decision Records (ADRs)
+
+- [U8G2GL Display Integration & Legacy Cutover](adr/adr-u8g2gl-display-integration.md) — Upstream `u8g2gl` pin, `WITH_DISPLAY_U8G2GL` rename, `U8G2GLUI` workflow, `WITH_U8G2GL_INPUT`, measured footprint, and breaking migration checklist.
+- [Unified Dedicated OTA Maintenance Boot](adr/adr-ota-maintenance-boot.md) — `BootMode::OtaMaintenance`, `IOtaMaintenanceModule` allowlist, and single-path OTA flashing.
+- [Interface Placement](adr/adr-interface-placement.md) — Criteria for framework-level interfaces under `include/interfaces/`.
+- [Adapters Placement](adr/adr-adapters-placement.md) — Placement rules for hardware adapters under `adapters/`.
+- [CSS Naming Convention](adr/adr-css-naming-convention.md) — Portal stylesheet naming conventions.
 

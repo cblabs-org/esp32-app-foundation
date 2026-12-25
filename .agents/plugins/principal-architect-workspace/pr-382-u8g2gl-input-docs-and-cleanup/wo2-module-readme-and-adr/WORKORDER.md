@@ -6,7 +6,7 @@ title: Author modules/U8G2GLDisplay/README.md, ADR, and docs/developer/README.md
   update
 complexity: standard
 depends_on: []
-status: PENDING
+status: COMPLETED
 allowed_files:
 - modules/U8G2GLDisplay/README.md
 - docs/developer/adr/adr-u8g2gl-display-integration.md
@@ -30,7 +30,14 @@ verification_command: python3 scripts/doc_lint.py && python3 scripts/check_doc_c
 max_attempts: 5
 max_structural_failures: 2
 spec_hash: cb75a4b42a9977ba41bf2edcd9c3f11e3aa51ec85f178e914d07047d23bba6c3
-completion: null
+completion:
+  receipt_id: null
+  commit_sha: null
+  files_modified:
+  - modules/U8G2GLDisplay/README.md
+  - docs/developer/adr/adr-u8g2gl-display-integration.md
+  - docs/developer/README.md
+  verification_summary: Passed python3 scripts/doc_lint.py (exit 0), python3 scripts/check_doc_cpp_samples.py on all 3 owned files (3 files, 1 C++ block, 1 SKIPPED, 0 FAILED), relative markdown link audit (54/54 OK), and git diff --check (exit 0). pa wo verify CLI blocked by pre-existing dirty/untracked files under .agents/plugins/principal-architect-workspace/ inherited in the worktree snapshot (none in WO-382.2 allowed_files or other repo paths).
 ---
 
 # WO-382.2 — Author modules/U8G2GLDisplay/README.md, ADR, and docs/developer/README.md index update
@@ -104,4 +111,18 @@ You are a Tier 3 Execution Worker (`pa-engineer`) authoring:
 ## Completion Report
 <!-- Written by the Tier 3 Worker at task completion -->
 
-_Pending execution._
+- **Status:** `COMPLETED` (verification checks passed; `pa wo verify` receipt blocked by pre-existing unrelated dirty/untracked files under `.agents/plugins/principal-architect-workspace/` inherited in the worktree).
+- **Workspace:** `/Users/mcneillm/.gemini/antigravity/worktrees/c85711fe-c044-48f7-96e0-937d8b6837c7/subagent-WO-382-2-README-and-ADR-Engineer-pa-engineer-dc13de12`
+- **Files Modified (strictly within `allowed_files`):**
+  - `modules/U8G2GLDisplay/README.md` (created) — Mirrors `modules/LVGLDisplay/README.md` structure: overview, key features, hardware & measured `PR-381` flash/RAM deltas (`+19.9–21.8 KiB` / `+20.3–22.3 KB` decimal; `esp32dev_ota` `84.8 KiB` free), exact 6 interfaces (`ITickable`, `IConfigurable`, `IWebContributor`, `IMCPContributor`, `IDisplayModule`, `IOtaMaintenanceModule`), schema v3 + `sleepTimeout` fallback, 8 contracted XML screens + `U8G2GLFaultScreen` + `localtime_r()` fix, exact 31 subjects (27 `sys_*` + 4 `diag_*`) verified against `ui.hpp` and `globals.xml`, `U8G2GLUI` consumer workflow + `scripts/u8g2gl_generate.py` + `portalBuilder.py` basename rule, opt-in `WITH_U8G2GL_INPUT` (`u8g2gl_dispatch()`, wake-and-swallow, zero overhead when off, CI caveat), tear-free 2 KB snapshot capture + `captureStoredPNG()` rationale, web portal tabs/REST routes/EventBus topics/MCP tools, `src/main.cpp`-matched wiring example (`cpp no-compile` since `Application` is gated on `#ifdef ESP_PLATFORM` under `-DUNIT_TEST`), and verified reference links.
+  - `docs/developer/adr/adr-u8g2gl-display-integration.md` (created) — Follows `adr-ota-maintenance-boot.md` format covering upstream 40-char SHA `#f1882b87f2130c83ea78afe9b7428ec49813d73a`, in-place `WITH_DISPLAY_U8G2GL` rename and `hardware/_common/board_contract.h:48-53` `#error` guards, 6-interface module + `U8G2GLUI` single `ui_` namespace, zero SCons `AddBuildMiddleware` + `portalBuilder.py` basename uniqueness rule, `U8G2GLFaultScreen`, schema v3, `localtime_r()`, tear-free 2 KB capture, opt-in `WITH_U8G2GL_INPUT`, breaking SemVer + migration checklist, `sample-app esp32dev_all_on` `WARN` ceiling, 4 rejected alternatives, full 11-entry `PR-381` measured footprint table, and all follow-ups/gates (bench verification, manual closure of draft PR `#292`, `DisplayServiceHelper`, `check_doc_cpp_samples.py:42-44`, `.github/workflows/ci.yml:200-201`, `include/interfaces/IBootReporter.hpp:17`, and optional polish items).
+  - `docs/developer/README.md` (updated) — Updated item `8. [Using Optional Modules]` to reference `U8G2GLDisplay` and link `../../modules/U8G2GLDisplay/README.md`; added `## Architecture Decision Records (ADRs)` indexing `adr-u8g2gl-display-integration.md` alongside existing ADRs.
+- **Verification Results:**
+  - `python3 scripts/doc_lint.py` → exit `0` (0 errors across scanned repo docs).
+  - `python3 scripts/check_doc_cpp_samples.py modules/U8G2GLDisplay/README.md docs/developer/adr/adr-u8g2gl-display-integration.md docs/developer/README.md` → exit `0` (`Scanned files: 3`, `Total C++ blocks: 1`, `Skipped blocks: 1 SKIPPED`, `Failed blocks: 0 FAILED`, `0.30s`).
+  - Relative markdown link check across all 3 owned files → exit `0` (`54/54 OK`, 0 broken; no links to concurrent `WO-382.4` file `systems/display/u8g2gl-display.md`).
+  - `git diff --check` → exit `0`.
+  - `pa wo verify --path "$(pwd)" WO-382.2` → exit `1` (`Scope hygiene check failed for WO-382.2` exclusively due to pre-existing dirty/untracked files under `.agents/plugins/principal-architect-workspace/` inherited in the worktree snapshot; no `receipt_id` emitted).
+- **Verified Factual Discrepancy Notes (for PA visibility):**
+  - Stale CI comment is at `.github/workflows/ci.yml:200-201` (not `:197`), cited accurately in the ADR.
+  - `scripts/u8g2gl_generate.py` exists as a manual/optional thin SCons wrapper but is not currently wired into root/sample `extra_scripts`; documented accurately without overclaiming.
