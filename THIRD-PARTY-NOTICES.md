@@ -13,6 +13,7 @@ All third-party dependencies listed below utilize permissive open-source license
 | **ArduinoJson** | [github.com/bblanchon/ArduinoJson](https://github.com/bblanchon/ArduinoJson) | MIT | C++ JSON library for IoT & embedded systems |
 | **PsychicHttp** | [github.com/hoeken/PsychicHttp](https://github.com/hoeken/PsychicHttp) | MIT | Asynchronous HTTP server library for ESP32 |
 | **U8g2** | [github.com/olikraus/u8g2](https://github.com/olikraus/u8g2) | BSD-2-Clause | Monochromatic display library for embedded devices |
+| **u8g2gl** | [github.com/cblabs-org/u8g2gl](https://github.com/cblabs-org/u8g2gl) | MIT | Declarative XML-to-C++ widget runtime for U8g2 monochrome displays (pinned at #f1882b87, runtime 0.29.8) |
 | **LVGL (Light and Versatile Graphics Library)** | [github.com/lvgl/lvgl](https://github.com/lvgl/lvgl) | MIT | Embedded graphics library for HMI display interfaces |
 | **LovyanGFX** | [github.com/lovyan03/LovyanGFX](https://github.com/lovyan03/LovyanGFX) | FreeBSD (BSD-2-Clause) | High-performance display driver graphics library |
 | **esp-nimble-cpp** | [github.com/h2zero/esp-nimble-cpp](https://github.com/h2zero/esp-nimble-cpp) | Apache-2.0 | C++ wrapper for the Apache NimBLE stack on ESP32 |
