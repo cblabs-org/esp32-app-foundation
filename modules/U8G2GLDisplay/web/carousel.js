@@ -1,5 +1,5 @@
-// web/portal/carousel.js
-// Display → Carousel sub-pill (U8G2 only).
+// modules/U8G2GLDisplay/web/carousel.js
+// Display → Carousel sub-pill (U8G2GL only).
 
 (function() {
   var initialized = false;

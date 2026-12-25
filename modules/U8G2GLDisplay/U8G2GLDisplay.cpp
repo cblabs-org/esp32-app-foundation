@@ -33,6 +33,7 @@
 #include <SPI.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
+#include "portal_assets/carousel_js.hpp"
 #include "portal_assets/display_js.hpp"
 #include "portal_assets/screenshot_html.hpp"
 #include "portal_assets/screenshot_js.hpp"
@@ -56,6 +57,7 @@ U8G2GLDisplayModule::U8G2GLDisplayModule(const BootBranding* branding,
     _screensaver.setTickSource(_tickCb);
     _bootScreen.setTickSource(_tickCb);
     _otaScreen.setTickSource(_tickCb);
+    _syncStatusSnapshot();
 }
 
 U8G2GLDisplayModule::~U8G2GLDisplayModule() {
@@ -132,11 +134,13 @@ void U8G2GLDisplayModule::_initHardwareAndUi() {
         _faultScreen.render(_u8g2);
         _faultMode = true;
         _updateFrameSnapshot();
+        _syncStatusSnapshot();
         return;
     }
 
     _faultMode = false;
     _faultScreen.clear();
+    _syncStatusSnapshot();
 }
 
 void U8G2GLDisplayModule::bootstrapHardware() {
@@ -342,10 +346,123 @@ void U8G2GLDisplayModule::_drainPendingEvents() {
         showBase(nullptr);
         _carousel.resume();
     }
+
+    if (_pendingControl.exchange(false, std::memory_order_acq_rel)) {
+        std::vector<PendingControlCommand> commands;
+        {
+            std::lock_guard<std::mutex> lock(_pendingEventMutex);
+            std::swap(commands, _pendingControlQueue);
+        }
+        bool needsPersist = false;
+        for (const auto& cmd : commands) {
+            if (cmd.action == ControlAction::Wake) {
+                resetActivity();
+            } else if (cmd.action == ControlAction::Sleep) {
+                _screensaver.forceTimeout();
+            }
+            if (cmd.hasBrightness) {
+                setBrightness(cmd.brightness);
+            }
+            if (cmd.hasScreensaverEnabled) {
+                _screensaver.setEnabled(cmd.screensaverEnabled);
+            }
+            if (cmd.hasDimTimeout) {
+                _screensaver.setDimTimeout(cmd.dimTimeout);
+            }
+            if (cmd.hasBlankTimeout) {
+                _screensaver.setBlankTimeout(cmd.blankTimeout);
+            }
+            if (cmd.hasFlip) {
+                setFlipScreen(cmd.flip);
+            }
+            if (cmd.hasClockFontSize) {
+                setClockFontSize(cmd.clockFontSize);
+            }
+            if (cmd.hasRotationInterval) {
+                setRotationInterval(cmd.rotationInterval);
+            }
+            if (cmd.hasShowIndex && cmd.showIndex >= 0 && cmd.showIndex < _carousel.screenCount()) {
+                _carousel.show(_carousel.getScreen(cmd.showIndex), _currentNowMs());
+            }
+            if (cmd.persist) {
+                needsPersist = true;
+            }
+        }
+        if (needsPersist && _configManager != nullptr) {
+            _configManager->saveModuleConfig(this);
+        }
+    }
+}
+
+void U8G2GLDisplayModule::_enqueueControlCommand(const PendingControlCommand& cmd) {
+    {
+        std::lock_guard<std::mutex> lock(_pendingEventMutex);
+        _pendingControlQueue.push_back(cmd);
+    }
+    _pendingControl.store(true, std::memory_order_release);
+}
+
+void U8G2GLDisplayModule::_syncStatusSnapshot() {
+    const uint8_t brightness = _brightness;
+    const bool flip = _flipScreen;
+    const bool screensaverEnabled = _screensaver.isEnabled();
+    const bool dimmed = _screensaver.isDimmed();
+    const bool blanked = _screensaver.isBlanked();
+    const unsigned long dimTimeout = _screensaver.getDimTimeout();
+    const unsigned long blankTimeout = _screensaver.getBlankTimeout();
+    const unsigned long rotationInterval = _carousel.getInterval();
+    const int count = _carousel.screenCount();
+    const int activeIdx = _carousel.activeIndex();
+    const bool carouselSuspended = _carousel.isSuspended();
+    const uint8_t clockFontSize = _clockFontSize;
+    const uint8_t targetFps = _targetFps;
+    IU8G2GLScreen* active = visibleScreen();
+    const char* activeName = (active != nullptr && active->getScreenName() != nullptr)
+                                 ? active->getScreenName()
+                                 : "none";
+
+    _cachedBrightness.store(brightness, std::memory_order_relaxed);
+    _cachedDimmed.store(dimmed, std::memory_order_relaxed);
+    _cachedSleeping.store(blanked, std::memory_order_relaxed);
+
+    std::lock_guard<std::mutex> lock(_statusMutex);
+    _statusSnapshot.flip = flip;
+    _statusSnapshot.screensaverEnabled = screensaverEnabled;
+    _statusSnapshot.dimmed = dimmed;
+    _statusSnapshot.blanked = blanked;
+    _statusSnapshot.dimTimeout = dimTimeout;
+    _statusSnapshot.blankTimeout = blankTimeout;
+    _statusSnapshot.rotationInterval = rotationInterval;
+    _statusSnapshot.boardCount = count;
+    _statusSnapshot.carouselSuspended = carouselSuspended;
+    _statusSnapshot.clockFontSize = clockFontSize;
+    _statusSnapshot.targetFps = targetFps;
+    if (_statusSnapshot.activeBoard != activeName) {
+        _statusSnapshot.activeBoard = activeName;
+    }
+
+    _statusSnapshot.boards.resize(static_cast<size_t>(count));
+    size_t outIdx = 0;
+    for (int i = 0; i < count; ++i) {
+        IU8G2GLScreen* scr = _carousel.getScreen(i);
+        if (scr == nullptr) {
+            continue;
+        }
+        BoardSnapshot& entry = _statusSnapshot.boards[outIdx++];
+        entry.index = i;
+        const char* name = (scr->getScreenName() != nullptr) ? scr->getScreenName() : "";
+        if (entry.name != name) {
+            entry.name = name;
+        }
+        entry.isActive = (i == activeIdx && _modal == nullptr && _baseScreen == nullptr);
+        entry.isExpired = scr->isExpired();
+    }
+    _statusSnapshot.boards.resize(outIdx);
 }
 
 void U8G2GLDisplayModule::tick(uint32_t now) {
     _drainPendingEvents();
+    _syncStatusSnapshot();
 
     if (_faultMode) {
         return;
@@ -361,6 +478,7 @@ void U8G2GLDisplayModule::tick(uint32_t now) {
     }
 
     if (isBlanked) {
+        _syncStatusSnapshot();
         return;
     }
 
@@ -369,6 +487,7 @@ void U8G2GLDisplayModule::tick(uint32_t now) {
     }
 
     _carousel.tick(now);
+    _syncStatusSnapshot();
 
     IU8G2GLScreen* visible = visibleScreen();
     if (visible == nullptr) {
@@ -422,6 +541,7 @@ void U8G2GLDisplayModule::showBase(IU8G2GLScreen* screen) {
     if (screen != nullptr) {
         screen->onActivate();
     }
+    _syncStatusSnapshot();
 }
 
 void U8G2GLDisplayModule::showModal(IU8G2GLScreen* screen) {
@@ -433,6 +553,7 @@ void U8G2GLDisplayModule::showModal(IU8G2GLScreen* screen) {
         screen->onActivate();
     }
     _screensaver.resetActivity();
+    _syncStatusSnapshot();
 }
 
 void U8G2GLDisplayModule::clearModal() {
@@ -443,6 +564,7 @@ void U8G2GLDisplayModule::clearModal() {
             _u8g2.setContrast(_brightness);
         }
     }
+    _syncStatusSnapshot();
 }
 
 IU8G2GLScreen* U8G2GLDisplayModule::visibleScreen() const {
@@ -512,18 +634,20 @@ uint16_t U8G2GLDisplayModule::getDisplayHeight() const {
 void U8G2GLDisplayModule::setBrightness(uint8_t brightness) {
     _brightness = brightness;
     _u8g2.setContrast(_brightness);
+    _syncStatusSnapshot();
 }
 
 void U8G2GLDisplayModule::resetActivity() {
     _screensaver.resetActivity();
+    _syncStatusSnapshot();
 }
 
 bool U8G2GLDisplayModule::isDimmed() const {
-    return _screensaver.isDimmed();
+    return _cachedDimmed.load(std::memory_order_relaxed);
 }
 
 bool U8G2GLDisplayModule::isSleeping() const {
-    return _screensaver.isBlanked();
+    return _cachedSleeping.load(std::memory_order_relaxed);
 }
 
 bool U8G2GLDisplayModule::capturePNG(Print& sink) {
@@ -548,6 +672,9 @@ bool U8G2GLDisplayModule::capturePNG(Print& sink) {
 }
 
 bool U8G2GLDisplayModule::captureStoredPNG(Print& sink) {
+    // Intentionally unsupported: DeepStackExecutor OOM fallback runs on the
+    // 8 KiB BOARD_HTTP_STACK_SIZE httpd stack, where a 2 KiB snapshot copy
+    // plus PNG encode risks stack/heap exhaustion under low-heap conditions.
     (void)sink;
     return false;
 }
@@ -731,6 +858,7 @@ void U8G2GLDisplayModule::applyConfig(const JsonObject& section) {
 
     _u8g2.setContrast(_brightness);
     _u8g2.setFlipMode(_flipScreen ? 1 : 0);
+    _syncStatusSnapshot();
 
     ESP_LOGI(TAG, "Config applied (brightness=%u, flip=%u, screensaver=%u, dim=%lu, blank=%lu, fps=%u)",
              static_cast<unsigned>(_brightness),
@@ -764,6 +892,7 @@ void U8G2GLDisplayModule::resetConfig() {
 
     _u8g2.setContrast(_brightness);
     _u8g2.setFlipMode(_flipScreen ? 1 : 0);
+    _syncStatusSnapshot();
 }
 
 // =============================================================================
@@ -773,14 +902,17 @@ void U8G2GLDisplayModule::resetConfig() {
 void U8G2GLDisplayModule::setFlipScreen(bool flip) {
     _flipScreen = flip;
     _u8g2.setFlipMode(_flipScreen ? 1 : 0);
+    _syncStatusSnapshot();
 }
 
 void U8G2GLDisplayModule::setSleepTimeout(unsigned long timeoutMs) {
     _screensaver.setBlankTimeout(timeoutMs);
+    _syncStatusSnapshot();
 }
 
 void U8G2GLDisplayModule::setRotationInterval(unsigned long intervalMs) {
     _carousel.setInterval(intervalMs);
+    _syncStatusSnapshot();
 }
 
 void U8G2GLDisplayModule::setTargetFps(uint8_t fps) {
@@ -791,6 +923,7 @@ void U8G2GLDisplayModule::setTargetFps(uint8_t fps) {
     }
     _targetFps = fps;
     _targetFrameIntervalMs = 1000UL / static_cast<unsigned long>(_targetFps);
+    _syncStatusSnapshot();
 }
 
 void U8G2GLDisplayModule::setClockFontSize(uint8_t size) {
@@ -801,6 +934,7 @@ void U8G2GLDisplayModule::setClockFontSize(uint8_t size) {
     }
     _clockFontSize = size;
     _screensaver.setClockFontSize(_clockFontSize);
+    _syncStatusSnapshot();
 }
 
 uint8_t U8G2GLDisplayModule::getClockFontSize() const {
@@ -831,12 +965,17 @@ void U8G2GLDisplayModule::registerTabs(ITabRegistry& registry) {
     registry.addTab("Display", nullptr, 50, getTabIcon(), "/display.js");
     registry.addTab("Settings", "Display", 10);
     registry.addTab("Screenshot", "Display", 20);
+    registry.addTab("Carousel", "Display", 30, nullptr, "/carousel.js");
 }
 
 void U8G2GLDisplayModule::registerRoutes(PsychicHttpServer& server) {
 #ifndef UNIT_TEST
     server.on("/display.js", HTTP_GET, [](PsychicRequest* request, PsychicResponse* response) {
         return serveGzipAsset(request, response, display_js_gz, display_js_gz_len, display_js_gz_etag, "application/javascript");
+    });
+
+    server.on("/carousel.js", HTTP_GET, [](PsychicRequest* request, PsychicResponse* response) {
+        return serveGzipAsset(request, response, carousel_js_gz, carousel_js_gz_len, carousel_js_gz_etag, "application/javascript");
     });
 
     server.on("/screenshot.js", HTTP_GET, [](PsychicRequest* request, PsychicResponse* response) {
@@ -858,21 +997,25 @@ void U8G2GLDisplayModule::registerRoutes(PsychicHttpServer& server) {
 #endif
 
     server.on("/api/display/status", HTTP_GET, [this](PsychicRequest* /*request*/, PsychicResponse* response) {
+        DisplayStatusSnapshot snap;
+        {
+            std::lock_guard<std::mutex> lock(_statusMutex);
+            snap = _statusSnapshot;
+        }
+
         JsonDocument doc;
 #ifndef UNIT_TEST
         _serviceHelper.populateCommonStatus(doc);
 #endif
-        doc["flip"] = _flipScreen;
-        doc["screensaverEnabled"] = _screensaver.isEnabled();
-        doc["dimTimeout"] = _screensaver.getDimTimeout();
-        doc["blankTimeout"] = _screensaver.getBlankTimeout();
-        doc["rotationInterval"] = _carousel.getInterval();
-        doc["boardCount"] = _carousel.screenCount();
-        doc["clockFontSize"] = _clockFontSize;
-        doc["targetFps"] = _targetFps;
-
-        IU8G2GLScreen* active = visibleScreen();
-        doc["activeBoard"] = (active != nullptr) ? active->getScreenName() : "none";
+        doc["flip"] = snap.flip;
+        doc["screensaverEnabled"] = snap.screensaverEnabled;
+        doc["dimTimeout"] = snap.dimTimeout;
+        doc["blankTimeout"] = snap.blankTimeout;
+        doc["rotationInterval"] = snap.rotationInterval;
+        doc["boardCount"] = snap.boardCount;
+        doc["clockFontSize"] = snap.clockFontSize;
+        doc["targetFps"] = snap.targetFps;
+        doc["activeBoard"] = snap.activeBoard;
 
         String output;
         serializeJson(doc, output);
@@ -893,10 +1036,11 @@ void U8G2GLDisplayModule::registerRoutes(PsychicHttpServer& server) {
             return ESP_FAIL;
         }
 
-        setFlipScreen(doc["value"] | false);
-        if (_configManager != nullptr) {
-            _configManager->saveModuleConfig(this);
-        }
+        PendingControlCommand cmd;
+        cmd.hasFlip = true;
+        cmd.flip = doc["value"] | false;
+        cmd.persist = true;
+        _enqueueControlCommand(cmd);
 
         response->send(200, "application/json", "{\"status\":\"ok\"}");
         return ESP_OK;
@@ -915,36 +1059,48 @@ void U8G2GLDisplayModule::registerRoutes(PsychicHttpServer& server) {
             return ESP_FAIL;
         }
 
-        bool needsPersist = false;
+        PendingControlCommand cmd;
+        bool hasCommand = false;
         if (doc["action"].is<const char*>()) {
             const char* action = doc["action"];
             if (strcmp(action, "sleep") == 0) {
-                _screensaver.forceTimeout();
+                cmd.action = ControlAction::Sleep;
+                hasCommand = true;
             } else if (strcmp(action, "wake") == 0) {
-                resetActivity();
+                cmd.action = ControlAction::Wake;
+                hasCommand = true;
             }
         }
         if (doc["enabled"].is<bool>()) {
-            _screensaver.setEnabled(doc["enabled"].as<bool>());
-            needsPersist = true;
+            cmd.hasScreensaverEnabled = true;
+            cmd.screensaverEnabled = doc["enabled"].as<bool>();
+            cmd.persist = true;
+            hasCommand = true;
         }
         if (doc["dimTimeout"].is<unsigned long>()) {
-            _screensaver.setDimTimeout(doc["dimTimeout"].as<unsigned long>());
-            needsPersist = true;
+            cmd.hasDimTimeout = true;
+            cmd.dimTimeout = doc["dimTimeout"].as<unsigned long>();
+            cmd.persist = true;
+            hasCommand = true;
         }
         if (doc["blankTimeout"].is<unsigned long>()) {
-            _screensaver.setBlankTimeout(doc["blankTimeout"].as<unsigned long>());
-            needsPersist = true;
+            cmd.hasBlankTimeout = true;
+            cmd.blankTimeout = doc["blankTimeout"].as<unsigned long>();
+            cmd.persist = true;
+            hasCommand = true;
         }
         if (doc["timeout"].is<unsigned long>()) {
             const unsigned long timeout = doc["timeout"].as<unsigned long>();
-            _screensaver.setDimTimeout(timeout / 2UL);
-            _screensaver.setBlankTimeout(timeout);
-            needsPersist = true;
+            cmd.hasDimTimeout = true;
+            cmd.dimTimeout = timeout / 2UL;
+            cmd.hasBlankTimeout = true;
+            cmd.blankTimeout = timeout;
+            cmd.persist = true;
+            hasCommand = true;
         }
 
-        if (needsPersist && _configManager != nullptr) {
-            _configManager->saveModuleConfig(this);
+        if (hasCommand) {
+            _enqueueControlCommand(cmd);
         }
 
         response->send(200, "application/json", "{\"status\":\"ok\"}");
@@ -952,19 +1108,21 @@ void U8G2GLDisplayModule::registerRoutes(PsychicHttpServer& server) {
     });
 
     server.on("/api/display/boards", HTTP_GET, [this](PsychicRequest* /*request*/, PsychicResponse* response) {
+        std::vector<BoardSnapshot> boards;
+        {
+            std::lock_guard<std::mutex> lock(_statusMutex);
+            boards = _statusSnapshot.boards;
+        }
+
         JsonDocument doc;
         JsonArray boardsArr = doc["boards"].to<JsonArray>();
 
-        for (int i = 0; i < _carousel.screenCount(); ++i) {
-            IU8G2GLScreen* scr = _carousel.getScreen(i);
-            if (scr == nullptr) {
-                continue;
-            }
+        for (const auto& board : boards) {
             JsonObject entry = boardsArr.add<JsonObject>();
-            entry["index"] = i;
-            entry["name"] = scr->getScreenName();
-            entry["isActive"] = (i == _carousel.activeIndex() && _modal == nullptr && _baseScreen == nullptr);
-            entry["isExpired"] = scr->isExpired();
+            entry["index"] = board.index;
+            entry["name"] = board.name;
+            entry["isActive"] = board.isActive;
+            entry["isExpired"] = board.isExpired;
         }
 
         String output;
@@ -986,10 +1144,11 @@ void U8G2GLDisplayModule::registerRoutes(PsychicHttpServer& server) {
             return ESP_FAIL;
         }
 
-        setRotationInterval(doc["value"].as<unsigned long>());
-        if (_configManager != nullptr) {
-            _configManager->saveModuleConfig(this);
-        }
+        PendingControlCommand cmd;
+        cmd.hasRotationInterval = true;
+        cmd.rotationInterval = doc["value"].as<unsigned long>();
+        cmd.persist = true;
+        _enqueueControlCommand(cmd);
 
         response->send(200, "application/json", "{\"status\":\"ok\"}");
         return ESP_OK;
@@ -1009,10 +1168,11 @@ void U8G2GLDisplayModule::registerRoutes(PsychicHttpServer& server) {
         }
 
         const int value = doc["value"] | 2;
-        setClockFontSize(static_cast<uint8_t>(value < 1 ? 1 : (value > 3 ? 3 : value)));
-        if (_configManager != nullptr) {
-            _configManager->saveModuleConfig(this);
-        }
+        PendingControlCommand cmd;
+        cmd.hasClockFontSize = true;
+        cmd.clockFontSize = static_cast<uint8_t>(value < 1 ? 1 : (value > 3 ? 3 : value));
+        cmd.persist = true;
+        _enqueueControlCommand(cmd);
 
         response->send(200, "application/json", "{\"status\":\"ok\"}");
         return ESP_OK;
@@ -1032,12 +1192,21 @@ void U8G2GLDisplayModule::registerRoutes(PsychicHttpServer& server) {
         }
 
         const int idx = doc["index"] | 0;
-        if (idx < 0 || idx >= _carousel.screenCount()) {
+        size_t boardCount = 0;
+        {
+            std::lock_guard<std::mutex> lock(_statusMutex);
+            boardCount = _statusSnapshot.boards.size();
+        }
+        if (idx < 0 || static_cast<size_t>(idx) >= boardCount) {
             response->send(400, "application/json", "{\"error\":\"Index out of range\"}");
             return ESP_FAIL;
         }
 
-        _carousel.show(_carousel.getScreen(idx), _currentNowMs());
+        PendingControlCommand cmd;
+        cmd.hasShowIndex = true;
+        cmd.showIndex = idx;
+        _enqueueControlCommand(cmd);
+
         response->send(200, "application/json", "{\"status\":\"ok\"}");
         return ESP_OK;
     });
@@ -1059,32 +1228,36 @@ void U8G2GLDisplayModule::registerMCPTools(MCPToolRegistry& registry) {
             auto* self = static_cast<U8G2GLDisplayModule*>(ctx);
             (void)params;
 
+            DisplayStatusSnapshot snap;
+            {
+                std::lock_guard<std::mutex> lock(self->_statusMutex);
+                snap = self->_statusSnapshot;
+            }
+
 #ifndef UNIT_TEST
             self->_serviceHelper.populateCommonMCPStatus(result);
 #endif
-            result["flip"] = self->_flipScreen;
-            result["clockFontSize"] = self->_clockFontSize;
-            result["targetFps"] = self->_targetFps;
-
-            IU8G2GLScreen* active = self->visibleScreen();
-            result["activeBoard"] = (active != nullptr) ? active->getScreenName() : "none";
+            result["flip"] = snap.flip;
+            result["clockFontSize"] = snap.clockFontSize;
+            result["targetFps"] = snap.targetFps;
+            result["activeBoard"] = snap.activeBoard;
 
             JsonObject ss = result["screensaver"].to<JsonObject>();
-            ss["enabled"] = self->_screensaver.isEnabled();
-            if (self->_screensaver.isBlanked()) {
+            ss["enabled"] = snap.screensaverEnabled;
+            if (snap.blanked) {
                 ss["state"] = "blanked";
-            } else if (self->_screensaver.isDimmed()) {
+            } else if (snap.dimmed) {
                 ss["state"] = "dimmed";
             } else {
                 ss["state"] = "active";
             }
-            ss["dimTimeout"] = self->_screensaver.getDimTimeout();
-            ss["blankTimeout"] = self->_screensaver.getBlankTimeout();
+            ss["dimTimeout"] = snap.dimTimeout;
+            ss["blankTimeout"] = snap.blankTimeout;
 
             JsonObject car = result["carousel"].to<JsonObject>();
-            car["boardCount"] = self->_carousel.screenCount();
-            car["rotationInterval"] = self->_carousel.getInterval();
-            car["suspended"] = self->_carousel.isSuspended();
+            car["boardCount"] = snap.boardCount;
+            car["rotationInterval"] = snap.rotationInterval;
+            car["suspended"] = snap.carouselSuspended;
         },
         this,
         /* mutatesState = */ false
@@ -1099,14 +1272,17 @@ void U8G2GLDisplayModule::registerMCPTools(MCPToolRegistry& registry) {
         kDisplayControlSchema,
         [](void* ctx, JsonObject& params, JsonObject& result) {
             auto* self = static_cast<U8G2GLDisplayModule*>(ctx);
-            bool needsPersist = false;
+            PendingControlCommand cmd;
+            bool hasCommand = false;
 
             if (params["action"].is<const char*>()) {
                 const char* action = params["action"].as<const char*>();
                 if (strcmp(action, "wake") == 0) {
-                    self->resetActivity();
+                    cmd.action = ControlAction::Wake;
+                    hasCommand = true;
                 } else if (strcmp(action, "sleep") == 0) {
-                    self->_screensaver.forceTimeout();
+                    cmd.action = ControlAction::Sleep;
+                    hasCommand = true;
                 }
             }
 
@@ -1117,43 +1293,57 @@ void U8G2GLDisplayModule::registerMCPTools(MCPToolRegistry& registry) {
                 } else if (val > 255) {
                     val = 255;
                 }
-                self->setBrightness(static_cast<uint8_t>(val));
-                needsPersist = true;
+                cmd.hasBrightness = true;
+                cmd.brightness = static_cast<uint8_t>(val);
+                cmd.persist = true;
+                hasCommand = true;
             }
 
             if (params["screensaverEnabled"].is<bool>()) {
-                self->_screensaver.setEnabled(params["screensaverEnabled"].as<bool>());
-                needsPersist = true;
+                cmd.hasScreensaverEnabled = true;
+                cmd.screensaverEnabled = params["screensaverEnabled"].as<bool>();
+                cmd.persist = true;
+                hasCommand = true;
             }
 
             if (params["dimTimeout"].is<unsigned long>()) {
-                self->_screensaver.setDimTimeout(params["dimTimeout"].as<unsigned long>());
-                needsPersist = true;
+                cmd.hasDimTimeout = true;
+                cmd.dimTimeout = params["dimTimeout"].as<unsigned long>();
+                cmd.persist = true;
+                hasCommand = true;
             }
 
             if (params["blankTimeout"].is<unsigned long>()) {
-                self->_screensaver.setBlankTimeout(params["blankTimeout"].as<unsigned long>());
-                needsPersist = true;
+                cmd.hasBlankTimeout = true;
+                cmd.blankTimeout = params["blankTimeout"].as<unsigned long>();
+                cmd.persist = true;
+                hasCommand = true;
             }
 
             if (params["flip"].is<bool>()) {
-                self->setFlipScreen(params["flip"].as<bool>());
-                needsPersist = true;
+                cmd.hasFlip = true;
+                cmd.flip = params["flip"].as<bool>();
+                cmd.persist = true;
+                hasCommand = true;
             }
 
             if (params["clockFontSize"].is<int>()) {
                 int val = params["clockFontSize"].as<int>();
-                self->setClockFontSize(static_cast<uint8_t>(val < 1 ? 1 : (val > 3 ? 3 : val)));
-                needsPersist = true;
+                cmd.hasClockFontSize = true;
+                cmd.clockFontSize = static_cast<uint8_t>(val < 1 ? 1 : (val > 3 ? 3 : val));
+                cmd.persist = true;
+                hasCommand = true;
             }
 
             if (params["rotationInterval"].is<unsigned long>()) {
-                self->setRotationInterval(params["rotationInterval"].as<unsigned long>());
-                needsPersist = true;
+                cmd.hasRotationInterval = true;
+                cmd.rotationInterval = params["rotationInterval"].as<unsigned long>();
+                cmd.persist = true;
+                hasCommand = true;
             }
 
-            if (needsPersist && self->_configManager != nullptr) {
-                self->_configManager->saveModuleConfig(self);
+            if (hasCommand) {
+                self->_enqueueControlCommand(cmd);
             }
 
             result["status"] = "ok";
