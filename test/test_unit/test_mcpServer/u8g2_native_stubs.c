@@ -567,7 +567,6 @@ const u8g2_cb_t u8g2_cb_r0 = { NULL, NULL, NULL };
 const uint8_t u8g2_font_5x7_mf[] = { 0 };
 const uint8_t u8g2_font_helvB10_tr[] = { 0 };
 const uint8_t u8g2_font_helvB12_tr[] = { 0 };
-const uint8_t u8g2_font_helvR08_tf[] = { 0 };
 const uint8_t u8g2_font_helvR08_tr[] = { 0 };
 const uint8_t u8g2_font_helvR10_tr[] = { 0 };
 const uint8_t u8g2_font_open_iconic_embedded_2x_t[] = { 0 };

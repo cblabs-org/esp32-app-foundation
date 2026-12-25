@@ -7,9 +7,9 @@
  *
  * Module: modules/U8G2GLDisplay/screens/DiagnosticsScreen.cpp
  * Description: Implementation of DiagnosticsScreen: reads platform state via
- *              thread-safe WifiManager copy accessors, formats rows identically
- *              to the legacy diagnostics board using UTF-8 middle dot ("\xC2\xB7"),
- *              and publishes to ui_subject_diag_* subjects.
+ *              thread-safe WifiManager copy accessors, formats rows using an
+ *              ASCII pipe separator (" | "), and publishes to
+ *              ui_subject_diag_* subjects.
  */
 
 // Generated UI header first so u8g2gl_generated_config.h precedes defaults.
@@ -50,9 +50,9 @@ DiagnosticsInputs readDiagnosticsInputs(WifiManager* wifiManager) {
 
 void formatDiagnostics(const DiagnosticsInputs& inputs, DiagnosticsLines& lines) {
     if (inputs.wifiConnected) {
-        snprintf(lines.wifi, sizeof(lines.wifi), "%s \xC2\xB7 %s", inputs.ssid, inputs.ip);
+        snprintf(lines.wifi, sizeof(lines.wifi), "%s | %s", inputs.ssid, inputs.ip);
     } else if (inputs.apMode) {
-        snprintf(lines.wifi, sizeof(lines.wifi), "AP: %s \xC2\xB7 192.168.4.1", inputs.hostname);
+        snprintf(lines.wifi, sizeof(lines.wifi), "AP: %s | 192.168.4.1", inputs.hostname);
     } else {
         snprintf(lines.wifi, sizeof(lines.wifi), "WiFi: Not connected");
     }

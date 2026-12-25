@@ -9,9 +9,10 @@
  * Description: Standalone host render harness exercising all 8 contracted
  *              U8G2GL screens (+ variants) and U8G2GLFaultScreen through real
  *              U8g2 2.36.18 and real cblabs-org/u8g2gl#f1882b87.
- *              Asserts non-blank output, exact buffer geometry, UTF-8 U+00B7
- *              middle-dot glyph rendering on diagnostics_connected, and
- *              byte-level determinism across repeated renders.
+ *              Asserts non-blank output, exact buffer geometry, ASCII " | "
+ *              pipe separator glyph rendering with u8g2_font_helvR08_tr on
+ *              diagnostics_connected, and byte-level determinism across
+ *              repeated renders.
  */
 
 #include "ui.hpp"
@@ -190,14 +191,14 @@ struct FrameSummary {
     bool deterministic = false;
 };
 
-static bool verifyMiddleDotSeparator(HostDisplay256x64& display,
+static bool verifyAsciiPipeSeparator(HostDisplay256x64& display,
                                      const std::vector<uint8_t>& connectedFrame,
                                      int& outSepLitPixels,
-                                     int& outDotAddedPixels) {
-    display.setFont(u8g2_font_helvR08_tf);
-    const bool hasGlyph = u8g2_IsGlyph(display.getU8g2(), 0xB7) != 0;
+                                     int& outPipeAddedPixels) {
+    display.setFont(u8g2_font_helvR08_tr);
+    const bool hasGlyph = u8g2_IsGlyph(display.getU8g2(), '|') != 0;
     if (!hasGlyph) {
-        std::fprintf(stderr, "FAIL: u8g2_font_helvR08_tf is missing glyph U+00B7 (0xB7)\n");
+        std::fprintf(stderr, "FAIL: u8g2_font_helvR08_tr is missing glyph '|'\n");
         return false;
     }
 
@@ -207,38 +208,38 @@ static bool verifyMiddleDotSeparator(HostDisplay256x64& display,
     constexpr int kDiagWifiY1 = 27;
 
     const char* prefix = "MyNetwork ";
-    const char* prefixWithDot = "MyNetwork \xC2\xB7";
+    const char* prefixWithPipe = "MyNetwork |";
     const int sepX0 = kDiagWifiX + static_cast<int>(display.getUTF8Width(prefix));
-    const int sepX1 = kDiagWifiX + static_cast<int>(display.getUTF8Width(prefixWithDot));
+    const int sepX1 = kDiagWifiX + static_cast<int>(display.getUTF8Width(prefixWithPipe));
 
     outSepLitPixels = countLitInRect(connectedFrame, kWidth256, sepX0, kDiagWifiY0, sepX1, kDiagWifiY1);
 
-    // Confirm dot specifically adds lit pixels vs two spaces at the exact same position.
+    // Confirm '|' specifically adds lit pixels vs spaces only at the exact same position.
     display.clearBuffer();
-    display.drawUTF8(kDiagWifiX, kDiagWifiY0, "MyNetwork \xC2\xB7 192.168.1.42");
-    const int withDotLit = countLit(copyTileBuffer(display), kWidth256, kHeight64);
+    display.drawUTF8(kDiagWifiX, kDiagWifiY0, "MyNetwork | 192.168.1.42");
+    const int withPipeLit = countLit(copyTileBuffer(display), kWidth256, kHeight64);
 
     display.clearBuffer();
-    display.drawUTF8(kDiagWifiX, kDiagWifiY0, "MyNetwork  192.168.1.42");
-    const int twoSpacesLit = countLit(copyTileBuffer(display), kWidth256, kHeight64);
+    display.drawUTF8(kDiagWifiX, kDiagWifiY0, "MyNetwork   192.168.1.42");
+    const int spacesOnlyLit = countLit(copyTileBuffer(display), kWidth256, kHeight64);
 
-    outDotAddedPixels = withDotLit - twoSpacesLit;
+    outPipeAddedPixels = withPipeLit - spacesOnlyLit;
 
-    std::printf("  [sep] diagnostics_connected U+00B7 glyph=present sep_x=[%d,%d) sep_lit=%d dot_added_px=%d\n",
-                sepX0, sepX1, outSepLitPixels, outDotAddedPixels);
+    std::printf("  [sep] diagnostics_connected ASCII '|' glyph=present sep_x=[%d,%d) sep_lit=%d pipe_added_px=%d\n",
+                sepX0, sepX1, outSepLitPixels, outPipeAddedPixels);
 
     if (sepX1 <= sepX0) {
-        std::fprintf(stderr, "FAIL: U+00B7 advance width is zero (sep_x=[%d,%d))\n", sepX0, sepX1);
+        std::fprintf(stderr, "FAIL: ASCII '|' advance width is zero (sep_x=[%d,%d))\n", sepX0, sepX1);
         return false;
     }
     if (outSepLitPixels <= 0) {
-        std::fprintf(stderr, "FAIL: no lit pixels in U+00B7 separator region [%d,%d) x [%d,%d)\n",
+        std::fprintf(stderr, "FAIL: no lit pixels in ASCII '|' separator region [%d,%d) x [%d,%d)\n",
                      sepX0, sepX1, kDiagWifiY0, kDiagWifiY1);
         return false;
     }
-    if (outDotAddedPixels <= 0) {
-        std::fprintf(stderr, "FAIL: U+00B7 dot did not add lit pixels vs two spaces (delta=%d)\n",
-                     outDotAddedPixels);
+    if (outPipeAddedPixels <= 0) {
+        std::fprintf(stderr, "FAIL: ASCII '|' did not add lit pixels vs spaces only (delta=%d)\n",
+                     outPipeAddedPixels);
         return false;
     }
     return true;
@@ -247,7 +248,7 @@ static bool verifyMiddleDotSeparator(HostDisplay256x64& display,
 static bool writeSummaryJson(const fs::path& path,
                              const std::vector<FrameSummary>& summaries,
                              int sepLitPixels,
-                             int dotAddedPixels) {
+                             int pipeAddedPixels) {
     FILE* file = std::fopen(path.string().c_str(), "wb");
     if (!file) {
         return false;
@@ -257,8 +258,8 @@ static bool writeSummaryJson(const fs::path& path,
     std::fprintf(file, "  \"u8g2_source\": \"%s\",\n", U8G2_SOURCE_DESCRIPTION);
     std::fprintf(file, "  \"u8g2gl_pinned_sha\": \"%s\",\n", U8G2GL_PINNED_SHA);
     std::fprintf(file, "  \"u8g2gl_source\": \"%s\",\n", U8G2GL_SOURCE_DESCRIPTION);
-    std::fprintf(file, "  \"middle_dot_check\": {\"glyph_present\": true, \"sep_lit_pixels\": %d, \"dot_added_pixels\": %d},\n",
-                 sepLitPixels, dotAddedPixels);
+    std::fprintf(file, "  \"ascii_pipe_check\": {\"glyph_present\": true, \"sep_lit_pixels\": %d, \"pipe_added_pixels\": %d},\n",
+                 sepLitPixels, pipeAddedPixels);
     std::fprintf(file, "  \"frames\": [\n");
     for (size_t i = 0; i < summaries.size(); ++i) {
         const auto& s = summaries[i];
@@ -564,13 +565,13 @@ int main(int argc, char** argv) {
     }
 
     int sepLitPixels = 0;
-    int dotAddedPixels = 0;
+    int pipeAddedPixels = 0;
     if (connectedBuf.empty() ||
-        !verifyMiddleDotSeparator(display256, connectedBuf, sepLitPixels, dotAddedPixels)) {
+        !verifyAsciiPipeSeparator(display256, connectedBuf, sepLitPixels, pipeAddedPixels)) {
         ++failures;
     }
 
-    if (!writeSummaryJson(outDir / "summary.json", summaries, sepLitPixels, dotAddedPixels)) {
+    if (!writeSummaryJson(outDir / "summary.json", summaries, sepLitPixels, pipeAddedPixels)) {
         std::fprintf(stderr, "FAIL: failed to write summary.json\n");
         ++failures;
     }
