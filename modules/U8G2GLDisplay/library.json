@@ -1,0 +1,31 @@
+{
+  "name": "U8G2GLDisplay",
+  "version": "0.1.0",
+  "description": "Standalone U8G2GL declarative display module with system UI controllers and tear-free snapshot capture",
+  "license": "Apache-2.0",
+  "frameworks": "*",
+  "platforms": "*",
+  "dependencies": [
+    {
+      "name": "ArduinoJson",
+      "owner": "bblanchon",
+      "version": "^7.4.3"
+    },
+    {
+      "name": "U8g2",
+      "owner": "olikraus",
+      "version": "^2.36.18"
+    },
+    {
+      "name": "u8g2gl",
+      "version": "https://github.com/cblabs-org/u8g2gl.git#f1882b87"
+    }
+  ],
+  "build": {
+    "flags": [
+      "-I.",
+      "-I../../include",
+      "-I../../uidesign/ssd1322-256x64/u8g2gl/generated"
+    ]
+  }
+}
