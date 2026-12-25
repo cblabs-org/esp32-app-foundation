@@ -30,9 +30,10 @@ verification_command: pytest scripts/tests/test_u8g2gl_generate.py && python3 -c
   in pathlib.Path('THIRD-PARTY-NOTICES.md').read_text()"
 max_attempts: 5
 max_structural_failures: 2
-spec_hash: d7ad1cded65609607733fe899ba16443e6d0a18a1b880b16385fd954670c1ed5
+spec_hash: 14d6d18272f21e02672df22eff21827dc8795b15effa5e1c29520aa18a2470f1
 completion:
   status: COMPLETED
+  attempt_num: 1
   receipt_id: null
   commit_sha: f66ddd8c52cb3359ad2ec7fcc40b00954ebbfc89
   files_modified:
@@ -40,7 +41,14 @@ completion:
   - scripts/tests/test_u8g2gl_generate.py
   - THIRD-PARTY-NOTICES.md
   - platformio.ini
-  verification_summary: "30/30 pytest tests passed via /usr/local/bin/python3 -m pytest; all config/content assertions passed; python3 scripts/u8g2gl_generate.py --check exited 0; pa wo verify blocked by pre-existing dirty PA sync dirs and broken /opt/homebrew/bin/pytest shebang."
+  verification_summary: 30/30 pytest tests passed via /usr/local/bin/python3 -m pytest;
+    all config/content assertions passed; python3 scripts/u8g2gl_generate.py --check
+    exited 0; pa wo verify blocked by pre-existing dirty PA sync dirs and broken /opt/homebrew/bin/pytest
+    shebang.
+  out_of_scope_findings: []
+  escalation_request: null
+  decisions_made: []
+  dead_ends: []
 ---
 
 # WO-380.1 — Add simplified u8g2gl_generate.py, pytest suite, THIRD-PARTY-NOTICES row, and [u8g2gl] pin

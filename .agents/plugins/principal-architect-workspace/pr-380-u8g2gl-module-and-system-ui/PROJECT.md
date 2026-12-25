@@ -39,33 +39,57 @@ work_orders:
   title: Add simplified u8g2gl_generate.py, pytest suite, THIRD-PARTY-NOTICES row,
     and [u8g2gl] pin
   complexity: standard
-  status: PENDING
-  attempts: 0
-  commit_sha: null
+  status: COMPLETED
+  attempts: 1
+  commit_sha: f66ddd8c52cb3359ad2ec7fcc40b00954ebbfc89
 - id: WO-380.2
   slug: wo2-ssd1322-system-ui
   title: Create uidesign/ssd1322-256x64/u8g2gl with all 8 contracted screens, samples,
     logo XBM, and committed generated/
   complexity: standard
-  status: PENDING
-  attempts: 0
-  commit_sha: null
+  status: COMPLETED
+  attempts: 1
+  commit_sha: 0ab8cfde5a000db3a3b2e45a6cc0f21f55fc1dc5
 - id: WO-380.3
   slug: wo3-u8g2gl-display-module
   title: Implement standalone modules/U8G2GLDisplay/ with full LVGLDisplay/U8G2Display
     interface parity
   complexity: architect
-  status: PENDING
-  attempts: 0
-  commit_sha: null
+  status: COMPLETED
+  attempts: 1
+  commit_sha: e83c92944c2ca2594b381f4c6ee58c7076357a34
 - id: WO-380.4
   slug: wo4-host-tests-and-render-harness
   title: Add test/render/ CMake host render harness and test/test_unit/test_u8g2glDisplay/
     against real u8g2gl#f1882b87
   complexity: architect
-  status: PENDING
-  attempts: 0
-  commit_sha: null
+  status: COMPLETED
+  attempts: 1
+  commit_sha: 313f6db35a51de8fe125b2ac87ee65a309d7f25c
+- id: WO-380.5
+  slug: wo5-native-pio-linkage
+  title: Wire pinned u8g2gl into [env:native] lib_deps/include paths and use relative
+    ../IU8G2GLScreen.hpp
+  complexity: mechanical
+  status: COMPLETED
+  attempts: 1
+  commit_sha: e1261e386328dd2135adddcfaf9e47378a325366
+- id: WO-380.6
+  slug: wo6-full-sha-pin
+  title: Use full 40-char commit SHA f1882b87f2130c83ea78afe9b7428ec49813d73a for
+    git+https u8g2gl pin
+  complexity: mechanical
+  status: COMPLETED
+  attempts: 1
+  commit_sha: 391cb2ed6fede0e43b6e79055b2aebe2daf3b09d
+- id: WO-380.7
+  slug: wo7-fix-test-include
+  title: Use bare library header includes in test_u8g2glDisplay so PIO LDF resolves
+    deps
+  complexity: mechanical
+  status: COMPLETED
+  attempts: 1
+  commit_sha: f27ee313c483309d17b687db5ca9f09b6f341122
 ---
 
 # PR-380 — feat(display): add standalone U8G2GLDisplayModule, ssd1322 system UI, and host tests
@@ -160,3 +184,15 @@ work_orders:
 - Update `test_u8g2glDisplay` when `WITH_DISPLAY_U8G2GL` replaces `WITH_DISPLAY_U8G2`.
 
 ## 4. Outcome & Session Log
+
+- `2026-12-25`: Claimed `PR-380`, authored 4 Work Orders (`WO-380.1..4`), resolved `pa-critic` review (`REVISE` → all 3 `BLOCKING`, 3 `SHOULD_FIX`, 5 `NIT` addressed), and locked plan via `pa_pr_approve_plan`.
+- `2026-12-25`: Executed `WO-380.1` (`f66ddd8c`), `WO-380.2` (`0ab8cfde`, after rebuilding stale gitignored `/Users/mcneillm/Documents/Projects/U8G2GL/cli/dist` so `runtime-version.json` updated `0.29.7` → `0.29.8`), `WO-380.3` (`e83c9294`), and `WO-380.4` (`8ef1a983` + `313f6db3` force-adding `test/render/CMakeLists.txt` bypassed by root `.gitignore:21`).
+- `2026-12-25`: Real `pio_test` surfaced 3 concrete integration issues fixed cleanly via `WO-380.5` (`e1261e38`: `[env:native]` `u8g2gl` include paths/lib_deps + relative `../IU8G2GLScreen.hpp`), `WO-380.6` (`391cb2ed`: full 40-char GitHub SHA `f1882b87f2130c83ea78afe9b7428ec49813d73a` required by `git fetch --depth=1`), and `WO-380.7` (`f27ee313`: bare library includes so PIO LDF resolves `OtaBootState` and all deps).
+- `2026-12-25`: Verification results:
+  - `python3 scripts/check_newlib_printf.py`: `OK (0 violations)`
+  - `/usr/local/bin/python3 -m pytest scripts/tests/test_u8g2gl_generate.py`: `30 passed` (note: `/opt/homebrew/bin/pytest` has broken `python@3.14` shebang)
+  - `cli.js validate` / `generate --check`: `0 errors, 0 warnings`, up to date (`target 'ssd1322'`)
+  - `cmake --build tmp/render-build --target verify_all`: `16/16` deterministic non-blank PBM frames (`diagnostics_connected` U+00B7 middle-dot `glyph=present sep_x=[61,64) sep_lit=2 dot_added_px=2`)
+  - `pio_test(environment: "native", filter: "test_unit/test_u8g2glDisplay")`: `26/26 PASSED` (`u8g2gl@0.29.8+sha.f1882b8`)
+  - `pio_test(environment: "native")`: `1206/1206 PASSED` across all 38 native suites (`1m17.8s`)
+- `2026-12-25`: Note on `pa_wo_verify`: blocked throughout `PR-380` solely by pre-existing dirty legacy PA workspace files (healed by `pa_pr_claim`'s `pa sync`) and untracked sibling `pr-381-*`, `pr-382-*`, `programme-u8g2gl-display/` directories; left untouched and unstaged. Ready for Step 6A Cold-Firewall Audit.
