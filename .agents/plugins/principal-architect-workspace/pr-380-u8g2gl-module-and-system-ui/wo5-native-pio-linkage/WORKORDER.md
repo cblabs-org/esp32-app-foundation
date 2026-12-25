@@ -40,7 +40,9 @@ completion:
   - platformio.ini
   - modules/U8G2GLDisplay/screens/DiagnosticsScreen.hpp
   - modules/U8G2GLDisplay/screens/SystemScreens.hpp
-  verification_summary: 'Exact verification_command exited 0 (check_newlib_printf OK, 0 violations); [env:native] wired with -I .pio/libdeps/native/u8g2gl/src, -I uidesign/ssd1322-256x64/u8g2gl/generated, and ${u8g2gl.lib_deps} while keeping -DWITH_DISPLAY_U8G2 intact; DiagnosticsScreen.hpp and SystemScreens.hpp updated to ../IU8G2GLScreen.hpp.'
+  verification_summary: verification_command exit 0 (check_newlib_printf 0 violations,
+    [env:native] wired with u8g2gl paths/lib_deps keeping WITH_DISPLAY_U8G2, ../IU8G2GLScreen.hpp
+    updated).
   out_of_scope_findings: []
   escalation_request: null
   decisions_made: []

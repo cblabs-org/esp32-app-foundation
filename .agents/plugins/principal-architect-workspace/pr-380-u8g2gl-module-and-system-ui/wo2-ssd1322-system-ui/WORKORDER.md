@@ -38,11 +38,18 @@ max_structural_failures: 2
 spec_hash: 1b7310fd40405265f0c95667200c8e57f3961fd3c8ef9b13b1115fe5706ce891
 completion:
   status: COMPLETED
+  attempt_num: 1
   receipt_id: null
   commit_sha: 0ab8cfde5a000db3a3b2e45a6cc0f21f55fc1dc5
   files_modified:
   - uidesign/ssd1322-256x64/u8g2gl/
-  verification_summary: "Exact verification_command exited 0 after PA rebuilt /Users/mcneillm/Documents/Projects/U8G2GL/cli/dist (runtime-version.json 0.29.8): validate passed (0 errors, 0 warnings), generate --check passed (up to date for target 'ssd1322'), U8G2GL_REQUIRE_RUNTIME_AT_LEAST(0, 29, 8) and U8G2GL_REQUIRE_SCHEMA_VERSION(0, 7) present in generated/u8g2gl_generated_config.h, u8g2gl_set_binding_pool( present in generated/ui.cpp, all 8 screens and 9 samples verified. Escalation esc_e318f7cbca23 resolved. pa wo verify WO-380.2 remains blocked by pre-existing dirty/untracked .agents/plugins/principal-architect-workspace/ files."
+  verification_summary: verification_command exit 0 (validate 0 errors/0 warnings,
+    generate --check up to date, runtime 0.29.8 / schema 0.7 / u8g2gl_set_binding_pool,
+    8 screens, 9 samples).
+  out_of_scope_findings: []
+  escalation_request: null
+  decisions_made: []
+  dead_ends: []
 ---
 
 # WO-380.2 — Create uidesign/ssd1322-256x64/u8g2gl with all 8 contracted screens, samples, logo XBM, and committed generated/

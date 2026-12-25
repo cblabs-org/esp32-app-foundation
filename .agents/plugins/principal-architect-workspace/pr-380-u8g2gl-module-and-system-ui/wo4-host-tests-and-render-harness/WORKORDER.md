@@ -36,12 +36,20 @@ max_structural_failures: 2
 spec_hash: ff09ff8b1e74542a9e7d5a949da14284156ce831454e996d447b3039e83ccaba
 completion:
   status: COMPLETED
+  attempt_num: 1
   receipt_id: null
   commit_sha: null
   files_modified:
   - test/render/
   - test/test_unit/test_u8g2glDisplay/
-  verification_summary: "verify_all passed (16/16 deterministic PBM frames, diagnostics U+00B7 middle-dot verified sep_lit=2 dot_added_px=2); clang++ host GoogleTest passed 26/26 across 6 suites; pio_test triggered WO-380.5 to wire u8g2gl#f1882b87 into [env:native]."
+  verification_summary: verify_all passed (16/16 deterministic PBM frames, diagnostics
+    U+00B7 middle-dot verified sep_lit=2 dot_added_px=2); clang++ host GoogleTest
+    passed 26/26 across 6 suites; pio_test triggered WO-380.5 to wire u8g2gl#f1882b87
+    into [env:native].
+  out_of_scope_findings: []
+  escalation_request: null
+  decisions_made: []
+  dead_ends: []
 ---
 
 # WO-380.4 — Add test/render/ CMake host render harness and test/test_unit/test_u8g2glDisplay/ against real u8g2gl#f1882b87
