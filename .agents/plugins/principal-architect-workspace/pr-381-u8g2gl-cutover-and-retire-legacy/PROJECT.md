@@ -35,7 +35,7 @@ charter:
     && python3 scripts/run_web_tests.py
   charter_locked: true
   charter_hash: 3a52c93cebe1a964f1dfbd8d53cef8e1e2d3779f720416d37f09ce9ad24ae770
-status: APPROVED
+status: AUDIT_APPROVED
 approved_at: '2026-12-25T15:08:17.734649Z'
 github_pr: null
 work_orders:
