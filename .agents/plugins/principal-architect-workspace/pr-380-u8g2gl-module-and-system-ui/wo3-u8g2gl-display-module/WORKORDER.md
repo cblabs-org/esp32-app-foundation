@@ -8,7 +8,7 @@ complexity: architect
 depends_on:
 - WO-380.1
 - WO-380.2
-status: PENDING
+status: COMPLETED
 allowed_files:
 - modules/U8G2GLDisplay/
 forbidden_files:
@@ -49,7 +49,10 @@ verification_command: 'python3 scripts/check_newlib_printf.py && python3 -c "imp
 max_attempts: 5
 max_structural_failures: 2
 spec_hash: baff4da3de733cef78b069ee14e7cd5cc557e025c7dc21992579348197a5ac97
-completion: null
+completion:
+  files_modified:
+  - modules/U8G2GLDisplay/
+  verification_summary: "Exact verification_command exited 0 (check_newlib_printf: OK, 0 violations; all 14 required files present; no web/ dir; all 6 base interfaces inherited; zero U8G2Display/U8G2DisplayModule/IDisplayBoard dependencies; library.json pins f1882b87; DiagnosticsScreen uses copyHostname/copySSID and UTF-8 \\xC2\\xB7; ui_display_matches and writeGrayscale1bppFromTiles present; registerTabs has no Carousel/carousel.js). Additional clang++ -std=c++17 -fsyntax-only -Wall -Wextra checks passed with 0 errors and 0 warnings in module sources across all 7 .cpp files (including U8G2GLDisplay.cpp both with and without -DWITH_OTA against real U8G2GL/src, generated ui.hpp, and native U8g2/ArduinoJson). pa wo verify WO-380.3 exited 1 solely due to pre-existing dirty/untracked .agents/plugins/principal-architect-workspace/ files."
 ---
 
 # WO-380.3 — Implement standalone modules/U8G2GLDisplay/ with full LVGLDisplay/U8G2Display interface parity
@@ -169,4 +172,22 @@ Implement the standalone `modules/U8G2GLDisplay/` library mirroring `modules/LVG
 ## Completion Report
 <!-- Written by the Tier 3 Worker at task completion -->
 
-_Pending execution._
+- **Status:** `COMPLETED` (all files under `modules/U8G2GLDisplay/` implemented, verified, and left cleanly in place).
+- **Files created (all under `allowed_files: modules/U8G2GLDisplay/`, zero `web/` dir):**
+  - `modules/U8G2GLDisplay/library.json` (canonical array `dependencies`: `ArduinoJson ^7.4.3`, `U8g2 ^2.36.18`, `u8g2gl#f1882b87`; `build.flags` includes `../../uidesign/ssd1322-256x64/u8g2gl/generated` pending `PR-381` `U8G2GLUI` transition)
+  - `modules/U8G2GLDisplay/IU8G2GLScreen.hpp` (`IU8G2GLScreen` pure abstract interface + `U8G2GLScreenAdapter`)
+  - `modules/U8G2GLDisplay/U8G2GLCarouselEngine.hpp` / `.cpp` (standalone pool engine over `IU8G2GLScreen*`; evicts expired screens every tick including while `canAdvance()` holds; defaults `interval=8000 ms`, `maxHold=30000 ms`)
+  - `modules/U8G2GLDisplay/U8G2GLScreensaverController.hpp` / `.cpp` (`Active -> Dimmed -> Blanked` with `U8G2GLScreensaverPolicy::{DimOnly, FullSleep}`; defaults `dim=150000 ms`, `blank=300000 ms`, `dimLevel=1`, `clockFontSize=2`; TZ-safe `computeLocalDaySeconds()` via `localtime_r()`, `U8G2GL_TIME_UNKNOWN` when `epoch < 100000` or `localtime_r()` fails; clock boxes `36x12` / `48x14` / `56x16` matching `screen_sys_screensaver.xml`; position published only on change)
+  - `modules/U8G2GLDisplay/screens/U8G2GLFaultScreen.hpp` / `.cpp` (minimal direct-U8G2 fallback shown strictly when `!ui_display_matches(_u8g2)`)
+  - `modules/U8G2GLDisplay/screens/DiagnosticsScreen.hpp` / `.cpp` (salvaged `formatDiagnostics()` byte-for-byte with UTF-8 `"\xC2\xB7"` and `%lu`; `readDiagnosticsInputs()` and `configure()` updated to thread-safe `WifiManager::copySSID()` / `WifiManager::copyHostname()`, zero `getHostname()`/`getSSID()` calls; 1000 ms refresh)
+  - `modules/U8G2GLDisplay/screens/SystemScreens.hpp` / `.cpp` (thin subject-feeding controllers for `sys_boot`, `sys_configuring`, `sys_wifi_wizard`, `sys_ota` with `kFailureTimeoutMs = 10000`, `sys_error` with fatal resistance to expiry, `sys_gate_helper`, `sys_screensaver`)
+  - `modules/U8G2GLDisplay/U8G2GLDisplay.hpp` / `.cpp` (inherits `ITickable`, `IConfigurable`, `IWebContributor`, `IMCPContributor`, `IDisplayModule`, `IOtaMaintenanceModule`; schema v3 `"display"` with legacy `sleepTimeout` migration and exact `_targetFps` round-trip; mutable `_displayWidth`/`_displayHeight` refreshed after `_u8g2.begin()` in `bootstrapHardware()` and `begin()`; tear-free `_frameSnapshot` tile buffer updated via `memcmp`->`memcpy` under `_frameSnapshotMutex` and unlocked copy in `capturePNG()`; deferred EventBus dispatch with mutex-protected payloads; `reportError()` routes to `ErrorScreenController`, never `U8G2GLFaultScreen`; `registerTabs()` registers `Display`, `Settings`, `Screenshot` only; `registerRoutes()` omits `/carousel.js`; `registerMCPTools()` registers `display_status`, `display_control` with full parity, and `capture_display` under `#ifndef UNIT_TEST`; hardware-only headers guarded by `#ifndef UNIT_TEST`; `getU8g2()`, `getFrameSnapshotSize()`, `copyFrameSnapshot()`, `setTickCallback()`/`getTickCallback()` exposed)
+- **Verification Results:**
+  - Exact `verification_command`: **EXIT 0** (`check_newlib_printf: OK (0 violations)`, `WO-380.3 verification_command: OK`)
+  - Host syntax checks (`clang++ -std=c++17 -fsyntax-only -Wall -Wextra` against real `/Users/mcneillm/Documents/Projects/U8G2GL/src`, `uidesign/ssd1322-256x64/u8g2gl/generated`, `.pio/libdeps/native/U8g2/src`, `.pio/libdeps/native/ArduinoJson/src`, and `test/stubs/platform`): **EXIT 0** for all 7 `.cpp` files, including `U8G2GLDisplay.cpp` both with `-DWITH_OTA` and without `-DWITH_OTA` (0 errors, 0 warnings in `modules/U8G2GLDisplay/`).
+  - `/Users/mcneillm/.local/bin/pa wo verify WO-380.3 --path /Users/mcneillm/Documents/Projects/esp32-app-foundation`: **EXIT 1** — blocked solely by pre-existing dirty/untracked files under `.agents/plugins/principal-architect-workspace/` (none touched or staged by this worker).
+- **Receipt / Commit:** Not stamped due to pre-existing dirty PA workspace blocking `pa wo verify`; verified files left cleanly in place on branch `pr-380-u8g2gl-module-and-system-ui/wo3-u8g2gl-display-module`.
+- **Notes for `WO-380.4`:**
+  - On `env:native`, `U8G2GLDisplay.hpp` expects `NativeU8G2DisplayType.h` (or `-DU8G2_DISPLAY_TYPE=...`) before inclusion, and `U8G2GLDisplay.cpp` compiles cleanly both with and without `-DWITH_OTA`.
+  - `_displayWidth`/`_displayHeight` refresh inside `bootstrapHardware()` and `begin()`, so re-running `u8g2_Setup_ssd1322_nhd_256x64_f` on `display.getU8g2().getU8g2()` before `bootstrapHardware()` produces `256x64` geometry and a `2048`-byte `_frameSnapshot`.
+  - Note for `PR-381`: replace `-I../../uidesign/ssd1322-256x64/u8g2gl/generated` in `modules/U8G2GLDisplay/library.json` with a `"U8G2GLUI"` dependency once `uidesign/ssd1322-256x64` enters `lib_extra_dirs`, and migrate `web/carousel.js` + `/carousel.js` route + `"Carousel"` sub-tab.
