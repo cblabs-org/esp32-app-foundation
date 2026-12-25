@@ -44,41 +44,41 @@ work_orders:
   title: Cut over U8G2GLDisplay portal carousel.js, library.json U8G2GLUI dep, Audit
     R2 fixes, and delete legacy U8G2Display
   complexity: standard
-  status: PENDING
-  attempts: 0
-  commit_sha: null
+  status: COMPLETED
+  attempts: 1
+  commit_sha: 2b43fcf0d81cd154d5127c747cb35eeefc979ec8
 - id: WO-381.2
   slug: wo2-board-contract-and-root-cutover
   title: Flip WITH_DISPLAY_U8G2 -> WITH_DISPLAY_U8G2GL in board_contract, hardware/,
     platformio.ini, src/main.cpp, and test/stubs/
   complexity: standard
-  status: PENDING
-  attempts: 0
-  commit_sha: null
+  status: COMPLETED
+  attempts: 1
+  commit_sha: 68d989a22b0f7db34d427dedceca7eac581906e9
 - id: WO-381.3
   slug: wo3-unit-tests-and-legacy-test-removal
   title: Delete legacy test_u8g2Display, migrate test_mcpServer display tests to real
     U8G2GLDisplayModule, and update test_u8g2glDisplay
   complexity: standard
-  status: PENDING
-  attempts: 0
-  commit_sha: null
+  status: COMPLETED
+  attempts: 1
+  commit_sha: bd49a47cbd0fe6b9d4c455e9fbe420b630714d28
 - id: WO-381.4
   slug: wo4-consumer-apps-migration
   title: Migrate sample-app (declarative screen_weather.xml + WeatherScreenController)
     and template-app (Path B safe) to WITH_DISPLAY_U8G2GL
   complexity: architect
-  status: PENDING
-  attempts: 0
-  commit_sha: null
+  status: COMPLETED
+  attempts: 1
+  commit_sha: 31341ffc49a45cd46b64b0fcbf6d2cf9c0c08541
 - id: WO-381.5
   slug: wo5-ci-and-doc-sample-checker
   title: Update scripts/check_doc_cpp_samples.py and .github/workflows/ci.yml for
     WITH_DISPLAY_U8G2GL cut-over
   complexity: standard
-  status: PENDING
-  attempts: 0
-  commit_sha: null
+  status: COMPLETED
+  attempts: 1
+  commit_sha: 5991f16aa6d58d12ed37c6d8ce82b95d5f303783
 ---
 
 # PR-381 — feat(display): replace WITH_DISPLAY_U8G2 with WITH_DISPLAY_U8G2GL and retire legacy U8G2Display
@@ -148,4 +148,4 @@ Execution is strictly sequential across 5 bounded single-writer Work Orders so t
 ## 4. Outcome & Session Log
 
 - `2026-12-25`: Claimed `PR-381` on `feat/pr-381-u8g2gl-cutover-and-retire-legacy` (stacked on `PR-380` @ `7bfff27d`). Authored 5 sequential single-writer Work Orders (`WO-381.1`..`WO-381.5`).
-- `2026-12-25`: `pa-critic` returned `REVISE` (3 blocking: PyYAML missing in `WO-381.5` verification cmd, `test_mcpServer/u8g2_native_stubs.c` missing U8g2/font symbols + carousel snapshot tick calls in `WO-381.3`, FIFO control queue + `DisplayServiceHelper` atomics + snapshot string ownership in `WO-381.1`; plus minor `captureStoredPNG` OOM note & `WO-381.4`/`5` assertions). All findings applied; proceeding to `pa_pr_approve_plan`.
+- `2026-12-25`: `WO-381.5` committed @ `5991f16a` (3 files, 45+/13-; `check_doc_cpp_samples.py`: 50 contracts / 40 samples / 0 failed, `pytest scripts/tests/`: 377 passed, `ci.yml` YAML valid + `pio-*-v4` + `esp32s3nano_ble_ota`). All 5 WOs complete; staging for Step 6A Cold-Firewall Audit.
