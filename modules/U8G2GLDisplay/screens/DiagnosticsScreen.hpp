@@ -16,7 +16,7 @@
 #include <cstddef>
 #include <cstdint>
 
-#include "IU8G2GLScreen.hpp"
+#include "../IU8G2GLScreen.hpp"
 
 class WifiManager;
 
