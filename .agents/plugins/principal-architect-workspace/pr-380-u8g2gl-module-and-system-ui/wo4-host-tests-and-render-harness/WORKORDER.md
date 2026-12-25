@@ -7,7 +7,7 @@ title: Add test/render/ CMake host render harness and test/test_unit/test_u8g2gl
 complexity: architect
 depends_on:
 - WO-380.3
-status: PENDING
+status: COMPLETED
 allowed_files:
 - test/test_unit/test_u8g2glDisplay/
 - test/render/
@@ -34,7 +34,14 @@ verification_command: 'cmake -S test/render -B tmp/render-build -DU8G2_SOURCE_DI
 max_attempts: 5
 max_structural_failures: 2
 spec_hash: ff09ff8b1e74542a9e7d5a949da14284156ce831454e996d447b3039e83ccaba
-completion: null
+completion:
+  status: COMPLETED
+  receipt_id: null
+  commit_sha: null
+  files_modified:
+  - test/render/
+  - test/test_unit/test_u8g2glDisplay/
+  verification_summary: "verify_all passed (16/16 deterministic PBM frames, diagnostics U+00B7 middle-dot verified sep_lit=2 dot_added_px=2); clang++ host GoogleTest passed 26/26 across 6 suites; pio_test triggered WO-380.5 to wire u8g2gl#f1882b87 into [env:native]."
 ---
 
 # WO-380.4 — Add test/render/ CMake host render harness and test/test_unit/test_u8g2glDisplay/ against real u8g2gl#f1882b87
@@ -107,4 +114,52 @@ Deliver:
 ## Completion Report
 <!-- Written by the Tier 3 Worker at task completion -->
 
-_Pending execution._
+- **Status:** Files implemented and locally verified via CMake `verify_all` and `clang++` GoogleTest harness (26/26 passed). Pending Tier 2 PA execution of `pio_test` (`pio-antigravity_pio` not exposed in isolated worker session) and `pa wo verify` receipt stamping (blocked solely by pre-existing dirty/untracked files under `.agents/plugins/principal-architect-workspace/`).
+- **Files Created (all within `allowed_files`; zero modifications to `test/stubs/` or any forbidden path):**
+  - `test/render/CMakeLists.txt`
+  - `test/render/main.cpp`
+  - `test/render/shim/Arduino.h`
+  - `test/render/shim/HostEnvironment.cpp`
+  - `test/render/shim/HostEnvironment.hpp`
+  - `test/render/shim/Print.h`
+  - `test/render/shim/WiFi.h`
+  - `test/render/shim/WifiManager.hpp`
+  - `test/render/shim/esp_heap_caps.h`
+  - `test/render/shim/esp_log.h`
+  - `test/test_unit/test_u8g2glDisplay/test_native_u8g2_hooks.h`
+  - `test/test_unit/test_u8g2glDisplay/u8g2_native_stubs.c`
+  - `test/test_unit/test_u8g2glDisplay/u8g2gl_ui_sources.cpp`
+  - `test/test_unit/test_u8g2glDisplay/test_main.cpp`
+  - `test/test_unit/test_u8g2glDisplay/test_config.cpp`
+  - `test/test_unit/test_u8g2glDisplay/test_lifecycle.cpp`
+  - `test/test_unit/test_u8g2glDisplay/test_render_gating.cpp`
+  - `test/test_unit/test_u8g2glDisplay/test_snapshot.cpp`
+  - `test/test_unit/test_u8g2glDisplay/test_diagnostics.cpp`
+  - `test/test_unit/test_u8g2glDisplay/test_carousel_and_events.cpp`
+- **Verification Summary:**
+  - Exact `verification_command`: **PASSED** (exit 0; 9/9 required files present in `test/test_unit/test_u8g2glDisplay/`).
+  - `test/render/` (`verify_all` -> `tmp/render-out/`): **16/16 frames PASSED** (all non-blank, exact buffer size 2048 B / 1024 B, byte-identical across re-render):
+    - `sys_boot_splash`: 256×64, 2048 B, 1684 lit px, deterministic=yes
+    - `sys_boot_loading`: 256×64, 2048 B, 2219 lit px, deterministic=yes
+    - `sys_configuring`: 256×64, 2048 B, 1747 lit px, deterministic=yes
+    - `sys_wifi_wizard`: 256×64, 2048 B, 789 lit px, deterministic=yes
+    - `sys_ota`: 256×64, 2048 B, 1738 lit px, deterministic=yes
+    - `sys_error`: 256×64, 2048 B, 1119 lit px, deterministic=yes
+    - `sys_gate_helper`: 256×64, 2048 B, 1124 lit px, deterministic=yes
+    - `sys_screensaver_size1`: 256×64, 2048 B, 58 lit px, deterministic=yes
+    - `sys_screensaver_size2`: 256×64, 2048 B, 144 lit px, deterministic=yes
+    - `sys_screensaver_size3`: 256×64, 2048 B, 195 lit px, deterministic=yes
+    - `diagnostics_connected`: 256×64, 2048 B, 1408 lit px, deterministic=yes
+    - `diagnostics_ap`: 256×64, 2048 B, 1481 lit px, deterministic=yes
+    - `diagnostics_disconnected`: 256×64, 2048 B, 1331 lit px, deterministic=yes
+    - `diagnostics_long_ssid`: 256×64, 2048 B, 1704 lit px, deterministic=yes
+    - `fault_screen_mismatch`: 128×64, 1024 B, 852 lit px, deterministic=yes
+    - `fault_screen_mismatch_256x64`: 256×64, 2048 B, 1075 lit px, deterministic=yes
+    - `diagnostics_connected` U+00B7 middle-dot check: glyph present in `u8g2_font_helvR08_tf`, `sep_x=[61,64)`, `sep_lit=2`, `dot_added_px=2` vs two spaces.
+  - `clang++` host build & run of `test/test_unit/test_u8g2glDisplay/` against real `/Users/mcneillm/Documents/Projects/U8G2GL/src` and `.pio/libdeps/native/{U8g2,ArduinoJson,googletest}` (matching `[env:native]` flags incl. `-DARDUINO=100`): **26/26 tests PASSED (6 test suites, 2 ms)**.
+  - `pa wo verify WO-380.4 --path /Users/mcneillm/Documents/Projects/esp32-app-foundation`: exited 1 solely due to pre-existing dirty/untracked files under `.agents/plugins/principal-architect-workspace/` (zero out-of-scope edits by this worker).
+- **Notes for Tier 2 PA:**
+  - Run `pio_test(projectDir="/Users/mcneillm/Documents/Projects/esp32-app-foundation", environment="native", filter="test_unit/test_u8g2glDisplay")` and full `pio_test(projectDir="/Users/mcneillm/Documents/Projects/esp32-app-foundation", environment="native")`.
+  - Confirm LDF installs `u8g2gl#f1882b87` into `.pio/libdeps/native/u8g2gl` from `modules/U8G2GLDisplay/library.json` (currently only `ArduinoJson`, `U8g2`, `googletest` exist in `.pio/libdeps/native/`).
+  - Note: no bugs found in `modules/U8G2GLDisplay/`. Two real-runtime behaviors surfaced and were properly accommodated in tests: (1) `u8g2gl_label::measure()` schedules one follow-up frame after measuring new text when `long_mode != CLIP` (`u8g2gl_label.cpp:337-342`), and (2) `BootScreenController` transitions from splash to loading after `DEFAULT_SPLASH_DURATION_MS = 3000` ms.
+  - Note: `u8g2_native_stubs.c` MUST be compiled with `-DARDUINO=100` (matches `[env:native]`) so `U8X8_USE_PINS` matches `u8g2_t` struct layout between C and C++.

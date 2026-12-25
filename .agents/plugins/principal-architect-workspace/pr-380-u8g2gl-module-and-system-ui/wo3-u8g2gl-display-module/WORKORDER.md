@@ -50,6 +50,9 @@ max_attempts: 5
 max_structural_failures: 2
 spec_hash: baff4da3de733cef78b069ee14e7cd5cc557e025c7dc21992579348197a5ac97
 completion:
+  status: COMPLETED
+  receipt_id: null
+  commit_sha: e83c92944c2ca2594b381f4c6ee58c7076357a34
   files_modified:
   - modules/U8G2GLDisplay/
   verification_summary: "Exact verification_command exited 0 (check_newlib_printf: OK, 0 violations; all 14 required files present; no web/ dir; all 6 base interfaces inherited; zero U8G2Display/U8G2DisplayModule/IDisplayBoard dependencies; library.json pins f1882b87; DiagnosticsScreen uses copyHostname/copySSID and UTF-8 \\xC2\\xB7; ui_display_matches and writeGrayscale1bppFromTiles present; registerTabs has no Carousel/carousel.js). Additional clang++ -std=c++17 -fsyntax-only -Wall -Wextra checks passed with 0 errors and 0 warnings in module sources across all 7 .cpp files (including U8G2GLDisplay.cpp both with and without -DWITH_OTA against real U8G2GL/src, generated ui.hpp, and native U8g2/ArduinoJson). pa wo verify WO-380.3 exited 1 solely due to pre-existing dirty/untracked .agents/plugins/principal-architect-workspace/ files."
