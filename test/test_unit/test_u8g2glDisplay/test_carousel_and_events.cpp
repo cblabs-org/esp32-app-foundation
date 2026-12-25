@@ -17,9 +17,9 @@
 #include <cstring>
 #include <ctime>
 
-#include "U8G2GLDisplay/U8G2GLDisplay.hpp"
-#include "EventBus/EventBus.hpp"
-#include "Application/Application.hpp"
+#include "U8G2GLDisplay.hpp"
+#include "EventBus.hpp"
+#include "Application.hpp"
 #include "interfaces/IPrecondition.hpp"
 #include "test_native_u8g2_hooks.h"
 

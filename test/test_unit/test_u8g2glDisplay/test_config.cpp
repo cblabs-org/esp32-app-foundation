@@ -14,7 +14,7 @@
 #include <gtest/gtest.h>
 #include <ArduinoJson.h>
 
-#include "U8G2GLDisplay/U8G2GLDisplay.hpp"
+#include "U8G2GLDisplay.hpp"
 #include "test_native_u8g2_hooks.h"
 
 namespace {
