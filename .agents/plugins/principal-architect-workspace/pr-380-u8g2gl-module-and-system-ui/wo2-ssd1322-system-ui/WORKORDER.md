@@ -6,7 +6,7 @@ title: Create uidesign/ssd1322-256x64/u8g2gl with all 8 contracted screens, samp
   logo XBM, and committed generated/
 complexity: standard
 depends_on: []
-status: PENDING
+status: COMPLETED
 allowed_files:
 - uidesign/ssd1322-256x64/u8g2gl/
 forbidden_files:
@@ -36,7 +36,10 @@ verification_command: node /Users/mcneillm/Documents/Projects/U8G2GL/cli/dist/no
 max_attempts: 5
 max_structural_failures: 2
 spec_hash: 1b7310fd40405265f0c95667200c8e57f3961fd3c8ef9b13b1115fe5706ce891
-completion: null
+completion:
+  files_modified:
+  - uidesign/ssd1322-256x64/u8g2gl/
+  verification_summary: "Exact verification_command exited 0 after PA rebuilt /Users/mcneillm/Documents/Projects/U8G2GL/cli/dist (runtime-version.json 0.29.8): validate passed (0 errors, 0 warnings), generate --check passed (up to date for target 'ssd1322'), U8G2GL_REQUIRE_RUNTIME_AT_LEAST(0, 29, 8) and U8G2GL_REQUIRE_SCHEMA_VERSION(0, 7) present in generated/u8g2gl_generated_config.h, u8g2gl_set_binding_pool( present in generated/ui.cpp, all 8 screens and 9 samples verified. Escalation esc_e318f7cbca23 resolved. pa wo verify WO-380.2 remains blocked by pre-existing dirty/untracked .agents/plugins/principal-architect-workspace/ files."
 ---
 
 # WO-380.2 — Create uidesign/ssd1322-256x64/u8g2gl with all 8 contracted screens, samples, logo XBM, and committed generated/
@@ -111,4 +114,46 @@ Author the complete reference U8G2GL XML UI project at `uidesign/ssd1322-256x64/
 ## Completion Report
 <!-- Written by the Tier 3 Worker at task completion -->
 
-_Pending execution._
+- **Status:** `COMPLETED` (escalation `esc_e318f7cbca23` resolved after PA rebuilt `/Users/mcneillm/Documents/Projects/U8G2GL/cli/dist` to `runtime-version.json` `0.29.8`; all files under `uidesign/ssd1322-256x64/u8g2gl/` verified and left cleanly in place).
+- **Files created (all under `allowed_files`):**
+  - `uidesign/ssd1322-256x64/u8g2gl/library.json` (`name: "U8G2GLUI"`, `U8g2 ^2.36.18`, `https://github.com/cblabs-org/u8g2gl.git#f1882b87`, `build: { srcDir: "generated", includeDir: "generated" }`)
+  - `uidesign/ssd1322-256x64/u8g2gl/u8g2gl.xml` (`schema="0.7"`, target `ssd1322`, `U8G2_SSD1322_NHD_256X64_F_4W_HW_SPI`, no pins/`<bus>`)
+  - `uidesign/ssd1322-256x64/u8g2gl/globals.xml` (4 builtin fonts, `cblabs_logo` XBM, 5 styles, 31 contracted subjects: 23 string + 6 int + 1 bool + 1 time)
+  - `uidesign/ssd1322-256x64/u8g2gl/assets/cblabs_logo.xbm` (110x32, 448 bytes, verified byte-for-byte identical to `modules/U8G2Display/gfx/cblabs_logo.h` and `generated/ui_images.cpp`)
+  - `uidesign/ssd1322-256x64/u8g2gl/screens/screen_sys_boot.xml`, `screen_sys_configuring.xml`, `screen_sys_wifi_wizard.xml`, `screen_sys_ota.xml`, `screen_sys_error.xml`, `screen_sys_gate_helper.xml`, `screen_sys_screensaver.xml`, `screen_diagnostics.xml`
+  - `uidesign/ssd1322-256x64/u8g2gl/samples/{boot,boot_loading,configuring,wifi_wizard,ota,error,gate_helper,screensaver,diagnostics}.json` (9 files, all `u8g2gl_samples: 1`, pure ASCII)
+  - `uidesign/ssd1322-256x64/u8g2gl/generated/` (15 generated files from `u8g2gl 0.47.14` / runtime floor `0.29.8` for target `ssd1322`)
+- **CLI Regeneration & Validation Output (post-rebuild):**
+  - `node /Users/mcneillm/Documents/Projects/U8G2GL/cli/dist/node/cli.js generate uidesign/ssd1322-256x64/u8g2gl --target ssd1322` → exit `0`: `updated: u8g2gl_generated_config.h`; all other 14 generated files `unchanged` (30 objects, 0 draw-call elements, 42 total bindings, max 6 objects/screen on `sys_configuring`, max 4 bindings/obj on `clock_small`, 448 bytes bitmap flash, 3303 bytes derivable static RAM including 2048 B framebuffer + 1255 B string subject storage).
+  - Exact `verification_command` → exit `0` (`VERIFICATION_COMMAND_EXIT=0`):
+    - `validate`: `Validation passed: 0 errors, 0 warnings.`
+    - `generate --check`: `Generated files in uidesign/ssd1322-256x64/u8g2gl/generated are up to date (target 'ssd1322').`
+    - Python assertions: all passed, including `U8G2GL_REQUIRE_RUNTIME_AT_LEAST(0, 29, 8);` (`generated/u8g2gl_generated_config.h:38`), `U8G2GL_REQUIRE_SCHEMA_VERSION(0, 7);` (`generated/u8g2gl_generated_config.h:27`), `u8g2gl_set_binding_pool(` (`generated/ui.cpp:25`), all 8 screen XMLs + `ui_screen_*.cpp`, `library.json` (`U8G2GLUI` + `f1882b87`), `assets/cblabs_logo.xbm`, and 9 `samples/*.json`.
+- **Additional Checks Passed:**
+  - `cblabs_logo` byte-for-byte parity across `cblabs_logo.h`, `cblabs_logo.xbm`, and `generated/ui_images.cpp` (448 bytes).
+  - Pure ASCII verified across all `*.xml`, `*.json`, and `*.xbm` files.
+  - All 9 sample JSON files parse cleanly with `u8g2gl_samples == 1` and valid `screens` paths.
+- **Escalation Resolution (`esc_e318f7cbca23`):**
+  - Previously, stale `/Users/mcneillm/Documents/Projects/U8G2GL/cli/dist/data/runtime-version.json` (`0.29.7`) caused `u8g2gl_generated_config.h:38` to emit `U8G2GL_REQUIRE_RUNTIME_AT_LEAST(0, 29, 7);`. After PA rebuilt `cli/dist`, regeneration updated only `u8g2gl_generated_config.h` to `U8G2GL_REQUIRE_RUNTIME_AT_LEAST(0, 29, 8);` and `#error "... runtime 0.29.8 or newer ..."`.
+- **`pa wo verify WO-380.2` Output:**
+  - First run (before escalation): exited `1` — `Error: Scope hygiene check failed for WO-380.2; modified or untracked files outside allowed_files: .agents/plugins/principal-architect-workspace/pr-144-ci-workflows/PROJECT.md, ..., .agents/plugins/principal-architect-workspace/pr-381-u8g2gl-cutover-and-retire-legacy/PROJECT.md, .agents/plugins/principal-architect-workspace/pr-382-u8g2gl-input-docs-and-cleanup/PROJECT.md, .agents/plugins/principal-architect-workspace/programme-u8g2gl-display/PROGRAM.md` (63 pre-existing modified/untracked PA workspace files; untouched).
+  - Post-rebuild run (while `WORKORDER.md` had `status: ESCALATED_TO_PA`): exited `1` — `Error: Work Order 'WO-380.2' not found in /Users/mcneillm/Documents/Projects/esp32-app-foundation/.agents/plugins/principal-architect-workspace` (receipt/commit remains blocked solely by the pre-existing dirty/untracked PA workspace files once PA transitions/verifies cleanly).
+- **Generated Symbols & Bounds (for `WO-380.3`):**
+  - Display contract: `U8G2GL_TARGET_WIDTH 256`, `U8G2GL_TARGET_HEIGHT 64`, `U8G2GL_TARGET_ROTATION U8G2_R0`, `U8G2GL_TARGET_SETUP "U8G2_SSD1322_NHD_256X64_F_4W_HW_SPI"`, `ui_display_matches(U8G2&)`.
+  - Top-level lifecycle: `ui_init()`, `ui_subjects_init()`, `ui_styles_init()`.
+  - Screens (`u8g2gl_screen` + `_init/_activate/_deactivate/_tick/_render`): `ui_screen_diagnostics`, `ui_screen_sys_boot`, `ui_screen_sys_configuring`, `ui_screen_sys_error`, `ui_screen_sys_gate_helper`, `ui_screen_sys_ota`, `ui_screen_sys_screensaver`, `ui_screen_sys_wifi_wizard`.
+  - Clock bounding boxes (`screen_sys_screensaver.xml`, `format="hh_mm"`, `blink="true"`, `align="center"`, `valign="center"`, `bind_time="sys_clock_time"`, `bind_x="sys_clock_x"`, `bind_y="sys_clock_y"`):
+    - `clock_small` (`ui_sys_screensaver_clock_small`, `sys_clock_size == 1`): `u8g2_font_helvR08_tf`, `width=36`, `height=12` (font `asc=8 desc=-2`, `h=10`).
+    - `clock_medium` (`ui_sys_screensaver_clock_medium`, `sys_clock_size == 2`): `u8g2_font_helvB10_tr`, `width=48`, `height=14` (font `asc=11 desc=-3`, `h=14`).
+    - `clock_large` (`ui_sys_screensaver_clock_large`, `sys_clock_size == 3`): `u8g2_font_helvB12_tr`, `width=56`, `height=16` (font `asc=12 desc=-4/-3`, `h=15..16`).
+  - Subject setters (`ui_set_<name>(...)`, subject vars `ui_subject_<name>`):
+    - Boot: `sys_app_title` (`string<48>`), `sys_boot_version` (`string<32>`), `sys_boot_status` (`string<64>`), `sys_boot_progress` (`int`), `sys_boot_loading` (`bool`).
+    - Configuring: `sys_cfg_title` (`string<32>`), `sys_cfg_row_0` (`string<64>`), `sys_cfg_row_1` (`string<64>`), `sys_cfg_row_2` (`string<64>`), `sys_cfg_progress` (`int`), `sys_cfg_footer` (`string<48>`).
+    - Wi-Fi Wizard: `sys_wifi_title` (`string<32>`), `sys_wifi_ssid` (`string<48>`), `sys_wifi_url` (`string<48>`).
+    - OTA: `sys_ota_title` (`string<32>`), `sys_ota_progress` (`int`), `sys_ota_status` (`string<64>`).
+    - Error: `sys_error_title` (`string<32>`), `sys_error_message` (`string<128>`), `sys_error_code` (`string<32>`).
+    - Gate Helper: `sys_gate_title` (`string<48>`), `sys_gate_help` (`string<96>`), `sys_gate_url` (`string<48>`).
+    - Screensaver: `sys_clock_time` (`time`, `uint32_t`), `sys_clock_x` (`int`), `sys_clock_y` (`int`), `sys_clock_size` (`int`).
+    - Diagnostics: `diag_hostname` (`string<64>`), `diag_wifi` (`string<64>`), `diag_uptime` (`string<32>`), `diag_heap` (`string<48>`).
+  - Named object handles: `ui_diagnostics_{diag_hostname,diag_wifi,diag_uptime,diag_heap}`, `ui_sys_boot_{app_title,boot_logo,boot_version,boot_status,boot_progress}`, `ui_sys_configuring_{cfg_title,cfg_row_0,cfg_row_1,cfg_row_2,cfg_progress,cfg_footer}`, `ui_sys_error_{error_title,error_message,error_code}`, `ui_sys_gate_helper_{gate_title,gate_help,gate_url}`, `ui_sys_ota_{ota_title,ota_progress,ota_status}`, `ui_sys_screensaver_{clock_small,clock_medium,clock_large}`, `ui_sys_wifi_wizard_{wifi_title,wifi_ssid,wifi_url}`.
+  - Styles/Fonts/Images: `ui_style_{title_large,title_medium,subtitle_medium,body_small,body_small_center}`, `ui_font_{u8g2_font_helvR08_tf,u8g2_font_helvR10_tr,u8g2_font_helvB10_tr,u8g2_font_helvB12_tr}`, `ui_image_cblabs_logo[]`.

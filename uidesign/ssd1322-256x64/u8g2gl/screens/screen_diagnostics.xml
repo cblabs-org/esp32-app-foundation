@@ -1,0 +1,15 @@
+<screen name="diagnostics">
+    <view>
+        <u8g2gl_label name="diag_hostname" x="0" y="0" width="256" height="14"
+                      style="title_large" long_mode="clip" bind_text="diag_hostname" />
+
+        <u8g2gl_label name="diag_wifi" x="4" y="16" width="248" height="11"
+                      style="body_small" long_mode="clip" bind_text="diag_wifi" />
+
+        <u8g2gl_label name="diag_uptime" x="4" y="30" width="248" height="11"
+                      style="body_small" long_mode="clip" bind_text="diag_uptime" />
+
+        <u8g2gl_label name="diag_heap" x="4" y="44" width="248" height="11"
+                      style="body_small" long_mode="clip" bind_text="diag_heap" />
+    </view>
+</screen>
