@@ -51,6 +51,7 @@ public:
 
     void activate(const char* version, const char* appTitle = nullptr);
     void setStatus(const char* msg, float progress = -1.0f);
+    void showMessage(const char* message);
     void setComplete();
 
     void setAppTitle(const char* title);

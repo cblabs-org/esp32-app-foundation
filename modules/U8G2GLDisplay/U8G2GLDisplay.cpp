@@ -273,7 +273,7 @@ void U8G2GLDisplayModule::_drainPendingEvents() {
             strncpy(msgBuf, _pendingMessageText, sizeof(msgBuf) - 1);
             msgBuf[sizeof(msgBuf) - 1] = '\0';
         }
-        _bootScreen.setStatus(msgBuf, -1.0f);
+        _bootScreen.showMessage(msgBuf);
         showModal(&_bootScreen);
         resetActivity();
     }
@@ -439,7 +439,9 @@ void U8G2GLDisplayModule::clearModal() {
     if (_modal != nullptr) {
         _modal->onDeactivate();
         _modal = nullptr;
-        _u8g2.setContrast(_brightness);
+        if (!_screensaver.isActive()) {
+            _u8g2.setContrast(_brightness);
+        }
     }
 }
 
@@ -697,7 +699,7 @@ void U8G2GLDisplayModule::applyConfig(const JsonObject& section) {
     const bool screensaverEnabled = section["screensaverEnabled"] | true;
     _screensaver.setEnabled(screensaverEnabled);
 
-    if (!section["dimTimeout"].isNull()) {
+    if (!section["dimTimeout"].isNull() || !section["blankTimeout"].isNull()) {
         const unsigned long dimTimeoutMs = section["dimTimeout"] | 150000UL;
         const unsigned long blankTimeoutMs = section["blankTimeout"] | 300000UL;
         _screensaver.setDimTimeout(dimTimeoutMs);

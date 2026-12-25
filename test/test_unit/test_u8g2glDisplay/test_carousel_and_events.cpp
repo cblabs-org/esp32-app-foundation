@@ -412,3 +412,39 @@ TEST_F(CarouselAndEventsTest, DeferredEventBusDispatchHandlesAllTopics) {
     EXPECT_FALSE(display.getCarousel().isSuspended());
     EXPECT_EQ(display.visibleScreen(), nullptr);
 }
+
+TEST_F(CarouselAndEventsTest, DisplayMessageAndReportStatusReopenBootScreenAfterClear) {
+    s_nowMs = 1000;
+    EventBus bus;
+    U8G2GLDisplayModule display(nullptr, nullptr, &mockTick);
+    display.getScreensaver().setEnabled(false);
+    display.bootstrapHardware();
+    display.begin(&bus);
+    ASSERT_FALSE(display.isFaultMode());
+
+    display.clearStatus();
+    EXPECT_TRUE(display.getBootScreen().isExpired());
+    EXPECT_EQ(display.visibleScreen(), nullptr);
+
+    // DISPLAY_MESSAGE during splash / after clearStatus() must reopen BootScreen
+    // and show status immediately (sys_boot_loading == true).
+    DisplayMessagePayload msg{"Reopened message", 0};
+    bus.publish(U8G2GLDisplayEvents::DISPLAY_MESSAGE, &msg);
+    s_nowMs += 50;
+    display.tick(s_nowMs);
+    EXPECT_EQ(display.visibleScreen(), &display.getBootScreen());
+    EXPECT_FALSE(display.getBootScreen().isExpired());
+    EXPECT_TRUE(ui_subject_sys_boot_loading.get());
+    EXPECT_STREQ(ui_subject_sys_boot_status.get(), "Reopened message");
+
+    // reportStatus() after clearStatus() must also reopen BootScreen cleanly.
+    display.clearStatus();
+    EXPECT_TRUE(display.getBootScreen().isExpired());
+    display.reportStatus("Post-boot status", 0.5f);
+    s_nowMs += 50;
+    display.tick(s_nowMs);
+    EXPECT_EQ(display.visibleScreen(), &display.getBootScreen());
+    EXPECT_FALSE(display.getBootScreen().isExpired());
+    EXPECT_STREQ(ui_subject_sys_boot_status.get(), "Post-boot status");
+    EXPECT_EQ(ui_subject_sys_boot_progress.get(), 50);
+}
