@@ -35,32 +35,32 @@ work_orders:
   title: Wire opt-in WITH_U8G2GL_INPUT deferred EventBus input dispatch and host unit
     tests
   complexity: standard
-  status: PENDING
-  attempts: 0
-  commit_sha: null
+  status: COMPLETED
+  attempts: 1
+  commit_sha: 77ae01851c37c49a35f5de17eaf80adb6e7f3ccb
 - id: WO-382.2
   slug: wo2-module-readme-and-adr
   title: Author modules/U8G2GLDisplay/README.md, ADR, and docs/developer/README.md
     index update
   complexity: standard
-  status: PENDING
-  attempts: 0
-  commit_sha: null
+  status: COMPLETED
+  attempts: 1
+  commit_sha: 8f558d64c53e0f01b138b48a8d7657496ff8f9f9
 - id: WO-382.3
   slug: wo3-developer-docs-migration
   title: Migrate docs/developer/ guides from retired U8G2Display to U8G2GLDisplay
   complexity: standard
-  status: PENDING
-  attempts: 0
-  commit_sha: null
+  status: COMPLETED
+  attempts: 1
+  commit_sha: 07584d86647f114eae44247e93d8f325e7b1c8b8
 - id: WO-382.4
   slug: wo4-skill-readme-changelog-sync
   title: Sync framework-expert skill, root README.md, and CHANGELOG.md (breaking SemVer
     + migration)
   complexity: standard
-  status: PENDING
-  attempts: 0
-  commit_sha: null
+  status: COMPLETED
+  attempts: 1
+  commit_sha: d0d2331f2569cba31f98d9786067d3ca76fbc5eb
 ---
 
 # PR-382 — feat(display,docs): wire opt-in WITH_U8G2GL_INPUT, add U8G2GLDisplay docs/ADR, and sync skill
@@ -121,4 +121,8 @@ All four Work Orders have strictly disjoint `allowed_files` inside `charter.allo
 
 ## 4. Outcome & Session Log
 
-- `2026-12-25`: `pa-critic` reviewed the decomposition (`REVISE`, 3 blocking, 4 minor): fixed active-state `resetActivity()` + `_faultMode` drain placement + `std::array` queue + `g++ -fsyntax-only` dual-flag `verification_command` in `WO-382.1`, standardized exact binary `KiB` / decimal `KB` (`+19.9–21.8 KiB` / `+20.3–22.3 KB`, `esp32dev_ota` `84.8 KiB` free), corrected `ci.yml:200-201` and `docs/developer/README.md:20` refs, moved `json.tool` into `WO-382.4` `verification_command`, and noted `doc_lint.py` link behavior and `IBootReporter.hpp:17` follow-up. Ready to lock `spec_hash` via `pa_pr_approve_plan`.
+- `2026-12-25`: `pa-critic` reviewed the decomposition (`REVISE`, 3 blocking, 4 minor): fixed active-state `resetActivity()` + `_faultMode` drain placement + `std::array` queue + `g++ -fsyntax-only` dual-flag `verification_command` in `WO-382.1`, standardized exact binary `KiB` / decimal `KB` (`+19.9–21.8 KiB` / `+20.3–22.3 KB`, `esp32dev_ota` `84.8 KiB` free), corrected `ci.yml:200-201` and `docs/developer/README.md:20` refs, moved `json.tool` into `WO-382.4` `verification_command`, and noted `doc_lint.py` link behavior and `IBootReporter.hpp:17` follow-up. Locked `spec_hash` via `pa_pr_approve_plan`.
+- `2026-12-25`: Integrated `WO-382.1` (`77ae0185`), `WO-382.2` (`8f558d64`), `WO-382.3` (`07584d86`), and `WO-382.4` (`d0d2331f`) cleanly onto `feat/pr-382-u8g2gl-input-docs-and-cleanup`. Verified full floor: `doc_lint.py` exit 0; `check_doc_cpp_samples.py` `39 files, 220 blocks, 47 contracts PASSED, 40 samples PASSED, 133 SKIPPED, 0 FAILED`; `check_newlib_printf.py` `0 violations`; `/usr/local/bin/python3 -m pytest scripts/tests/` `377 passed`; `skill_manifest.json` valid JSON; `pio_test(native)` **`992/992` passed**; host `g++ -DWITH_U8G2GL_INPUT` GTest binary **`5/5` passed**; `pio_build(esp32dev)` `Flash: 1,390,355 B` (`Flash Code: 1,003,876 B`, `IRAM: 91,979 B`, `.bss: 41,768 B`, `Total image: 1,390,612 B` — all `+0 B`; 16 B `.rodata`↔`.data` boundary shift summing identically to `294,757 B`). Staging for Step 6A Cold-Firewall Audit (`pa-auditor`).
+  - **Pre-merge human gate:** Physical hardware bench verification on `esp32s3nano` + `esp32dev` SSD1322 (Tag → Build → Flash per `.agents/rules/03-versioning.md`).
+  - **Manual GitHub closure reminder:** Close superseded draft PR `#292`.
+  - **Follow-ups:** Delete 2 now-obsolete legacy exemptions in `scripts/check_doc_cpp_samples.py:42-44` (`custom-branding.md:178`, `sample-app-walkthrough.md:602`), refresh stale comment at `.github/workflows/ci.yml:200-201`, update stale `U8G2DisplayModule` comment at `include/interfaces/IBootReporter.hpp:17`, and queue `DisplayServiceHelper::registerBrightnessRoute()` thread-safely.
