@@ -6,7 +6,7 @@ title: Switch U8G2GL XML screens to dots mode and u8g2_font_helvR08_tr and regen
   both UI projects
 complexity: standard
 depends_on: []
-status: PENDING
+status: COMPLETED
 allowed_files:
 - uidesign/ssd1322-256x64/u8g2gl/**
 - sample-app/uidesign/ssd1322-256x64/u8g2gl/**
@@ -78,4 +78,44 @@ You are a Tier 3 Execution Worker (`pa-engineer`) implementing **Quick-Win 1** (
 ## Completion Report
 <!-- Written by the Tier 3 Worker at task completion -->
 
-_Pending execution._
+### Summary of Changes
+- **Quick-Win 1 (`long_mode="scroll"` → `long_mode="dots"`):**
+  - Updated `error_message` (`bind_text="sys_error_message"`) in `uidesign/ssd1322-256x64/u8g2gl/screens/screen_sys_error.xml` and `sample-app/uidesign/ssd1322-256x64/u8g2gl/screens/screen_sys_error.xml`.
+  - Updated `gate_help` (`bind_text="sys_gate_help"`) in `uidesign/ssd1322-256x64/u8g2gl/screens/screen_sys_gate_helper.xml` and `sample-app/uidesign/ssd1322-256x64/u8g2gl/screens/screen_sys_gate_helper.xml`.
+- **Quick-Win 2 (`u8g2_font_helvR08_tf` → `u8g2_font_helvR08_tr`):**
+  - Updated `<builtin>`, `body_small`, and `body_small_center` in `uidesign/ssd1322-256x64/u8g2gl/globals.xml`.
+  - Updated `<builtin>`, `body_small`, `body_small_center`, and `weather_cond_style` in `sample-app/uidesign/ssd1322-256x64/u8g2gl/globals.xml` (preserved `u8g2_font_helvB14_tf` / `weather_temp_style` untouched for `°C`).
+  - Updated `ota_progress` font in both `screens/screen_sys_ota.xml` files and `clock_small` font in both `screens/screen_sys_screensaver.xml` files.
+  - Inspected all 9 files in `uidesign/ssd1322-256x64/u8g2gl/samples/*.json`: confirmed 0 middle-dot (`·` / `\u00b7`) characters.
+- **Deterministic Regeneration:**
+  - Ran `node /Users/mcneillm/Documents/Projects/U8G2GL/cli/dist/node/cli.js generate` on both `uidesign/ssd1322-256x64/u8g2gl` (15 files) and `sample-app/uidesign/ssd1322-256x64/u8g2gl` (16 files).
+  - Note: local CLI version at `/Users/mcneillm/Documents/Projects/U8G2GL/cli/dist/node/cli.js` is `0.47.18` (updated header comment `generator: 0.47.14` → `0.47.18`), while preserving `U8G2GL_REQUIRE_SCHEMA_VERSION(0, 7)` and `U8G2GL_REQUIRE_RUNTIME_AT_LEAST(0, 29, 8)`. Both projects report `scrolling labels: not linked`.
+
+### Modified Files (41 files, all within `allowed_files`)
+- XML sources (10 files):
+  - `uidesign/ssd1322-256x64/u8g2gl/globals.xml`
+  - `uidesign/ssd1322-256x64/u8g2gl/screens/screen_sys_error.xml`
+  - `uidesign/ssd1322-256x64/u8g2gl/screens/screen_sys_gate_helper.xml`
+  - `uidesign/ssd1322-256x64/u8g2gl/screens/screen_sys_ota.xml`
+  - `uidesign/ssd1322-256x64/u8g2gl/screens/screen_sys_screensaver.xml`
+  - `sample-app/uidesign/ssd1322-256x64/u8g2gl/globals.xml`
+  - `sample-app/uidesign/ssd1322-256x64/u8g2gl/screens/screen_sys_error.xml`
+  - `sample-app/uidesign/ssd1322-256x64/u8g2gl/screens/screen_sys_gate_helper.xml`
+  - `sample-app/uidesign/ssd1322-256x64/u8g2gl/screens/screen_sys_ota.xml`
+  - `sample-app/uidesign/ssd1322-256x64/u8g2gl/screens/screen_sys_screensaver.xml`
+- Regenerated C/C++ outputs (31 files):
+  - `uidesign/ssd1322-256x64/u8g2gl/generated/*` (15 files)
+  - `sample-app/uidesign/ssd1322-256x64/u8g2gl/generated/*` (16 files)
+
+### Verification Results
+- **`verification_command`:** **PASSED (exit code 0)**
+  - `validate uidesign/ssd1322-256x64/u8g2gl`: `Validation passed: 0 errors, 0 warnings.`
+  - `generate --check uidesign/ssd1322-256x64/u8g2gl`: `Generated files in uidesign/ssd1322-256x64/u8g2gl/generated are up to date (target 'ssd1322').` (`scrolling labels: not linked`)
+  - `validate sample-app/uidesign/ssd1322-256x64/u8g2gl`: `Validation passed: 0 errors, 0 warnings.`
+  - `generate --check sample-app/uidesign/ssd1322-256x64/u8g2gl`: `Generated files in sample-app/uidesign/ssd1322-256x64/u8g2gl/generated are up to date (target 'ssd1322').` (`scrolling labels: not linked`)
+  - `! grep -rnE 'u8g2gl_scroll_label|u8g2_font_helvR08_tf' ...`: 0 matches.
+  - `grep -q 'u8g2_font_helvB14_tf' sample-app/uidesign/ssd1322-256x64/u8g2gl/generated/ui_fonts.cpp`: matched.
+- **Receipt & Commit (`pa wo verify WO-383.1`):**
+  - `pa_wo_verify` MCP tool was not exposed in session; executed `/Users/mcneillm/.local/bin/pa wo verify WO-383.1`.
+  - **Exited with code 1** solely due to pre-existing unrelated dirty files outside `allowed_files`: legacy `.agents/plugins/principal-architect-workspace/pr-144..pr-380`, `.agents/plugins/principal-architect-workspace/programme-u8g2gl-display/PROGRAM.md`, and `.memory/**`.
+  - None of the 41 files modified by `WO-383.1` were flagged. Pre-existing dirty files were left untouched, no receipt was fabricated, and no commit was created (awaiting PA handling).

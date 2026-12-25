@@ -1,7 +1,7 @@
 <screen name="sys_screensaver">
     <view>
         <u8g2gl_clock name="clock_small" width="36" height="12"
-                      font="u8g2_font_helvR08_tf" format="hh_mm" blink="true"
+                      font="u8g2_font_helvR08_tr" format="hh_mm" blink="true"
                       align="center" valign="center"
                       bind_time="sys_clock_time" bind_x="sys_clock_x" bind_y="sys_clock_y">
             <bind_flag_if_not_eq subject="sys_clock_size" ref_value="1" flag="hidden" />

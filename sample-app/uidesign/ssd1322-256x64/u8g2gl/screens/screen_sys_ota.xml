@@ -4,7 +4,7 @@
                       style="subtitle_medium" long_mode="dots" bind_text="sys_ota_title" />
 
         <u8g2gl_progress_bar name="ota_progress" x="16" y="22" width="224" height="16"
-                             show_percent_text="true" font="u8g2_font_helvR08_tf"
+                             show_percent_text="true" font="u8g2_font_helvR08_tr"
                              bind_value="sys_ota_progress" />
 
         <u8g2gl_label name="ota_status" x="8" y="44" width="240" height="12"

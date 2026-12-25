@@ -1,6 +1,6 @@
 <globals>
     <fonts>
-        <builtin name="u8g2_font_helvR08_tf" />
+        <builtin name="u8g2_font_helvR08_tr" />
         <builtin name="u8g2_font_helvR10_tr" />
         <builtin name="u8g2_font_helvB10_tr" />
         <builtin name="u8g2_font_helvB12_tr" />
@@ -14,10 +14,10 @@
         <style name="title_large" font="u8g2_font_helvB12_tr" align="center" valign="center" />
         <style name="title_medium" font="u8g2_font_helvB10_tr" align="center" valign="center" />
         <style name="subtitle_medium" font="u8g2_font_helvR10_tr" align="center" valign="center" />
-        <style name="body_small" font="u8g2_font_helvR08_tf" align="left" valign="center" />
-        <style name="body_small_center" font="u8g2_font_helvR08_tf" align="center" valign="center" />
+        <style name="body_small" font="u8g2_font_helvR08_tr" align="left" valign="center" />
+        <style name="body_small_center" font="u8g2_font_helvR08_tr" align="center" valign="center" />
         <style name="weather_temp_style" font="u8g2_font_helvB14_tf" align="left" valign="center" />
-        <style name="weather_cond_style" font="u8g2_font_helvR08_tf" align="left" valign="center" />
+        <style name="weather_cond_style" font="u8g2_font_helvR08_tr" align="left" valign="center" />
     </styles>
     <subjects>
         <!-- Boot -->
