@@ -1,6 +1,6 @@
 # LVGL Display Module & Hardware Adapters
 
-The [`LVGLDisplayModule`](../../../../../modules/LVGLDisplay/LVGLDisplay.hpp) provides full-colour TFT graphics support using LVGL v9.5 and LVGL Pro UI design tooling as an optional peer to `U8G2DisplayModule`.
+The [`LVGLDisplayModule`](../../../../../modules/LVGLDisplay/LVGLDisplay.hpp) provides full-colour TFT graphics support using LVGL v9.5 and LVGL Pro UI design tooling as an optional peer to [`U8G2GLDisplayModule`](../../../../../modules/U8G2GLDisplay/U8G2GLDisplay.hpp).
 
 ## Generic Module Architecture
 

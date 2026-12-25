@@ -75,7 +75,7 @@ a different person's handle). File as yourself.
 ```
 
 Examples:
-- `[U8G2Display] Explicit SPI pins silently ignored when DISPLAY_SPI_MISO undefined`
+- `[U8G2Display] Explicit SPI pins silently ignored when DISPLAY_SPI_MISO undefined` (legacy U8G2Display, retired in PR-381 in favor of U8G2GLDisplay/IU8G2GLScreen)
 - `[portalBuilder] Paths resolved from cwd, not framework root — fails out-of-tree`
 
 ### Issue body template

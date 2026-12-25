@@ -20,7 +20,7 @@ A sub-object should be exposed publicly if and only if it passes the **Domain Me
 This is the most critical rule for building usable hierarchies:
 
 1. **Caller → Sub-object**: Return the **concrete type**. The caller needs the full, specific API to configure the object (e.g., `board.setTheme()`).
-2. **Engine → Sub-object**: The framework execution engine operates on the **interface** (e.g., `IDisplayBoard*`). It only needs polymorphic behavior (`render()`, `tick()`).
+2. **Engine → Sub-object**: The framework execution engine operates on the **interface** (e.g., `IU8G2GLScreen*`). It only needs polymorphic behavior (`screen()`, `tick()`, `isExpired()`).
 
 ## Data vs. Presentation Concerns
 

@@ -36,17 +36,17 @@ Here are the 10 framework-published topics, their payload types, and the publish
 ## Display Subsystem
 
 ### 7. `display.sleep` (`DISPLAY_SLEEP`)
-- **Publisher**: `U8G2DisplayModule`
+- **Publisher**: `U8G2GLDisplayModule`
 - **Payload**: None (`nullptr`)
 
 ### 8. `display.wake` (`DISPLAY_WAKE`)
-- **Publisher**: `U8G2DisplayModule`
+- **Publisher**: `U8G2GLDisplayModule`
 - **Payload**: None (`nullptr`)
 
 ### 9. `display.board.changed` (`DISPLAY_BOARD_CHANGED`)
-- **Publisher**: `U8G2DisplayModule`
-- **Payload**: Board name string (`const char*`)
+- **Publisher**: `U8G2GLDisplayModule`
+- **Payload**: `const DisplayBoardChangedPayload*` (`boardName`, `boardIndex`)
 
 ### 10. `display.message` (`DISPLAY_MESSAGE`)
-- **Publisher**: `U8G2DisplayModule`
-- **Payload**: Message string (`const char*`)
+- **Publisher**: `U8G2GLDisplayModule`
+- **Payload**: `const DisplayMessagePayload*` (`message`, `durationMs`)

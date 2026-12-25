@@ -76,7 +76,7 @@ void loop() {
 | **Background data** | `DataManager` runs `IDataSource` fetches on a worker task with deadlines, a framework-managed TLS client, and per-source health with exponential backoff. A failing source degrades; it never reboots the device. |
 | **OTA updates** | Signed manifest and signed firmware, three channels, anti-rollback counter, bootloader rollback if the new image fails its self-test, and manual signed upload from the portal. |
 | **MCP server** | JSON-RPC 2.0 at `POST /api/mcp` and over serial. Built-in tools for system info, Wi-Fi, OTA, keys, config, data-source health, audit log and display state; modules add their own. Read-only by default. |
-| **Displays** | Monochrome OLED carousel via U8g2 (`IDisplayBoard`), or full-colour LVGL 9 UIs designed in LVGL Pro behind a hardware adapter (`ILVGLHardwareAdapter`). |
+| **Displays** | Monochrome OLEDs via declarative U8G2GL XML screens (`IU8G2GLScreen`, `uidesign/`), or full-colour LVGL 9 UIs designed in LVGL Pro behind a hardware adapter (`ILVGLHardwareAdapter`). |
 | **Home Assistant** | MQTT auto-discovery with 11 entity types (sensor, binary sensor, switch, light, climate, cover, fan, button, number, select, device trigger), LWT and optional TLS. |
 | **Bluetooth LE** | `BLEManager` (ESP32-S3) hosts peripheral GATT services and central clients side by side, with Wi-Fi coexistence handling. |
 | **Input** | Debounced buttons and rotary encoders publishing gestures on the EventBus. |
@@ -84,7 +84,7 @@ void loop() {
 | **Testing** | GoogleTest suites run on the host through the `native` environment, plus Playwright tests for the portal. |
 
 Optional modules are compiled in with `WITH_*` build flags, so you pay only for
-what you use: `WITH_DISPLAY_U8G2`, `WITH_DISPLAY_LVGL`, `WITH_BUTTONS`,
+what you use: `WITH_DISPLAY_U8G2GL` (plus opt-in `WITH_U8G2GL_INPUT`), `WITH_DISPLAY_LVGL`, `WITH_BUTTONS`,
 `WITH_ENCODER`, `WITH_MCP`, `WITH_HOMEASSISTANT`, `WITH_OTA`, `WITH_TIME`,
 `WITH_BLE` and `WITH_AUDIT`. See
 [Using Optional Modules](docs/developer/using-optional-modules.md).

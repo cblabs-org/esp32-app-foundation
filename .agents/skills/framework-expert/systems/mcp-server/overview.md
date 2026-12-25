@@ -29,7 +29,7 @@ Any module implementing `IMCPContributor` registers tools via `registerMCPTools(
 | **OTAUpdateManager** | `ota_get_status` | `ota_check_now`, `ota_trigger_update` |
 | **ConfigManager** | `config_get_schema_version` | `config_factory_reset` |
 | **[AuditModule](../../references/audit-module-guide.md)** (`WITH_AUDIT`) | `get_audit_log` | `clear_audit_log` |
-| **U8G2DisplayModule** | `display_status`, `capture_display` | `display_control` |
+| **U8G2GLDisplayModule** | `display_status`, `capture_display` | `display_control` |
 | **LVGLDisplayModule** | `display_status`, `capture_display` | `display_control` |
 | **ButtonModule** (`WITH_BUTTONS`) | `button_status` | — |
 | **EncoderModule** (`WITH_ENCODER`) | `encoder_status` | — |

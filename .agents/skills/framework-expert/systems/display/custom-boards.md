@@ -1,85 +1,62 @@
-# Custom Boards (Display UI)
+# Custom Screens (U8G2GL Display UI)
 
-> **Disambiguation:** This document is about creating a custom `IDisplayBoard` (a UI pane for the display carousel). If you are looking to define hardware pins for your ESP32, consumer applications should **author their own `board.h`** rather than overriding stock framework boards. See the [Custom Board Authoring Guide](../../../../../docs/developer/custom-boards.md) for hardware setup.
-Creating a custom board is the standard way a module projects its data onto the physical display. By implementing the [`IDisplayBoard`](../../interfaces/display-board.md) interface, your module becomes a first-class citizen in the carousel rotation.
+> **Disambiguation:** This document is about creating custom **U8G2GL UI screens** (`IU8G2GLScreen` controllers paired with declarative XML layouts). To define hardware pins for your ESP32, author your own `board.h` — see the [Custom Board Authoring Guide](../../../../../docs/developer/custom-boards.md).
 
-## IDisplayBoard Full Lifecycle
+> [!NOTE]
+> Legacy `IDisplayBoard` / `IU8G2SystemScreens` / `CarouselEngine` were retired in `PR-381`. See [`../../interfaces/display-board.md`](../../interfaces/display-board.md) for the migration table.
 
-A board's lifecycle is strictly managed by the `CarouselEngine`:
+Custom monochrome screens are built in two parts:
+1. **Declarative XML layout & subjects** under `uidesign/<target>/u8g2gl/` (`schema="0.7"`), exporting library name `U8G2GLUI`.
+2. **Thin [`IU8G2GLScreen`](../../../../../modules/U8G2GLDisplay/IU8G2GLScreen.hpp) controller** that subscribes to EventBus topics via captureless static callbacks and pushes formatted values to generated `ui_set_*()` subject setters — zero direct `U8G2` drawing calls and zero heap allocation in `tick()`.
 
-1. **Registration**: The board is registered into the carousel pool via `carousel.add()`.
-2. **Activation**: When the board becomes active, the engine calls `onActivate()`. This is the board's cue to reset animation state, reset scroll positions, or trigger a data refresh.
-3. **Tick**: On every frame tick while active, `tick(uint32_t currentMillis)` is called for timing and animations.
-4. **Rendering Loop**: The engine calls `render(U8G2& u8g2)` during the U8G2 draw loop to render the full-screen frame.
-5. **Deactivation**: When transitioning away, `onDeactivate()` is called. The board should pause animations or snapshot state.
-6. **Expiry**: After rendering, `isExpired()` is polled. If it returns `true`, the board is evicted from the carousel. Permanent boards return `false`.
+## `IU8G2GLScreen` Lifecycle
 
-## Creating a Telemetry Pane
+Managed by [`U8G2GLCarouselEngine`](../../../../../modules/U8G2GLDisplay/U8G2GLCarouselEngine.hpp):
 
-Here is a template for creating a standard telemetry pane:
+1. **Registration**: `display.getCarousel().add(&myScreen)`.
+2. **Activation**: `onActivate()` runs when the screen becomes visible — mark state dirty for an immediate subject refresh.
+3. **Tick**: `tick(uint32_t currentMillis)` drains atomic flags and updates subjects only when values change (so `u8g2gl` dirty-gating skips redundant frame pushes).
+4. **Deactivation**: `onDeactivate()` runs when transitioning away.
+5. **Expiry**: `isExpired()` is polled every tick; return `false` for permanent screens or `true` to evict transient screens.
+6. **Optional Pacing**: Override `canAdvance()` to defer rotation (bounded by `getInterval() + getMaxHoldMs()`).
 
-```cpp
-#pragma once
-#include "interfaces/IDisplayBoard.hpp"
-#include <U8g2lib.h>
+## Reference Pattern: `WeatherScreenController`
 
-class TelemetryBoard : public IDisplayBoard {
-private:
-    float _lastTemp = 0.0f;
-    uint32_t _frameCount = 0;
-    uint32_t _lastTick = 0;
-    int _scrollPos = 0;
+See [`sample-app/src/WeatherScreenController.hpp`](../../../../../sample-app/src/WeatherScreenController.hpp) and [`sample-app/uidesign/ssd1322-256x64/u8g2gl/screens/screen_weather.xml`](../../../../../sample-app/uidesign/ssd1322-256x64/u8g2gl/screens/screen_weather.xml):
 
-public:
-    const char* getBoardName() const override { return "Telemetry"; }
-    
-    // Permanent board — return false so it is not evicted from carousel
-    bool isExpired() const override { return false; }
-    
-    void onActivate() override {
-        _frameCount = 0;
-        _scrollPos = 0;
-        _lastTick = 0;
-    }
-    
-    void onDeactivate() override {
-        // Cleanup if needed
-    }
-    
-    void tick(uint32_t currentMillis) override {
-        if (currentMillis - _lastTick > 100) {
-            _scrollPos++;
-            _lastTick = currentMillis;
-        }
-    }
-    
-    void render(U8G2& display) override {
-        display.setFont(u8g2_font_helvB14_tf);
-        display.setCursor(0, 20 - _scrollPos);
-        display.print("Temp: ");
-        display.print(_lastTemp);
-        display.print(" C");
-        
-        _frameCount++;
-    }
-    
-    // Setter for the module to push data
-    void updateTemperature(float temp) {
-        _lastTemp = temp;
-    }
-};
+- **Subjects in `globals.xml`**:
+  ```xml
+  <enum name="weather_icon" values="clear,clouds,rain,thunderstorm,snow" value="clear" />
+  <string name="weather_temp" value="-- °C" max_len="24" />
+  <string name="weather_condition" value="No Data" max_len="32" />
+  ```
+- **Controller structure**:
+  - Stores a narrow data-provider interface pointer (`IWeatherDataProvider*`) and `EventBus*`.
+  - Uses a captureless static EventBus callback (`onWeatherUpdated`) setting `std::atomic<bool> _needsRefresh{true}` (GRAVE-05: no `std::function`).
+  - Buffers last-published `char[]` values (`TEMP_BUFFER_SIZE`, `CONDITION_BUFFER_SIZE`) so `tick()` calls `ui_set_weather_*()` only on changes with zero heap allocation.
+- **Static XML screens with no dynamic logic**: Wrap directly with `U8G2GLScreenAdapter(&ui_screen_my_panel, "My Panel")`.
+
+## Built-In System Screen Controllers (8)
+
+Shipped in [`modules/U8G2GLDisplay/screens/`](../../../../../modules/U8G2GLDisplay/screens/SystemScreens.hpp):
+
+- `BootScreenController` (`ui_screen_sys_boot`)
+- `ConfiguringScreenController` (`ui_screen_sys_configuring`) — consumes `precondition.health` and `app.configuring` payloads via deferred queues in `U8G2GLDisplayModule`
+- `WiFiWizardScreenController` (`ui_screen_sys_wifi_wizard`)
+- `OtaProgressScreenController` (`ui_screen_sys_ota`)
+- `ErrorScreenController` (`ui_screen_sys_error`)
+- `GateHelperScreenController` (`ui_screen_sys_gate_helper`)
+- `ScreensaverScreenController` (`ui_screen_sys_screensaver`)
+- `DiagnosticsScreen` (`ui_screen_diagnostics`)
+
+`U8G2GLFaultScreen` is the **sole code-drawn fallback**, displayed only if `!ui_display_matches(_u8g2)`.
+
+## Regenerating Your UI Library
+
+Always keep all 8 contracted screens and 31 `sys_*` / `diag_*` subjects in your forked `uidesign/<target>/u8g2gl/`, then regenerate via:
+
+```bash
+U8G2GL_CLI=/path/to/cli.js python3 scripts/u8g2gl_generate.py
 ```
 
-## System Boards Reference
-
-The framework includes several standard system boards you can reference:
-
-- `BootSequenceBoard`: Specialized board handling the two-phase bootstrap, drawing progress bars during Wi-Fi connection and file system mounting.
-- `NetworkStatusBoard`: Displays the current IP address, SSID, and MQTT connection state.
-- `OtaProgressBoard`: While technically an overlay rather than a carousel board, it demonstrates high-priority drawing mechanics.
-- `ConfiguringStatusBoard`: System board during CONFIGURING phase, renders cause-aware precondition status rows with a 6-char prefix vocabulary (`*` met, `~` transient, `!` needs-user, `-` blocked, `?` degraded, `>` actionable).
-- `GenericGateHelperBoard`: Fallback modal for preconditions without a dedicated built-in board. Shows precondition name, help text (via `DescribeFn`), and portal URL.
-
-> **Note:** Custom configuring boards should subscribe to the `precondition.health` EventBus topic for per-precondition state changes, or to `app.configuring` for the actionable precondition. The built-in dispatch uses `IU8G2SystemScreens` overrides.
-
-When designing custom boards, always ensure your `render()` routine is non-blocking. Avoid `delay()` or heavy computation, as this will stall the entire rendering pipeline and degrade the device's perceived responsiveness.
+Commit `generated/` so builds work without a local CLI checkout. See [`u8g2gl-display.md`](u8g2gl-display.md) for the full subject list and flash budget.
