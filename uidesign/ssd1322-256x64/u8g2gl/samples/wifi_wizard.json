@@ -1,0 +1,9 @@
+{
+  "u8g2gl_samples": 1,
+  "screens": ["screens/screen_sys_wifi_wizard.xml"],
+  "values": {
+    "sys_wifi_title": "Connect to WiFi:",
+    "sys_wifi_ssid": "ESP32-Setup-A1B2",
+    "sys_wifi_url": "visit: http://192.168.4.1"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "u8g2gl_samples": 1,
+  "screens": ["screens/screen_sys_error.xml"],
+  "values": {
+    "sys_error_title": "ERROR",
+    "sys_error_message": "Display controller failed to initialize",
+    "sys_error_code": "ERR_DISPLAY_INIT"
+  }
+}

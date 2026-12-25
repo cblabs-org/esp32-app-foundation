@@ -1,0 +1,10 @@
+{
+  "u8g2gl_samples": 1,
+  "screens": ["screens/screen_sys_screensaver.xml"],
+  "values": {
+    "sys_clock_time": 1766664000,
+    "sys_clock_x": 104,
+    "sys_clock_y": 25,
+    "sys_clock_size": 2
+  }
+}

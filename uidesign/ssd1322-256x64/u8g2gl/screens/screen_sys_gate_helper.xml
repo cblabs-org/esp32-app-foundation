@@ -1,0 +1,12 @@
+<screen name="sys_gate_helper">
+    <view>
+        <u8g2gl_label name="gate_title" x="0" y="2" width="256" height="14"
+                      style="title_medium" long_mode="dots" bind_text="sys_gate_title" />
+
+        <u8g2gl_label name="gate_help" x="8" y="22" width="240" height="16"
+                      style="body_small_center" long_mode="scroll" bind_text="sys_gate_help" />
+
+        <u8g2gl_label name="gate_url" x="8" y="44" width="240" height="12"
+                      style="body_small_center" long_mode="dots" bind_text="sys_gate_url" />
+    </view>
+</screen>
