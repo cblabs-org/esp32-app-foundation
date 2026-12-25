@@ -26,7 +26,7 @@ charter:
     scripts/check_newlib_printf.py && pytest scripts/tests/
   charter_locked: true
   charter_hash: dffde9e68eb3f98a92f8822ed7be30408d2e200130f66efc77e1cd49530f6ee8
-status: STAGED_FOR_AUDIT
+status: AUDIT_APPROVED
 approved_at: '2026-12-25T17:09:11.235181Z'
 github_pr: null
 work_orders:
