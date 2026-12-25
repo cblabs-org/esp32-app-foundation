@@ -18,8 +18,8 @@
 #include <type_traits>
 #include <vector>
 
-#include "U8G2GLDisplay/U8G2GLDisplay.hpp"
-#include "MCPServer/MCPToolRegistry.hpp"
+#include "U8G2GLDisplay.hpp"
+#include "MCPToolRegistry.hpp"
 #include "test_native_u8g2_hooks.h"
 
 static_assert(std::is_base_of_v<ITickable, U8G2GLDisplayModule>, "must implement ITickable");
