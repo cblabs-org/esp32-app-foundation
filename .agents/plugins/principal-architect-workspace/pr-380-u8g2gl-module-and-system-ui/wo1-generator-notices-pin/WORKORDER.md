@@ -32,18 +32,15 @@ max_attempts: 5
 max_structural_failures: 2
 spec_hash: d7ad1cded65609607733fe899ba16443e6d0a18a1b880b16385fd954670c1ed5
 completion:
+  status: COMPLETED
   receipt_id: null
-  commit_sha: null
+  commit_sha: f66ddd8c52cb3359ad2ec7fcc40b00954ebbfc89
   files_modified:
   - scripts/u8g2gl_generate.py
   - scripts/tests/test_u8g2gl_generate.py
   - THIRD-PARTY-NOTICES.md
   - platformio.ini
-  verification_summary: 30/30 pytest tests passed via /usr/local/bin/python3 -m pytest; all config/content assertions passed; python3 scripts/u8g2gl_generate.py --check exited 0; pa wo verify blocked by pre-existing workspace dirt and broken /opt/homebrew/bin/pytest interpreter.
-  escalation_request:
-    blocker_type: environment
-    reason_code: PA_WO_VERIFY_SCOPE_HYGIENE_AND_BROKEN_PYTEST
-    summary: All 4 allowed files are implemented and locally verified, but pa wo verify WO-380.1 failed scope hygiene due to pre-existing modified/untracked files under .agents/plugins/principal-architect-workspace/ (do not touch/stage). Additionally, bare `pytest` resolves to /opt/homebrew/bin/pytest with a broken shebang (/opt/homebrew/opt/python@3.14/bin/python3.14 missing); /usr/local/bin/python3 -m pytest (pytest 9.0.2, Python 3.13.7) works and passes 30/30 tests.
+  verification_summary: "30/30 pytest tests passed via /usr/local/bin/python3 -m pytest; all config/content assertions passed; python3 scripts/u8g2gl_generate.py --check exited 0; pa wo verify blocked by pre-existing dirty PA sync dirs and broken /opt/homebrew/bin/pytest shebang."
 ---
 
 # WO-380.1 — Add simplified u8g2gl_generate.py, pytest suite, THIRD-PARTY-NOTICES row, and [u8g2gl] pin
