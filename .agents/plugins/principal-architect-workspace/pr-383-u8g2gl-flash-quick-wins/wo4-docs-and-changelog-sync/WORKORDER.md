@@ -7,7 +7,7 @@ title: Sync U8G2GLDisplay README, ADR, framework-expert skill, and CHANGELOG wit
 complexity: standard
 depends_on:
 - WO-383.3
-status: PENDING
+status: COMPLETED
 allowed_files:
 - modules/U8G2GLDisplay/README.md
 - docs/developer/adr/adr-u8g2gl-display-integration.md
@@ -89,4 +89,22 @@ You are a Tier 3 Execution Worker (`pa-engineer`) synchronizing the four contrac
 ## Completion Report
 <!-- Written by the Tier 3 Worker at task completion -->
 
-_Pending execution._
+### Modified Files (Strict Boundary Box)
+- `modules/U8G2GLDisplay/README.md`: Updated `Measured Flash & RAM Deltas (PR-381 → PR-383)` with the exact 6-target PA Measurement Gate figures (distinguishing binary `KiB` vs decimal `KB`), preserved the 5 non-rebuilt targets clearly labelled as `PR-381` baseline, documented the 3 `PR-383` optimizations & ELF/`firmware.map` proofs, updated `sys_error_message` / `sys_gate_help` subject descriptions to `(dots truncation)`, updated local CLI version note (`0.47.14` → `0.47.18`), aligned `2 KiB (2,048 B)` snapshot terminology, and noted bounded zero-heap snapshot/control arrays (`MAX_SNAPSHOT_BOARDS = 16`, `BOARD_NAME_CAPACITY = 32`, `MAX_PENDING_CONTROL_COMMANDS = 16`).
+- `docs/developer/adr/adr-u8g2gl-display-integration.md`: Updated generator CLI note (`0.47.14` → `0.47.18`), added Decision Section `8. Flash Optimization Pass (PR-383)` detailing all 3 optimizations and ELF/`firmware.map` proofs, aligned `2 KiB` snapshot wording, updated `Consequences` and `Measured Footprint (PR-381 → PR-383)` tables with verbatim 6-target measurements and clearly labelled `PR-381` baseline rows, removed the completed `entry.isActive` (`!_screensaver.isActive()`) follow-up item, narrowed the HTTP route unit-test follow-up to remaining POST handlers (`/flip`, `/sleep`, `/interval`, `/clockFontSize`), and updated the stale CI comment reference to `98.4%` (`24.3 KiB` free, post-`PR-383`).
+- `.agents/skills/framework-expert/systems/display/u8g2gl-display.md`: Updated upstream CLI note to record local CLI `0.47.18` regeneration in `PR-383`, aligned `2 KiB` snapshot wording, and updated `Flash Footprint vs Legacy U8G2Display` with the 3 `PR-383` optimizations, exact 6-target measurements, and clearly labelled `PR-381` baseline rows for targets not rebuilt in `PR-383`.
+- `CHANGELOG.md`: Added `PR-383` U8G2GL flash quick-wins entry under `## [Unreleased]` → `### Performance` with verbatim per-target bytes reclaimed (`-3,080 B` to `-5,128 B` = `-3.01 to -5.01 KiB` / `-3.08 to -5.13 KB`), updated post-`PR-383` totals and delta vs legacy (`+15,952 B` to `+18,928 B` = `+15.6–18.5 KiB` / `+16.0–18.9 KB`), `0 B` ELF/`firmware.map` proofs for `u8g2gl_scroll_label.cpp.o` and `u8g2_font_helvR08_tf`, and clearly labelled `PR-381` baselines for non-rebuilt targets.
+
+All footprint figures match the verified PA 6-Target Measurement Gate table in `PROJECT.md` Section 4 and `WO-383.4/WORKORDER.md` verbatim.
+
+### Verification Command Results
+Command: `python3 scripts/doc_lint.py && python3 scripts/check_doc_cpp_samples.py && /usr/local/bin/python3 -m pytest scripts/tests/`
+- Exit code: `0`
+- `scripts/doc_lint.py`: PASS (0 errors)
+- `scripts/check_doc_cpp_samples.py`: Scanned 39 files, 220 C++ blocks — 47 contracts PASSED, 40 samples PASSED, 133 SKIPPED, 0 FAILED (7.54s)
+- `pytest scripts/tests/`: `377 passed in 1.99s`
+
+### `pa wo verify WO-383.4` Outcome & Receipt / Commit Status
+- Executed `/Users/mcneillm/.local/bin/pa wo verify WO-383.4` → **exit code 1** (`Scope hygiene check failed for WO-383.4`) **solely due to pre-existing unrelated dirty legacy PA workspace files** (`.agents/plugins/principal-architect-workspace/pr-144..pr-380`, `programme-u8g2gl-display/PROGRAM.md`, and `.memory/**`).
+- Zero files modified by this worker were outside `allowed_files`.
+- Unrelated dirty files were left untouched; no receipt was fabricated and no commit was created. Ready for PA handling/commit.
