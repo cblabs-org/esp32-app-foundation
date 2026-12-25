@@ -30,7 +30,7 @@ charter:
     generate --check uidesign/ssd1322-256x64/u8g2gl
   charter_locked: true
   charter_hash: 2c2407530f47eb12a2b3108bf17be9a82a3fdb5c6d1caaa5a6729deb45651330
-status: APPROVED
+status: STAGED_FOR_AUDIT
 approved_at: '2026-12-25T12:53:15.946911Z'
 github_pr: null
 work_orders:
