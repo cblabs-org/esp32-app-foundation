@@ -30,7 +30,7 @@ charter:
     generate --check uidesign/ssd1322-256x64/u8g2gl
   charter_locked: true
   charter_hash: 2c2407530f47eb12a2b3108bf17be9a82a3fdb5c6d1caaa5a6729deb45651330
-status: CHANGES_REQUESTED
+status: APPROVED
 approved_at: '2026-12-25T12:53:15.946911Z'
 github_pr: null
 work_orders:
@@ -90,6 +90,14 @@ work_orders:
   status: COMPLETED
   attempts: 1
   commit_sha: f27ee313c483309d17b687db5ca9f09b6f341122
+- id: WO-380.8
+  slug: wo8-audit-r1-fixes
+  title: Fix Audit Round 1 BLOCKING-1 (reopen BootScreen on message/status), NON-BLOCKING-1,
+    and NON-BLOCKING-2
+  complexity: standard
+  status: COMPLETED
+  attempts: 1
+  commit_sha: 0cd19d3ffb75bfbb8a40418376707258911c1dfa
 ---
 
 # PR-380 — feat(display): add standalone U8G2GLDisplayModule, ssd1322 system UI, and host tests
@@ -164,6 +172,10 @@ work_orders:
 | 1 | `WO-380.2` | `wo2-ssd1322-system-ui` | `standard` | — | `uidesign/ssd1322-256x64/u8g2gl/` |
 | 2 | `WO-380.3` | `wo3-u8g2gl-display-module` | `architect` | `WO-380.1`, `WO-380.2` | `modules/U8G2GLDisplay/` (NO `web/` dir in `PR-380`) |
 | 3 | `WO-380.4` | `wo4-host-tests-and-render-harness` | `architect` | `WO-380.3` | `test/test_unit/test_u8g2glDisplay/`, `test/render/`, `test/stubs/` (minimal additive only) |
+| 4 | `WO-380.5` | `wo5-native-pio-linkage` | `mechanical` | `WO-380.4` | `platformio.ini` (`[env:native]` only), `DiagnosticsScreen.hpp`, `SystemScreens.hpp` |
+| 5 | `WO-380.6` | `wo6-full-sha-pin` | `mechanical` | `WO-380.5` | `platformio.ini`, `modules/U8G2GLDisplay/library.json`, `uidesign/ssd1322-256x64/u8g2gl/library.json` |
+| 6 | `WO-380.7` | `wo7-fix-test-include` | `mechanical` | `WO-380.6` | `test/test_unit/test_u8g2glDisplay/*.cpp` (bare library includes) |
+| 7 | `WO-380.8` | `wo8-audit-r1-fixes` | `standard` | `WO-380.7` | `SystemScreens.{hpp,cpp}`, `U8G2GLDisplay.cpp`, `test_carousel_and_events.cpp`, `test_config.cpp` |
 
 > Execution note: Although `WO-380.1` and `WO-380.2` have strictly disjoint `allowed_files`, Work Orders are executed sequentially on stacked WO branches (`pr-380-u8g2gl-module-and-system-ui/wo1-...` → `wo2-...` → `wo3-...` → `wo4-...`) so the untracked sibling PA workspace directories (`pr-381-*`, `pr-382-*`) are never split across parallel worktrees.
 
@@ -195,4 +207,5 @@ work_orders:
   - `cmake --build tmp/render-build --target verify_all`: `16/16` deterministic non-blank PBM frames (`diagnostics_connected` U+00B7 middle-dot `glyph=present sep_x=[61,64) sep_lit=2 dot_added_px=2`)
   - `pio_test(environment: "native", filter: "test_unit/test_u8g2glDisplay")`: `26/26 PASSED` (`u8g2gl@0.29.8+sha.f1882b8`)
   - `pio_test(environment: "native")`: `1206/1206 PASSED` across all 38 native suites (`1m17.8s`)
-- `2026-12-25`: Note on `pa_wo_verify`: blocked throughout `PR-380` solely by pre-existing dirty legacy PA workspace files (healed by `pa_pr_claim`'s `pa sync`) and untracked sibling `pr-381-*`, `pr-382-*`, `programme-u8g2gl-display/` directories; left untouched and unstaged. Ready for Step 6A Cold-Firewall Audit.
+- `2026-12-25`: Note on `pa_wo_verify`: blocked throughout `PR-380` solely by pre-existing dirty legacy PA workspace files (healed by `pa_pr_claim`'s `pa sync`) and untracked sibling `pr-381-*`, `pr-382-*`, `programme-u8g2gl-display/` directories; left untouched and unstaged.
+- `2026-12-25`: Step 6A Cold-Firewall Audit Round 1 (`95ba27fe`) returned `CHANGES_REQUESTED` (1 blocking: `BLOCKING-1` `BootScreenController::setStatus()` not resetting `_complete = false`; 6 non-blocking). Authored & executed `WO-380.8` (`0cd19d3f`) fixing `BLOCKING-1`, `NON-BLOCKING-1`, and `NON-BLOCKING-2` with regression tests (`test_unit/test_u8g2glDisplay` `28/28 PASSED`, `verify_all` `16/16 PASSED`, `check_newlib_printf` `0` violations). Ready for Audit Round 2.
