@@ -117,9 +117,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.platformio
-          key: ${{ runner.os }}-pio-native-v3-${{ hashFiles('platformio.ini') }}
+          key: ${{ runner.os }}-pio-native-v4-${{ hashFiles('platformio.ini') }}
           restore-keys: |
-            ${{ runner.os }}-pio-native-v3-
+            ${{ runner.os }}-pio-native-v4-
 
       - name: Install PlatformIO
         run: pip install "pioarduino==6.2.1"
@@ -146,7 +146,7 @@ jobs:
             pathb_smoke: false
           - name: root-s3nano
             dir: .
-            envs: esp32s3nano esp32s3nano_ble
+            envs: esp32s3nano esp32s3nano_ble esp32s3nano_ble_ota
             pathb_smoke: false
           - name: root-crowpanel
             dir: .
@@ -180,10 +180,10 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.platformio
-          key: ${{ runner.os }}-pio-fw-v3-${{ matrix.name }}-${{ hashFiles('platformio.ini', 'sample-app/platformio.ini', 'template-app/platformio.ini') }}
+          key: ${{ runner.os }}-pio-fw-v4-${{ matrix.name }}-${{ hashFiles('platformio.ini', 'sample-app/platformio.ini', 'template-app/platformio.ini') }}
           restore-keys: |
-            ${{ runner.os }}-pio-fw-v3-${{ matrix.name }}-
-            ${{ runner.os }}-pio-fw-v3-
+            ${{ runner.os }}-pio-fw-v4-${{ matrix.name }}-
+            ${{ runner.os }}-pio-fw-v4-
 
       - name: Install PlatformIO
         run: pip install "pioarduino==6.2.1"
