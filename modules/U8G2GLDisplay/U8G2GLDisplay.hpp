@@ -10,12 +10,6 @@
  *              LVGLDisplayModule with full framework interface parity
  *              (ITickable, IConfigurable, IWebContributor, IMCPContributor,
  *              IDisplayModule, IOtaMaintenanceModule).
- *
- *              Note: In PR-380 this module includes the generated headers from
- *              uidesign/ssd1322-256x64/u8g2gl/generated via library.json flags;
- *              PR-381 replaces that path with a U8G2GLUI library dependency.
- *              No web/ directory is present in PR-380 to avoid portalBuilder.py
- *              basename collision until PR-381 migrates carousel.js.
  */
 
 #pragma once
@@ -27,6 +21,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <mutex>
+#include <string>
 #include <vector>
 
 #include <ArduinoJson.h>
@@ -157,7 +152,7 @@ public:
     uint16_t getDisplayWidth() const override;
     uint16_t getDisplayHeight() const override;
     void setBrightness(uint8_t brightness) override;
-    uint8_t getBrightness() const override { return _brightness; }
+    uint8_t getBrightness() const override { return _cachedBrightness.load(std::memory_order_relaxed); }
     void resetActivity() override;
     bool isDimmed() const override;
     bool isSleeping() const override;
@@ -246,10 +241,62 @@ public:
     const U8G2& getU8g2() const { return _u8g2; }
 
 private:
+    enum class ControlAction : uint8_t {
+        None,
+        Wake,
+        Sleep
+    };
+
+    struct PendingControlCommand {
+        ControlAction action = ControlAction::None;
+        bool hasBrightness = false;
+        uint8_t brightness = 0;
+        bool hasFlip = false;
+        bool flip = false;
+        bool hasScreensaverEnabled = false;
+        bool screensaverEnabled = true;
+        bool hasDimTimeout = false;
+        unsigned long dimTimeout = 0;
+        bool hasBlankTimeout = false;
+        unsigned long blankTimeout = 0;
+        bool hasRotationInterval = false;
+        unsigned long rotationInterval = 0;
+        bool hasClockFontSize = false;
+        uint8_t clockFontSize = 2;
+        bool hasShowIndex = false;
+        int showIndex = -1;
+        bool persist = false;
+    };
+
+    struct BoardSnapshot {
+        int index = 0;
+        std::string name;
+        bool isActive = false;
+        bool isExpired = false;
+    };
+
+    struct DisplayStatusSnapshot {
+        bool flip = false;
+        bool screensaverEnabled = true;
+        bool dimmed = false;
+        bool blanked = false;
+        unsigned long dimTimeout = U8G2GLScreensaverController::DEFAULT_DIM_TIMEOUT_MS;
+        unsigned long blankTimeout = U8G2GLScreensaverController::DEFAULT_BLANK_TIMEOUT_MS;
+        unsigned long rotationInterval = U8G2GLCarouselEngine::DEFAULT_INTERVAL_MS;
+        int boardCount = 0;
+        bool carouselSuspended = false;
+        uint8_t clockFontSize = 2;
+        uint8_t targetFps = 30;
+        std::string activeBoard = "none";
+        std::vector<BoardSnapshot> boards;
+    };
+
     static uint32_t _defaultTickCb();
     uint32_t _currentNowMs() const;
     void _initHardwareAndUi();
     void _drainPendingEvents();
+    void _enqueueControlCommand(const PendingControlCommand& cmd);
+    void _syncStatusSnapshot();
     void _publishBoardChanged(IU8G2GLScreen* visible);
     bool _updateFrameSnapshot();
 
@@ -320,6 +367,15 @@ private:
     unsigned long _targetFrameIntervalMs = 33;
     uint8_t _clockFontSize = 2;
 
+    // --- Cached atomics for lock-free IDisplayModule reads from HTTP/MCP threads ---
+    std::atomic<uint8_t> _cachedBrightness{255};
+    std::atomic<bool> _cachedDimmed{false};
+    std::atomic<bool> _cachedSleeping{false};
+
+    // --- Status snapshot for HTTP/MCP readers (never nested with other mutexes) ---
+    mutable std::mutex _statusMutex;
+    DisplayStatusSnapshot _statusSnapshot;
+
     // --- Tear-free 1bpp tile snapshot buffer (2048 bytes on 256x64 SSD1322) ---
     mutable std::mutex _frameSnapshotMutex;
     std::vector<uint8_t> _frameSnapshot;
@@ -346,6 +402,8 @@ private:
     std::vector<PreconditionHealthPayload> _pendingPreconditionUpdates;
     std::atomic<bool> _pendingDataSourceHealth{false};
     std::vector<DataSourceHealthPayload> _dataSourceUpdates;
+    std::atomic<bool> _pendingControl{false};
+    std::vector<PendingControlCommand> _pendingControlQueue;
 
 #ifndef UNIT_TEST
     DisplayServiceHelper _serviceHelper{this};

@@ -19,13 +19,15 @@
     {
       "name": "u8g2gl",
       "version": "https://github.com/cblabs-org/u8g2gl.git#f1882b87f2130c83ea78afe9b7428ec49813d73a"
+    },
+    {
+      "name": "U8G2GLUI"
     }
   ],
   "build": {
     "flags": [
       "-I.",
-      "-I../../include",
-      "-I../../uidesign/ssd1322-256x64/u8g2gl/generated"
+      "-I../../include"
     ]
   }
 }

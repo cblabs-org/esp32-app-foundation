@@ -6,7 +6,7 @@ title: Cut over U8G2GLDisplay portal carousel.js, library.json U8G2GLUI dep, Aud
   R2 fixes, and delete legacy U8G2Display
 complexity: standard
 depends_on: []
-status: PENDING
+status: COMPLETED
 allowed_files:
 - modules/U8G2GLDisplay/
 - modules/U8G2Display/
@@ -35,7 +35,32 @@ verification_command: python3 scripts/check_newlib_printf.py && python3 scripts/
 max_attempts: 5
 max_structural_failures: 2
 spec_hash: 8af57f5e3f4379f8663e28689dd44f029b531614c784cb1e2dbec1dd5d8d4e54
-completion: null
+completion:
+  summary: All WO-381.1 implementation items completed and verification_command passed
+    (exit 0). Escalated to PA solely because `pa wo verify WO-381.1` failed scope
+    hygiene due to pre-existing dirty/untracked PA workspace files outside allowed_files
+    that this worker must not touch.
+  files_modified:
+  - modules/U8G2GLDisplay/web/carousel.js
+  - modules/U8G2Display/ (deleted)
+  - modules/U8G2GLDisplay/library.json
+  - modules/U8G2GLDisplay/U8G2GLDisplay.hpp
+  - modules/U8G2GLDisplay/U8G2GLDisplay.cpp
+  - modules/U8G2GLDisplay/U8G2GLScreensaverController.cpp
+  - web/display/display.js
+  - web/portal/index.html
+  receipt_id: null
+  commit_sha: null
+  verification_summary: 'verification_command exited 0: check_newlib_printf: OK (0
+    violations); portalBuilder: Web portal assets built successfully; WO-381.1 checks
+    passed. pa wo verify failed scope hygiene on pre-existing dirty PA workspace files
+    (pr-144..pr-361, pr-380, pr-382, programme-u8g2gl-display).'
+  escalation_request:
+    blocker_type: environment
+    reason_code: DIRTY_PREEXISTING_WORKSPACE
+    requested_action: Resolve pre-existing dirty/untracked PA workspace files (or
+      verify/commit WO-381.1 from T2) so pa wo verify scope hygiene passes and cryptographic
+      receipt + commit can be stamped.
 ---
 
 # WO-381.1 — Cut over U8G2GLDisplay portal carousel.js, library.json U8G2GLUI dep, Audit R2 fixes, and delete legacy U8G2Display
@@ -101,4 +126,28 @@ Atomically move `carousel.js` from legacy `modules/U8G2Display/web/carousel.js` 
 ## Completion Report
 <!-- Written by the Tier 3 Worker at task completion -->
 
-_Pending execution._
+- **Status:** `ESCALATED_TO_PA` (implementation complete; `verification_command` passed exit 0; `pa wo verify` blocked by pre-existing dirty PA workspace files outside `allowed_files`)
+- **Changes Made (strictly within `allowed_files`):**
+  - Added `modules/U8G2GLDisplay/web/carousel.js` (copied from `modules/U8G2Display/web/carousel.js`, header comment updated to `modules/U8G2GLDisplay/web/carousel.js` / `U8G2GL only`; DOM IDs and REST endpoints verified against `web/portal/index.html` and `U8G2GLDisplay.cpp`).
+  - Deleted entire legacy `modules/U8G2Display/` directory atomically.
+  - Updated `modules/U8G2GLDisplay/library.json`: replaced hardcoded `-I../../uidesign/ssd1322-256x64/u8g2gl/generated` with `{ "name": "U8G2GLUI" }` dependency (kept `["-I.", "-I../../include"]`, did not add `SPI`).
+  - Updated `modules/U8G2GLDisplay/U8G2GLDisplay.hpp`: removed outdated PR-380 deferral note; added `#include <string>`, `ControlAction`, `PendingControlCommand`, `BoardSnapshot`, `DisplayStatusSnapshot`, `_enqueueControlCommand()`, `_syncStatusSnapshot()`, `_cachedBrightness`/`_cachedDimmed`/`_cachedSleeping` atomics, `_statusMutex`/`_statusSnapshot`, and `_pendingControl`/`_pendingControlQueue`; updated `getBrightness()` to return `_cachedBrightness`.
+  - Updated `modules/U8G2GLDisplay/U8G2GLDisplay.cpp`:
+    - Included `portal_assets/carousel_js.hpp`, registered `"Carousel"` sub-tab (order 30, script `/carousel.js`), and registered `GET /carousel.js` under `#ifndef UNIT_TEST`.
+    - Kept `captureStoredPNG()` returning `false` with concise comment documenting the 8 KiB `BOARD_HTTP_STACK_SIZE` / `DeepStackExecutor` OOM fallback rationale.
+    - Routed mutating HTTP/MCP handlers (`/api/display/flip`, `/api/display/sleep`, `/api/display/interval`, `/api/display/clockFontSize`, `/api/display/show`, `display_control`) through FIFO `std::vector<PendingControlCommand> _pendingControlQueue` drained inside `_drainPendingEvents()` on `tick()` (single `saveModuleConfig(this)` per drained batch if `persist` is set).
+    - Updated `GET /api/display/status`, `GET /api/display/boards`, `/api/display/show` index validation, and MCP `display_status` to read exclusively from owned-`std::string` `_statusSnapshot` under `_statusMutex` (copied before JSON serialization; never nested with `_pendingEventMutex` or `_frameSnapshotMutex`), with `isDimmed()`/`isSleeping()` reading cached atomics.
+    - Called `_syncStatusSnapshot()` in constructor, `_initHardwareAndUi()` (both fault and normal paths), `tick()` (immediately after `_drainPendingEvents()` before `if (_faultMode) return;`, before early return on `isBlanked`, and after modal expiry / `_carousel.tick(now)`), `applyConfig()`, `resetConfig()`, `setBrightness()`, `setFlipScreen()`, `setSleepTimeout()`, `setRotationInterval()`, `setTargetFps()`, `setClockFontSize()`, `showBase()`, `showModal()`, `clearModal()`, and `resetActivity()`.
+  - Updated `modules/U8G2GLDisplay/U8G2GLScreensaverController.cpp:22`: added `[[maybe_unused]]` to `static constexpr const char* TAG = "U8G2GLScreensaver";` instead of deleting it, because `TAG` is referenced by `ESP_LOGI(TAG, ...)` on lines 157, 188, and 194 (deleting line 22 would break `native` and `CORE_DEBUG_LEVEL>=3` builds).
+  - Updated portal comments in `web/display/display.js` (`U8G2DisplayModule` → `U8G2GLDisplayModule`) and `web/portal/index.html` (`U8G2DisplayModule` → `U8G2GLDisplayModule`, `U8G2 only` → `U8G2GL only`).
+- **Verification Output:**
+  - `verification_command`: exit 0
+    - `check_newlib_printf: OK (0 violations)`
+    - `Building web portal assets...` / `Web portal assets built successfully.` (`include/portal_assets/carousel_js.hpp` generated, zero basename collisions)
+    - `WO-381.1 checks passed`
+  - `pio_build`/`pio_test`: intentionally not run in `WO-381.1` (cut-over lands in `WO-381.2`).
+  - `pa wo verify WO-381.1 --path /Users/mcneillm/Documents/Projects/esp32-app-foundation`: exit 1 — scope hygiene check flagged pre-existing dirty/untracked PA workspace files (`pr-144..pr-361`, `pr-380`, `pr-382`, `programme-u8g2gl-display`).
+- **Residual Notes:**
+  - `lib/DisplayServiceHelper/DisplayServiceHelper.cpp`'s `registerBrightnessRoute()` calls `setBrightness()` + `saveModuleConfig()` directly on the httpd thread; outside `PR-381` charter (`allowed_files`).
+  - `U8G2GLScreensaverController.cpp:22` uses `[[maybe_unused]]` rather than removing `TAG` because `ESP_LOGI(TAG, ...)` uses `TAG` at lines 157, 188, and 194.
+  - Note: `pa-daemon_pa` MCP server was not exposed in this worker session; `pa wo verify` CLI was used instead.

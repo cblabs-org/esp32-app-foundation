@@ -19,7 +19,7 @@
 #include <Arduino.h>
 #include <U8g2lib.h>
 
-static constexpr const char* TAG = "U8G2GLScreensaver";
+[[maybe_unused]] static constexpr const char* TAG = "U8G2GLScreensaver";
 
 void U8G2GLScreensaverController::getClockDimensions(uint8_t size, int16_t& width, int16_t& height) {
     // Matches uidesign/ssd1322-256x64/u8g2gl/screens/screen_sys_screensaver.xml.
