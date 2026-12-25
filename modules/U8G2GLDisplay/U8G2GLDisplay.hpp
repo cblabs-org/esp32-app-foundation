@@ -18,6 +18,9 @@
 #include "ui.hpp"
 
 #include <atomic>
+#ifdef WITH_U8G2GL_INPUT
+#include <array>
+#endif
 #include <cstddef>
 #include <cstdint>
 #include <mutex>
@@ -237,6 +240,13 @@ public:
     void setTickCallback(u8g2gl_tick_cb_t cb);
     u8g2gl_tick_cb_t getTickCallback() const { return _tickCb; }
 
+#ifdef WITH_U8G2GL_INPUT
+    static constexpr size_t MAX_PENDING_INPUT_EVENTS = 16;
+    static constexpr int32_t MAX_ENCODER_STEPS_PER_EVENT = 16;
+    static u8g2gl_event_t mapButtonInputEvent(const char* topic, const char* buttonId);
+    static u8g2gl_event_t mapEncoderInputEvent(int32_t delta);
+#endif
+
     U8G2& getU8g2() { return _u8g2; }
     const U8G2& getU8g2() const { return _u8g2; }
 
@@ -295,6 +305,10 @@ private:
     uint32_t _currentNowMs() const;
     void _initHardwareAndUi();
     void _drainPendingEvents();
+#ifdef WITH_U8G2GL_INPUT
+    void _enqueueInputEvent(u8g2gl_event_t event);
+    void _drainPendingInput();
+#endif
     void _enqueueControlCommand(const PendingControlCommand& cmd);
     void _syncStatusSnapshot();
     void _publishBoardChanged(IU8G2GLScreen* visible);
@@ -308,6 +322,11 @@ private:
     static void _onAppRunning(const char* topic, const void* payload, void* ctx);
     static void _onPreconditionHealth(const char* topic, const void* payload, void* ctx);
     static void _onDataSourceHealth(const char* topic, const void* payload, void* ctx);
+#ifdef WITH_U8G2GL_INPUT
+    static void _onButtonClick(const char* topic, const void* payload, void* ctx);
+    static void _onButtonLongPress(const char* topic, const void* payload, void* ctx);
+    static void _onEncoderRotate(const char* topic, const void* payload, void* ctx);
+#endif
 
     // --- Owned U8G2 display driver ---
 #if defined(PIN_DISPLAY_CS) && PIN_IS_VALID(PIN_DISPLAY_CS)
@@ -404,6 +423,11 @@ private:
     std::vector<DataSourceHealthPayload> _dataSourceUpdates;
     std::atomic<bool> _pendingControl{false};
     std::vector<PendingControlCommand> _pendingControlQueue;
+#ifdef WITH_U8G2GL_INPUT
+    std::atomic<bool> _pendingInput{false};
+    std::array<u8g2gl_event_t, MAX_PENDING_INPUT_EVENTS> _pendingInputQueue{};
+    size_t _pendingInputCount = 0;
+#endif
 
 #ifndef UNIT_TEST
     DisplayServiceHelper _serviceHelper{this};

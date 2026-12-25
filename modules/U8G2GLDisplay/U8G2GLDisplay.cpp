@@ -26,6 +26,13 @@
 #include <cstdio>
 #include <cstring>
 #include <vector>
+#ifdef WITH_U8G2GL_INPUT
+#include "ButtonModule/ButtonConfig.h"
+#include "EncoderModule/EncoderConfig.h"
+#include <algorithm>
+#include <array>
+#include <cstdlib>
+#endif
 
 #ifndef UNIT_TEST
 #include "utils/BufferStream.h"
@@ -70,6 +77,11 @@ U8G2GLDisplayModule::~U8G2GLDisplayModule() {
         _eventBus->unsubscribe(ApplicationEvents::APP_RUNNING, _onAppRunning, this);
         _eventBus->unsubscribe(ApplicationEvents::PRECONDITION_HEALTH, _onPreconditionHealth, this);
         _eventBus->unsubscribe(ApplicationEvents::DATA_SOURCE_HEALTH, _onDataSourceHealth, this);
+#ifdef WITH_U8G2GL_INPUT
+        _eventBus->unsubscribe("button.click", _onButtonClick, this);
+        _eventBus->unsubscribe("button.long_press", _onButtonLongPress, this);
+        _eventBus->unsubscribe("encoder.rotate", _onEncoderRotate, this);
+#endif
         _eventBus = nullptr;
     }
 }
@@ -224,6 +236,11 @@ void U8G2GLDisplayModule::begin(EventBus* eventBus) {
         _eventBus->subscribe(ApplicationEvents::APP_RUNNING, _onAppRunning, this);
         _eventBus->subscribe(ApplicationEvents::PRECONDITION_HEALTH, _onPreconditionHealth, this);
         _eventBus->subscribe(ApplicationEvents::DATA_SOURCE_HEALTH, _onDataSourceHealth, this);
+#ifdef WITH_U8G2GL_INPUT
+        _eventBus->subscribe("button.click", _onButtonClick, this);
+        _eventBus->subscribe("button.long_press", _onButtonLongPress, this);
+        _eventBus->subscribe("encoder.rotate", _onEncoderRotate, this);
+#endif
     }
 
     _bootstrapMode = false;
@@ -462,6 +479,9 @@ void U8G2GLDisplayModule::_syncStatusSnapshot() {
 
 void U8G2GLDisplayModule::tick(uint32_t now) {
     _drainPendingEvents();
+#ifdef WITH_U8G2GL_INPUT
+    _drainPendingInput();
+#endif
     _syncStatusSnapshot();
 
     if (_faultMode) {
@@ -1463,3 +1483,152 @@ void U8G2GLDisplayModule::_onDataSourceHealth(const char* /*topic*/, const void*
     }
     self->_pendingDataSourceHealth.store(true);
 }
+
+#ifdef WITH_U8G2GL_INPUT
+// =============================================================================
+// Opt-in Deferred Input Dispatch (WITH_U8G2GL_INPUT)
+// =============================================================================
+
+u8g2gl_event_t U8G2GLDisplayModule::mapButtonInputEvent(const char* topic, const char* buttonId) {
+    if (topic == nullptr) {
+        return U8G2GL_EVENT_NONE;
+    }
+
+    if (strcmp(topic, "button.click") == 0) {
+        if (buttonId != nullptr) {
+            if (strcmp(buttonId, "next") == 0 ||
+                strcmp(buttonId, "down") == 0 ||
+                strcmp(buttonId, "right") == 0) {
+                return U8G2GL_EVENT_BUTTON_NEXT;
+            }
+            if (strcmp(buttonId, "prev") == 0 ||
+                strcmp(buttonId, "previous") == 0 ||
+                strcmp(buttonId, "up") == 0 ||
+                strcmp(buttonId, "left") == 0) {
+                return U8G2GL_EVENT_BUTTON_PREV;
+            }
+            if (strcmp(buttonId, "encoder") == 0 ||
+                strcmp(buttonId, "enc") == 0) {
+                return U8G2GL_EVENT_ENCODER_CLICK;
+            }
+        }
+        return U8G2GL_EVENT_BUTTON_PRESS;
+    }
+
+    if (strcmp(topic, "button.long_press") == 0) {
+        if (buttonId != nullptr &&
+            (strcmp(buttonId, "encoder") == 0 ||
+             strcmp(buttonId, "enc") == 0)) {
+            return U8G2GL_EVENT_ENCODER_LONG_CLICK;
+        }
+        return U8G2GL_EVENT_BUTTON_LONG_PRESS;
+    }
+
+    return U8G2GL_EVENT_NONE;
+}
+
+u8g2gl_event_t U8G2GLDisplayModule::mapEncoderInputEvent(int32_t delta) {
+    if (delta > 0) {
+        return U8G2GL_EVENT_ENCODER_CW;
+    }
+    if (delta < 0) {
+        return U8G2GL_EVENT_ENCODER_CCW;
+    }
+    return U8G2GL_EVENT_NONE;
+}
+
+void U8G2GLDisplayModule::_enqueueInputEvent(u8g2gl_event_t event) {
+    if (event == U8G2GL_EVENT_NONE) {
+        return;
+    }
+    {
+        std::lock_guard<std::mutex> lock(_pendingEventMutex);
+        if (_pendingInputCount >= MAX_PENDING_INPUT_EVENTS) {
+            return;
+        }
+        _pendingInputQueue[_pendingInputCount++] = event;
+    }
+    _pendingInput.store(true, std::memory_order_release);
+}
+
+void U8G2GLDisplayModule::_drainPendingInput() {
+    if (!_pendingInput.exchange(false, std::memory_order_acq_rel)) {
+        return;
+    }
+
+    std::array<u8g2gl_event_t, MAX_PENDING_INPUT_EVENTS> localQueue{};
+    size_t count = 0;
+    {
+        std::lock_guard<std::mutex> lock(_pendingEventMutex);
+        count = std::min(_pendingInputCount, MAX_PENDING_INPUT_EVENTS);
+        for (size_t i = 0; i < count; ++i) {
+            localQueue[i] = _pendingInputQueue[i];
+        }
+        _pendingInputCount = 0;
+    }
+
+    if (_faultMode || count == 0) {
+        return;
+    }
+
+    for (size_t i = 0; i < count; ++i) {
+        const bool wasScreensaverActive = _screensaver.isActive();
+        resetActivity();
+        if (wasScreensaverActive) {
+            continue;
+        }
+        // Call u8g2gl_dispatch() directly rather than generated ui_dispatch():
+        // ui_dispatch() is only emitted when a UI project XML defines a focus
+        // ring or <event_cb>, and its generated body is a 1-line wrapper around
+        // u8g2gl_dispatch(). Calling it directly works identically for both
+        // focus-less framework UIs and focus-enabled consumer UIs. When
+        // WITH_U8G2GL_INPUT is undefined, zero fields, includes, EventBus
+        // subscriptions, or u8g2gl_dispatch() calls are compiled.
+        u8g2gl_dispatch(localQueue[i]);
+    }
+}
+
+void U8G2GLDisplayModule::_onButtonClick(const char* topic, const void* payload, void* ctx) {
+    auto* self = static_cast<U8G2GLDisplayModule*>(ctx);
+    if (self == nullptr || payload == nullptr) {
+        return;
+    }
+    const auto* evt = static_cast<const ButtonEvent*>(payload);
+    self->_enqueueInputEvent(mapButtonInputEvent(topic, evt->id));
+}
+
+void U8G2GLDisplayModule::_onButtonLongPress(const char* topic, const void* payload, void* ctx) {
+    auto* self = static_cast<U8G2GLDisplayModule*>(ctx);
+    if (self == nullptr || payload == nullptr) {
+        return;
+    }
+    const auto* evt = static_cast<const ButtonEvent*>(payload);
+    self->_enqueueInputEvent(mapButtonInputEvent(topic, evt->id));
+}
+
+void U8G2GLDisplayModule::_onEncoderRotate(const char* /*topic*/, const void* payload, void* ctx) {
+    auto* self = static_cast<U8G2GLDisplayModule*>(ctx);
+    if (self == nullptr || payload == nullptr) {
+        return;
+    }
+    const auto* evt = static_cast<const EncoderEvent*>(payload);
+    const u8g2gl_event_t event = mapEncoderInputEvent(evt->delta);
+    if (event == U8G2GL_EVENT_NONE) {
+        return;
+    }
+    const int64_t steps = std::min<int64_t>(
+        std::abs(static_cast<int64_t>(evt->delta)),
+        static_cast<int64_t>(MAX_ENCODER_STEPS_PER_EVENT));
+    bool enqueued = false;
+    {
+        std::lock_guard<std::mutex> lock(self->_pendingEventMutex);
+        for (int64_t i = 0; i < steps && self->_pendingInputCount < MAX_PENDING_INPUT_EVENTS; ++i) {
+            self->_pendingInputQueue[self->_pendingInputCount++] = event;
+            enqueued = true;
+        }
+    }
+    if (enqueued) {
+        self->_pendingInput.store(true, std::memory_order_release);
+    }
+}
+#endif

@@ -6,7 +6,7 @@ title: Wire opt-in WITH_U8G2GL_INPUT deferred EventBus input dispatch and host u
   tests
 complexity: standard
 depends_on: []
-status: PENDING
+status: COMPLETED
 allowed_files:
 - modules/U8G2GLDisplay/U8G2GLDisplay.hpp
 - modules/U8G2GLDisplay/U8G2GLDisplay.cpp
@@ -39,7 +39,20 @@ verification_command: python3 scripts/check_newlib_printf.py && git diff --check
 max_attempts: 5
 max_structural_failures: 2
 spec_hash: 3dfbaf9b2fc156a5dd9ed6d1eea9a6323097d4d952c1b461511c9d4a9978a6c2
-completion: null
+completion:
+  receipt_id: null
+  commit_sha: null
+  files_modified:
+  - modules/U8G2GLDisplay/U8G2GLDisplay.hpp
+  - modules/U8G2GLDisplay/U8G2GLDisplay.cpp
+  - test/test_unit/test_u8g2glDisplay/test_u8g2gl_input.cpp
+  verification_summary: Passed check_newlib_printf.py (0 violations), git diff --check (exit 0), and g++ -std=c++17 -fsyntax-only for both -UWITH_U8G2GL_INPUT and -DWITH_U8G2GL_INPUT on modules/U8G2GLDisplay/U8G2GLDisplay.cpp and test/test_unit/test_u8g2glDisplay/test_u8g2gl_input.cpp (only pre-existing hardware/board.h pragma message warning). Note: pa wo verify exited 1 due to pre-existing dirty legacy PA workspace files outside allowed_files; no receipt_id or PA-Verified-Hash was fabricated.
+  decisions_made:
+  - Called u8g2gl_dispatch() directly instead of generated ui_dispatch() so both focus-less framework UIs and focus-enabled consumer UIs compile and dispatch cleanly.
+  - Guarded all headers, fields, subscriptions, unsubscriptions, helpers, and tick() call strictly under #ifdef WITH_U8G2GL_INPUT with fixed-capacity std::array queue (zero heap allocations, zero overhead when undefined).
+  - Reused U8G2GLScreenAdapter in test_u8g2gl_input.cpp, used display.isSleeping() (public IDisplayModule accessor), and cleared u8g2gl active screen in TestFocusableScreen destructor to prevent dangling stack pointers.
+  dead_ends:
+  - pa_daemon_pa MCP server is not available in this worker session; invoked CLI `pa wo verify WO-382.1`, which failed scope hygiene due to pre-existing dirty legacy PA files (pr-144..pr-380) and untracked programme-u8g2gl-display/PROGRAM.md.
 ---
 
 # WO-382.1 — Wire opt-in WITH_U8G2GL_INPUT deferred EventBus input dispatch and host unit tests
@@ -158,4 +171,16 @@ You are a Tier 3 Execution Worker (`pa-engineer`) implementing **opt-in** `#ifde
 ## Completion Report
 <!-- Written by the Tier 3 Worker at task completion -->
 
-_Pending execution._
+- **Status:** `COMPLETED` (receipt pending PA-side verification; `pa wo verify` blocked by pre-existing dirty legacy PA workspace files outside `allowed_files`).
+- **Files modified (strictly within `allowed_files`):**
+  - `modules/U8G2GLDisplay/U8G2GLDisplay.hpp`: added `#ifdef WITH_U8G2GL_INPUT` `<array>` include, `MAX_PENDING_INPUT_EVENTS` (16), `MAX_ENCODER_STEPS_PER_EVENT` (16), public `mapButtonInputEvent()` / `mapEncoderInputEvent()`, private `_enqueueInputEvent()` / `_drainPendingInput()`, static EventBus callbacks (`_onButtonClick`, `_onButtonLongPress`, `_onEncoderRotate`), and fixed-capacity `_pendingInput` / `_pendingInputQueue` / `_pendingInputCount` members. Zero changes outside `#ifdef WITH_U8G2GL_INPUT`.
+  - `modules/U8G2GLDisplay/U8G2GLDisplay.cpp`: added `#ifdef WITH_U8G2GL_INPUT` includes (`ButtonModule/ButtonConfig.h`, `EncoderModule/EncoderConfig.h`, `<algorithm>`, `<array>`, `<cstdlib>`), subscribe/unsubscribe for `"button.click"`, `"button.long_press"`, `"encoder.rotate"` in `begin()` / `~U8G2GLDisplayModule()`, `_drainPendingInput()` call in `tick()` after `_drainPendingEvents()` and before `if (_faultMode) { return; }`, mapping helpers, fixed-capacity enqueue/drain logic (`resetActivity()` on every drained event, swallow waking event when `_screensaver.isActive()`, discard in `_faultMode`, direct `u8g2gl_dispatch()` call with rationale comment), and `int64_t`-clamped encoder delta batching. Zero changes outside `#ifdef WITH_U8G2GL_INPUT`.
+  - `test/test_unit/test_u8g2glDisplay/test_u8g2gl_input.cpp`: added `#ifndef WITH_U8G2GL_INPUT` strict no-op test (0 subscribers, screensaver state unchanged) and `#ifdef WITH_U8G2GL_INPUT` tests covering all `mapButtonInputEvent()`/`mapEncoderInputEvent()` branches, deferred dispatch on `tick()`, active-state inactivity timer reset, screensaver wake-and-swallow followed by normal dispatch, and queue bounding + `INT32_MIN` safety.
+- **Verification output:**
+  - `python3 scripts/check_newlib_printf.py`: `check_newlib_printf: OK (0 violations)`
+  - `git diff --check`: exit 0 (no whitespace errors)
+  - `WO-382.1` `g++ -std=c++17 -fsyntax-only` on `modules/U8G2GLDisplay/U8G2GLDisplay.cpp` (`-UWITH_U8G2GL_INPUT` and `-DWITH_U8G2GL_INPUT`): exit 0 each (1 pre-existing `#pragma message("board: using hardware/native/board.h")` warning each).
+  - Additional `g++ -std=c++17 -fsyntax-only` on `test/test_unit/test_u8g2glDisplay/test_u8g2gl_input.cpp` (`-UWITH_U8G2GL_INPUT` and `-DWITH_U8G2GL_INPUT`): exit 0 each (1 pre-existing `#pragma message("board: using hardware/native/board.h")` warning each).
+  - `pa wo verify WO-382.1 --path /Users/mcneillm/Documents/Projects/esp32-app-foundation`: exit 1 — `Scope hygiene check failed for WO-382.1` listing pre-existing dirty legacy PA workspace files (`.agents/plugins/principal-architect-workspace/pr-144-*`..`pr-380-*` and untracked `programme-u8g2gl-display/PROGRAM.md`). None of those files were modified, stashed, or committed. No `receipt_id` or `PA-Verified-Hash` trailer was fabricated.
+- **CI note:** `[env:native]` in CI does not define `WITH_U8G2GL_INPUT`, so CI executes the `#ifndef` branch; Tier 2 PA will compile/execute the `#ifdef WITH_U8G2GL_INPUT` GoogleTest binary against `.pio/build/native/` / `.pio/libdeps/native/`, plus run `pio_test`, `pio_build(esp32dev)`, and `pio_size_report` to verify exact `1,390,355 B` flash / `59,576 B` RAM parity.
+- **Untouched:** `platformio.ini`, `modules/ButtonModule/`, `modules/EncoderModule/`, `hardware/`, `sample-app/`, `template-app/`, `uidesign/`, `lib/`, and all unrelated dirty legacy PA workspace files.
