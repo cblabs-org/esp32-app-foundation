@@ -7,7 +7,7 @@ title: Delete legacy test_u8g2Display, migrate test_mcpServer display tests to r
 complexity: standard
 depends_on:
 - WO-381.2
-status: PENDING
+status: COMPLETED
 allowed_files:
 - test/test_unit/test_u8g2Display/
 - test/test_unit/test_u8g2glDisplay/
@@ -36,7 +36,41 @@ verification_command: python3 scripts/check_newlib_printf.py && python3 -c "impo
 max_attempts: 5
 max_structural_failures: 2
 spec_hash: cd53d209f12ffadfe11c63111cd3f6d3cbc1c4cfa81f6e23091aa3b8645fecba
-completion: null
+completion:
+  summary: Deleted legacy test/test_unit/test_u8g2Display/ (12 files), migrated
+    test/test_unit/test_mcpServer/ display MCP tests onto real U8G2GLDisplayModule
+    with synced native U8g2 stubs, updated test/test_unit/test_u8g2glDisplay/ for
+    Carousel tab registration and PR-380 Audit R2 test follow-ups (NON-BLOCKING-1
+    and NON-BLOCKING-4), and removed u8g2gl_ui_sources.cpp so U8G2GLUI links cleanly
+    as a single PlatformIO library. check_newlib_printf.py and verification_command
+    passed (exit 0); PA MCP pio_test passed 991/991 on native and 1015/1015 on
+    native_ha. Pending PA commit (pa wo verify skipped per PA instruction).
+  files_modified:
+  - test/test_unit/test_u8g2Display/test_boards.cpp
+  - test/test_unit/test_u8g2Display/test_carousel.cpp
+  - test/test_unit/test_u8g2Display/test_config.cpp
+  - test/test_unit/test_u8g2Display/test_eventbus_integration.cpp
+  - test/test_unit/test_u8g2Display/test_main.cpp
+  - test/test_unit/test_u8g2Display/test_module.cpp
+  - test/test_unit/test_u8g2Display/test_screensaver.cpp
+  - test/test_unit/test_u8g2Display/test_status_reporter.cpp
+  - test/test_unit/test_u8g2Display/test_widgets_generic.cpp
+  - test/test_unit/test_u8g2Display/test_widgets_primitives.cpp
+  - test/test_unit/test_u8g2Display/u8g2_module_native_stubs.cpp
+  - test/test_unit/test_u8g2Display/u8g2_native_stubs.c
+  - test/test_unit/test_u8g2glDisplay/test_lifecycle.cpp
+  - test/test_unit/test_u8g2glDisplay/test_carousel_and_events.cpp
+  - test/test_unit/test_u8g2glDisplay/test_diagnostics.cpp
+  - test/test_unit/test_u8g2glDisplay/u8g2gl_ui_sources.cpp
+  - test/test_unit/test_mcpServer/test_displayMcpTools.cpp
+  - test/test_unit/test_mcpServer/u8g2_module_mcp_stubs.cpp
+  - test/test_unit/test_mcpServer/u8g2_native_stubs.c
+  - test/test_unit/test_mcpServer/test_native_u8g2_hooks.h
+  verification_summary: 'check_newlib_printf: OK (0 violations); WO-381.3 checks passed
+    (exit 0); MCP pio_test native PASSED (991/991 in 00:01:17.014); MCP pio_test
+    native_ha PASSED (1015/1015 in 00:01:24.003)'
+  receipt_id: null
+  commit_sha: null
 ---
 
 # WO-381.3 — Delete legacy test_u8g2Display, migrate test_mcpServer display tests to real U8G2GLDisplayModule, and update test_u8g2glDisplay
@@ -89,4 +123,59 @@ Delete `test/test_unit/test_u8g2Display/`, migrate `test/test_unit/test_mcpServe
 ## Completion Report
 <!-- Written by the Tier 3 Worker at task completion -->
 
-_Pending execution._
+**Status:** `COMPLETED` (pending PA commit with `PA-WorkOrder: WO-381.3`; `pa wo verify` was not invoked per PA instruction).
+
+### Changes Made (Strictly Within `allowed_files`)
+1. **Deleted legacy test suite (`test/test_unit/test_u8g2Display/`):**
+   - Removed all 12 files: `test_boards.cpp`, `test_carousel.cpp`, `test_config.cpp`, `test_eventbus_integration.cpp`, `test_main.cpp`, `test_module.cpp`, `test_screensaver.cpp`, `test_status_reporter.cpp`, `test_widgets_generic.cpp`, `test_widgets_primitives.cpp`, `u8g2_module_native_stubs.cpp`, and `u8g2_native_stubs.c`.
+2. **Updated `test/test_unit/test_u8g2glDisplay/`:**
+   - Deleted `u8g2gl_ui_sources.cpp` so `U8G2GLUI` links once via `modules/U8G2GLDisplay/library.json` and `[env:native].lib_extra_dirs` (`pio_test` confirmed clean single-copy linkage on both `native` and `native_ha`).
+   - `test_lifecycle.cpp` — replaced `RegisterTabsExcludesCarouselInPR380` with `RegisterTabsIncludesCarousel` (verifies 4 tabs including `"Carousel"` with parent `"Display"`, order `30`, script `"/carousel.js"`), and added `RegisterMCPToolsControlClampsAndDrainsOnTick` (verifies queued mutations do not mutate before `tick()`, clamps `brightness` `-20->0` / `999->255` and `clockFontSize` `0->1` / `9->3`, updates `flip`, `rotationInterval`, `screensaverEnabled`, `dimTimeout`, `blankTimeout`, `sleep` (`dimmed` -> `blanked`), `wake` (`active`), and checks `display_status` output).
+   - `test_carousel_and_events.cpp` — split `DisplayMessageAndReportStatusReopenBootScreenAfterClear` into `DisplayMessageReopensBootScreenAfterClear` and `ReportStatusReopensBootScreenAfterClear`; added `ClearModalWhileDimmedPreservesDimContrast`.
+   - `test_diagnostics.cpp` — added `ReadDiagnosticsInputsNullWifiManagerReturnsSafeDefaults` (resets `WiFi.stub_is_connected = false`, calls `setMockMillis(12345UL)`, verifies `!wifiConnected`, `!apMode`, empty strings, `uptimeMs == 12345UL`, `freeHeapBytes > 0`, and resets stubs afterward).
+3. **Migrated `test/test_unit/test_mcpServer/`:**
+   - Rewrote `test_displayMcpTools.cpp` to `WITH_DISPLAY_U8G2GL`, `"U8G2GLDisplay.hpp"`, `DisplayMcpMockScreen : public IU8G2GLScreen`, real `U8G2GLDisplayModule` instantiated via `std::unique_ptr` after `g_native_u8g2_use_256x64 = 1`, `display->begin()`, `ASSERT_FALSE(display->isFaultMode())`, and `display->tick(s_nowMs)` (`s_nowMs = 1000` in `SetUp()`), `display->getCarousel()`, `EXPECT_EQ(registry.size(), 2u)` under `UNIT_TEST`, `display->tick(s_nowMs)` after both `display_control` calls and direct carousel mutations, plus tests for `flip`, `clockFontSize` clamping, `rotationInterval`, brightness clamping (`-10->0`, `999->255`, `128->128`), and `sleep`/`wake` transitions.
+     - Note: Under `#ifdef UNIT_TEST`, `U8G2GLDisplayModule::registerMCPTools()` omits `_serviceHelper.populateCommonMCPStatus(result)` (alongside `registerCaptureTool()`), so default brightness and clamping are asserted via `display->getBrightness()` while `display_status` checks cover `flip`, `clockFontSize`, `targetFps`, `activeBoard`, `screensaver.*`, and `carousel.*`.
+   - Deleted `u8g2_module_mcp_stubs.cpp`.
+   - Synced `u8g2_native_stubs.c` and copied `test_native_u8g2_hooks.h` verbatim from `test/test_unit/test_u8g2glDisplay/`.
+
+### Verification Results
+1. **`python3 scripts/check_newlib_printf.py` + `verification_command`:**
+   ```text
+   check_newlib_printf: OK (0 violations)
+   WO-381.3 checks passed
+   ```
+   (Exit code: `0`)
+2. **Stub parity check (`diff -u`):**
+   - `test_native_u8g2_hooks.h` and `u8g2_native_stubs.c` match `test/test_unit/test_u8g2glDisplay/` verbatim (`stubs identical`).
+3. **Scoped `git status --short test/`:**
+   ```text
+    M test/test_unit/test_mcpServer/test_displayMcpTools.cpp
+    D test/test_unit/test_mcpServer/u8g2_module_mcp_stubs.cpp
+    M test/test_unit/test_mcpServer/u8g2_native_stubs.c
+    D test/test_unit/test_u8g2Display/test_boards.cpp
+    D test/test_unit/test_u8g2Display/test_carousel.cpp
+    D test/test_unit/test_u8g2Display/test_config.cpp
+    D test/test_unit/test_u8g2Display/test_eventbus_integration.cpp
+    D test/test_unit/test_u8g2Display/test_main.cpp
+    D test/test_unit/test_u8g2Display/test_module.cpp
+    D test/test_unit/test_u8g2Display/test_screensaver.cpp
+    D test/test_unit/test_u8g2Display/test_status_reporter.cpp
+    D test/test_unit/test_u8g2Display/test_widgets_generic.cpp
+    D test/test_unit/test_u8g2Display/test_widgets_primitives.cpp
+    D test/test_unit/test_u8g2Display/u8g2_module_native_stubs.cpp
+    D test/test_unit/test_u8g2Display/u8g2_native_stubs.c
+    M test/test_unit/test_u8g2glDisplay/test_carousel_and_events.cpp
+    M test/test_unit/test_u8g2glDisplay/test_diagnostics.cpp
+    M test/test_unit/test_u8g2glDisplay/test_lifecycle.cpp
+    D test/test_unit/test_u8g2glDisplay/u8g2gl_ui_sources.cpp
+   ?? test/test_unit/test_mcpServer/test_native_u8g2_hooks.h
+   ```
+4. **MCP `pio_test` (executed by Principal Architect via `pio-antigravity_pio`; no raw `pio` CLI was invoked):**
+   - `native`: **PASSED — 991 test cases: 991 succeeded in 00:01:17.014** (log `test-2026-12-25T15-34-26-720Z-2eb9bcc0.log`).
+   - `native_ha`: **PASSED — 1015 test cases: 1015 succeeded in 00:01:24.003** (log `test-2026-12-25T15-36-04-227Z-1d2fcbe2.log`).
+   - `U8G2GLUI` linked cleanly without `u8g2gl_ui_sources.cpp`.
+
+### Notes for PA
+- Unrelated dirty legacy PA workspace files were left untouched and unstaged.
+- Ready for PA commit with trailer `PA-WorkOrder: WO-381.3` and follow-on `WO-381.4`.
