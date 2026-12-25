@@ -6,15 +6,15 @@ This guide explains how downstream applications can customize boot branding (app
 
 ## Architecture Overview
 
-ESP32 App Foundation supports optional custom boot branding and pluggable system screen providers across both supported display engines: **U8G2** (monochrome OLED/LCD) and **LVGL** (color TFT/touch).
+ESP32 App Foundation supports optional custom boot branding and customizable system screens across both supported display engines: **U8G2GL** (monochrome OLED/LCD over U8G2) and **LVGL** (color TFT/touch).
 
-Both display modules share a uniform opt-in dependency injection model via their constructor parameters:
+Both display modules accept optional dependency-injection parameters in their constructors:
 
-```cpp
-// U8G2 Display Module
-explicit U8G2DisplayModule(const BootBranding* branding = nullptr,
-                           const U8G2BootLogo* bootLogo = nullptr,
-                           IU8G2SystemScreens* screens = nullptr);
+```cpp no-compile
+// U8G2GL Display Module
+explicit U8G2GLDisplayModule(const BootBranding* branding = nullptr,
+                             const U8G2GLBootLogo* bootLogo = nullptr,
+                             u8g2gl_tick_cb_t tickCb = nullptr);
 
 // LVGL Display Module
 explicit LVGLDisplayModule(ILVGLHardwareAdapter& adapter,
@@ -51,8 +51,8 @@ static constexpr BootBranding myBranding{
     .appTitle = "My Custom Product"
 };
 
-// Injection into U8G2DisplayModule:
-U8G2DisplayModule displayModule(&myBranding);
+// Injection into U8G2GLDisplayModule:
+U8G2GLDisplayModule displayModule(&myBranding);
 
 // Injection into LVGLDisplayModule:
 LVGLDisplayModule displayModule(hardwareAdapter, &myBranding);
@@ -68,14 +68,16 @@ LVGLDisplayModule displayModule(hardwareAdapter, &myBranding);
 > **Compile-Time C-Arrays Required:** Phase 1 boot splash rendering occurs during early hardware bootstrap (`bootstrapHardware()`), **before** LittleFS or SPIFFS filesystem mounting and before network services start.
 > Therefore, boot splash logos **MUST** be compile-time C-arrays baked into flash (`PROGMEM`), and cannot be loaded from filesystem paths or URLs.
 
-### U8G2 Boot Logo (`U8G2BootLogo`)
+### U8G2GL Boot Logo (`U8G2GLBootLogo`)
 
-U8G2 uses monochrome XBM byte arrays. Define a `U8G2BootLogo` struct pointing to the XBM pixel array:
+The U8G2GL boot splash (`ui_screen_sys_boot`) renders the compiled-in `ui_image_cblabs_logo` XBM resource generated from `uidesign/ssd1322-256x64/u8g2gl/assets/cblabs_logo.xbm` (declared via `<xbm name="cblabs_logo" ... />` in `globals.xml`). To replace the splash logo artwork visually, swap that XBM asset in your forked UI project and regenerate with `scripts/u8g2gl_generate.py`.
 
-#### Descriptor Definition (`modules/U8G2Display/U8G2BootLogo.h`)
+`U8G2GLBootLogo` remains available inline in [`modules/U8G2GLDisplay/U8G2GLDisplay.hpp`](../../modules/U8G2GLDisplay/U8G2GLDisplay.hpp) as an optional metadata/override descriptor accepted by the constructor:
 
-```cpp
-struct U8G2BootLogo {
+#### Descriptor Definition (`modules/U8G2GLDisplay/U8G2GLDisplay.hpp`)
+
+```cpp no-compile
+struct U8G2GLBootLogo {
     uint16_t width;
     uint16_t height;
     const uint8_t* bits;    ///< Pointer to XBM byte array in flash
@@ -86,7 +88,7 @@ struct U8G2BootLogo {
 
 1. Create or export an XBM image (e.g. `my_logo_xbm.h`):
 
-```cpp
+```cpp no-compile
 // my_logo_xbm.h
 #pragma once
 #include <cstdint>
@@ -99,14 +101,14 @@ static const uint8_t my_logo_bits[] PROGMEM = {
 };
 ```
 
-2. Wrap the logo in a `U8G2BootLogo` descriptor and pass it to `U8G2DisplayModule`:
+2. Wrap the logo in a `U8G2GLBootLogo` descriptor and pass it to `U8G2GLDisplayModule`:
 
-```cpp
+```cpp no-compile
 #include "my_logo_xbm.h"
-#include <U8G2Display/U8G2BootLogo.h>
+#include <U8G2GLDisplay/U8G2GLDisplay.hpp>
 #include <types/BootBranding.h>
 
-static constexpr U8G2BootLogo myLogo{
+static constexpr U8G2GLBootLogo myLogo{
     .width = my_logo_width,
     .height = my_logo_height,
     .bits = my_logo_bits
@@ -114,7 +116,7 @@ static constexpr U8G2BootLogo myLogo{
 
 static constexpr BootBranding myBranding{"My Product"};
 
-U8G2DisplayModule displayModule(&myBranding, &myLogo);
+U8G2GLDisplayModule displayModule(&myBranding, &myLogo);
 ```
 
 ### LVGL Boot Logo (`lv_image_dsc_t`)
@@ -146,65 +148,50 @@ LVGLDisplayModule displayModule(hardwareAdapter, &myBranding, &my_lvgl_logo);
 
 ---
 
-## 3. Custom System Screens Provider Pattern
+## 3. Declarative XML System Screen Customization
 
-Applications can override the framework's built-in system screens (such as Error, OTA Progress, WiFi Wizard, or Configuring screens) by implementing a custom system screens provider interface.
+Both display engines replace legacy C++ system screen override hooks with declarative XML UI projects bound to reactive `sys_*` subjects.
 
-### U8G2 System Screens (`IU8G2SystemScreens`)
+### U8G2GL System Screens (Declarative XML)
 
-#### Interface (`modules/U8G2Display/IU8G2SystemScreens.hpp`)
+The legacy `IU8G2SystemScreens` and `IDisplayBoard` C++ override interfaces were retired in `PR-381`. Instead, `U8G2GLDisplayModule` drives 8 contracted XML screens compiled from `uidesign/ssd1322-256x64/u8g2gl/` (packaged as the PlatformIO library `U8G2GLUI` via `library.json` and selected through `lib_extra_dirs`):
 
-```cpp
-class IU8G2SystemScreens {
-public:
-    virtual ~IU8G2SystemScreens() = default;
+- `screen_sys_boot.xml` (`ui_screen_sys_boot`)
+- `screen_sys_configuring.xml` (`ui_screen_sys_configuring`)
+- `screen_sys_wifi_wizard.xml` (`ui_screen_sys_wifi_wizard`)
+- `screen_sys_ota.xml` (`ui_screen_sys_ota`)
+- `screen_sys_error.xml` (`ui_screen_sys_error`)
+- `screen_sys_gate_helper.xml` (`ui_screen_sys_gate_helper`)
+- `screen_sys_screensaver.xml` (`ui_screen_sys_screensaver`)
+- `screen_diagnostics.xml` (`ui_screen_diagnostics`)
 
-    /// Custom error board, or nullptr for built-in ErrorBoard
-    virtual IDisplayBoard* errorBoard()        { return nullptr; }
+#### How Consumers Customize U8G2GL Screens
 
-    /// Custom OTA progress board, or nullptr for built-in OTAProgressBoard
-    virtual IDisplayBoard* otaProgressBoard()  { return nullptr; }
+1. **Fork `uidesign/ssd1322-256x64/u8g2gl/`** into your application repository (for example, `sample-app/uidesign/ssd1322-256x64/u8g2gl/`).
+2. **Preserve all 8 contracted screens and their `sys_*` subjects** (plus `diag_*` subjects for diagnostics) declared in `globals.xml`. Do not rename or remove them.
+3. **Add application screens and subjects** with an app-specific prefix (e.g., `screen_weather.xml` using `weather_temp`, `weather_condition`, and `weather_icon`).
+4. **Regenerate C++ UI sources** with `scripts/u8g2gl_generate.py`:
+   ```bash
+   U8G2GL_CLI=/path/to/cli.js python3 scripts/u8g2gl_generate.py --check
+   ```
+5. **Point `lib_extra_dirs` in `platformio.ini`** to your forked UI directory instead of the framework default so PlatformIO resolves `U8G2GLUI` from your app:
+   ```ini
+   [env:my-product]
+   lib_extra_dirs =
+       esp32-app-foundation/modules
+       uidesign/ssd1322-256x64    ; Consumer's U8G2GLUI project overrides framework default
+   ```
+6. **Instantiate `U8G2GLDisplayModule` in `main.cpp`:**
+   ```cpp
+   #include <U8G2GLDisplay/U8G2GLDisplay.hpp>
+   #include <types/BootBranding.h>
 
-    /// Custom configuring board, or nullptr for built-in ConfiguringStatusBoard
-    virtual IDisplayBoard* configuringBoard()  { return nullptr; }
+   static constexpr BootBranding myBranding{"My Product"};
+   static U8G2GLDisplayModule displayModule(&myBranding);
+   ```
 
-    /// Custom WiFi wizard board, or nullptr for built-in WiFiWizardBoard
-    virtual IDisplayBoard* wifiWizardBoard()   { return nullptr; }
-};
-```
-
-#### Example Implementation
-
-```cpp
-#include <U8G2Display/IU8G2SystemScreens.hpp>
-#include <U8G2Display/IDisplayBoard.hpp>
-
-class CustomErrorBoard : public IDisplayBoard {
-public:
-    void render(U8G2& u8g2) override {
-        u8g2.setFont(u8g2_font_6x10_tf);
-        u8g2.drawStr(10, 20, "CUSTOM ERROR SCREEN");
-    }
-    bool isExpired() const override { return false; }
-    const char* getBoardName() const override { return "Custom Error"; }
-};
-
-class CustomSystemScreens : public IU8G2SystemScreens {
-public:
-    IDisplayBoard* errorBoard() override {
-        return &_customErrorBoard;
-    }
-    // Returning nullptr for other methods falls back to framework defaults
-
-private:
-    CustomErrorBoard _customErrorBoard;
-};
-
-// Instantiation & Injection
-static constexpr BootBranding myBranding{"My Product"};
-static CustomSystemScreens mySystemScreens;
-U8G2DisplayModule displayModule(&myBranding, nullptr, &mySystemScreens);
-```
+> [!NOTE]
+> The sole direct-U8G2 code-drawn fallback in `U8G2GLDisplayModule` is [`U8G2GLFaultScreen`](../../modules/U8G2GLDisplay/screens/U8G2GLFaultScreen.hpp), which activates **only** when `!ui_display_matches(_u8g2)` reports a panel dimension or rotation mismatch against the generated UI contract.
 
 ### LVGL Pro UI Customisation
 
@@ -254,8 +241,8 @@ static LVGLDisplayModule displayModule(adapter, &branding, &my_logo);
 ## Summary Checklist for Board / App Customization
 
 1. Create a `BootBranding` struct for your product title.
-2. Prepare an XBM array (U8G2) or `lv_image_dsc_t` (LVGL) for the boot splash logo in `PROGMEM`.
-3. For U8G2: optionally subclass `IU8G2SystemScreens` if overriding default system screens.
+2. Prepare an XBM logo asset (`assets/cblabs_logo.xbm` compiled as `ui_image_cblabs_logo`, or optional `U8G2GLBootLogo` descriptor) for U8G2GL, or an `lv_image_dsc_t` in `PROGMEM` for LVGL.
+3. For U8G2GL: fork `uidesign/ssd1322-256x64/u8g2gl/` (`U8G2GLUI` via `lib_extra_dirs`), preserve the 8 contracted XML screens and `sys_*` subjects (plus `diag_*`), regenerate with `scripts/u8g2gl_generate.py`.
 4. For LVGL: fork the LVGL Pro design folder, preserve `sys_*` subjects, add `app_*` subjects.
 5. Pass branding and logo pointers into the display module constructor in your `main.cpp`.
 6. For the web portal: drop `favicon.svg`, `favicon.ico`, `icon-192.png`, `icon-512.png`, and optional `brand-icon.svg` / `manifest.webmanifest` in your app's `web/` directory (see [Extending the Web Portal §4.1](extending-the-web-portal.md#41-consumer-portal-branding-icons--favicons-web) and [`template-app/web/BRANDING.md`](../../template-app/web/BRANDING.md)).

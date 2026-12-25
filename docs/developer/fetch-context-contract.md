@@ -233,7 +233,7 @@ The framework portal displays a **Data Sources** card on the Status tab, showing
 
 ### 4. Display Subsystem
 
-Both `U8G2DisplayModule` and `LVGLDisplayModule` subscribe to `data.source.health` events using a deferred thread-safe queue to update UI badges and alert overlays without blocking rendering.
+Both `U8G2GLDisplayModule` and `LVGLDisplayModule` subscribe to `data.source.health` events using a deferred thread-safe queue to update UI badges and alert overlays without blocking rendering.
 
 ### 5. MCP Server Tool: `get_data_sources`
 

@@ -207,7 +207,7 @@ Application modules interact with framework subsystems by implementing one or mo
 | [IStatusReporter](../../include/interfaces/IStatusReporter.hpp) | Displays boot-phase progress status and unrecoverable errors. | `reportStatus(const char*, float)` |
 | [IBootReporter](../../include/interfaces/IBootReporter.hpp) | Early hardware initialisation reporter (extends `IStatusReporter`). | `beginEarly()` |
 | [IDisplayModule](../../include/interfaces/IDisplayModule.hpp) | Unified display provider contract for geometry, brightness, PNG capture, and system state. | `capturePNG(Print&)` |
-| [IDisplayBoard](../../modules/U8G2Display/IDisplayBoard.hpp) | Renders a telemetry pane inside the monochrome display carousel. | `render(U8G2&)` |
+| [IU8G2GLScreen](../../modules/U8G2GLDisplay/IU8G2GLScreen.hpp) | Exposes a declarative U8G2GL screen controller to the monochrome display carousel. | `screen()`, `tick(uint32_t)` |
 | [IOTAVerifier](../../include/interfaces/IOTAVerifier.hpp) | Streaming cryptographic firmware verification for OTA updates. | `verify(const uint8_t*, size_t)` |
 | [IOtaMaintenanceModule](../../include/interfaces/IOtaMaintenanceModule.hpp) | Compile-time tag struct admitting core framework modules during `BootMode::OtaMaintenance`. | *(empty tag struct)* |
 
@@ -259,7 +259,7 @@ Before `setup()` runs, `Application` latches the boot operating mode once via `O
 
 - **`BootMode::Normal` (default):** Full application boot; all framework and consumer modules register and start normally. Normal runtime never erases or writes OTA flash partitions.
 - **`BootMode::OtaMaintenance` (one-shot OTA boot):** Entered only after an `ESP_RST_SW` reset armed with a valid CRC-32 `OtaBootRequest` (`PullUpdate` or `UploadWindow`), which `latchEarly()` immediately zeroes in `RTC_NOINIT_ATTR` so any crash or watchdog reset automatically returns to `BootMode::Normal`.
-  - `Application::registerModule<T>()` admits **only** modules deriving from `IOtaMaintenanceModule` (plus `IBootReporter` and `IStatusReporter`): `WifiManager`, `AuthManager`, `ConfigManager`, `KeyManager`, `WebServerManager`, `OTAUpdateManager`, `TimeManager`, `AuditModule`, `LVGLDisplayModule`, `U8G2DisplayModule`, and `PreconditionWebContributor`.
+  - `Application::registerModule<T>()` admits **only** modules deriving from `IOtaMaintenanceModule` (plus `IBootReporter` and `IStatusReporter`): `WifiManager`, `AuthManager`, `ConfigManager`, `KeyManager`, `WebServerManager`, `OTAUpdateManager`, `TimeManager`, `AuditModule`, `LVGLDisplayModule`, `U8G2GLDisplayModule`, and `PreconditionWebContributor`.
   - Consumer modules, `BLEManager` (`bleInUse()` returns `false` pre-`setup()`), `DataManager`, `MCPServer`, `HomeAssistantModule`, `ButtonModule`, `EncoderModule`, `DataSourceWebContributor`, `AppTabContributor`, and consumer preconditions/routes are skipped cleanly without modifying consumer `main.cpp`.
   - `ConfigManifest::snapshotActiveToPrevious()` preserves all on-disk module slots from `/config_manifest.json` even though consumer `IConfigurable`s are not loaded in RAM, and `OTAUpdateManager::markAppValid()` is suppressed until returning to `BootMode::Normal`.
 

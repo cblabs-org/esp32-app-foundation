@@ -84,7 +84,7 @@ Rebooting into maintenance mode only when `dram_free` drops below a threshold wa
 | `PreconditionWebContributor` | **Included** (`IOtaMaintenanceModule`) | Exposes `/api/preconditions` alongside `WifiPreconditionContributor` and `RedactorPreconditionContributor`. |
 | `TimeManager` (`WITH_TIME`) | **Included** (`IOtaMaintenanceModule`) | Lightweight lwIP SNTP for X.509 certificate validity when RTC is unsynced. |
 | `AuditModule` (`WITH_AUDIT`) | **Included** (`IOtaMaintenanceModule`) | Flushes `AUDIT_SYNC` records before reboots. |
-| `LVGLDisplayModule` / `U8G2DisplayModule` | **Included (UI Only)** (`IOtaMaintenanceModule`) | Displays boot/OTA progress (`DisplayServiceHelper` skips `DeepStackExecutor` screenshot worker). |
+| `LVGLDisplayModule` / `U8G2GLDisplayModule` *(renamed/replaced `U8G2DisplayModule` in `PR-381`)* | **Included (UI Only)** (`IOtaMaintenanceModule`) | Displays boot/OTA progress (`DisplayServiceHelper` skips `DeepStackExecutor` screenshot worker). |
 | `BLEManager` (`WITH_BLE`) | **Excluded** | `bleInUse()` returns `false` pre-`setup()`; `BLEManager::begin()` sets `State::Disabled` and returns. |
 | `DataManager` + `IDataSource`s | **Excluded** | `Application::begin()` and `DataManager::begin()` skip worker task & TLS client allocation; `DataSourceWebContributor` excluded. |
 | `MCPServer`, `HomeAssistantModule`, `ButtonModule`, `EncoderModule` | **Excluded** | Not tagged with `IOtaMaintenanceModule`; `begin()` guards prevent background tasks or hardware input callbacks during flash writes. |

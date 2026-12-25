@@ -65,7 +65,7 @@ You extend the framework by creating new modules that implement interfaces — y
 
 > *Any implementation of an interface must be perfectly substitutable.*
 
-The `CarouselEngine` can accept any [IDisplayBoard](../../modules/U8G2Display/IDisplayBoard.hpp) without knowing its concrete type. A `WeatherBoard` and an `ErrorBoard` are interchangeable from the engine's perspective — both implement `render(U8G2&)`, `isExpired()`, `getBoardName()`, `onActivate()`, `onDeactivate()`, and `tick(uint32_t)`.
+The `U8G2GLCarouselEngine` can accept any [IU8G2GLScreen](../../modules/U8G2GLDisplay/IU8G2GLScreen.hpp) without knowing its concrete type. A `WeatherScreenController` and an `ErrorScreenController` are interchangeable from the engine's perspective — both implement `screen()`, `isExpired()`, `canAdvance()`, `getScreenName()`, `onActivate()`, `onDeactivate()`, and `tick(uint32_t)`.
 
 ### Interface Segregation Principle (ISP)
 
@@ -178,12 +178,12 @@ A sub-object should be exposed publicly if and only if it passes the **Domain Me
 This is the most critical rule for building usable hierarchies:
 
 1. **Caller → Sub-object**: Return the **concrete type**. The caller needs the full, specific API to configure the object (e.g., `board.setTheme()`).
-2. **Engine → Sub-object**: The framework execution engine operates on the **interface** (e.g., `IDisplayBoard*`). It only needs polymorphic behaviour (`render()`, `tick()`).
+2. **Engine → Sub-object**: The framework execution engine operates on the **interface** (e.g., `IU8G2GLScreen*`). It only needs polymorphic behaviour (`screen()`, `tick()`).
 
 ```mermaid
 flowchart LR
-    Caller["App Code<br>(Caller)"] -->|"Concrete Type<br>board.setRotationSpeed(5000)"| SubObj["CarouselEngine"]
-    Engine["Framework<br>(Engine)"] -->|"Interface<br>IDisplayBoard* → render()"| SubObj
+    Caller["App Code<br>(Caller)"] -->|"Concrete Type<br>carousel.setInterval(5000)"| SubObj["U8G2GLCarouselEngine"]
+    Engine["Framework<br>(Engine)"] -->|"Interface<br>IU8G2GLScreen* → screen() / tick()"| SubObj
 ```
 
 ### The Two-Step Smell
@@ -494,7 +494,7 @@ void setup() {
 
 **Why it was rejected:** The lowest-common-denominator approach ruins the unique capabilities of each display type. E-ink requires damage-rect partial refresh. TFT supports 16-bit colour. OLED uses 1-bit buffers. No single interface captures all three without becoming a leaky abstraction.
 
-**What to do instead:** Use the concrete driver directly (e.g., `U8G2` for OLED displays via [IDisplayBoard](../../modules/U8G2Display/IDisplayBoard.hpp)). If swapping display hardware, replace the entire Display Module rather than trying to abstract behind a universal driver.
+**What to do instead:** Use the concrete driver directly (e.g., declarative U8G2GL UI over `U8G2` via [IU8G2GLScreen](../../modules/U8G2GLDisplay/IU8G2GLScreen.hpp)). If swapping display hardware, replace the entire Display Module rather than trying to abstract behind a universal driver.
 
 ---
 
