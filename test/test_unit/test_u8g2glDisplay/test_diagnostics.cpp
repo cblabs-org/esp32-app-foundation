@@ -7,7 +7,7 @@
  *
  * Module: test/test_unit/test_u8g2glDisplay/test_diagnostics.cpp
  * Description: Unit tests for pure formatDiagnostics() covering connected
- *              UTF-8 middle dot (U+00B7), AP mode, disconnected, uptime
+ *              ASCII pipe separator (" | "), AP mode, disconnected, uptime
  *              formatting, heap KB + BUILD_VERSION, and long SSID safety.
  */
 
@@ -20,7 +20,7 @@
 
 #include "U8G2GLDisplay/screens/DiagnosticsScreen.hpp"
 
-TEST(DiagnosticsTest, ConnectedUsesUtf8MiddleDotUptimeAndHeap) {
+TEST(DiagnosticsTest, ConnectedUsesAsciiPipeSeparatorUptimeAndHeap) {
     DiagnosticsInputs inputs;
     inputs.wifiConnected = true;
     inputs.apMode = false;
@@ -32,7 +32,7 @@ TEST(DiagnosticsTest, ConnectedUsesUtf8MiddleDotUptimeAndHeap) {
     DiagnosticsLines lines;
     formatDiagnostics(inputs, lines);
 
-    EXPECT_STREQ(lines.wifi, "MyNetwork \xC2\xB7 192.168.1.42");
+    EXPECT_STREQ(lines.wifi, "MyNetwork | 192.168.1.42");
     EXPECT_STREQ(lines.uptime, "Up: 2h 14m 36s");
 
     char expectedHeap[48];
@@ -40,7 +40,7 @@ TEST(DiagnosticsTest, ConnectedUsesUtf8MiddleDotUptimeAndHeap) {
     EXPECT_STREQ(lines.heap, expectedHeap);
 }
 
-TEST(DiagnosticsTest, ApModeUsesHostnameAndDefaultApIpWithMiddleDot) {
+TEST(DiagnosticsTest, ApModeUsesHostnameAndDefaultApIpWithAsciiPipe) {
     DiagnosticsInputs inputs;
     inputs.wifiConnected = false;
     inputs.apMode = true;
@@ -51,7 +51,7 @@ TEST(DiagnosticsTest, ApModeUsesHostnameAndDefaultApIpWithMiddleDot) {
     DiagnosticsLines lines;
     formatDiagnostics(inputs, lines);
 
-    EXPECT_STREQ(lines.wifi, "AP: esp32-foundation \xC2\xB7 192.168.4.1");
+    EXPECT_STREQ(lines.wifi, "AP: esp32-foundation | 192.168.4.1");
     EXPECT_STREQ(lines.uptime, "Up: 0h 0m 42s");
 
     char expectedHeap[48];

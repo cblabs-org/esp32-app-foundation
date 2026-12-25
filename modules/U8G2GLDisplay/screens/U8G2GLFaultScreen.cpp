@@ -56,7 +56,7 @@ void U8G2GLFaultScreen::render(U8G2& display) const {
     const int titleY = (height >= 48) ? 14 : 4;
     display.drawStr(titleX, titleY, _title);
 
-    const uint8_t* detailFont = u8g2_font_helvR08_tf;
+    const uint8_t* detailFont = u8g2_font_helvR08_tr;
     if (detailFont != nullptr) {
         display.setFont(detailFont);
     }

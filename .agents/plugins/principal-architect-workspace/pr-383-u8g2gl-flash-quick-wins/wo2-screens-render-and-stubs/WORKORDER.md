@@ -7,7 +7,7 @@ title: Switch FaultScreen to helvR08_tr, DiagnosticsScreen to ASCII pipe separat
 complexity: standard
 depends_on:
 - WO-383.1
-status: PENDING
+status: COMPLETED
 allowed_files:
 - modules/U8G2GLDisplay/screens/U8G2GLFaultScreen.cpp
 - modules/U8G2GLDisplay/screens/DiagnosticsScreen.cpp
@@ -95,4 +95,26 @@ You are a Tier 3 Execution Worker (`pa-engineer`) completing the C++, native-stu
 ## Completion Report
 <!-- Written by the Tier 3 Worker at task completion -->
 
-_Pending execution._
+### Modified Files (all strictly within `allowed_files`)
+- `modules/U8G2GLDisplay/screens/U8G2GLFaultScreen.cpp` — switched `detailFont` from `u8g2_font_helvR08_tf` to `u8g2_font_helvR08_tr`.
+- `modules/U8G2GLDisplay/screens/DiagnosticsScreen.cpp` — updated header comment and switched connected/AP WiFi row separators from `"\xC2\xB7"` to ASCII `" | "`.
+- `test/test_unit/test_u8g2glDisplay/test_diagnostics.cpp` — updated header comment, renamed tests to `ConnectedUsesAsciiPipeSeparatorUptimeAndHeap` and `ApModeUsesHostnameAndDefaultApIpWithAsciiPipe`, and updated expected strings to `"MyNetwork | 192.168.1.42"` and `"AP: esp32-foundation | 192.168.4.1"`.
+- `test/test_unit/test_u8g2glDisplay/u8g2_native_stubs.c` — removed unused `u8g2_font_helvR08_tf` stub (kept `u8g2_font_helvR08_tr`).
+- `test/test_unit/test_mcpServer/u8g2_native_stubs.c` — removed unused `u8g2_font_helvR08_tf` stub (kept `u8g2_font_helvR08_tr`).
+- `test/render/main.cpp` — updated header comment, replaced `verifyMiddleDotSeparator()` with `verifyAsciiPipeSeparator()` checking `u8g2_font_helvR08_tr` glyph `'|'`, advance-width guard, separator region lit pixels, and added pixels vs spaces-only, and updated `summary.json` field to `ascii_pipe_check`.
+
+### Verification Output
+- `python3 scripts/check_newlib_printf.py`: `check_newlib_printf: OK (0 violations)` (exit 0).
+- `cmake --build tmp/render-build --target verify_all`: PASSED (`16/16` frames deterministic and non-blank, zero warnings/errors):
+  - `[sep] diagnostics_connected ASCII '|' glyph=present sep_x=[61,64) sep_lit=10 pipe_added_px=10`
+  - `tmp/render-out/summary.json`: `"ascii_pipe_check": {"glyph_present": true, "sep_lit_pixels": 10, "pipe_added_pixels": 10}`
+- `cc -fsyntax-only` on native stubs:
+  - Note: `WORKORDER.md`'s `verification_command` passed `-I .pio/libdeps/native/U8g2/src/clib`, which fails because `u8g2_native_stubs.c` includes `"clib/u8g2.h"` (matching PlatformIO's `-I .pio/libdeps/native/U8g2/src`).
+  - Re-ran with `-I .pio/libdeps/native/U8g2/src`: both `test/test_unit/test_u8g2glDisplay/u8g2_native_stubs.c` and `test/test_unit/test_mcpServer/u8g2_native_stubs.c` passed syntax check with exit 0.
+- `g++ -std=c++17 -fsyntax-only ... test/test_unit/test_u8g2glDisplay/test_diagnostics.cpp`: passed with exit 0.
+- `! grep -rnE 'u8g2_font_helvR08_tf|\\xC2\\xB7' modules/U8G2GLDisplay/ test/test_unit/test_u8g2glDisplay/ test/test_unit/test_mcpServer/ test/render/`: passed with exit 0 (0 matches).
+
+### `pa wo verify WO-383.2` Outcome (No Fabricated Receipt / No Commit)
+- Executed `/Users/mcneillm/.local/bin/pa wo verify WO-383.2`.
+- Rejected (exit 1) by PA scope hygiene check solely due to pre-existing unrelated dirty/untracked legacy workspace files (`pr-144..pr-380`, `programme-u8g2gl-display/`, `.memory/**`).
+- Those unrelated files were NOT touched, no receipt was fabricated, and no git commit was created. Ready for Tier 2 PA review/commit.
