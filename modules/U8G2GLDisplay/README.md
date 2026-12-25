@@ -35,23 +35,34 @@ The default reference layout targets a **256×64 SSD1322** panel (`U8G2_SSD1322_
 - **Driver Mutual Exclusion**: Defining both `WITH_DISPLAY_U8G2GL` and `WITH_DISPLAY_LVGL` fails loudly with `#error`.
 - **Required Board Symbols**: `PIN_DISPLAY_CS`, `PIN_DISPLAY_DC`, `PIN_DISPLAY_SCK`, `PIN_DISPLAY_MISO`, `PIN_DISPLAY_MOSI`, `PIN_DISPLAY_RST` (use `PIN_UNASSIGNED` if unwired), and `U8G2_DISPLAY_TYPE`.
 
-### Measured Flash & RAM Deltas (`PR-381`)
+### Measured Flash & RAM Deltas (`PR-381` → `PR-383`)
 
-Measured against the Dec 20–23 legacy `U8G2Display` baselines, migrating to `U8G2GLDisplay` adds **`+20,340 B` to `+22,280 B`** (**`+19.9–21.8 KiB`**, or `+20.3–22.3 KB` decimal) on U8G2GL targets:
+`PR-383` applied three framework-side flash quick-wins that reclaimed **`-3,080 B` to `-5,128 B`** (**`-3.01 to -5.01 KiB`** binary / `-3.08 to -5.13 KB` decimal) across all 6 rebuilt firmware targets (with static `.bss` RAM `+1,088 B` to `+1,112 B` replacing dynamic heap allocations):
 
-| Project / Environment | Legacy Flash (RAM) | U8G2GL Flash (RAM) | Flash Delta | Notes |
+1. **Ellipsis truncation (`long_mode="dots"`):** Switched `sys_error_message` and `sys_gate_help` from `long_mode="scroll"` to `long_mode="dots"`, completely unlinking `u8g2gl_scroll_label.cpp.o` (`0 B` in `.text`/`.rodata`/`.data`/`.bss`; `0` symbols in `firmware.elf`).
+2. **ASCII font subset (`u8g2_font_helvR08_tr`) & `" | "` separator:** Switched `u8g2_font_helvR08_tf` (`2,180 B`) to `u8g2_font_helvR08_tr` (`1,041 B`, saving `1,139 B`; `u8g2_font_helvR08_tf` = `0 B` / `0` symbols in `firmware.elf` and `0` linked sections in `firmware.map`) across UI XMLs and `U8G2GLFaultScreen`, and changed `DiagnosticsScreen` from UTF-8 middle dot to ASCII `" | "` (preserving `u8g2_font_helvB14_tf` at `3,681 B` in `sample-app` for `°C`).
+3. **Zero-heap fixed snapshot & control arrays:** Replaced `std::vector<BoardSnapshot>` (with `std::string`), `std::string activeBoard`, and `std::vector<PendingControlCommand>` with bounded `std::array`/`char[32]` buffers (`MAX_SNAPSHOT_BOARDS = 16`, `BOARD_NAME_CAPACITY = 32`, `MAX_PENDING_CONTROL_COMMANDS = 16`), leaving `0` symbols for `std::vector<BoardSnapshot>` and `std::vector<PendingControlCommand>` and eliminating dynamic heap fragmentation.
+
+Measured against the Dec 20–23 legacy `U8G2Display` baselines, the post-`PR-383` delta across the INFO-level rebuilt U8G2GL targets is **`+15,952 B` to `+18,928 B`** (**`+15.6–18.5 KiB`** binary / `+16.0–18.9 KB` decimal):
+
+| Project / Environment | Legacy `U8G2Display` Flash (RAM) | `PR-381` U8G2GL Flash (RAM) | `PR-383` Flash (RAM) | Delta vs `PR-381` | Delta vs Legacy | `.bin` (`check_firmware_size.py`) |
+|---|---|---|---|---|---|---|
+| root `esp32dev` | 1,369,275 B / 87.1% (59,424 B) | 1,390,355 B / 88.4% (59,576 B) | **1,385,227 B / 88.1% (60,672 B)** | **-5,128 B** (-5.01 KiB / -5.13 KB) | +15,952 B (+15.6 KiB / +16.0 KB) | 1,385,632 B (88.1%, 182.8 KiB free) |
+| root `esp32dev_ota` | 1,463,971 B / 93.1% (66,280 B) | 1,485,979 B / 94.5% (66,512 B) | **1,482,899 B / 94.3% (67,608 B)** | **-3,080 B** (-3.01 KiB / -3.08 KB) | +18,928 B (+18.5 KiB / +18.9 KB) | 1,483,296 B (94.3%, 87.5 KiB free; ELF free 89,965 B = 87.9 KiB / 90.0 KB) |
+| root `esp32s3nano` | 1,399,931 B / 33.4% (61,676 B) | 1,420,279 B / 33.9% (61,844 B) | **1,417,139 B / 33.8% (62,932 B)** | **-3,140 B** (-3.07 KiB / -3.14 KB) | +17,208 B (+16.8 KiB / +17.2 KB) | 1,417,536 B (33.8%, 2,711.7 KiB free) |
+| `sample-app esp32dev` | 1,462,463 B / 93.0% (59,668 B) | 1,482,803 B / 94.3% (59,948 B) | **1,479,599 B / 94.1% (61,060 B)** | **-3,204 B** (-3.13 KiB / -3.20 KB) | +17,136 B (+16.7 KiB / +17.1 KB) | 1,480,000 B (94.1%, 90.7 KiB free) |
+| `sample-app esp32dev_all_on` | 1,553,719 B / 98.8% (65,020 B) | 1,550,711 B / 98.6% (67,876 B) | **1,547,535 B / 98.4% (68,988 B)** | **-3,176 B** (-3.10 KiB / -3.18 KB) | -6,184 B (-6.04 KiB / -6.18 KB) | 1,547,936 B (98.4%, 24.3 KiB free; `WARN` ceiling unchanged) |
+| `template-app esp32dev` | 1,329,039 B / 84.5% (57,908 B) | 1,350,107 B / 85.8% (58,052 B) | **1,346,855 B / 85.6% (59,164 B)** | **-3,252 B** (-3.18 KiB / -3.25 KB) | +17,816 B (+17.4 KiB / +17.8 KB) | 1,347,264 B (85.7%, 220.3 KiB free) |
+
+Targets not rebuilt in `PR-383` retain their `PR-381` baseline measurements:
+
+| Project / Environment (`PR-381` Baseline) | Legacy `U8G2Display` Flash (RAM) | `PR-381` U8G2GL Flash (RAM) | Flash Delta vs Legacy (`PR-381`) | Notes |
 |---|---|---|---|---|
-| root `esp32dev` | 1,369,275 B / 87.1% (59,424 B) | 1,390,355 B / 88.4% (59,576 B) | +21,080 B | Default 4 MB target |
-| root `esp32dev_ha` | — | 1,442,631 B / 91.7% (59,952 B) | — | Post-cutover measurement |
-| root `esp32dev_ota` | 1,463,971 B / 93.1% (66,280 B) | 1,485,979 B / 94.5% (66,512 B) | +22,008 B | `+21.5 KiB` (`+22.0 KB`); `86,885 B` = **84.8 KiB free** (86.9 KB decimal) |
-| root `esp32s3nano` | 1,399,931 B / 33.4% (61,676 B) | 1,420,279 B / 33.9% (61,844 B) | +20,348 B | 16 MB flash |
-| root `esp32s3nano_ble_ota` | 1,817,967 B / 43.3% (72,100 B) | 1,839,451 B / 43.9% (72,324 B) | +21,484 B | BLE + OTA |
-| root `crowpanel-128-rotary` | 1,947,743 B / 46.4% (66,068 B) | 1,947,775 B / 46.4% (66,068 B) | +32 B | LVGL target (unaffected) |
-| `sample-app esp32dev` | 1,462,463 B / 93.0% (59,668 B) | 1,482,803 B / 94.3% (59,948 B) | +20,340 B | Lower bound (`+19.9 KiB` / `+20.3 KB`) |
-| `sample-app esp32dev_all_on` | 1,553,719 B / 98.8% (65,020 B) | 1,550,711 B / 98.6% (67,876 B) | -3,008 B | Overflowed at `1,585,155 B` (100.8%) at INFO; uses `WARN` ceiling |
-| `sample-app esp32s3nano_ble` | 1,803,847 B / 43.0% (65,676 B) | 1,826,127 B / 43.5% (65,988 B) | +22,280 B | Upper bound (`+21.8 KiB` / `+22.3 KB`) |
-| `template-app esp32dev` | 1,329,039 B / 84.5% (57,908 B) | 1,350,107 B / 85.8% (58,052 B) | +21,068 B | Path B reference |
-| `tmp/pathb-smoke esp32dev` | — | 1,350,107 B / 85.8% (58,052 B) | — | Matches `template-app esp32dev` |
+| root `esp32dev_ha` | — | 1,442,631 B / 91.7% (59,952 B) | — | `PR-381` baseline (not rebuilt in `PR-383`) |
+| root `esp32s3nano_ble_ota` | 1,817,967 B / 43.3% (72,100 B) | 1,839,451 B / 43.9% (72,324 B) | +21,484 B (+21.0 KiB / +21.5 KB) | `PR-381` baseline; BLE + OTA (not rebuilt in `PR-383`) |
+| root `crowpanel-128-rotary` | 1,947,743 B / 46.4% (66,068 B) | 1,947,775 B / 46.4% (66,068 B) | +32 B | `PR-381` baseline; LVGL target (unaffected) |
+| `sample-app esp32s3nano_ble` | 1,803,847 B / 43.0% (65,676 B) | 1,826,127 B / 43.5% (65,988 B) | +22,280 B (+21.8 KiB / +22.3 KB) | `PR-381` baseline; BLE + weather UI (not rebuilt in `PR-383`) |
+| `tmp/pathb-smoke esp32dev` | — | 1,350,107 B / 85.8% (58,052 B) | — | `PR-381` baseline; matches `template-app esp32dev` |
 
 > [!NOTE]
 > `sample-app/sdkconfig.defaults.esp32dev_all_on` lowers the ESP-IDF log ceiling from `INFO` (3) to `WARN` (2) for the compile-only `esp32dev_all_on` environment so all feature flags remain inside the 1.5 MiB app slot. Default/production `sample-app` targets remain at `INFO` (3).
@@ -170,10 +181,10 @@ Verified verbatim against [`uidesign/ssd1322-256x64/u8g2gl/generated/ui.hpp`](..
 | `sys_ota_progress` | `int` | `int32_t` | `0` | OTA: progress percentage (0–100) |
 | `sys_ota_status` | `string` | `64` | `"Checking for updates..."` | OTA: phase status text |
 | `sys_error_title` | `string` | `32` | `"ERROR"` | Error: fault header |
-| `sys_error_message` | `string` | `128` | `""` | Error: scrolling message body |
+| `sys_error_message` | `string` | `128` | `""` | Error: message body (dots truncation) |
 | `sys_error_code` | `string` | `32` | `""` | Error: optional error code |
 | `sys_gate_title` | `string` | `48` | `"Configuration"` | Gate Helper: actionable gate name |
-| `sys_gate_help` | `string` | `96` | `""` | Gate Helper: scrolling help text |
+| `sys_gate_help` | `string` | `96` | `""` | Gate Helper: help text (dots truncation) |
 | `sys_gate_url` | `string` | `48` | `""` | Gate Helper: device portal URL |
 | `sys_clock_time` | `time` | `uint32_t` (3 observers) | — | Screensaver: local seconds-since-midnight (via `localtime_r()`) |
 | `sys_clock_x` | `int` | `int32_t` (3 observers) | `96` | Screensaver: bouncing clock X coordinate |
@@ -211,7 +222,7 @@ Verified verbatim against [`uidesign/ssd1322-256x64/u8g2gl/generated/ui.hpp`](..
 U8G2GL_CLI=/path/to/u8g2gl/cli.js python3 scripts/u8g2gl_generate.py --check
 ```
 
-When neither `U8G2GL_CLI` nor `custom_u8g2gl_cli` is set, the script leaves the committed `uidesign/ssd1322-256x64/u8g2gl/generated/` files untouched. Generator note: the checked-in `generated/` files were emitted with local CLI `0.47.14` (pinned upstream CLI `0.47.12` has zero `runtime/` diff; schema `0.7`).
+When neither `U8G2GL_CLI` nor `custom_u8g2gl_cli` is set, the script leaves the committed `uidesign/ssd1322-256x64/u8g2gl/generated/` files untouched. Generator note: the checked-in `generated/` files were regenerated in `PR-383` with local CLI `0.47.18` (runtime floor `0.29.8`, schema `0.7`, zero `runtime/` diff from pinned upstream `#f1882b87` / CLI `0.47.12`).
 
 > [!IMPORTANT]
 > **Portal Asset Basename Uniqueness (`scripts/portalBuilder.py`)**: Asset collision detection is global across all framework and consumer web directories because each file generates a C symbol and include guard from its basename. `modules/U8G2GLDisplay/web/carousel.js` was moved atomically alongside deletion of `modules/U8G2Display/` in `PR-381` to preserve uniqueness; consumer apps must not add another `carousel.js`, `display.js`, `screenshot.js`, or `screenshot.html`.
@@ -242,7 +253,7 @@ When `-D WITH_U8G2GL_INPUT` is defined:
 
 `U8G2GLDisplayModule` maintains an internal 1bpp tile snapshot buffer (`_frameSnapshot`, `tileW * tileH * 8` = **2,048 bytes** on 256×64 SSD1322) updated after each `ui_handler()` render:
 
-1. `capturePNG(Print& sink)` locks `_frameSnapshotMutex`, copies the 2 KB tile buffer into a local vector, releases the mutex immediately, and calls `PngWriter::writeGrayscale1bppFromTiles(sink, w, h, localCopy.data())`.
+1. `capturePNG(Print& sink)` locks `_frameSnapshotMutex`, copies the 2 KiB (`2,048 B`) tile buffer into a local vector, releases the mutex immediately, and calls `PngWriter::writeGrayscale1bppFromTiles(sink, w, h, localCopy.data())`.
 2. `DisplayServiceHelper` executes `capturePNG()` on the dedicated `png_worker` task (`DeepStackExecutor`) to avoid exhausting the 8 KiB `httpd` stack.
 3. **`captureStoredPNG()` intentionally returns `false`**: Running a 2 KiB snapshot copy plus PNG encoding inline on the 8 KiB `BOARD_HTTP_STACK_SIZE` `httpd` stack risks stack/heap exhaustion under low-heap fallback conditions.
 
@@ -260,6 +271,8 @@ When `-D WITH_U8G2GL_INPUT` is defined:
 | `Carousel` | `Display` | `30` | `/carousel.js` |
 
 ### REST API Endpoints (`/api/display/*`)
+
+HTTP and MCP readers pull status and board metadata from bounded, zero-heap fixed buffers guarded by `_statusMutex` (`MAX_SNAPSHOT_BOARDS = 16`, `BOARD_NAME_CAPACITY = 32`), and mutating control requests enqueue into a bounded fixed array (`MAX_PENDING_CONTROL_COMMANDS = 16`) drained on the main `tick()` loop.
 
 | Method | Path | Source | Description |
 |---|---|---|---|

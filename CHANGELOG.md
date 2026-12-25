@@ -48,16 +48,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **MCP Serial input overflow (`-32600`):** `MCPServer::tick()` now emits a JSON-RPC `-32600` `Invalid Request: input buffer overflow` error upon newline instead of silently dropping lines exceeding `kMaxInputLen` (`8192` bytes).
 
 ### Performance
-- **U8G2GL flash delta vs legacy `U8G2Display` (Dec 20–23 baselines, `PR-381`):** **`+19.9–21.8 KiB`** (`+20.3–22.3 KB` decimal) across built U8G2GL targets:
-  - `root esp32dev`: `1,390,355 B` / `88.4%` (`+21,080 B`)
-  - `root esp32dev_ota`: `1,485,979 B` / `94.5%` (`+22,008 B`, `86,885 B` = `84.8 KiB` free)
-  - `root esp32s3nano`: `1,420,279 B` / `33.9%` (`+20,348 B`)
-  - `root esp32s3nano_ble_ota`: `1,839,451 B` / `43.9%` (`+21,484 B`)
-  - `sample-app esp32dev`: `1,482,803 B` / `94.3%` (`+20,340 B`)
-  - `sample-app esp32dev_all_on`: `1,550,711 B` / `98.6%` via `WARN` log ceiling in `sample-app/sdkconfig.defaults.esp32dev_all_on` (overflowed at `100.8%` under `INFO`)
-  - `sample-app esp32s3nano_ble`: `1,826,127 B` / `43.5%` (`+22,280 B`)
-  - `template-app esp32dev`: `1,350,107 B` / `85.8%` (`+21,068 B`)
-  - `crowpanel-128-rotary`: `1,947,775 B` / `46.4%` (`+32 B`)
+- **U8G2GL flash quick-wins (`PR-383`):** Reclaimed **`-3,080 B` to `-5,128 B`** (**`-3.01 to -5.01 KiB`** binary / `-3.08 to -5.13 KB` decimal) across all 6 rebuilt targets vs `PR-381`/`PR-382` (static `.bss` RAM `+1,088 B` to `+1,112 B`), reducing the INFO-level delta vs legacy `U8G2Display` to **`+15,952 B` to `+18,928 B`** (**`+15.6–18.5 KiB`** binary / `+16.0–18.9 KB` decimal):
+  - **Optimizations:** (1) switched `sys_error_message` and `sys_gate_help` from `long_mode="scroll"` to `long_mode="dots"`, unlinking `u8g2gl_scroll_label.cpp.o` (`0 B` in `.text`/`.rodata`/`.data`/`.bss`, `0` symbols in `firmware.elf`); (2) switched `u8g2_font_helvR08_tf` (`2,180 B`, now `0 B` / `0` symbols) to `u8g2_font_helvR08_tr` (`1,041 B`, `-1,139 B`) across UI XMLs and `U8G2GLFaultScreen` plus ASCII `" | "` separator in `DiagnosticsScreen` (regenerated with local CLI `0.47.18`, runtime floor `0.29.8`, schema `0.7`; `u8g2_font_helvB14_tf` `3,681 B` preserved in `sample-app` for `°C`); (3) replaced `std::vector`/`std::string` snapshot and control-queue buffers in `U8G2GLDisplayModule` with bounded zero-heap `std::array`/`char[32]` buffers (`MAX_SNAPSHOT_BOARDS = 16`, `BOARD_NAME_CAPACITY = 32`, `MAX_PENDING_CONTROL_COMMANDS = 16`; `0` symbols for `std::vector<BoardSnapshot>` / `std::vector<PendingControlCommand>`).
+  - `root esp32dev`: `1,385,227 B` / `88.1%` (`60,672 B` RAM; **`-5,128 B`** = `-5.01 KiB` / `-5.13 KB` vs `PR-381`; `+15,952 B` = `+15.6 KiB` / `+16.0 KB` vs legacy; `.bin` `1,385,632 B`, `182.8 KiB` free)
+  - `root esp32dev_ota`: `1,482,899 B` / `94.3%` (`67,608 B` RAM; **`-3,080 B`** = `-3.01 KiB` / `-3.08 KB` vs `PR-381`; `+18,928 B` = `+18.5 KiB` / `+18.9 KB` vs legacy; `.bin` `1,483,296 B`, `87.5 KiB` free; ELF free `89,965 B` = `87.9 KiB` / `90.0 KB`)
+  - `root esp32s3nano`: `1,417,139 B` / `33.8%` (`62,932 B` RAM; **`-3,140 B`** = `-3.07 KiB` / `-3.14 KB` vs `PR-381`; `+17,208 B` = `+16.8 KiB` / `+17.2 KB` vs legacy; `.bin` `1,417,536 B`, `2,711.7 KiB` free)
+  - `sample-app esp32dev`: `1,479,599 B` / `94.1%` (`61,060 B` RAM; **`-3,204 B`** = `-3.13 KiB` / `-3.20 KB` vs `PR-381`; `+17,136 B` = `+16.7 KiB` / `+17.1 KB` vs legacy; `.bin` `1,480,000 B`, `90.7 KiB` free)
+  - `sample-app esp32dev_all_on`: `1,547,535 B` / `98.4%` (`68,988 B` RAM; **`-3,176 B`** = `-3.10 KiB` / `-3.18 KB` vs `PR-381`; `-6,184 B` = `-6.04 KiB` / `-6.18 KB` vs legacy; `.bin` `1,547,936 B`, `24.3 KiB` free; `WARN` ceiling unchanged)
+  - `template-app esp32dev`: `1,346,855 B` / `85.6%` (`59,164 B` RAM; **`-3,252 B`** = `-3.18 KiB` / `-3.25 KB` vs `PR-381`; `+17,816 B` = `+17.4 KiB` / `+17.8 KB` vs legacy; `.bin` `1,347,264 B`, `220.3 KiB` free)
+- **U8G2GL initial cutover flash baseline vs legacy `U8G2Display` (Dec 20–23 baselines, `PR-381`):** **`+19.9–21.8 KiB`** binary (`+20.3–22.3 KB` decimal) across all `PR-381` targets (targets not rebuilt in `PR-383` retain these baselines):
+  - `root esp32dev`: `1,390,355 B` / `88.4%` (`+21,080 B`; see `PR-383` above)
+  - `root esp32dev_ota`: `1,485,979 B` / `94.5%` (`+22,008 B`, `86,885 B` = `84.8 KiB` free; see `PR-383` above)
+  - `root esp32s3nano`: `1,420,279 B` / `33.9%` (`+20,348 B`; see `PR-383` above)
+  - `root esp32s3nano_ble_ota`: `1,839,451 B` / `43.9%` (`+21,484 B`; `PR-381` baseline, not rebuilt in `PR-383`)
+  - `sample-app esp32dev`: `1,482,803 B` / `94.3%` (`+20,340 B`; see `PR-383` above)
+  - `sample-app esp32dev_all_on`: `1,550,711 B` / `98.6%` via `WARN` log ceiling in `sample-app/sdkconfig.defaults.esp32dev_all_on` (overflowed at `100.8%` under `INFO`; see `PR-383` above)
+  - `sample-app esp32s3nano_ble`: `1,826,127 B` / `43.5%` (`+22,280 B`; `PR-381` baseline, not rebuilt in `PR-383`)
+  - `template-app esp32dev`: `1,350,107 B` / `85.8%` (`+21,068 B`; see `PR-383` above)
+  - `crowpanel-128-rotary`: `1,947,775 B` / `46.4%` (`+32 B`; `PR-381` baseline, LVGL unaffected)
 - **PROGMEM MCP schemas & streaming `tools/list` (`#320`):** Eliminates per-tool persistent `JsonDocument` heap allocations and monolithic `tools/list` response buffering.
 - **ESP32-S3 PSRAM TLS & lwIP offload (`#321`):** Enabled `CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP=y` and `CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=y` in `hardware/esp32s3nano/sdkconfig.defaults` and `hardware/crowpanel-128-rotary/sdkconfig.defaults`, keeping NimBLE (`CONFIG_BT_NIMBLE_MEM_ALLOC_MODE_INTERNAL=y`) and flash-writing task stacks (`httpd`, `ota_worker`, `DataManager`, `Audit`, `loopTask`) in internal DRAM.
 

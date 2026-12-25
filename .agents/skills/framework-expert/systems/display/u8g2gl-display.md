@@ -6,7 +6,7 @@ The [`U8G2GLDisplayModule`](../../../../../modules/U8G2GLDisplay/U8G2GLDisplay.h
 
 - **Upstream pin:** `https://github.com/cblabs-org/u8g2gl.git#f1882b87f2130c83ea78afe9b7428ec49813d73a`
   - Runtime `0.29.8` (`u8g2gl_set_binding_pool()` owned by generated code; no SCons `AddBuildMiddleware` or forced header injection).
-  - CLI `0.47.12`, XML schema `0.7`, `olikraus/U8g2 ^2.36.18`, MIT license.
+  - Pinned upstream CLI `0.47.12` (local CLI `0.47.18` used to regenerate committed `generated/` in `PR-383`; runtime floor `0.29.8`, schema `0.7`, zero `runtime/` diff), `olikraus/U8g2 ^2.36.18`, MIT license.
 - **Required build flag:** `-D WITH_DISPLAY_U8G2GL`
   - Enabling retired `-D WITH_DISPLAY_U8G2` triggers a compile-time `#error` in [`hardware/_common/board_contract.h`](../../../../../hardware/_common/board_contract.h).
   - Mutually exclusive with `-D WITH_DISPLAY_LVGL` (compile-time `#error`).
@@ -99,23 +99,36 @@ Legacy configs containing `sleepTimeout` (without `dimTimeout` / `blankTimeout`)
 
 ## Tear-Free Snapshot Capture
 
-After dirty-gated rendering, `U8G2GLDisplayModule::_updateFrameSnapshot()` copies the U8G2 tile buffer under `_frameSnapshotMutex` (**2,048 bytes / 2 KB** for a 256×64 SSD1322 1bpp panel) only when bytes change. `capturePNG()` encodes from a local copy via `PngWriter::writeGrayscale1bppFromTiles()`, keeping HTTP/MCP captures tear-free and decoupled from `ui_handler()`. `captureStoredPNG()` intentionally returns `false` because the DeepStackExecutor OOM path runs on the 8 KiB `httpd` stack where copying 2 KiB plus PNG encoding risks stack/heap exhaustion.
+After dirty-gated rendering, `U8G2GLDisplayModule::_updateFrameSnapshot()` copies the U8G2 tile buffer under `_frameSnapshotMutex` (**2,048 bytes / 2 KiB** for a 256×64 SSD1322 1bpp panel) only when bytes change. `capturePNG()` encodes from a local copy via `PngWriter::writeGrayscale1bppFromTiles()`, keeping HTTP/MCP captures tear-free and decoupled from `ui_handler()`. `captureStoredPNG()` intentionally returns `false` because the DeepStackExecutor OOM path runs on the 8 KiB `httpd` stack where copying 2 KiB plus PNG encoding risks stack/heap exhaustion.
 
 ## Flash Footprint vs Legacy `U8G2Display`
 
-Measured against Dec 20–23 legacy `U8G2Display` baselines (`PR-381`): **`+19.9–21.8 KiB`** (`+20.3–22.3 KB` decimal) across built U8G2GL targets:
+`PR-383` reclaimed **`-3,080 B` to `-5,128 B`** (**`-3.01 to -5.01 KiB`** binary / `-3.08 to -5.13 KB` decimal) across the 6 rebuilt targets (static `.bss` RAM `+1,088 B` to `+1,112 B`) via three optimizations:
 
-| Target | Flash Used | % | Delta vs Legacy | Notes |
+1. **`long_mode="dots"` (zero `scroll_label`):** Switched `sys_error_message` and `sys_gate_help` from `scroll` to `dots`, unlinking `u8g2gl_scroll_label.cpp.o` (`0 B` in `.text`/`.rodata`/`.data`/`.bss`; `0` symbols in `firmware.elf`).
+2. **`u8g2_font_helvR08_tr` + ASCII `" | "` separator:** Replaced `u8g2_font_helvR08_tf` (`2,180 B`, now `0 B` / `0` symbols) with `u8g2_font_helvR08_tr` (`1,041 B`, saving `1,139 B`) across UI XMLs and `U8G2GLFaultScreen`, and changed `DiagnosticsScreen` to ASCII `" | "` (preserving `u8g2_font_helvB14_tf` at `3,681 B` in `sample-app` for `°C`).
+3. **Zero-heap fixed snapshot/control arrays:** Replaced `std::vector`/`std::string` snapshot and control-queue buffers in `U8G2GLDisplayModule` with bounded `std::array`/`char[32]` buffers (`MAX_SNAPSHOT_BOARDS = 16`, `BOARD_NAME_CAPACITY = 32`, `MAX_PENDING_CONTROL_COMMANDS = 16`; `0` symbols for `std::vector<BoardSnapshot>` / `std::vector<PendingControlCommand>`).
+
+Measured against Dec 20–23 legacy `U8G2Display` baselines, the updated post-`PR-383` delta across the INFO-level rebuilt U8G2GL targets is **`+15,952 B` to `+18,928 B`** (**`+15.6–18.5 KiB`** binary / `+16.0–18.9 KB` decimal):
+
+| Target | `PR-383` Flash (RAM) | % | Delta vs `PR-381` | Delta vs Legacy | `.bin` (`check_firmware_size.py`) / Notes |
+|---|---|---|---|---|---|
+| `root esp32dev` | `1,385,227 B` (`60,672 B`) | `88.1%` | `-5,128 B` (`-5.01 KiB` / `-5.13 KB`) | `+15,952 B` (`+15.6 KiB` / `+16.0 KB`) | `1,385,632 B` (`88.1%`, `182.8 KiB` free) |
+| `root esp32dev_ota` | `1,482,899 B` (`67,608 B`) | `94.3%` | `-3,080 B` (`-3.01 KiB` / `-3.08 KB`) | `+18,928 B` (`+18.5 KiB` / `+18.9 KB`) | `1,483,296 B` (`94.3%`, `87.5 KiB` free; ELF free `89,965 B` = `87.9 KiB` / `90.0 KB`) |
+| `root esp32s3nano` | `1,417,139 B` (`62,932 B`) | `33.8%` | `-3,140 B` (`-3.07 KiB` / `-3.14 KB`) | `+17,208 B` (`+16.8 KiB` / `+17.2 KB`) | `1,417,536 B` (`33.8%`, `2,711.7 KiB` free) |
+| `sample-app esp32dev` | `1,479,599 B` (`61,060 B`) | `94.1%` | `-3,204 B` (`-3.13 KiB` / `-3.20 KB`) | `+17,136 B` (`+16.7 KiB` / `+17.1 KB`) | `1,480,000 B` (`94.1%`, `90.7 KiB` free) |
+| `sample-app esp32dev_all_on` | `1,547,535 B` (`68,988 B`) | `98.4%` | `-3,176 B` (`-3.10 KiB` / `-3.18 KB`) | `-6,184 B` (`-6.04 KiB` / `-6.18 KB`) | `1,547,936 B` (`98.4%`, `24.3 KiB` free; `WARN` ceiling unchanged) |
+| `template-app esp32dev` | `1,346,855 B` (`59,164 B`) | `85.6%` | `-3,252 B` (`-3.18 KiB` / `-3.25 KB`) | `+17,816 B` (`+17.4 KiB` / `+17.8 KB`) | `1,347,264 B` (`85.7%`, `220.3 KiB` free) |
+
+Targets not rebuilt in `PR-383` (`PR-381` baseline):
+
+| Target (`PR-381` Baseline) | `PR-381` Flash (RAM) | % | Delta vs Legacy (`PR-381`) | Notes |
 |---|---|---|---|---|
-| `root esp32dev` | `1,390,355 B` | `88.4%` | `+21,080 B` | Primary 4 MB reference |
-| `root esp32dev_ota` | `1,485,979 B` | `94.5%` | `+22,008 B` | `86,885 B` (`84.8 KiB`) free |
-| `root esp32s3nano` | `1,420,279 B` | `33.9%` | `+20,348 B` | 8 MB+ flash |
-| `root esp32s3nano_ble_ota` | `1,839,451 B` | `43.9%` | `+21,484 B` | BLE + OTA |
-| `sample-app esp32dev` | `1,482,803 B` | `94.3%` | `+20,340 B` | Declarative weather UI |
-| `sample-app esp32dev_all_on` | `1,550,711 B` | `98.6%` | — | Uses `WARN` log ceiling (`INFO` overflowed at `100.8%`) |
-| `sample-app esp32s3nano_ble` | `1,826,127 B` | `43.5%` | `+22,280 B` | BLE + weather UI |
-| `template-app esp32dev` | `1,350,107 B` | `85.8%` | `+21,068 B` | Minimal starter |
-| `crowpanel-128-rotary` | `1,947,775 B` | `46.4%` | `+32 B` | LVGL unaffected |
+| `root esp32dev_ha` | `1,442,631 B` (`59,952 B`) | `91.7%` | — | `PR-381` baseline (not rebuilt in `PR-383`) |
+| `root esp32s3nano_ble_ota` | `1,839,451 B` (`72,324 B`) | `43.9%` | `+21,484 B` (`+21.0 KiB` / `+21.5 KB`) | `PR-381` baseline; BLE + OTA |
+| `sample-app esp32s3nano_ble` | `1,826,127 B` (`65,988 B`) | `43.5%` | `+22,280 B` (`+21.8 KiB` / `+22.3 KB`) | `PR-381` baseline; BLE + weather UI |
+| `crowpanel-128-rotary` | `1,947,775 B` (`66,068 B`) | `46.4%` | `+32 B` | `PR-381` baseline; LVGL unaffected |
+| `tmp/pathb-smoke esp32dev` | `1,350,107 B` (`58,052 B`) | `85.8%` | — | `PR-381` baseline; matches `template-app esp32dev` |
 
 ## Related References
 
