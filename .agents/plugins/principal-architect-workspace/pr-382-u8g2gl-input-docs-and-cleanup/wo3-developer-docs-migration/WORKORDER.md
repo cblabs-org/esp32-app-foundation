@@ -5,7 +5,7 @@ pr_id: PR-382
 title: Migrate docs/developer/ guides from retired U8G2Display to U8G2GLDisplay
 complexity: standard
 depends_on: []
-status: PENDING
+status: COMPLETED
 allowed_files:
 - docs/developer/custom-branding.md
 - docs/developer/sample-app-walkthrough.md
@@ -43,7 +43,46 @@ verification_command: python3 scripts/doc_lint.py && python3 scripts/check_doc_c
 max_attempts: 5
 max_structural_failures: 2
 spec_hash: 224ca004ad872ce6cbf49f32b15caa38c70407471423ceea1d9608749e9b3ae8
-completion: null
+completion:
+  status: COMPLETED
+  attempt_num: 1
+  receipt_id: null
+  commit_sha: null
+  files_modified:
+  - docs/developer/custom-branding.md
+  - docs/developer/sample-app-walkthrough.md
+  - docs/developer/architecture-overview.md
+  - docs/developer/hardware-setup.md
+  - docs/developer/custom-boards.md
+  - docs/developer/using-optional-modules.md
+  - docs/developer/testing.md
+  - docs/developer/mcp-server.md
+  - docs/developer/event-bus.md
+  - docs/developer/coding-patterns.md
+  - docs/developer/embedded-safety.md
+  - docs/developer/creating-a-module.md
+  - docs/developer/fetch-context-contract.md
+  - docs/developer/adr/adr-interface-placement.md
+  - docs/developer/adr/adr-ota-maintenance-boot.md
+  verification_summary: 'doc_lint.py: 117 files scanned, exit 0. check_doc_cpp_samples.py
+    with read-only -I paths to main workspace .pio/libdeps/native/: passed=38 skipped=68
+    failed=0 (exit 0). Direct clang++ -std=c++17 -fsyntax-only check of edited C++
+    snippets: SNIPPETS_OK. Bare check_doc_cpp_samples.py inside this worktree fails
+    only on missing .pio/libdeps/native/ (ArduinoJson.h not found, 7 blocks). pa wo
+    verify rejected scope hygiene due to pre-existing dirty files under .agents/plugins/principal-architect-workspace/pr-144..pr-380/
+    and untracked programme-u8g2gl-display/PROGRAM.md inherited from parent worktree;
+    no .state/ directory exists in this worktree. Receipt to be stamped by Tier 2
+    PA after cherry-pick.'
+  out_of_scope_findings:
+  - 'scripts/check_doc_cpp_samples.py lines 44-45 retain the 2 legacy KNOWN_SPEC_EXEMPTIONS
+    for (docs/developer/custom-branding.md, 178) and (docs/developer/sample-app-walkthrough.md,
+    602); untouched per forbidden_files (scripts/**).'
+  - 'Isolated worktree lacks .pio/libdeps/native/ and .agents/plugins/principal-architect-workspace/.state/
+    and carries pre-existing dirty files in pr-144..pr-380/ and programme-u8g2gl-display/PROGRAM.md
+    (untouched).'
+  escalation_request: null
+  decisions_made: []
+  dead_ends: []
 ---
 
 # WO-382.3 — Migrate docs/developer/ guides from retired U8G2Display to U8G2GLDisplay
@@ -103,4 +142,30 @@ You are a Tier 3 Execution Worker (`pa-engineer`) updating all 15 affected exist
 ## Completion Report
 <!-- Written by the Tier 3 Worker at task completion -->
 
-_Pending execution._
+- **Status:** Completed (15 `allowed_files` migrated; pending Tier 2 PA cherry-pick + receipt stamp in main workspace where `.pio/libdeps/native/` and `.state/` reside).
+- **Files modified (exact 15 `allowed_files`):**
+  - `docs/developer/custom-branding.md`
+  - `docs/developer/sample-app-walkthrough.md`
+  - `docs/developer/architecture-overview.md`
+  - `docs/developer/hardware-setup.md`
+  - `docs/developer/custom-boards.md`
+  - `docs/developer/using-optional-modules.md`
+  - `docs/developer/testing.md`
+  - `docs/developer/mcp-server.md`
+  - `docs/developer/event-bus.md`
+  - `docs/developer/coding-patterns.md`
+  - `docs/developer/embedded-safety.md`
+  - `docs/developer/creating-a-module.md`
+  - `docs/developer/fetch-context-contract.md`
+  - `docs/developer/adr/adr-interface-placement.md`
+  - `docs/developer/adr/adr-ota-maintenance-boot.md`
+- **Verification:**
+  - `python3 scripts/doc_lint.py --verbose`: exit 0 (`Scanned 117 files in 0.163 seconds.`).
+  - `check_doc_cpp_samples.py` logic against all 15 files with read-only `-I` paths pointing to `/Users/mcneillm/Documents/Projects/esp32-app-foundation/.pio/libdeps/native/{ArduinoJson/src,U8g2/src,U8g2/src/clib,u8g2gl/src}`: `passed=38 skipped=68 failed=0` (exit 0).
+  - Direct `clang++ -std=c++17 -fsyntax-only` check of edited `U8G2GLDisplayModule`, `IU8G2GLScreen` (`SampleWeatherScreen`), and `U8G2GLCarouselEngine` snippets: `SNIPPETS_OK` (exit 0).
+  - Residual `rg` scan confirmed only live identifiers (`U8G2GLCarouselEngine`, `U8G2GLDisplayEvents::DISPLAY_BOARD_CHANGED`, `DisplayBoardChangedPayload`) and intentional historical / `#error` migration notes remain across all 15 files.
+  - Bare `python3 scripts/check_doc_cpp_samples.py <15 files>` inside this worktree failed with `7 FAILED` solely due to missing `.pio/libdeps/native/` (`fatal error: 'ArduinoJson.h' file not found`).
+  - `pa wo verify WO-382.3 --path "$(pwd)"` failed scope hygiene solely due to pre-existing dirty files under `.agents/plugins/principal-architect-workspace/pr-144..pr-380/` and untracked `programme-u8g2gl-display/PROGRAM.md` inherited from the parent worktree snapshot (and `.state/` is absent in this worktree). No receipt ID was fabricated.
+- **Out-of-scope follow-ups:**
+  - Remove the 2 retired `KNOWN_SPEC_EXEMPTIONS` entries in `scripts/check_doc_cpp_samples.py` (lines 44–45) in a follow-up PR (`scripts/**` is forbidden in `WO-382.3`).
+  - Re-run `python3 scripts/check_doc_cpp_samples.py <15 files>` and `pa wo verify WO-382.3` on the main workspace branch after cherry-pick integration.

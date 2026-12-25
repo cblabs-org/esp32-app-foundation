@@ -345,17 +345,17 @@ bus.subscribe("topic", onEvent, this);
 
 **Why it was rejected:** Each display technology requires a radically different rendering paradigm. E-ink needs damage-rect partial refresh to avoid ghosting. TFT supports 16-bit colour and high frame rates. OLED uses 1-bit buffers with full-screen refresh. The lowest-common-denominator API would strip away the unique capabilities of each technology, producing a leaky abstraction that satisfies no one.
 
-**What we do instead:** Use the concrete driver directly. The framework defines [IDisplayBoard](../../modules/U8G2Display/IDisplayBoard.hpp) as the abstraction for *content rendering* (which is display-agnostic), while the display *driver* remains concrete. If swapping display hardware, replace the entire Display Module rather than abstracting the driver.
+**What we do instead:** Use the concrete driver directly. The framework defines [IU8G2GLScreen](../../modules/U8G2GLDisplay/IU8G2GLScreen.hpp) as the screen controller abstraction for declarative U8G2GL XML UI, while the display *driver* (`U8G2`) remains concrete. If swapping display hardware, replace the entire Display Module rather than abstracting the driver.
 
 ---
 
-### 4.3. Dynamic Board Factory
+### 4.3. Dynamic Screen Factory
 
-**What was proposed:** Instantiate [IDisplayBoard](../../modules/U8G2Display/IDisplayBoard.hpp) objects on-the-fly when their display time arrives in the carousel rotation.
+**What was proposed:** Instantiate [IU8G2GLScreen](../../modules/U8G2GLDisplay/IU8G2GLScreen.hpp) objects on-the-fly when their display time arrives in the carousel rotation.
 
 **Why it was rejected:** Violates the "No Heap in Tick" rule. Creating objects with `new` during the display carousel's tick loop causes unpredictable latency spikes and OOM crashes. On a device running 24/7, any allocation that isn't eventually freed is a memory leak.
 
-**What we do instead:** All display boards are instantiated at boot with static scope and registered with the carousel engine during `begin()`. The carousel rotates through pre-existing board pointers — no runtime allocation.
+**What we do instead:** All display screen controllers are instantiated at boot with static scope and registered with `U8G2GLCarouselEngine` during setup. The carousel rotates through pre-existing screen pointers — no runtime allocation.
 
 ---
 

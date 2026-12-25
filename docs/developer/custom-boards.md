@@ -123,9 +123,9 @@ Here is a step-by-step example of creating a custom board definition for a downs
 constexpr int8_t PIN_STATUS_LED = 5;
 
 // -----------------------------------------------------------------------------
-// Display Pin Mapping (U8G2 SSD1322 SPI OLED)
+// Display Pin Mapping (U8G2GL SSD1322 SPI OLED)
 // -----------------------------------------------------------------------------
-#ifdef WITH_DISPLAY_U8G2
+#ifdef WITH_DISPLAY_U8G2GL
 #define U8G2_DISPLAY_TYPE U8G2_SSD1322_NHD_256X64_F_4W_HW_SPI
 
 constexpr int8_t PIN_DISPLAY_CS   = 10;
@@ -173,20 +173,19 @@ build_flags           =
     -DBOARD_ID=\"my-custom-board\"
     -DBOARD_HEADER=\"hardware/my-custom-board/board.h\"
     -DBOARD_HAS_PSRAM
-    -D WITH_DISPLAY_U8G2
+    -D WITH_DISPLAY_U8G2GL
     -I hardware/_common
     -I hardware/my-custom-board
 ```
 
-> **Note:** The `-I hardware/_common` flag gives your build access to `board_pins.h` and `board_contract.h`, which are framework-owned headers. For PlatformIO library consumers, these headers are also exported via the framework's `library.json` — you only need the explicit `-I` if you're using the framework as a git submodule or local dependency.
+> **Note:** The `-I hardware/_common` flag gives your build access to `board_pins.h` and `board_contract.h`, which are framework-owned headers. For PlatformIO library consumers, these headers are also exported via the framework's `library.json` — you only need the explicit `-I` if you're using the framework as a git submodule or local dependency. `hardware/_common/board_contract.h` fails compilation with `#error` if legacy `WITH_DISPLAY_U8G2` is still defined, and enforces mutual exclusion between `WITH_DISPLAY_U8G2GL` and `WITH_DISPLAY_LVGL`. Add `-D WITH_U8G2GL_INPUT` only if you want deferred `EventBus` button/encoder dispatch into `u8g2gl_dispatch()`.
 
 ### Step 3: Build and Verify
 
-When you build the project with `pio run -e my_custom_board`, the framework contract validator verifies that all required pin constants and driver macros are defined, echoing the build target:
+When you build the project with `pio run -e my_custom_board`, the framework contract validator verifies that all required pin constants and driver macros are defined, echoing the resolved board header:
 
 ```text
-#pragma message: ===== Hardware Board: my-custom-board =====
-#pragma message:   Display Driver: U8G2 (SPI CS=10 DC=9 RST=21)
+#pragma message: board: using hardware/my-custom-board/board.h
 ```
 
 No framework files are edited, and your custom hardware definition remains completely isolated inside your repository.

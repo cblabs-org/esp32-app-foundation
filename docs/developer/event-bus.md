@@ -70,7 +70,7 @@ Because of this asynchronous target dispatch, **both sides** must uphold the pay
 > **Strict Callback-Duration Lifetime:**
 > Payloads passed into an `EventCallback` (`const void* payload`) are **only guaranteed valid for the duration of the callback invocation**.
 >
-> Once your callback returns, the ring slot or member buffer backing `payload` may be reused by a subsequent `publish()`. If a subscriber defers processing to another task or `tick()` (for example, `BLEManager` or LVGL/U8G2 display updates), it **MUST** copy the needed fields into its own atomic flags or mutex-protected member storage before returning.
+> Once your callback returns, the ring slot or member buffer backing `payload` may be reused by a subsequent `publish()`. If a subscriber defers processing to another task or `tick()` (for example, `BLEManager` or LVGL/U8G2GL display updates), it **MUST** copy the needed fields into its own atomic flags or mutex-protected member storage before returning.
 
 ### Publisher-Side Lifetime (Async `esp_event` Ring-Buffer / Per-Slot Contract)
 
@@ -115,7 +115,7 @@ namespace ModuleNameEvents {
     constexpr const char* EVENT_NAME = "modulename.event_name";
 }
 ```
-- **Namespace Name:** Ends with `Events` (e.g., `WifiEvents`, `U8G2DisplayEvents`).
+- **Namespace Name:** Ends with `Events` (e.g., `WifiEvents`, `U8G2GLDisplayEvents`).
 - **Constant Names:** UPPERCASE snake case.
 - **String Value:** Lowercase dot-separated format, starting with the module namespace (e.g., `"wifi.connected"`).
 
@@ -131,10 +131,10 @@ The framework core modules publish several system events that custom modules can
 | `ApplicationEvents::APP_RUNNING` | `"app.running"` | [Application](../../modules/Application/Application.hpp) | `nullptr` | Emitted when all configuration gates are satisfied and the system enters the RUNNING state. |
 | `ApplicationEvents::APP_CONFIGURING` | `"app.configuring"` | [Application](../../modules/Application/Application.hpp) | `const AppConfiguringPayload*` | Emitted when entering the CONFIGURING state. Payload contains `gateName`, `helpText`, `actionStatus` (GateActionStatus enum), `isRegression`, `hostname`, `deviceIP` (see [AppConfiguringPayload.hpp](../../include/events/AppConfiguringPayload.hpp)). |
 | `OTAUpdateManagerEvents::OTA_PROGRESS` | `"ota.progress"` | [OTAUpdateManager](../../modules/OTAUpdateManager/OTAUpdateManager.hpp) | `const OTAProgressEvent*` | Emitted during an active firmware download. Payload contains `progress` (0.0–1.0), `status` string, `complete` flag, and `success` flag. |
-| `U8G2DisplayEvents::DISPLAY_SLEEP` | `"display.sleep"` | [U8G2DisplayModule](../../modules/U8G2Display/U8G2Display.hpp) | `nullptr` | Published when the screen saver kicks in and the display shuts down to prevent OLED burn-in. |
-| `U8G2DisplayEvents::DISPLAY_WAKE` | `"display.wake"` | [U8G2DisplayModule](../../modules/U8G2Display/U8G2Display.hpp) | `nullptr` | Published when user interaction wakes the screen back up. |
-| `U8G2DisplayEvents::DISPLAY_BOARD_CHANGED` | `"display.board.changed"` | [U8G2DisplayModule](../../modules/U8G2Display/U8G2Display.hpp) | `const DisplayBoardChangedPayload*` | Emitted when the visible board on the U8G2 carousel changes. Payload contains `boardName` and `boardIndex`. |
-| `U8G2DisplayEvents::DISPLAY_MESSAGE` | `"display.message"` | *Any Module* | `const DisplayMessagePayload*` | Subscribed to by the display module. Any module can publish to this topic to display a scrolling message overlay. Payload contains `message` and `durationMs`. |
+| `U8G2GLDisplayEvents::DISPLAY_SLEEP` | `"display.sleep"` | [U8G2GLDisplayModule](../../modules/U8G2GLDisplay/U8G2GLDisplay.hpp) | `nullptr` | Published when the screen saver kicks in and the display shuts down to prevent OLED burn-in. |
+| `U8G2GLDisplayEvents::DISPLAY_WAKE` | `"display.wake"` | [U8G2GLDisplayModule](../../modules/U8G2GLDisplay/U8G2GLDisplay.hpp) | `nullptr` | Published when user interaction wakes the screen back up. |
+| `U8G2GLDisplayEvents::DISPLAY_BOARD_CHANGED` | `"display.board.changed"` | [U8G2GLDisplayModule](../../modules/U8G2GLDisplay/U8G2GLDisplay.hpp) | `const DisplayBoardChangedPayload*` | Emitted when the visible screen on the U8G2GL carousel changes. Payload contains `boardName` (active screen name) and `boardIndex` (carousel index, or `-1` for modal/system screen). |
+| `U8G2GLDisplayEvents::DISPLAY_MESSAGE` | `"display.message"` | *Any Module* | `const DisplayMessagePayload*` | Subscribed to by the display module. Any module can publish to this topic to display a message overlay. Payload contains `message` and `durationMs`. |
 
 ---
 

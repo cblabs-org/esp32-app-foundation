@@ -24,14 +24,14 @@ An **optional module** is any module (framework-level or application-level) that
 
 The framework governs optionality along two independent axes:
 
-1. **Axis 1: Availability Flag (Compile-Time)** — Governed by preprocessor defines in `platformio.ini` (e.g., `-D WITH_HOMEASSISTANT`, `-D WITH_DISPLAY_U8G2`). When the flag is off, `#ifdef` guards exclude the module's headers and compilation units entirely, preserving binary flash and RAM space.
+1. **Axis 1: Availability Flag (Compile-Time)** — Governed by preprocessor defines in `platformio.ini` (e.g., `-D WITH_HOMEASSISTANT`, `-D WITH_DISPLAY_U8G2GL`). When the flag is off, `#ifdef` guards exclude the module's headers and compilation units entirely, preserving binary flash and RAM space. Note that `hardware/_common/board_contract.h` fails compilation with `#error` if legacy `WITH_DISPLAY_U8G2` is defined, and enforces mutual exclusion between `WITH_DISPLAY_U8G2GL` and `WITH_DISPLAY_LVGL`.
 2. **Axis 2: Explicit Composition (Registration)** — Framework optional modules (such as `HomeAssistantModule`) are no longer owned or hardcoded inside `Application`. Instead, they are explicitly instantiated and wired in `main.cpp` and registered via `app.registerModule()`, guarded by the feature flag.
 
 This "honest `main.cpp` composition pattern" keeps `Application` decoupled as a core kernel hub, while making all optional dependencies explicit in the application entry point.
 
 Examples in the framework include:
 - **HomeAssistantModule** — MQTT discovery and telemetry reporting (guarded by `WITH_HOMEASSISTANT`)
-- **U8G2DisplayModule** — Monochrome OLED/LCD display driver via SPI/I2C (guarded by `WITH_DISPLAY_U8G2`)
+- **U8G2GLDisplayModule** — Declarative monochrome OLED/LCD display module over U8G2 (guarded by `WITH_DISPLAY_U8G2GL`; optional input dispatch guarded by `WITH_U8G2GL_INPUT`)
 - **LVGLDisplayModule** — Colour TFT display driver powered by LVGL v9.5 (guarded by `WITH_DISPLAY_LVGL`)
 - **BLEManager** — Managed Bluetooth Low Energy peripheral and central stack for ESP32-S3 (guarded by `WITH_BLE`, see [Bluetooth Low Energy](bluetooth.md))
 
@@ -93,32 +93,32 @@ If you omit the guard:
 
 ## 3. Display Module — Worked Example
 
-The [U8G2DisplayModule](../../modules/U8G2Display/U8G2Display.hpp) is the most complex optional module in the framework. It demonstrates how a hardware-dependent module can implement six interfaces and expose sub-objects while remaining fully guarded for native builds.
+The [U8G2GLDisplayModule](../../modules/U8G2GLDisplay/U8G2GLDisplay.hpp) is the most complex optional module in the framework. It demonstrates how a hardware-dependent module can implement six framework interfaces, drive declarative U8G2GL XML screens over U8G2, and expose sub-objects while remaining buildable in native unit tests.
 
 > [!IMPORTANT]
-> U8G2 is a **replaceable reference implementation**, not a mandatory component. The framework's display architecture is designed so that downstream applications can swap to TFT, e-ink, or headless operation. See [Replacing the Display](#replacing-the-display) below.
+> U8G2GL is a **replaceable reference implementation**, not a mandatory component. The framework's display architecture is designed so that downstream applications can swap to TFT, e-ink, or headless operation. See [Replacing the Display](#replacing-the-display) below.
 
 ### Interfaces Implemented
 
 | Interface | Purpose |
 |:---|:---|
-| `IDisplayModule` | Unified display provider — geometry, brightness, PNG capture, system state rendering |
-| `ITickable` | Carousel rotation, sleep check, frame rendering |
-| `IStatusReporter` | Boot progress display via `BootBoard` and `ErrorBoard` |
+| `IDisplayModule` | Unified display provider (extends `IBootReporter` / `IStatusReporter`) — geometry, brightness, PNG capture, boot/system state rendering |
+| `ITickable` | Carousel rotation, screensaver state machine, dirty-gated `ui_handler()` rendering |
 | `IConfigurable` | Persistent display settings (namespace: `"display"`, schema v3) |
-| `IWebContributor` | REST API routes under `/api/display/*` and portal tab |
-| `IMCPContributor` | `display_status` (read-safe) and `display_control` (mutating) MCP tools |
+| `IWebContributor` | REST API routes under `/api/display/*` and portal tabs (`Display`, `Settings`, `Screenshot`, `Carousel`) |
+| `IMCPContributor` | `display_status` (read-safe), `display_control` (mutating), and `capture_display` (via `DisplayServiceHelper`) |
+| `IOtaMaintenanceModule` | Tag admitting display UI during `BootMode::OtaMaintenance` |
 
 ### Tab Registration
 
 The display module registers all its tabs (including sub-tabs) via `registerTabs()`:
 
-```cpp
-void U8G2DisplayModule::registerTabs(ITabRegistry& registry) {
-    registry.addTab("Display",    nullptr,    10, displayIcon, "/display.js");
-    registry.addTab("Settings",   "Display",  10, nullptr,     nullptr);
-    registry.addTab("Screenshot", "Display",  20, nullptr,     nullptr);
-    registry.addTab("Carousel",   "Display",  30, nullptr,     nullptr);
+```cpp no-compile
+void U8G2GLDisplayModule::registerTabs(ITabRegistry& registry) {
+    registry.addTab("Display", nullptr, 50, getTabIcon(), "/display.js");
+    registry.addTab("Settings", "Display", 10);
+    registry.addTab("Screenshot", "Display", 20);
+    registry.addTab("Carousel", "Display", 30, nullptr, "/carousel.js");
 }
 ```
 
@@ -128,52 +128,62 @@ Sub-tabs are declared in the same `registerTabs()` call by specifying a `parent`
 
 The display uses a two-phase initialization pattern to show boot progress before the framework is fully initialized:
 
-1. **Phase 1 — `bootstrapHardware()`:** Initializes the SPI bus and U8G2 driver with zero framework dependencies. Called *before* `app.begin()` so the display can show boot progress.
-2. **Phase 2 — `begin(eventBus)`:** Completes framework integration by subscribing to EventBus topics and locking the board pool. Called *after* `app.begin()`.
+1. **Phase 1 — `bootstrapHardware()`:** Initializes the SPI bus, U8G2 driver, and `ui_init()`, checks `ui_display_matches(_u8g2)` (falling back to `U8G2GLFaultScreen` only on panel mismatch), and shows the boot splash screen with zero framework dependencies.
+2. **Phase 2 — `begin(eventBus)`:** Completes framework integration by subscribing to EventBus topics (`ota.progress`, `display.message`, `app.configuring`, `app.running`, `precondition.health`, `data.source.health`) and transitioning to tick-driven rendering. Called *after* `app.begin()`.
 
 ### Hardware Guard in the Header
 
-The display driver and geometry pseudo-constants are fully guarded:
+The display driver pins come from `board.h`, with compile-time guards handling hardware vs. native defaults:
 
-```cpp
-#ifdef ESP_PLATFORM
-    // Pin configuration is read from your custom board.h (PIN_DISPLAY_* symbols)
-    U8G2_DISPLAY_TYPE _u8g2{U8G2_R0, PIN_DISPLAY_CS, PIN_DISPLAY_DC, PIN_DISPLAY_RST};
-    const uint16_t _displayWidth  = _u8g2.getDisplayWidth();
-    const uint16_t _displayHeight = _u8g2.getDisplayHeight();
+```cpp no-compile
+#if defined(PIN_DISPLAY_CS) && PIN_IS_VALID(PIN_DISPLAY_CS)
+    U8G2_DISPLAY_TYPE _u8g2{
+        U8G2_R0,
+        static_cast<uint8_t>(PIN_DISPLAY_CS),
+        static_cast<uint8_t>(PIN_DISPLAY_DC),
+        PIN_IS_VALID(PIN_DISPLAY_RST) ? static_cast<uint8_t>(PIN_DISPLAY_RST) : static_cast<uint8_t>(U8X8_PIN_NONE)
+    };
 #else
-    // Native build defaults — match primary hardware target for test consistency
-    const uint16_t _displayWidth  = 256;
-    const uint16_t _displayHeight = 64;
+    U8G2_DISPLAY_TYPE _u8g2{U8G2_R0};
 #endif
+
+    // Refreshed after _u8g2.begin() inside bootstrapHardware()/begin()
+    uint16_t _displayWidth = _u8g2.getDisplayWidth();
+    uint16_t _displayHeight = _u8g2.getDisplayHeight();
 ```
 
-### The `IDisplayBoard` Interface
+### Opt-In Input Dispatch (`WITH_U8G2GL_INPUT`)
 
-The [IDisplayBoard](../../modules/U8G2Display/IDisplayBoard.hpp) interface defines the contract for any UI board (pane) that participates in the carousel rotation. Each board is a full-screen rendering unit managed by the `CarouselEngine`.
+Defining `-D WITH_U8G2GL_INPUT` enables deferred `EventBus` forwarding of `ButtonModule` / `EncoderModule` events into `u8g2gl_dispatch()` during `tick()` (leaving flash and RAM unchanged when omitted).
 
-```cpp
-class IDisplayBoard {
+### The `IU8G2GLScreen` Interface
+
+The [`IU8G2GLScreen`](../../modules/U8G2GLDisplay/IU8G2GLScreen.hpp) interface defines the contract for any screen controller (or `U8G2GLScreenAdapter` wrapper) that participates in `U8G2GLCarouselEngine` rotation or modal display.
+
+```cpp no-compile
+class IU8G2GLScreen {
 public:
-    virtual ~IDisplayBoard() = default;
-    virtual void render(U8G2& u8g2) = 0;
+    virtual ~IU8G2GLScreen() = default;
+    virtual u8g2gl_screen* screen() = 0;
+    virtual const u8g2gl_screen* screen() const = 0;
     virtual bool isExpired() const = 0;
-    virtual const char* getBoardName() const = 0;
+    virtual bool canAdvance() const { return true; }
+    virtual const char* getScreenName() const = 0;
     virtual void onActivate() {}
     virtual void onDeactivate() {}
-    virtual void tick(uint32_t currentMillis) {}
+    virtual void tick(uint32_t currentMillis) { (void)currentMillis; }
 };
 ```
 
 #### Full Lifecycle
 
-The `CarouselEngine` manages board transitions through five lifecycle methods:
+`U8G2GLCarouselEngine` manages screen transitions through these lifecycle hooks (actual rendering runs declaratively through `ui_handler(_u8g2)`):
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Registered: addBoard()
+    [*] --> Registered: add()
     Registered --> Active: onActivate()
-    Active --> Active: tick() → render()
+    Active --> Active: tick() → ui_handler()
     Active --> Inactive: onDeactivate()
     Inactive --> Active: onActivate()
     Active --> Evicted: isExpired() == true
@@ -183,76 +193,66 @@ stateDiagram-v2
 
 | Step | Method | Description |
 |:---|:---|:---|
-| 1 | `onActivate()` | Called when the board becomes the active rendering target. Reset scroll positions, snapshot telemetry, initialise animations. |
-| 2 | `tick(uint32_t currentMillis)` | Called every frame while the board is active. Advance scroll counters, update animation timers. |
-| 3 | `render(U8G2& u8g2)` | Called within the U8G2 draw loop. Draw primitives and text to the display buffer. Must be fast — no blocking I/O. |
-| 4 | `onDeactivate()` | Called when the board goes off-screen (rotation or manual advance). Release resources, pause animations. |
-| 5 | `isExpired()` | Polled by the engine. Return `true` to evict the board from the carousel pool entirely. System boards typically never expire; dynamic notification boards do. |
+| 1 | `onActivate()` | Called when the screen becomes active. Flag immediate subject refresh or reset scroll state. |
+| 2 | `tick(uint32_t currentMillis)` | Called periodically while active. Update bound UI subjects using stack buffers — no heap allocation or blocking I/O. |
+| 3 | `canAdvance()` | Optional hold hook returning `false` to defer automatic carousel rotation (bounded by `maxHoldMs`). |
+| 4 | `onDeactivate()` | Called when the screen ceases to be active (rotation or manual advance). |
+| 5 | `isExpired()` | Polled every tick by the engine. Return `true` to evict transient screens from the pool. |
 
 > [!NOTE]
-> `render()` executes synchronously on the main thread and MUST be fast. Do not perform any heavy calculation or network I/O during rendering.
+> `tick()` executes synchronously on the main thread and MUST be fast. Do not perform blocking I/O or heap allocations during screen updates.
 
-### CarouselEngine API
+### `U8G2GLCarouselEngine` API
 
-The `CarouselEngine` orchestrates the rotation of boards in the Content Layer of the display:
+`U8G2GLCarouselEngine` orchestrates rotation of `IU8G2GLScreen*` controllers in the display content layer:
 
 | Method | Description |
 |:---|:---|
-| `addBoard(IDisplayBoard* board)` | Register a new board to the carousel pool |
-| `removeBoard(IDisplayBoard* board)` | Unregister a board from the pool |
-| `nextBoard()` | Instantly advance to the next board |
-| `previousBoard()` | Instantly return to the previous board |
-| `pause()` | Halt auto-rotation |
-| `resume()` | Resume auto-rotation |
+| `add(IU8G2GLScreen* screen)` | Register a screen in the pool (ignores nulls and duplicates) |
+| `remove(IU8G2GLScreen* screen)` | Unregister a screen from the pool |
+| `clear()` | Remove all screens and reset rotation state |
+| `show(IU8G2GLScreen* screen, unsigned long currentMs)` | Force-show a registered screen and reset rotation timer |
+| `nextScreen(unsigned long currentMs)` | Advance immediately (bypasses `canAdvance()`) |
+| `previousScreen(unsigned long currentMs)` | Move back immediately (bypasses `canAdvance()`) |
+| `suspend()` / `resume()` | Pause or resume automatic rotation |
+| `setInterval(unsigned long ms)` / `setMaxHoldMs(unsigned long ms)` | Configure rotation interval and bounded hold ceiling |
 
-Modules register their boards during the `begin()` phase:
+In `main.cpp`, register screen controllers on the display module instance after `displayModule.begin(&app.getEventBus())`:
 
-```cpp
-void MyModule::begin() {
-    app->getDisplay()->getCarousel()->addBoard(&_myBoard);
-}
+```cpp no-compile
+displayModule.getCarousel().add(&myScreen);
 ```
 
-The engine iterates the pool sequentially. If `isExpired()` returns `true` for a board, the engine evicts it from the pool entirely.
+### `U8G2GLScreensaverController`
 
-### ScreensaverController
-
-The `ScreensaverController` manages display power states based on user inactivity. It prevents OLED burn-in and saves power on battery-operated devices.
+`U8G2GLScreensaverController` manages the 3-state inactivity machine (`Active` → `Dimmed` → `Blanked`) to prevent OLED burn-in and drives bouncing clock subjects on `ui_screen_sys_screensaver`.
 
 #### API
 
 | Method | Description |
 |:---|:---|
-| `resetTimer()` | Reset the inactivity timer to zero (call on any user interaction) |
-| `wake()` | Force the display to wake immediately and reset the timer |
-| `sleep()` | Force the display to sleep immediately |
-| `isSleeping() const` | Query the current power state |
-| `setInactivityTimeout(uint32_t ms)` | Configure idle timeout before sleeping |
+| `resetActivity()` | Reset inactivity timer to zero (call on any user interaction) |
+| `forceTimeout()` | Force transition into screensaver immediately |
+| `setEnabled(bool)` | Enable or disable inactivity dimming/blanking |
+| `setDimTimeout(unsigned long ms)` | Configure idle timeout before dimming (default 150 s) |
+| `setBlankTimeout(unsigned long ms)` | Configure idle timeout before blanking (default 300 s) |
+| `setPolicy(U8G2GLScreensaverPolicy)` | Select `DimOnly` or `FullSleep` |
+| `isActive()` / `isDimmed()` / `isBlanked()` | Query current power state |
 
 #### Inactivity Policy
 
-If the `tick()` loop runs for the configured timeout duration without a call to `resetTimer()`, the controller transitions the display to sleep mode. When asleep:
-1. The hardware receives a power-down command (e.g., U8G2's `setPowerSave(1)`)
-2. The `CarouselEngine` is paused
-3. The rendering pipeline is halted to save CPU cycles
+When idle time exceeds `dimTimeout`, the controller dims contrast and activates `ui_screen_sys_screensaver` with the bouncing clock. When `blankTimeout` elapses (under `FullSleep`), `U8G2GLDisplayModule`:
+1. Calls U8G2 power-save mode (`setPowerSave(1)`)
+2. Halts carousel rotation updates
+3. Publishes `U8G2GLDisplayEvents::DISPLAY_SLEEP` (`"display.sleep"`) on `EventBus`
 
 #### Display Sleep/Wake Events
 
-Modules can react to screen state changes by implementing the `IScreensaverAware` interface:
-
-```cpp
-class IScreensaverAware {
-public:
-    virtual void onDisplaySleep() = 0;
-    virtual void onDisplayWake() = 0;
-};
-```
-
-When the `ScreensaverController` transitions state, it iterates through all registered `IScreensaverAware` objects, notifying them of the change. This allows modules to pause expensive I2C sensor polling or other unnecessary work when the screen is off.
+Other modules react to display power transitions by subscribing to `U8G2GLDisplayEvents::DISPLAY_SLEEP` (`"display.sleep"`) and `U8G2GLDisplayEvents::DISPLAY_WAKE` (`"display.wake"`) on `EventBus` (see [Event Bus](event-bus.md)).
 
 ### 3.4 LVGL Display Module (Colour TFT & Hardware Adapters)
 
-For full-colour TFT screens, the framework provides [LVGLDisplayModule](../../modules/LVGLDisplay/README.md) as a peer to `U8G2DisplayModule`. Powered by LVGL v9.5, it separates generic display lifecycle and framework interface implementation from board-specific hardware drivers using the [`ILVGLHardwareAdapter`](../../modules/LVGLDisplay/ILVGLHardwareAdapter.hpp) pattern.
+For full-colour TFT screens, the framework provides [LVGLDisplayModule](../../modules/LVGLDisplay/README.md) as a peer to `U8G2GLDisplayModule`. Powered by LVGL v9.5, it separates generic display lifecycle and framework interface implementation from board-specific hardware drivers using the [`ILVGLHardwareAdapter`](../../modules/LVGLDisplay/ILVGLHardwareAdapter.hpp) pattern.
 
 #### Architecture Highlights
 
@@ -497,7 +497,7 @@ When creating optional modules:
 
 ## 6. Replacing the Display
 
-The framework is designed to allow complete replacement of the display hardware or running in headless mode without any display attached. U8G2 and LVGL are reference implementations, not hard dependencies.
+The framework is designed to allow complete replacement of the display hardware or running in headless mode without any display attached. U8G2GL and LVGL are reference implementations, not hard dependencies.
 
 ### The `IDisplayModule` Interface
 
@@ -513,7 +513,7 @@ Shared HTTP routes (`/api/display/brightness`, `/api/display/screenshot.png`) an
 ### Native Rendering Paradigms
 
 While `IDisplayModule` unifies hardware orchestration, brightness, power state management, screenshot capture, and system state overlays, low-level drawing paradigms remain native to the underlying graphics engine:
-- Monochromatic OLEDs (`U8G2DisplayModule`) draw using U8G2 primitives (`U8G2&`).
+- Monochromatic OLEDs (`U8G2GLDisplayModule`) render declarative U8G2GL XML screens via `ui_handler(_u8g2)` over U8G2 (with `U8G2GLFaultScreen` as the sole direct-U8G2 fallback on `!ui_display_matches(_u8g2)`).
 - Colour TFT displays (`LVGLDisplayModule`) build UI trees using LVGL (`lv_obj_t*`).
 
 > [!IMPORTANT]
