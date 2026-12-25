@@ -13,7 +13,7 @@
     },
     {
       "name": "u8g2gl",
-      "version": "https://github.com/cblabs-org/u8g2gl.git#f1882b87"
+      "version": "https://github.com/cblabs-org/u8g2gl.git#f1882b87f2130c83ea78afe9b7428ec49813d73a"
     }
   ],
   "build": {
