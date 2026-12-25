@@ -100,6 +100,19 @@ TEST_F(ConfigTest, DimTimeoutTakesPrecedenceOverSleepTimeout) {
     EXPECT_EQ(display.getScreensaver().getBlankTimeout(), 90000UL);
 }
 
+TEST_F(ConfigTest, BlankTimeoutOnlyOverridePreserved) {
+    U8G2GLDisplayModule display(nullptr, nullptr, &mockTick);
+
+    JsonDocument doc;
+    JsonObject obj = doc.to<JsonObject>();
+    obj["blankTimeout"] = 90000UL;
+
+    display.applyConfig(obj);
+
+    EXPECT_EQ(display.getScreensaver().getBlankTimeout(), 90000UL);
+    EXPECT_EQ(display.getScreensaver().getDimTimeout(), 150000UL);
+}
+
 TEST_F(ConfigTest, TargetFpsZeroMapsTo30AndSixtyRoundTrips) {
     U8G2GLDisplayModule display(nullptr, nullptr, &mockTick);
 

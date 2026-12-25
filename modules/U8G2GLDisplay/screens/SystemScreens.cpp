@@ -88,6 +88,7 @@ void BootScreenController::activate(const char* version, const char* appTitle) {
 }
 
 void BootScreenController::setStatus(const char* msg, float progress) {
+    _complete = false;
     _progress = progress;
     if (msg != nullptr) {
         ui_set_sys_boot_status(msg);
@@ -105,6 +106,14 @@ void BootScreenController::setStatus(const char* msg, float progress) {
         _loading = true;
         ui_set_sys_boot_loading(true);
     }
+}
+
+void BootScreenController::showMessage(const char* message) {
+    _complete = false;
+    _loading = true;
+    ui_set_sys_boot_loading(true);
+    ui_set_sys_boot_status(message != nullptr ? message : "");
+    ui_set_sys_boot_progress(0);
 }
 
 void BootScreenController::setComplete() {
