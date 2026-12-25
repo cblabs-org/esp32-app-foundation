@@ -43,25 +43,25 @@ work_orders:
   title: Switch U8G2GL XML screens to dots mode and u8g2_font_helvR08_tr and regenerate
     both UI projects
   complexity: standard
-  status: PENDING
-  attempts: 0
-  commit_sha: null
+  status: COMPLETED
+  attempts: 1
+  commit_sha: 5232ed2e35facd058b4ad2dcc7c6eae53c2ef300
 - id: WO-383.2
   slug: wo2-screens-render-and-stubs
   title: Switch FaultScreen to helvR08_tr, DiagnosticsScreen to ASCII pipe separator,
     update stubs and render harness
   complexity: standard
-  status: PENDING
-  attempts: 0
-  commit_sha: null
+  status: COMPLETED
+  attempts: 1
+  commit_sha: ab882a4d70ecf8b5877e75571172665c4e17819a
 - id: WO-383.3
   slug: wo3-fixed-snapshot-and-control-arrays
   title: Replace std::vector/std::string snapshot and control-queue buffers with zero-heap
     fixed arrays in U8G2GLDisplay
   complexity: standard
-  status: PENDING
-  attempts: 0
-  commit_sha: null
+  status: COMPLETED
+  attempts: 1
+  commit_sha: a0f47292d7d2d65ad49901b653564b3161d71089
 - id: WO-383.4
   slug: wo4-docs-and-changelog-sync
   title: Sync U8G2GLDisplay README, ADR, framework-expert skill, and CHANGELOG with
@@ -139,3 +139,32 @@ work_orders:
 4. **No Untouched Target/Config Drift:** `sample-app/sdkconfig.defaults.esp32dev_all_on`, `platformio.ini`, `hardware/`, `u8g2_font_helvB14_tf` (`°C`), and `PR-380..PR-382` remain untouched.
 
 ## 4. Outcome & Session Log
+
+### PA 6-Target Measurement Gate (Post-`WO-383.3` @ `a0f47292`)
+
+All 6 firmware targets rebuilt cleanly via `pio_build(..., forceExecution: true)`.
+
+| Project / Environment | Legacy `U8G2Display` Flash (RAM) | `PR-381` U8G2GL Flash (RAM) | `PR-383` Flash (RAM) | Delta vs `PR-381` | Delta vs Legacy | `.bin` (`check_firmware_size.py`) |
+|---|---|---|---|---|---|---|
+| root `esp32dev` | 1,369,275 B / 87.1% (59,424 B) | 1,390,355 B / 88.4% (59,576 B) | **1,385,227 B / 88.1% (60,672 B)** | **-5,128 B** (-5.01 KiB / -5.13 KB) | +15,952 B (+15.6 KiB / +16.0 KB) | 1,385,632 B (88.1%, 182.8 KiB free) |
+| root `esp32dev_ota` | 1,463,971 B / 93.1% (66,280 B) | 1,485,979 B / 94.5% (66,512 B) | **1,482,899 B / 94.3% (67,608 B)** | **-3,080 B** (-3.01 KiB / -3.08 KB) | +18,928 B (+18.5 KiB / +18.9 KB) | 1,483,296 B (94.3%, 87.5 KiB free; ELF free 89,965 B = 87.9 KiB / 90.0 KB) |
+| root `esp32s3nano` | 1,399,931 B / 33.4% (61,676 B) | 1,420,279 B / 33.9% (61,844 B) | **1,417,139 B / 33.8% (62,932 B)** | **-3,140 B** (-3.07 KiB / -3.14 KB) | +17,208 B (+16.8 KiB / +17.2 KB) | 1,417,536 B (33.8%, 2,711.7 KiB free) |
+| `sample-app esp32dev` | 1,462,463 B / 93.0% (59,668 B) | 1,482,803 B / 94.3% (59,948 B) | **1,479,599 B / 94.1% (61,060 B)** | **-3,204 B** (-3.13 KiB / -3.20 KB) | +17,136 B (+16.7 KiB / +17.1 KB) | 1,480,000 B (94.1%, 90.7 KiB free) |
+| `sample-app esp32dev_all_on` | 1,553,719 B / 98.8% (65,020 B) | 1,550,711 B / 98.6% (67,876 B) | **1,547,535 B / 98.4% (68,988 B)** | **-3,176 B** (-3.10 KiB / -3.18 KB) | -6,184 B (-6.04 KiB / -6.18 KB) | 1,547,936 B (98.4%, 24.3 KiB free; `WARN` ceiling unchanged) |
+| `template-app esp32dev` | 1,329,039 B / 84.5% (57,908 B) | 1,350,107 B / 85.8% (58,052 B) | **1,346,855 B / 85.6% (59,164 B)** | **-3,252 B** (-3.18 KiB / -3.25 KB) | +17,816 B (+17.4 KiB / +17.8 KB) | 1,347,264 B (85.7%, 220.3 KiB free) |
+
+- **Reclamation summary:** `-3,080 B` to `-5,128 B` (`-3.01 to -5.01 KiB` binary / `-3.08 to -5.13 KB` decimal) across the 6 built targets; static `.bss` RAM `+1,088 B` to `+1,112 B` for zero-heap fixed snapshot/control arrays (eliminating dynamic heap fragmentation).
+- **Updated delta vs legacy `U8G2Display` (INFO-level U8G2GL targets):** `+15,952 B` (`root esp32dev`) to `+18,928 B` (`root esp32dev_ota`) = **`+15.6–18.5 KiB`** binary (`+16.0–18.9 KB` decimal).
+- **ELF / `firmware.map` proof (`xtensa-esp32-elf-nm` + linked memory map):**
+  - `u8g2gl_scroll_label.cpp.o`: **`0 B`** in `.text`/`.rodata`/`.data`/`.bss` (`0` symbols in `firmware.elf`, only 0-byte `.xtensa.info` note in `firmware.map`).
+  - `u8g2_font_helvR08_tf`: **`0 B`** (`0` symbols in `firmware.elf` and `0` linked sections in `firmware.map` across `esp32dev`, `esp32dev_ota`, `sample-app esp32dev`).
+  - `u8g2_font_helvR08_tr`: `1,041 B` (`0x411`, saving `1,139 B` vs `u8g2_font_helvR08_tf` `2,180 B`).
+  - `u8g2_font_helvB14_tf`: preserved in `sample-app esp32dev` (`3,681 B` / `0xe61` for `°C`).
+  - `std::vector<BoardSnapshot>` & `std::vector<PendingControlCommand>`: **`0` symbols** in `firmware.elf` / `firmware.map`.
+- **Verification Gate Results:**
+  - `pio_test` (`native`): **994/994 passed** (`test_u8g2glDisplay` PASSED).
+  - `pio_test` (`native_ha`): **1018/1018 passed**.
+  - Host `g++ -std=c++17 -fsyntax-only` (`-UWITH_U8G2GL_INPUT` and `-DWITH_U8G2GL_INPUT`) on `U8G2GLDisplay.cpp`, `test_u8g2gl_input.cpp`, `test_lifecycle.cpp`: **PASS (0 errors, 0 new warnings)**; direct host GTest on `test_lifecycle.cpp` passed **7/7**.
+  - `cmake --build tmp/render-build --target verify_all`: **16/16 frames PASSED** (`ASCII '|' glyph=present sep_x=[61,64) sep_lit=10 pipe_added_px=10`).
+  - `python3 scripts/run_web_tests.py`: **111/111 passed**.
+  - Local U8G2GL CLI version used to regenerate both projects: `0.47.18` (runtime floor `0.29.8`, schema `0.7`).
