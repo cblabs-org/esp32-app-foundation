@@ -15,7 +15,7 @@
 #include <cstddef>
 #include <cstdint>
 
-#include "IU8G2GLScreen.hpp"
+#include "../IU8G2GLScreen.hpp"
 #include "interfaces/IPrecondition.hpp"
 #include "events/PreconditionHealthPayload.hpp"
 
