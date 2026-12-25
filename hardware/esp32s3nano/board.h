@@ -93,8 +93,8 @@ constexpr bool HAS_PSRAM = true;
 #define BOARD_HTTPS_MAX_OPEN_SOCKETS 4       // concurrent TLS sockets (mbedTLS dynamic buffers in PSRAM)
 #endif
 
-// ── Display pin block (U8G2 SSD1322 4-wire HW SPI) ───────────────────────────
-#ifdef WITH_DISPLAY_U8G2
+// ── Display pin block (U8G2GL SSD1322 4-wire HW SPI) ─────────────────────────
+#ifdef WITH_DISPLAY_U8G2GL
 #define U8G2_DISPLAY_TYPE U8G2_SSD1322_NHD_256X64_F_4W_HW_SPI
 
 constexpr int8_t PIN_DISPLAY_CS   = 10;
