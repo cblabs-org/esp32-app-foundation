@@ -24,7 +24,7 @@ A minimal, buildable skeleton for creating a new application on the ESP32 App Fo
 | `IMCPContributor` | MCP tool registration for AI agents |
 | `IPreconditionContributor` | Operational readiness precondition |
 
-> **Note:** The sample-app demonstrates two additional interfaces not shown here: `IDataSource` (structured data providers) and `IDisplayBoard` (OLED display contributions). See [`sample-app/`](../sample-app/) for a production example.
+> **Note:** The sample-app demonstrates two additional interfaces not shown here: `IDataSource` (structured data providers) and `IU8G2GLScreen` (OLED display contributions). See [`sample-app/`](../sample-app/) for a production example.
 
 ## Getting Started
 
@@ -74,6 +74,6 @@ The template ships its own `sdkconfig.defaults` files, passed to ESP-IDF through
 3. Add your domain logic
 4. Add interfaces progressively as your module grows
 
-For a complete production example, see [`sample-app/`](../sample-app/) — a Weather Station that demonstrates `IDataSource`, `IDisplayBoard`, Home Assistant integration, and embedded JavaScript web UIs.
+For a complete production example, see [`sample-app/`](../sample-app/) — a Weather Station that demonstrates `IDataSource`, `IU8G2GLScreen`, Home Assistant integration, and embedded JavaScript web UIs.
 
 For the full developer guide, see [`docs/developer/sample-app-walkthrough.md`](../docs/developer/sample-app-walkthrough.md).

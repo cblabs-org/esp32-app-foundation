@@ -1,0 +1,75 @@
+<globals>
+    <fonts>
+        <builtin name="u8g2_font_helvR08_tf" />
+        <builtin name="u8g2_font_helvR10_tr" />
+        <builtin name="u8g2_font_helvB10_tr" />
+        <builtin name="u8g2_font_helvB12_tr" />
+        <builtin name="u8g2_font_helvB14_tf" />
+        <builtin name="u8g2_font_open_iconic_weather_4x_t" />
+    </fonts>
+    <images>
+        <xbm name="cblabs_logo" src="assets/cblabs_logo.xbm" />
+    </images>
+    <styles>
+        <style name="title_large" font="u8g2_font_helvB12_tr" align="center" valign="center" />
+        <style name="title_medium" font="u8g2_font_helvB10_tr" align="center" valign="center" />
+        <style name="subtitle_medium" font="u8g2_font_helvR10_tr" align="center" valign="center" />
+        <style name="body_small" font="u8g2_font_helvR08_tf" align="left" valign="center" />
+        <style name="body_small_center" font="u8g2_font_helvR08_tf" align="center" valign="center" />
+        <style name="weather_temp_style" font="u8g2_font_helvB14_tf" align="left" valign="center" />
+        <style name="weather_cond_style" font="u8g2_font_helvR08_tf" align="left" valign="center" />
+    </styles>
+    <subjects>
+        <!-- Boot -->
+        <string name="sys_app_title" value="ESP32 App Foundation" max_len="48" />
+        <string name="sys_boot_version" value="v0.0.0" max_len="32" />
+        <string name="sys_boot_status" value="Starting..." max_len="64" />
+        <int name="sys_boot_progress" value="0" />
+        <bool name="sys_boot_loading" value="false" />
+
+        <!-- Configuring -->
+        <string name="sys_cfg_title" value="Configuring..." max_len="32" />
+        <string name="sys_cfg_row_0" value="Waiting..." max_len="64" />
+        <string name="sys_cfg_row_1" value="" max_len="64" />
+        <string name="sys_cfg_row_2" value="" max_len="64" />
+        <int name="sys_cfg_progress" value="0" />
+        <string name="sys_cfg_footer" value="" max_len="48" />
+
+        <!-- Wi-Fi Wizard -->
+        <string name="sys_wifi_title" value="Connect to WiFi:" max_len="32" />
+        <string name="sys_wifi_ssid" value="" max_len="48" />
+        <string name="sys_wifi_url" value="visit: http://192.168.4.1" max_len="48" />
+
+        <!-- OTA -->
+        <string name="sys_ota_title" value="Firmware Update" max_len="32" />
+        <int name="sys_ota_progress" value="0" />
+        <string name="sys_ota_status" value="Checking for updates..." max_len="64" />
+
+        <!-- Error -->
+        <string name="sys_error_title" value="ERROR" max_len="32" />
+        <string name="sys_error_message" value="" max_len="128" />
+        <string name="sys_error_code" value="" max_len="32" />
+
+        <!-- Gate Helper -->
+        <string name="sys_gate_title" value="Configuration" max_len="48" />
+        <string name="sys_gate_help" value="" max_len="96" />
+        <string name="sys_gate_url" value="" max_len="48" />
+
+        <!-- Screensaver -->
+        <time name="sys_clock_time" />
+        <int name="sys_clock_x" value="96" />
+        <int name="sys_clock_y" value="24" />
+        <int name="sys_clock_size" value="2" />
+
+        <!-- Diagnostics -->
+        <string name="diag_hostname" value="" max_len="64" />
+        <string name="diag_wifi" value="WiFi: Not connected" max_len="64" />
+        <string name="diag_uptime" value="Up: 0h 0m 0s" max_len="32" />
+        <string name="diag_heap" value="Heap: 0KB  v0.0.0" max_len="48" />
+
+        <!-- Weather (sample-app) -->
+        <enum name="weather_icon" values="clear,clouds,rain,thunderstorm,snow" value="clear" />
+        <string name="weather_temp" value="-- °C" max_len="24" />
+        <string name="weather_condition" value="No Data" max_len="32" />
+    </subjects>
+</globals>

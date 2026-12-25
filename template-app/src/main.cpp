@@ -43,7 +43,7 @@ static MCPServer mcpServer;
 #endif
 
 // --- Display (Ring-2 Optional) ---
-#if defined(WITH_DISPLAY_LVGL) || defined(WITH_DISPLAY_U8G2)
+#if defined(WITH_DISPLAY_LVGL) || defined(WITH_DISPLAY_U8G2GL)
 #include <types/BootBranding.h>
 static constexpr BootBranding branding{"ESP32 Template App"};
 #endif
@@ -52,11 +52,9 @@ static constexpr BootBranding branding{"ESP32 Template App"};
 #include "adapters/lvgl/CrowPanel128Adapter.hpp"
 static CrowPanel128Adapter displayAdapter;
 static LVGLDisplayModule displayModule(displayAdapter, &branding);
-#elif defined(WITH_DISPLAY_U8G2)
-#include "U8G2Display.hpp"
-#include "boards/DiagnosticsBoard.hpp"
-static U8G2DisplayModule displayModule(&branding);
-static DiagnosticsBoard diagnosticsBoard{256, 64};
+#elif defined(WITH_DISPLAY_U8G2GL)
+#include "U8G2GLDisplay.hpp"
+static U8G2GLDisplayModule displayModule(&branding);
 #endif
 
 Application app;   ///< Framework hub instance
@@ -102,7 +100,7 @@ void setup() {
     app.registerModule(&timePrecondition);
 #endif
 
-#if defined(WITH_DISPLAY_U8G2) || defined(WITH_DISPLAY_LVGL)
+#if defined(WITH_DISPLAY_U8G2GL) || defined(WITH_DISPLAY_LVGL)
     app.registerModule(&displayModule);
 #endif
 
@@ -142,13 +140,12 @@ void setup() {
         &app.getWifiManager(), &app.getAuthManager(), &app.getDataManager());
 #endif
 
-#if defined(WITH_DISPLAY_U8G2) || defined(WITH_DISPLAY_LVGL)
+#if defined(WITH_DISPLAY_U8G2GL) || defined(WITH_DISPLAY_LVGL)
     displayModule.setConfigManager(&app.getConfigManager());
     displayModule.begin(&app.getEventBus());
-#ifdef WITH_DISPLAY_U8G2
-    diagnosticsBoard.configure(&app.getWifiManager());
-    displayModule.boards.configuringStatus.setEngine(&app.getPreconditionEngine());
-    displayModule.carousel.add(&diagnosticsBoard);
+#ifdef WITH_DISPLAY_U8G2GL
+    displayModule.getDiagnostics().configure(&app.getWifiManager());
+    displayModule.getCarousel().add(&displayModule.getDiagnostics());
 #endif
 #endif
 }

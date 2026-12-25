@@ -1,0 +1,21 @@
+<screen name="sys_configuring">
+    <view>
+        <u8g2gl_label name="cfg_title" x="0" y="0" width="256" height="14"
+                      style="title_large" long_mode="dots" bind_text="sys_cfg_title" />
+
+        <u8g2gl_label name="cfg_row_0" x="4" y="15" width="248" height="10"
+                      style="body_small" long_mode="dots" bind_text="sys_cfg_row_0" />
+
+        <u8g2gl_label name="cfg_row_1" x="4" y="25" width="248" height="10"
+                      style="body_small" long_mode="dots" bind_text="sys_cfg_row_1" />
+
+        <u8g2gl_label name="cfg_row_2" x="4" y="35" width="248" height="10"
+                      style="body_small" long_mode="dots" bind_text="sys_cfg_row_2" />
+
+        <u8g2gl_progress_bar name="cfg_progress" x="16" y="46" width="224" height="6"
+                             bind_value="sys_cfg_progress" />
+
+        <u8g2gl_label name="cfg_footer" x="4" y="53" width="248" height="10"
+                      style="body_small_center" long_mode="dots" bind_text="sys_cfg_footer" />
+    </view>
+</screen>
