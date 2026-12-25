@@ -7,7 +7,7 @@ title: Replace std::vector/std::string snapshot and control-queue buffers with z
 complexity: standard
 depends_on:
 - WO-383.2
-status: PENDING
+status: COMPLETED
 allowed_files:
 - modules/U8G2GLDisplay/U8G2GLDisplay.hpp
 - modules/U8G2GLDisplay/U8G2GLDisplay.cpp
@@ -132,4 +132,37 @@ You are a Tier 3 Execution Worker (`pa-engineer`) implementing **Quick-Win 3** (
 ## Completion Report
 <!-- Written by the Tier 3 Worker at task completion -->
 
-_Pending execution._
+### Files Modified (strictly within `allowed_files`)
+- `modules/U8G2GLDisplay/U8G2GLDisplay.hpp`:
+  - Removed `#include <string>`; moved `#include <array>` outside `#ifdef WITH_U8G2GL_INPUT` so it is unconditional.
+  - Added public `static constexpr` bounds: `MAX_SNAPSHOT_BOARDS = 16`, `BOARD_NAME_CAPACITY = 32`, `MAX_PENDING_CONTROL_COMMANDS = 16`.
+  - Packed `PendingControlCommand` (`unsigned long` fields first, then `int showIndex`, then `ControlAction`, `uint8_t`, and `bool` fields) preserving all default initializers.
+  - Replaced `std::string` in `BoardSnapshot::name` and `DisplayStatusSnapshot::activeBoard` with fixed `char[BOARD_NAME_CAPACITY]`.
+  - Removed `std::vector<BoardSnapshot> boards` from `DisplayStatusSnapshot` and stored `std::array<BoardSnapshot, MAX_SNAPSHOT_BOARDS> _boardSnapshots{}` + `size_t _boardSnapshotCount = 0` separately under `_statusMutex`.
+  - Replaced `std::vector<PendingControlCommand> _pendingControlQueue` with `std::array<PendingControlCommand, MAX_PENDING_CONTROL_COMMANDS> _pendingControlQueue{}` + `size_t _pendingControlCount = 0`.
+  - Declared private static helper `_copyBoundedString()`.
+- `modules/U8G2GLDisplay/U8G2GLDisplay.cpp`:
+  - Removed duplicate `#include <array>` inside `#ifdef WITH_U8G2GL_INPUT`.
+  - Implemented `_copyBoundedString()` using `strnlen` + `memcpy` + explicit `'\0'` terminator.
+  - Updated `_enqueueControlCommand()` to bound writes to `MAX_PENDING_CONTROL_COMMANDS` and release `_pendingEventMutex` before calling `ESP_LOGW(...)` on queue overflow or setting `_pendingControl`.
+  - Updated `_drainPendingEvents()` to drain into a stack `std::array<PendingControlCommand, MAX_PENDING_CONTROL_COMMANDS>` using a ternary bound (no `std::min` dependency under `-UWITH_U8G2GL_INPUT`) and reset `_pendingControlCount = 0`.
+  - Updated `_syncStatusSnapshot()` to fill `_statusSnapshot.activeBoard` and `_boardSnapshots[0..outIdx-1]` via `_copyBoundedString()`, preserve `_statusSnapshot.boardCount = count`, and gate `entry.isActive` on `!_screensaver.isActive()`.
+  - Updated `GET /api/display/status`, `GET /api/display/boards`, `POST /api/display/show`, and MCP `display_status` to use fixed arrays, read `_statusSnapshot.boardCount` for `/api/display/show` bounds, and cast all `char[N]` fields with `static_cast<const char*>(...)` for ArduinoJson v7 copy safety.
+- `test/test_unit/test_u8g2glDisplay/test_lifecycle.cpp`:
+  - Included `<PsychicHttp.h>` and added stack-allocated `LocalBodyPsychicRequest` and `FakeNamedScreen` helpers.
+  - Added `LifecycleTest.FixedBoardSnapshotBoundsAndNameTruncation` (18 screens, 48-char name on index 0 truncated to 31 chars with no embedded NULs across `/api/display/boards`, `/api/display/status`, and MCP `display_status`; `boards.size() == 16`; `boardCount == 18`; `isActive` parity including screensaver-active; `/api/display/show` boundary validation for `0`, `17`, `-1`, `18`).
+  - Added `LifecycleTest.FixedControlQueueOverflowDropsExcessSafely` (16 valid brightness updates + 4 overflow commands dropped cleanly, draining to brightness `16`, followed by post-drain brightness `123`).
+
+### Verification Results
+- **`verification_command` (exit code `0`):**
+  - `python3 scripts/check_newlib_printf.py`: `check_newlib_printf: OK (0 violations)`
+  - `git diff --check`: clean (0 errors)
+  - `! grep -n '#include <string>' modules/U8G2GLDisplay/U8G2GLDisplay.hpp`: passed
+  - `! grep -nE 'std::string|std::vector<(BoardSnapshot|PendingControlCommand)>' modules/U8G2GLDisplay/U8G2GLDisplay.hpp modules/U8G2GLDisplay/U8G2GLDisplay.cpp`: passed
+  - Dual `g++ -std=c++17 -fsyntax-only` (`-UWITH_U8G2GL_INPUT` and `-DWITH_U8G2GL_INPUT`) on `U8G2GLDisplay.cpp` and `test_lifecycle.cpp`: passed (exit code `0`, 0 new warnings).
+- **Direct host GTest execution (`test_lifecycle.cpp`):**
+  - Compiled and ran all 7 tests in `LifecycleTest`: `[  PASSED  ] 7 tests.` (including `FixedBoardSnapshotBoundsAndNameTruncation` and `FixedControlQueueOverflowDropsExcessSafely`; temporary binary removed after run).
+
+### Receipt & Commit Status
+- `/Users/mcneillm/.local/bin/pa wo verify WO-383.3` exited with code `1` solely due to pre-existing unrelated dirty/untracked files outside `allowed_files` (`pr-144..pr-380`, `programme-u8g2gl-display/PROGRAM.md`, and `.memory/**`).
+- No pre-existing unrelated files were touched, no receipt was fabricated, and no git commit was created; changes remain cleanly applied to the 3 `allowed_files` plus this `Completion Report` for Tier 2 PA review and commit.

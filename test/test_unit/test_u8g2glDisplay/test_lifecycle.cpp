@@ -14,10 +14,13 @@
 
 #include <gtest/gtest.h>
 #include <ArduinoJson.h>
+#include <PsychicHttp.h>
 
 #include <functional>
+#include <memory>
 #include <string>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 #include "U8G2GLDisplay.hpp"
@@ -79,6 +82,45 @@ public:
 
     std::vector<Entry> entries;
 };
+
+class FakeNamedScreen : public IU8G2GLScreen {
+public:
+    explicit FakeNamedScreen(std::string name) : _name(std::move(name)) {}
+
+    u8g2gl_screen* screen() override { return nullptr; }
+    const u8g2gl_screen* screen() const override { return nullptr; }
+    bool isExpired() const override { return false; }
+    const char* getScreenName() const override { return _name.c_str(); }
+
+private:
+    std::string _name;
+};
+
+class LocalBodyPsychicRequest : public PsychicRequest {
+public:
+    explicit LocalBodyPsychicRequest(std::string body, int method = HTTP_POST)
+        : _body(std::move(body)), _method(method) {}
+
+    std::string body() override { return _body; }
+    size_t contentLength() override { return _body.size(); }
+    const char* bodyCStr() override { return _body.c_str(); }
+    int method() override { return _method; }
+
+private:
+    std::string _body;
+    int _method;
+};
+
+const PsychicHttpServer::Route* findRoute(const PsychicHttpServer& server,
+                                          const char* uri,
+                                          int method) {
+    for (const auto& route : server.routes) {
+        if (route.uri == uri && route.method == method) {
+            return &route;
+        }
+    }
+    return nullptr;
+}
 
 class LifecycleTest : public ::testing::Test {
 protected:
@@ -252,4 +294,184 @@ TEST_F(LifecycleTest, RegisterMCPToolsControlClampsAndDrainsOnTick) {
     EXPECT_FALSE(display.isDimmed());
     EXPECT_FALSE(display.isSleeping());
     EXPECT_STREQ(invoke("display_status")["screensaver"]["state"].as<const char*>(), "active");
+}
+
+TEST_F(LifecycleTest, FixedBoardSnapshotBoundsAndNameTruncation) {
+    g_native_u8g2_use_256x64 = 1;
+    s_nowMs = 1000;
+
+    U8G2GLDisplayModule display(nullptr, nullptr, &mockTick);
+    display.begin();
+    ASSERT_FALSE(display.isFaultMode());
+
+    constexpr size_t kTotalScreens = U8G2GLDisplayModule::MAX_SNAPSHOT_BOARDS + 2;
+    const std::string longName = "012345678901234567890123456789012345678901234567";
+    ASSERT_EQ(longName.size(), 48U);
+    const std::string expectedTruncated =
+        longName.substr(0, U8G2GLDisplayModule::BOARD_NAME_CAPACITY - 1);
+    ASSERT_EQ(expectedTruncated.size(), 31U);
+
+    std::vector<std::unique_ptr<FakeNamedScreen>> screens;
+    screens.reserve(kTotalScreens);
+    for (size_t i = 0; i < kTotalScreens; ++i) {
+        std::string name = (i == 0) ? longName : ("board_" + std::to_string(i));
+        screens.push_back(std::make_unique<FakeNamedScreen>(std::move(name)));
+        display.getCarousel().add(screens.back().get());
+    }
+
+    display.clearModal();
+    display.tick(s_nowMs);
+
+    PsychicHttpServer server;
+    display.registerRoutes(server);
+    MCPToolRegistry mcpRegistry;
+    display.registerMCPTools(mcpRegistry);
+
+    const auto* boardsRoute = findRoute(server, "/api/display/boards", HTTP_GET);
+    const auto* statusRoute = findRoute(server, "/api/display/status", HTTP_GET);
+    const auto* showRoute = findRoute(server, "/api/display/show", HTTP_POST);
+    ASSERT_NE(boardsRoute, nullptr);
+    ASSERT_NE(statusRoute, nullptr);
+    ASSERT_NE(showRoute, nullptr);
+
+    // 1. GET /api/display/boards: capped at MAX_SNAPSHOT_BOARDS, name truncated cleanly, index 0 active.
+    {
+        LocalBodyPsychicRequest req("", HTTP_GET);
+        PsychicResponse res;
+        ASSERT_EQ(boardsRoute->handler(&req, &res), ESP_OK);
+        ASSERT_EQ(res.sentResponses.size(), 1U);
+        EXPECT_EQ(std::get<0>(res.sentResponses[0]), 200);
+
+        JsonDocument doc;
+        ASSERT_EQ(deserializeJson(doc, std::get<2>(res.sentResponses[0])), DeserializationError::Ok);
+        JsonArray boards = doc["boards"].as<JsonArray>();
+        ASSERT_EQ(boards.size(), U8G2GLDisplayModule::MAX_SNAPSHOT_BOARDS);
+
+        const std::string board0Name = boards[0]["name"].as<std::string>();
+        EXPECT_EQ(board0Name.size(), U8G2GLDisplayModule::BOARD_NAME_CAPACITY - 1);
+        EXPECT_EQ(board0Name, expectedTruncated);
+        EXPECT_EQ(board0Name.find('\0'), std::string::npos);
+
+        for (size_t i = 0; i < U8G2GLDisplayModule::MAX_SNAPSHOT_BOARDS; ++i) {
+            EXPECT_EQ(boards[i]["index"].as<int>(), static_cast<int>(i));
+            EXPECT_EQ(boards[i]["isActive"].as<bool>(), i == 0);
+        }
+    }
+
+    // 2. GET /api/display/status: full carousel boardCount and truncated activeBoard.
+    {
+        LocalBodyPsychicRequest req("", HTTP_GET);
+        PsychicResponse res;
+        ASSERT_EQ(statusRoute->handler(&req, &res), ESP_OK);
+        ASSERT_EQ(res.sentResponses.size(), 1U);
+        EXPECT_EQ(std::get<0>(res.sentResponses[0]), 200);
+
+        JsonDocument doc;
+        ASSERT_EQ(deserializeJson(doc, std::get<2>(res.sentResponses[0])), DeserializationError::Ok);
+        EXPECT_EQ(doc["boardCount"].as<int>(), static_cast<int>(kTotalScreens));
+
+        const std::string activeBoard = doc["activeBoard"].as<std::string>();
+        EXPECT_EQ(activeBoard.size(), U8G2GLDisplayModule::BOARD_NAME_CAPACITY - 1);
+        EXPECT_EQ(activeBoard, expectedTruncated);
+        EXPECT_EQ(activeBoard.find('\0'), std::string::npos);
+    }
+
+    // 3. MCP display_status: matches REST boardCount and truncated activeBoard.
+    {
+        const MCPToolEntry* statusTool = mcpRegistry.findTool("display_status");
+        ASSERT_NE(statusTool, nullptr);
+        JsonDocument paramsDoc;
+        JsonDocument resultDoc;
+        JsonObject params = paramsDoc.to<JsonObject>();
+        JsonObject result = resultDoc.to<JsonObject>();
+        statusTool->handler(statusTool->context, params, result);
+
+        EXPECT_EQ(result["carousel"]["boardCount"].as<int>(), static_cast<int>(kTotalScreens));
+        const std::string activeBoard = result["activeBoard"].as<std::string>();
+        EXPECT_EQ(activeBoard.size(), U8G2GLDisplayModule::BOARD_NAME_CAPACITY - 1);
+        EXPECT_EQ(activeBoard, expectedTruncated);
+        EXPECT_EQ(activeBoard.find('\0'), std::string::npos);
+    }
+
+    // 4. When screensaver is active, no carousel board reports isActive == true.
+    display.getScreensaver().forceTimeout();
+    display.tick(s_nowMs);
+    ASSERT_TRUE(display.getScreensaver().isActive());
+    {
+        LocalBodyPsychicRequest req("", HTTP_GET);
+        PsychicResponse res;
+        ASSERT_EQ(boardsRoute->handler(&req, &res), ESP_OK);
+        ASSERT_EQ(res.sentResponses.size(), 1U);
+        EXPECT_EQ(std::get<0>(res.sentResponses[0]), 200);
+
+        JsonDocument doc;
+        ASSERT_EQ(deserializeJson(doc, std::get<2>(res.sentResponses[0])), DeserializationError::Ok);
+        JsonArray boards = doc["boards"].as<JsonArray>();
+        ASSERT_EQ(boards.size(), U8G2GLDisplayModule::MAX_SNAPSHOT_BOARDS);
+        for (size_t i = 0; i < U8G2GLDisplayModule::MAX_SNAPSHOT_BOARDS; ++i) {
+            EXPECT_FALSE(boards[i]["isActive"].as<bool>());
+        }
+    }
+
+    // 5. POST /api/display/show validates against full boardCount (0..MAX_SNAPSHOT_BOARDS+1).
+    auto postShow = [&](int index) {
+        LocalBodyPsychicRequest req("{\"index\":" + std::to_string(index) + "}", HTTP_POST);
+        PsychicResponse res;
+        esp_err_t rc = showRoute->handler(&req, &res);
+        int status = res.sentResponses.empty() ? -1 : std::get<0>(res.sentResponses[0]);
+        return std::make_pair(rc, status);
+    };
+
+    EXPECT_EQ(postShow(0), std::make_pair(ESP_OK, 200));
+    EXPECT_EQ(postShow(static_cast<int>(U8G2GLDisplayModule::MAX_SNAPSHOT_BOARDS + 1)),
+              std::make_pair(ESP_OK, 200));
+    EXPECT_EQ(postShow(-1), std::make_pair(ESP_FAIL, 400));
+    EXPECT_EQ(postShow(static_cast<int>(U8G2GLDisplayModule::MAX_SNAPSHOT_BOARDS + 2)),
+              std::make_pair(ESP_FAIL, 400));
+}
+
+TEST_F(LifecycleTest, FixedControlQueueOverflowDropsExcessSafely) {
+    g_native_u8g2_use_256x64 = 1;
+    s_nowMs = 1000;
+
+    U8G2GLDisplayModule display(nullptr, nullptr, &mockTick);
+    display.begin();
+    ASSERT_FALSE(display.isFaultMode());
+
+    MCPToolRegistry registry;
+    display.registerMCPTools(registry);
+
+    const MCPToolEntry* controlTool = registry.findTool("display_control");
+    ASSERT_NE(controlTool, nullptr);
+
+    auto setBrightnessViaMcp = [&](int brightness) {
+        JsonDocument paramsDoc;
+        JsonDocument resultDoc;
+        JsonObject params = paramsDoc.to<JsonObject>();
+        params["brightness"] = brightness;
+        JsonObject result = resultDoc.to<JsonObject>();
+        controlTool->handler(controlTool->context, params, result);
+        EXPECT_STREQ(result["status"].as<const char*>(), "ok");
+    };
+
+    // Enqueue MAX_PENDING_CONTROL_COMMANDS valid brightness updates (1..16).
+    for (size_t i = 0; i < U8G2GLDisplayModule::MAX_PENDING_CONTROL_COMMANDS; ++i) {
+        setBrightnessViaMcp(static_cast<int>(i + 1));
+    }
+    // Enqueue 4 overflow commands (200..203) that must be dropped safely.
+    for (int j = 0; j < 4; ++j) {
+        setBrightnessViaMcp(200 + j);
+    }
+
+    // Commands are deferred until tick().
+    EXPECT_EQ(display.getBrightness(), 255);
+
+    display.tick(s_nowMs);
+    EXPECT_EQ(display.getBrightness(),
+              static_cast<uint8_t>(U8G2GLDisplayModule::MAX_PENDING_CONTROL_COMMANDS));
+
+    // After draining, the queue accepts subsequent commands normally.
+    setBrightnessViaMcp(123);
+    display.tick(s_nowMs);
+    EXPECT_EQ(display.getBrightness(), 123);
 }

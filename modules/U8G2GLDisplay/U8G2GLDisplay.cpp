@@ -30,7 +30,6 @@
 #include "ButtonModule/ButtonConfig.h"
 #include "EncoderModule/EncoderConfig.h"
 #include <algorithm>
-#include <array>
 #include <cstdlib>
 #endif
 
@@ -88,6 +87,18 @@ U8G2GLDisplayModule::~U8G2GLDisplayModule() {
 
 uint32_t U8G2GLDisplayModule::_defaultTickCb() {
     return static_cast<uint32_t>(millis());
+}
+
+void U8G2GLDisplayModule::_copyBoundedString(char* dst, size_t dstSize, const char* src, const char* fallback) {
+    if (dst == nullptr || dstSize == 0) {
+        return;
+    }
+    const char* effective = (src != nullptr) ? src : ((fallback != nullptr) ? fallback : "");
+    const size_t len = strnlen(effective, dstSize - 1);
+    if (len > 0) {
+        memcpy(dst, effective, len);
+    }
+    dst[len] = '\0';
 }
 
 uint32_t U8G2GLDisplayModule::_currentNowMs() const {
@@ -365,13 +376,21 @@ void U8G2GLDisplayModule::_drainPendingEvents() {
     }
 
     if (_pendingControl.exchange(false, std::memory_order_acq_rel)) {
-        std::vector<PendingControlCommand> commands;
+        std::array<PendingControlCommand, MAX_PENDING_CONTROL_COMMANDS> commands{};
+        size_t count = 0;
         {
             std::lock_guard<std::mutex> lock(_pendingEventMutex);
-            std::swap(commands, _pendingControlQueue);
+            count = (_pendingControlCount < MAX_PENDING_CONTROL_COMMANDS)
+                        ? _pendingControlCount
+                        : MAX_PENDING_CONTROL_COMMANDS;
+            for (size_t i = 0; i < count; ++i) {
+                commands[i] = _pendingControlQueue[i];
+            }
+            _pendingControlCount = 0;
         }
         bool needsPersist = false;
-        for (const auto& cmd : commands) {
+        for (size_t i = 0; i < count; ++i) {
+            const auto& cmd = commands[i];
             if (cmd.action == ControlAction::Wake) {
                 resetActivity();
             } else if (cmd.action == ControlAction::Sleep) {
@@ -412,9 +431,19 @@ void U8G2GLDisplayModule::_drainPendingEvents() {
 }
 
 void U8G2GLDisplayModule::_enqueueControlCommand(const PendingControlCommand& cmd) {
+    bool dropped = false;
     {
         std::lock_guard<std::mutex> lock(_pendingEventMutex);
-        _pendingControlQueue.push_back(cmd);
+        if (_pendingControlCount >= MAX_PENDING_CONTROL_COMMANDS) {
+            dropped = true;
+        } else {
+            _pendingControlQueue[_pendingControlCount++] = cmd;
+        }
+    }
+    if (dropped) {
+        ESP_LOGW(TAG, "Pending control command queue full (%u) — dropping command",
+                 static_cast<unsigned>(MAX_PENDING_CONTROL_COMMANDS));
+        return;
     }
     _pendingControl.store(true, std::memory_order_release);
 }
@@ -423,6 +452,7 @@ void U8G2GLDisplayModule::_syncStatusSnapshot() {
     const uint8_t brightness = _brightness;
     const bool flip = _flipScreen;
     const bool screensaverEnabled = _screensaver.isEnabled();
+    const bool screensaverActive = _screensaver.isActive();
     const bool dimmed = _screensaver.isDimmed();
     const bool blanked = _screensaver.isBlanked();
     const unsigned long dimTimeout = _screensaver.getDimTimeout();
@@ -454,27 +484,21 @@ void U8G2GLDisplayModule::_syncStatusSnapshot() {
     _statusSnapshot.carouselSuspended = carouselSuspended;
     _statusSnapshot.clockFontSize = clockFontSize;
     _statusSnapshot.targetFps = targetFps;
-    if (_statusSnapshot.activeBoard != activeName) {
-        _statusSnapshot.activeBoard = activeName;
-    }
+    _copyBoundedString(_statusSnapshot.activeBoard, sizeof(_statusSnapshot.activeBoard), activeName, "none");
 
-    _statusSnapshot.boards.resize(static_cast<size_t>(count));
     size_t outIdx = 0;
-    for (int i = 0; i < count; ++i) {
+    for (int i = 0; i < count && outIdx < MAX_SNAPSHOT_BOARDS; ++i) {
         IU8G2GLScreen* scr = _carousel.getScreen(i);
         if (scr == nullptr) {
             continue;
         }
-        BoardSnapshot& entry = _statusSnapshot.boards[outIdx++];
+        BoardSnapshot& entry = _boardSnapshots[outIdx++];
         entry.index = i;
-        const char* name = (scr->getScreenName() != nullptr) ? scr->getScreenName() : "";
-        if (entry.name != name) {
-            entry.name = name;
-        }
-        entry.isActive = (i == activeIdx && _modal == nullptr && _baseScreen == nullptr);
+        _copyBoundedString(entry.name, sizeof(entry.name), scr->getScreenName(), "");
+        entry.isActive = (i == activeIdx && _modal == nullptr && _baseScreen == nullptr && !screensaverActive);
         entry.isExpired = scr->isExpired();
     }
-    _statusSnapshot.boards.resize(outIdx);
+    _boardSnapshotCount = outIdx;
 }
 
 void U8G2GLDisplayModule::tick(uint32_t now) {
@@ -1035,7 +1059,7 @@ void U8G2GLDisplayModule::registerRoutes(PsychicHttpServer& server) {
         doc["boardCount"] = snap.boardCount;
         doc["clockFontSize"] = snap.clockFontSize;
         doc["targetFps"] = snap.targetFps;
-        doc["activeBoard"] = snap.activeBoard;
+        doc["activeBoard"] = static_cast<const char*>(snap.activeBoard);
 
         String output;
         serializeJson(doc, output);
@@ -1128,19 +1152,26 @@ void U8G2GLDisplayModule::registerRoutes(PsychicHttpServer& server) {
     });
 
     server.on("/api/display/boards", HTTP_GET, [this](PsychicRequest* /*request*/, PsychicResponse* response) {
-        std::vector<BoardSnapshot> boards;
+        std::array<BoardSnapshot, MAX_SNAPSHOT_BOARDS> boards{};
+        size_t boardCount = 0;
         {
             std::lock_guard<std::mutex> lock(_statusMutex);
-            boards = _statusSnapshot.boards;
+            boardCount = (_boardSnapshotCount < MAX_SNAPSHOT_BOARDS)
+                             ? _boardSnapshotCount
+                             : MAX_SNAPSHOT_BOARDS;
+            for (size_t i = 0; i < boardCount; ++i) {
+                boards[i] = _boardSnapshots[i];
+            }
         }
 
         JsonDocument doc;
         JsonArray boardsArr = doc["boards"].to<JsonArray>();
 
-        for (const auto& board : boards) {
+        for (size_t i = 0; i < boardCount; ++i) {
+            const auto& board = boards[i];
             JsonObject entry = boardsArr.add<JsonObject>();
             entry["index"] = board.index;
-            entry["name"] = board.name;
+            entry["name"] = static_cast<const char*>(board.name);
             entry["isActive"] = board.isActive;
             entry["isExpired"] = board.isExpired;
         }
@@ -1212,12 +1243,12 @@ void U8G2GLDisplayModule::registerRoutes(PsychicHttpServer& server) {
         }
 
         const int idx = doc["index"] | 0;
-        size_t boardCount = 0;
+        int boardCount = 0;
         {
             std::lock_guard<std::mutex> lock(_statusMutex);
-            boardCount = _statusSnapshot.boards.size();
+            boardCount = _statusSnapshot.boardCount;
         }
-        if (idx < 0 || static_cast<size_t>(idx) >= boardCount) {
+        if (idx < 0 || idx >= boardCount) {
             response->send(400, "application/json", "{\"error\":\"Index out of range\"}");
             return ESP_FAIL;
         }
@@ -1260,7 +1291,7 @@ void U8G2GLDisplayModule::registerMCPTools(MCPToolRegistry& registry) {
             result["flip"] = snap.flip;
             result["clockFontSize"] = snap.clockFontSize;
             result["targetFps"] = snap.targetFps;
-            result["activeBoard"] = snap.activeBoard;
+            result["activeBoard"] = static_cast<const char*>(snap.activeBoard);
 
             JsonObject ss = result["screensaver"].to<JsonObject>();
             ss["enabled"] = snap.screensaverEnabled;
