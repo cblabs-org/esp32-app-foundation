@@ -41,8 +41,8 @@ The sample centres on `WeatherModule`, which models an external cloud API integr
 ┌─────────────────────────────────────────────────────────────────────────┐
 │ Display Subsystem                                                       │
 │                                                                         │
-│  WeatherBoard (IDisplayBoard)                                           │
-│  └── WeatherWidget (Dynamic centering, icon glyphs, LabelWidgets)       │
+│  WeatherScreenController (IU8G2GLScreen)                                │
+│  └── uidesign/ssd1322-256x64/u8g2gl/screens/screen_weather.xml          │
 └─────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -57,7 +57,7 @@ The sample centres on `WeatherModule`, which models an external cloud API integr
 | `IMCPContributor` | `WeatherModule` | Registers AI-callable MCP tools (`weather_status`) for inspection and diagnostics. |
 | `ITickable` | `WeatherModule` | Main-thread update hook for dispatching deferred `EventBus` notifications. |
 | `IWeatherDataProvider` | `WeatherModule` | Abstract interface providing thread-safe getters (`float` atomics, mutexed strings), cleanly decoupling the UI from data fetching. |
-| `IDisplayBoard` | `WeatherBoard` | Carousel screen rendering current weather conditions onto OLED displays. |
+| `IU8G2GLScreen` | `WeatherScreenController` | Carousel screen controller driving declarative `screen_weather.xml` subjects on OLED displays. |
 
 ---
 
@@ -89,7 +89,7 @@ The sample demonstrates fine-grained precondition gating using the `Precondition
    - Scalar numeric fields (temperature, wind speed, pressure, etc.) update `std::atomic` variables via `std::memory_order_release`.
    - String fields (condition name, icon code, city, country) are stored in fixed `char[]` buffers guarded by a FreeRTOS mutex (`_dataMutex`).
 5. **Event Notification**: `fetchUpdate()` flags `_publishPending`. On the next main loop pass, `WeatherModule::tick()` publishes the `"weather.updated"` event via `EventBus`.
-6. **Display Rendering**: `WeatherBoard` reads the data via `IWeatherDataProvider`'s thread-safe getters and delegates layout and drawing to `WeatherWidget` on the display carousel.
+6. **Display Rendering**: `WeatherScreenController` reads data via `IWeatherDataProvider`'s thread-safe getters and pushes updates to `weather_temp`, `weather_condition`, and `weather_icon` subjects bound in `screen_weather.xml`.
 7. **Portal & MCP**: Web clients query `/api/weather/status` and AI agents call `weather_status` to inspect current metrics on demand.
 
 ---
@@ -126,7 +126,7 @@ The project configuration in `platformio.ini` provides multiple build targets an
 
 | Flag | Purpose |
 |---|---|
-| `WITH_DISPLAY_U8G2` | Enables monochrome OLED carousel display subsystem using U8g2. |
+| `WITH_DISPLAY_U8G2GL` | Enables monochrome OLED carousel display subsystem using U8G2GL declarative screens on U8g2. |
 | `WITH_DISPLAY_LVGL` | Enables full-colour touch display subsystem using LVGL (e.g., CrowPanel). |
 | `WITH_BUTTONS` | Enables physical button input handling and `button.click` EventBus dispatch. |
 | `WITH_ENCODER` | Enables rotary encoder input handling. |
@@ -152,13 +152,13 @@ sample-app/
 │   ├── WeatherModule.hpp             — Declaration of WeatherModule (6 framework interfaces + provider)
 │   ├── WeatherModule.cpp             — WeatherModule implementation (fetch, parse, REST, MCP, preconditions)
 │   ├── IWeatherDataProvider.hpp      — Pure abstract interface for thread-safe weather metric access
-│   ├── WeatherBoard.hpp              — Carousel display board declaration (IDisplayBoard)
-│   ├── WeatherBoard.cpp              — WeatherBoard implementation & EventBus subscription
-│   ├── WeatherWidget.hpp             — Layout widget declaration composing LabelWidgets & weather icons
-│   ├── WeatherWidget.cpp             — Dynamic layout measurement and rendering implementation
+│   ├── WeatherScreenController.hpp   — Carousel screen controller declaration (IU8G2GLScreen)
+│   ├── WeatherScreenController.cpp   — Subject refresh loop & EventBus subscription
 │   ├── ble/                          — Optional BLE sample providers (FTMS cycling, HR repeater/client)
 │   ├── CMakeLists.txt                — ESP-IDF component registration for Arduino-as-component builds
 │   └── idf_component.yml             — ESP-IDF component manager dependencies
+├── uidesign/
+│   └── ssd1322-256x64/u8g2gl/        — Consumer U8G2GL XML project (system screens + screen_weather.xml)
 ├── web/
 │   └── weather.js                    — Modern Web Portal JavaScript UI component (compiled to PROGMEM)
 └── test/

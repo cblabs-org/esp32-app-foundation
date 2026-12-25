@@ -1,0 +1,7 @@
+# Compile-only all-flags env (WITH_OTA + WITH_TIME + WITH_HOMEASSISTANT + WITH_MCP + WITH_BUTTONS + WITH_DISPLAY_U8G2GL)
+# Lower ESP-IDF log ceiling from INFO (3) to WARN (2) to keep all feature flags compiled inside the 1.5 MiB app0 slot.
+# Production/default sample-app envs stay at INFO (3).
+CONFIG_LOG_DEFAULT_LEVEL_WARN=y
+CONFIG_LOG_DEFAULT_LEVEL=2
+CONFIG_LOG_MAXIMUM_EQUALS_DEFAULT=y
+CONFIG_LOG_MAXIMUM_LEVEL=2
