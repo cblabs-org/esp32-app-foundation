@@ -37,7 +37,7 @@
  *    - All GPIO pins on the native board default to PIN_UNASSIGNED (-1).
  *    - No physical GPIO, SPI, I2C, UART, or PWM hardware is attached.
  * 2. Tier 2 (Display & Peripherals):
- *    - Headless by construction: Neither WITH_DISPLAY_U8G2 nor WITH_DISPLAY_LVGL
+ *    - Headless by construction: Neither WITH_DISPLAY_U8G2GL nor WITH_DISPLAY_LVGL
  *      is set for default native execution.
  *    - If display simulation is enabled on host, mock drivers interact with an
  *      in-memory framebuffer rather than real physical pins.
@@ -56,7 +56,7 @@
 constexpr bool HAS_PSRAM = false;
 
 // ── Display pin block (Headless by construction) ─────────────────────────────
-// Neither WITH_DISPLAY_U8G2 nor WITH_DISPLAY_LVGL is defined by default.
+// Neither WITH_DISPLAY_U8G2GL nor WITH_DISPLAY_LVGL is defined by default.
 // All display pins are set to PIN_UNASSIGNED (-1) to guarantee total interface safety.
 
 constexpr int8_t PIN_DISPLAY_CS   = PIN_UNASSIGNED;
