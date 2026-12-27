@@ -5,7 +5,7 @@ pr_id: PR-384
 title: Add optional deferred brightness callback hook to DisplayServiceHelper
 complexity: standard
 depends_on: []
-status: PENDING
+status: COMPLETED
 allowed_files:
 - lib/DisplayServiceHelper/DisplayServiceHelper.h
 - lib/DisplayServiceHelper/DisplayServiceHelper.cpp
@@ -84,4 +84,30 @@ Add an optional deferred brightness callback hook on `DisplayServiceHelper::regi
 ## Completion Report
 <!-- Written by the Tier 3 Worker at task completion -->
 
-_Pending execution._
+### Summary of Changes
+- **`lib/DisplayServiceHelper/DisplayServiceHelper.h`:**
+  - Added `#include <cstdint>` and `using BrightnessCallback = void (*)(uint8_t value, void* ctx);`.
+  - Extended `registerBrightnessRoute` with backward-compatible defaults (`BrightnessCallback onBrightness = nullptr, void* brightnessCtx = nullptr`) and Doxygen documentation describing both synchronous and deferred behavior.
+- **`lib/DisplayServiceHelper/DisplayServiceHelper.cpp`:**
+  - Updated `DisplayServiceHelper::registerBrightnessRoute` to capture `[this, onBrightness, brightnessCtx]`, preserve JSON validation and `[0, 255]` clamping, and invoke `onBrightness(clamped, brightnessCtx)` without calling `_display->setBrightness()` or `_saveCallback()` when `onBrightness != nullptr` (preserving exact existing synchronous behavior when `onBrightness == nullptr`).
+- **`test/test_unit/test_displayServiceHelper/test_displayServiceHelper.cpp`:**
+  - Extended `MockDisplayModuleForScreenshot` to track `setBrightnessCalls` and `lastBrightness`.
+  - Added `PostJsonRequest` helper subclass overriding `body()`, `contentLength()`, `bodyCStr()`, and `method()`.
+  - Added `BrightnessRouteDefaultAppliesDirectlyAndSaves` (clamping `-5`→`0`, `300`→`255`, `128`→`128`, save callback invocation, HTTP 400 / `ESP_FAIL` on empty/invalid/missing-value bodies) and `BrightnessRouteDeferredCallbackSkipsDirectSetAndSave` (clamping `-10`→`0`, `999`→`255`, `180`→`180`, invalid body rejection, verifying `setBrightnessCalls == 0` and `saveCalls == 0`).
+
+### Verification Results
+- **`verification_command`:** **PASSED (exit code 0)**
+  - `python3 scripts/check_newlib_printf.py`: `check_newlib_printf: OK (0 violations)`.
+  - `g++ -std=c++17 -fsyntax-only -Wall -Wextra ... lib/DisplayServiceHelper/DisplayServiceHelper.cpp`: exit 0 (0 warnings in modified files).
+  - `g++ -std=c++17 -fsyntax-only ... test/test_unit/test_displayServiceHelper/test_displayServiceHelper.cpp`: exit 0.
+- **Host gtest execution (`tmp/test_displayServiceHelper`, cleaned up after run):** **PASSED (`5/5` tests)**
+  - `ScreenshotUsesExecutorWhenAvailable` — OK
+  - `ScreenshotUsesStoredPNGWhenExecutorNotAvailable` — OK
+  - `ScreenshotOTAGate` — OK
+  - `BrightnessRouteDefaultAppliesDirectlyAndSaves` — OK
+  - `BrightnessRouteDeferredCallbackSkipsDirectSetAndSave` — OK
+- **Commit:** `857ef9e5` (`feat(display): add optional deferred brightness callback to DisplayServiceHelper`, `PA-WorkOrder: WO-384.1`; strictly the 3 `allowed_files`).
+- **`pa wo verify WO-384.1 --path /Users/mcneillm/Documents/Projects/esp32-app-foundation`:**
+  - `pa_wo_verify` MCP tool was not exposed in session; executed `/Users/mcneillm/.local/bin/pa wo verify WO-384.1 --path /Users/mcneillm/Documents/Projects/esp32-app-foundation`.
+  - **Exited with code 1** solely due to pre-existing unrelated dirty/untracked files outside `allowed_files` (legacy `.agents/plugins/principal-architect-workspace/pr-144..pr-383`, `.agents/plugins/principal-architect-workspace/programme-u8g2gl-display/PROGRAM.md`, and `.memory/**`).
+  - None of the 3 `WO-384.1` files were flagged; unrelated dirty files were left untouched and no cryptographic receipt was fabricated (awaiting PA reconciliation).
