@@ -6,7 +6,7 @@ title: Fix XML vertical glyph-box clipping, diagnostics dots mode, and render ha
   geometry
 complexity: standard
 depends_on: []
-status: PENDING
+status: COMPLETED
 allowed_files:
 - uidesign/ssd1322-256x64/u8g2gl/**
 - sample-app/uidesign/ssd1322-256x64/u8g2gl/**
@@ -107,4 +107,36 @@ Eliminate vertical ascender/descender clipping across all U8G2GL XML screens in 
 ## Completion Report
 <!-- Written by the Tier 3 Worker at task completion -->
 
-_Pending execution._
+### Summary of Changes
+- **8 shared XML screens updated byte-for-byte in BOTH `uidesign/ssd1322-256x64/u8g2gl/screens/` and `sample-app/uidesign/ssd1322-256x64/u8g2gl/screens/`:**
+  - `screen_sys_boot.xml`: `app_title` `height="14"` → `height="17"` (`helvB12_tr`).
+  - `screen_sys_configuring.xml`: `cfg_title` `style="title_medium"` + `height="15"`, `cfg_row_0/1/2` `y=15/26/37 height="11"`, `cfg_progress` `y="48" height="4"`, `cfg_footer` `y="53" height="11"` (`53 + 11 = 64`).
+  - `screen_sys_wifi_wizard.xml`: `wifi_title` `height="14"` → `height="15"`.
+  - `screen_sys_ota.xml`: `ota_title` `height="14"` → `height="15"`.
+  - `screen_sys_error.xml`: `error_title` `height="14"` → `height="15"`.
+  - `screen_sys_gate_helper.xml`: `gate_title` `height="14"` → `height="15"`.
+  - `screen_sys_screensaver.xml`: `clock_medium` `height="14"` → `height="15"`, `clock_large` `height="16"` → `height="17"`.
+  - `screen_diagnostics.xml`: `diag_hostname` `height="17"`, `diag_wifi` `y="19" height="11"`, `diag_uptime` `y="33" height="11"`, `diag_heap` `y="47" height="11"`, and all 4 labels switched from `long_mode="clip"` → `long_mode="dots"`.
+- **`sample-app/uidesign/ssd1322-256x64/u8g2gl/screens/screen_weather.xml`:**
+  - `weather_temp`: `y="13" height="23"` (`helvB14_tf`); `weather_condition`: `y="38" height="12"` (2 px gap).
+- **Deterministic UI regeneration (`u8g2gl` CLI `0.47.23`):**
+  - Regenerated all 15 files in `uidesign/ssd1322-256x64/u8g2gl/generated/` and all 16 files in `sample-app/uidesign/ssd1322-256x64/u8g2gl/generated/`.
+  - Confirmed `scrolling labels: not linked` on both projects and 0 references to `long_mode="scroll"` or `u8g2_font_helvR08_tf`.
+- **Render harness & shim:**
+  - `test/render/main.cpp`: updated `verifyAsciiPipeSeparator()` to `kDiagWifiY0 = 19`, `kDiagWifiY1 = 30`.
+  - `test/render/shim/WiFi.h`: included `<cstdint>` and `<cstdio>` and implemented `IPAddress::operator[](int index) const` parsing 4 dotted-quad octets (`[0..255]`, returning `0` if out of range or malformed).
+
+### Verification Results
+- **`verification_command`:** **PASSED (exit code 0)**
+  - `validate uidesign/ssd1322-256x64/u8g2gl`: `Validation passed: 0 errors, 0 warnings.`
+  - `generate --check uidesign/ssd1322-256x64/u8g2gl`: `Generated files in uidesign/ssd1322-256x64/u8g2gl/generated are up to date (target 'ssd1322').`
+  - `validate sample-app/uidesign/ssd1322-256x64/u8g2gl`: `Validation passed: 0 errors, 0 warnings.`
+  - `generate --check sample-app/uidesign/ssd1322-256x64/u8g2gl`: `Generated files in sample-app/uidesign/ssd1322-256x64/u8g2gl/generated are up to date (target 'ssd1322').`
+  - Byte-for-byte `diff -u` across all 8 shared XML screens: 0 diffs.
+- **Host render harness (`cmake -S test/render -B tmp/render-build ... && cmake --build tmp/render-build --target verify_all`):** **PASSED (exit code 0)**
+  - `Render verification PASSED (16 frames, all deterministic and non-blank).`
+  - `[sep] diagnostics_connected ASCII '|' glyph=present sep_x=[61,64) sep_lit=10 pipe_added_px=10`
+- **Commit (allowed files):** `a8fc6569d53e9564eb8c0370a53a80da5a81454b` (`fix(uidesign,render): fix XML glyph-box clipping, diagnostics dots mode, and render harness geometry`, `PA-WorkOrder: WO-384.2`; strictly the 50 `allowed_files`).
+- **`pa wo verify WO-384.2 --path /Users/mcneillm/Documents/Projects/esp32-app-foundation`:**
+  - Exited with code 1 solely due to pre-existing unrelated dirty/untracked legacy PA workspace files and `.memory/**` outside `allowed_files`.
+  - None of the 50 `WO-384.2` files were flagged; unrelated dirty files were left untouched.
