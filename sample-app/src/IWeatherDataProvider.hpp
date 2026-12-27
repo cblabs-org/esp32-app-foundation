@@ -30,12 +30,16 @@
  *   - getCityName():       Returns location city name
  *   - getCountry():        Returns location country code
  *   - getUnits():          Returns configured temperature units ("metric"/"imperial")
+ *   - copyUnits():         Zero-heap buffer copy of configured temperature units
+ *   - copyCondition():     Zero-heap buffer copy of weather condition description
  */
 
 #pragma once
 
-#include <string>
+#include <cstddef>
 #include <cstdint>
+#include <cstring>
+#include <string>
 
 /**
  * @brief Pure abstract interface for weather data access.
@@ -108,4 +112,52 @@ public:
 
     /** @brief Returns the configured temperature units ("metric" or "imperial"). */
     virtual std::string getUnits() const = 0;
+
+    // --- Zero-heap buffer-filling string getters ---
+
+    /**
+     * @brief Copies configured temperature units into a caller-provided buffer.
+     *
+     * Safely handles nullptr or zero-length buffers, always NUL-terminates when
+     * len > 0, and returns the number of characters copied (excluding NUL).
+     *
+     * @param buf Destination buffer.
+     * @param len Capacity of destination buffer in bytes.
+     * @return Number of characters copied (excluding NUL terminator).
+     */
+    virtual size_t copyUnits(char* buf, size_t len) const {
+        if (buf == nullptr || len == 0) {
+            return 0;
+        }
+        const std::string units = getUnits();
+        const size_t copyLen = (units.size() < (len - 1)) ? units.size() : (len - 1);
+        if (copyLen > 0) {
+            std::memcpy(buf, units.data(), copyLen);
+        }
+        buf[copyLen] = '\0';
+        return copyLen;
+    }
+
+    /**
+     * @brief Copies weather condition description into a caller-provided buffer.
+     *
+     * Safely handles nullptr or zero-length buffers, always NUL-terminates when
+     * len > 0, and returns the number of characters copied (excluding NUL).
+     *
+     * @param buf Destination buffer.
+     * @param len Capacity of destination buffer in bytes.
+     * @return Number of characters copied (excluding NUL terminator).
+     */
+    virtual size_t copyCondition(char* buf, size_t len) const {
+        if (buf == nullptr || len == 0) {
+            return 0;
+        }
+        const std::string cond = getCondition();
+        const size_t copyLen = (cond.size() < (len - 1)) ? cond.size() : (len - 1);
+        if (copyLen > 0) {
+            std::memcpy(buf, cond.data(), copyLen);
+        }
+        buf[copyLen] = '\0';
+        return copyLen;
+    }
 };

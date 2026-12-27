@@ -99,9 +99,23 @@ void WeatherModule::begin(Application& app) {
     _configManager = &app.getConfigManager();
     _dataManager   = &app.getDataManager();
 
+    // Defer KeyManager query until after app.begin() mounts LittleFS and
+    // initializes KeyManager; registerPreconditions() performs a lazy one-shot load.
+    _apiKeyLoaded.store(false, std::memory_order_release);
+
     // NOTE: HomeAssistant is NOT available here — _haModule is nullptr
     // until app.begin() allocates it. HA entity registration is deferred
     // to wireHomeAssistant(), called from main.cpp after app.begin().
+}
+
+void WeatherModule::refreshApiKeyCache() {
+    if (!_keyManager) {
+        _hasApiKey.store(false, std::memory_order_release);
+        return;
+    }
+    const bool hasKey = !_keyManager->getKeyById("owm_api_key").empty();
+    _hasApiKey.store(hasKey, std::memory_order_release);
+    _apiKeyLoaded.store(true, std::memory_order_release);
 }
 
 /**
@@ -124,10 +138,11 @@ void WeatherModule::wireHomeAssistant(HomeAssistantModule& ha) {
 
 
 /**
- * @brief Periodic update hook — intentionally empty.
+ * @brief Drains _publishPending on the main thread, publishes Home Assistant
+ *        sensor states (when enabled), and emits "weather.updated" on EventBus.
  *
- * Background fetching is handled by IDataSource via DataManager.
- * This tick exists only to satisfy the ITickable interface contract.
+ * Background fetching is handled by IDataSource via DataManager; this hook
+ * marshals post-fetch notifications onto the main loop task.
  *
  * @param currentMillis  Current system uptime in milliseconds (unused).
  */
@@ -176,18 +191,22 @@ void WeatherModule::tick(uint32_t currentMillis) {
  * @param config  JSON object containing lat, lon, interval, and units fields.
  */
 void WeatherModule::applyConfig(const JsonObject& config) {
-    _lat = config["lat"] | 0.0;
-    _lon = config["lon"] | 0.0;
-    if (config.containsKey("lat") || config.containsKey("lon") || _lat != 0.0 || _lon != 0.0) {
-        _locationConfigured = true;
-    }
-    _pollingIntervalMs = config["interval"] | 600000;
-    
+    const double lat = config["lat"] | 0.0;
+    const double lon = config["lon"] | 0.0;
     const char* units = config["units"] | "metric";
-    if (xSemaphoreTake(_dataMutex, pdMS_TO_TICKS(50)) == pdTRUE) {
+
+    if (_dataMutex != nullptr && xSemaphoreTake(_dataMutex, pdMS_TO_TICKS(50)) == pdTRUE) {
+        _lat = lat;
+        _lon = lon;
         strlcpy(_units, units, sizeof(_units));
         xSemaphoreGive(_dataMutex);
     }
+
+    if (config["lat"].is<JsonVariantConst>() || config["lon"].is<JsonVariantConst>() ||
+        lat != 0.0 || lon != 0.0) {
+        _locationConfigured.store(true, std::memory_order_release);
+    }
+    _pollingIntervalMs.store(config["interval"] | static_cast<uint32_t>(600000), std::memory_order_release);
 }
 
 /**
@@ -199,18 +218,22 @@ void WeatherModule::applyConfig(const JsonObject& config) {
  * @param config  JSON object to populate with current config field values.
  */
 void WeatherModule::serializeConfig(JsonObject& config) const {
-    config["lat"] = _lat;
-    config["lon"] = _lon;
-    config["interval"] = _pollingIntervalMs;
-    
+    double localLat = 0.0;
+    double localLon = 0.0;
     char localUnits[16];
-    if (xSemaphoreTake(_dataMutex, pdMS_TO_TICKS(50)) == pdTRUE) {
+    if (_dataMutex != nullptr && xSemaphoreTake(_dataMutex, pdMS_TO_TICKS(50)) == pdTRUE) {
+        localLat = _lat;
+        localLon = _lon;
         strlcpy(localUnits, _units, sizeof(localUnits));
         xSemaphoreGive(_dataMutex);
     } else {
         strlcpy(localUnits, "metric", sizeof(localUnits));
     }
-    config["units"] = localUnits;
+
+    config["lat"] = localLat;
+    config["lon"] = localLon;
+    config["interval"] = _pollingIntervalMs.load(std::memory_order_acquire);
+    config["units"] = static_cast<const char*>(localUnits);
 }
 
 /**
@@ -220,14 +243,14 @@ void WeatherModule::serializeConfig(JsonObject& config) const {
  * and units to "metric".
  */
 void WeatherModule::resetConfig() {
-    _lat = 0.0;
-    _lon = 0.0;
-    _locationConfigured = false;
-    _pollingIntervalMs = 600000;
-    if (xSemaphoreTake(_dataMutex, pdMS_TO_TICKS(50)) == pdTRUE) {
+    if (_dataMutex != nullptr && xSemaphoreTake(_dataMutex, pdMS_TO_TICKS(50)) == pdTRUE) {
+        _lat = 0.0;
+        _lon = 0.0;
         strlcpy(_units, "metric", sizeof(_units));
         xSemaphoreGive(_dataMutex);
     }
+    _locationConfigured.store(false, std::memory_order_release);
+    _pollingIntervalMs.store(static_cast<uint32_t>(600000), std::memory_order_release);
 }
 
 /**
@@ -243,17 +266,27 @@ void WeatherModule::resetConfig() {
  */
 void WeatherModule::registerRoutes(PsychicHttpServer& server) {
     server.on("/api/weather/config", HTTP_GET, [this](PsychicRequest* request, PsychicResponse* response) {
-        JsonDocument doc;
-        doc["lat"] = _lat;
-        doc["lon"] = _lon;
-        doc["interval"] = _pollingIntervalMs;
-        doc["units"] = getUnits();
-        
-        bool hasApiKey = false;
-        if (_keyManager && !_keyManager->getKeyById("owm_api_key").empty()) {
-            hasApiKey = true;
+        (void)request;
+        double localLat = 0.0;
+        double localLon = 0.0;
+        char localUnits[16];
+        if (_dataMutex != nullptr && xSemaphoreTake(_dataMutex, pdMS_TO_TICKS(50)) == pdTRUE) {
+            localLat = _lat;
+            localLon = _lon;
+            strlcpy(localUnits, _units, sizeof(localUnits));
+            xSemaphoreGive(_dataMutex);
+        } else {
+            strlcpy(localUnits, "metric", sizeof(localUnits));
         }
-        doc["hasApiKey"] = hasApiKey;
+
+        JsonDocument doc;
+        doc["lat"] = localLat;
+        doc["lon"] = localLon;
+        doc["interval"] = _pollingIntervalMs.load(std::memory_order_acquire);
+        doc["units"] = static_cast<const char*>(localUnits);
+
+        refreshApiKeyCache();
+        doc["hasApiKey"] = _hasApiKey.load(std::memory_order_acquire);
 
         // F12: Use stack buffer instead of Arduino String to avoid heap fragmentation
         char buf[256];
@@ -274,23 +307,41 @@ void WeatherModule::registerRoutes(PsychicHttpServer& server) {
             return response->send(400, "application/json", "{\"error\":\"Invalid JSON\"}");
         }
 
-        if (doc["lat"].is<double>()) _lat = doc["lat"].as<double>();
-        if (doc["lon"].is<double>()) _lon = doc["lon"].as<double>();
-        if (doc.containsKey("lat") || doc.containsKey("lon") || _lat != 0.0 || _lon != 0.0) {
-            _locationConfigured = true;
-        }
-        if (doc["interval"].is<uint32_t>()) _pollingIntervalMs = doc["interval"].as<uint32_t>();
-        if (doc["units"].is<const char*>()) {
-            if (xSemaphoreTake(_dataMutex, pdMS_TO_TICKS(50)) == pdTRUE) {
-                strlcpy(_units, doc["units"].as<const char*>(), sizeof(_units));
-                xSemaphoreGive(_dataMutex);
+        const bool hasLat = doc["lat"].is<double>();
+        const bool hasLon = doc["lon"].is<double>();
+        const double newLat = hasLat ? doc["lat"].as<double>() : 0.0;
+        const double newLon = hasLon ? doc["lon"].as<double>() : 0.0;
+        const bool hasUnits = doc["units"].is<const char*>();
+        const char* newUnits = hasUnits ? doc["units"].as<const char*>() : nullptr;
+
+        double updatedLat = 0.0;
+        double updatedLon = 0.0;
+        if (_dataMutex != nullptr && xSemaphoreTake(_dataMutex, pdMS_TO_TICKS(50)) == pdTRUE) {
+            if (hasLat) _lat = newLat;
+            if (hasLon) _lon = newLon;
+            updatedLat = _lat;
+            updatedLon = _lon;
+            if (hasUnits && newUnits != nullptr) {
+                strlcpy(_units, newUnits, sizeof(_units));
             }
+            xSemaphoreGive(_dataMutex);
+        }
+
+        if (doc["lat"].is<JsonVariantConst>() || doc["lon"].is<JsonVariantConst>() ||
+            updatedLat != 0.0 || updatedLon != 0.0) {
+            _locationConfigured.store(true, std::memory_order_release);
+        }
+        if (doc["interval"].is<uint32_t>()) {
+            _pollingIntervalMs.store(doc["interval"].as<uint32_t>(), std::memory_order_release);
         }
 
         if (doc["apiKey"].is<const char*>() && _keyManager) {
             const char* apiKey = doc["apiKey"].as<const char*>();
             if (strlen(apiKey) > 0) {
-                _keyManager->addKey("owm_api_key", apiKey, "WeatherModule", false);
+                if (_keyManager->addKey("owm_api_key", apiKey, "WeatherModule", false)) {
+                    _hasApiKey.store(true, std::memory_order_release);
+                    _apiKeyLoaded.store(true, std::memory_order_release);
+                }
             }
         }
 
@@ -362,31 +413,37 @@ UpdateStatus WeatherModule::fetchUpdate(const FetchContext& ctx) {
     // Retrieve the OWM API key from KeyManager. If absent, return AuthError
     // immediately — no point making a network request without credentials.
     std::string apiKey = _keyManager ? _keyManager->getKeyById("owm_api_key") : "";
+    _hasApiKey.store(!apiKey.empty(), std::memory_order_release);
+    _apiKeyLoaded.store(true, std::memory_order_release);
     if (apiKey.empty()) {
         ESP_LOGW("WeatherModule", "OWM API key empty — not configured or decryption error");
         _lastFetchStatus.store(UpdateStatus::AuthError, std::memory_order_release);
         return UpdateStatus::AuthError;
     }
-    if (!_locationConfigured) {
+    if (!_locationConfigured.load(std::memory_order_acquire)) {
         _lastFetchStatus.store(UpdateStatus::Skipped, std::memory_order_release);
         return UpdateStatus::Skipped;
     }
 
     // --- Step 2: Build URL and allocate TLS client ---
     // Construct the OWM API URL with lat/lon/key/units parameters.
+    double localLat = 0.0;
+    double localLon = 0.0;
     char localUnits[16];
-    if (xSemaphoreTake(_dataMutex, pdMS_TO_TICKS(50)) == pdTRUE) {
+    if (_dataMutex != nullptr && xSemaphoreTake(_dataMutex, pdMS_TO_TICKS(50)) == pdTRUE) {
+        localLat = _lat;
+        localLon = _lon;
         strlcpy(localUnits, _units, sizeof(localUnits));
         xSemaphoreGive(_dataMutex);
     } else {
         strlcpy(localUnits, "metric", sizeof(localUnits));
     }
-    
+
     char url[256];
     snprintf(url, sizeof(url), "https://api.openweathermap.org/data/2.5/weather?lat=%f&lon=%f&appid=%s&units=%s",
-             _lat, _lon, apiKey.c_str(), localUnits);
+             localLat, localLon, apiKey.c_str(), localUnits);
 
-    ESP_LOGI("WeatherModule", "Fetching weather from OWM: lat=%f, lon=%f, units=%s", _lat, _lon, localUnits);
+    ESP_LOGI("WeatherModule", "Fetching weather from OWM: lat=%f, lon=%f, units=%s", localLat, localLon, localUnits);
 
 #ifdef ESP_PLATFORM
     if (!ctx.client) {
@@ -583,13 +640,12 @@ void WeatherModule::registerPreconditions(IPreconditionRegistry& reg) {
             auto* self = static_cast<WeatherModule*>(ctx);
             if (!self->_keyManager)
                 return {false, Cause::Indeterminate};
-            std::string apiKey = self->_keyManager->getKeyById("owm_api_key");
-            if (apiKey.empty()) {
-                ESP_LOGW("WeatherModule", "OWM API key empty — not configured or decryption error");
+            if (!self->_apiKeyLoaded.exchange(true, std::memory_order_acq_rel)) {
+                self->refreshApiKeyCache();
             }
-            bool hasKey = !apiKey.empty();
-            return hasKey ? PreconditionStatus{true, Cause::Met}
-                          : PreconditionStatus{false, Cause::NotConfigured};
+            return self->_hasApiKey.load(std::memory_order_acquire)
+                ? PreconditionStatus{true, Cause::Met}
+                : PreconditionStatus{false, Cause::NotConfigured};
         },
         [](Cause c, char* buf, size_t len, void*) {
             switch (c) {
@@ -614,7 +670,7 @@ void WeatherModule::registerPreconditions(IPreconditionRegistry& reg) {
     reg.add("Weather Location", PreconditionRole::Startup,
         [](void* ctx) -> PreconditionStatus {
             auto* self = static_cast<WeatherModule*>(ctx);
-            return self->_locationConfigured
+            return self->_locationConfigured.load(std::memory_order_acquire)
                 ? PreconditionStatus{true, Cause::Met}
                 : PreconditionStatus{false, Cause::NotConfigured};
         },

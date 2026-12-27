@@ -17,6 +17,7 @@
  *
  *   Lifecycle:
  *   - WeatherScreenController(): Stores IWeatherDataProvider pointer; defers EventBus wiring
+ *   - ~WeatherScreenController(): Unsubscribes from EventBus (RAII cleanup)
  *   - wireEventBus():            Deferred EventBus subscription (post-Application init)
  *
  *   IU8G2GLScreen:
@@ -35,6 +36,8 @@
 #include "AppFoundation.h"
 #include "U8G2GLDisplay/IU8G2GLScreen.hpp"
 #include "IWeatherDataProvider.hpp"
+
+class EventBus;
 
 /**
  * @brief U8G2GL screen controller for the sample-app weather screen.
@@ -72,6 +75,11 @@ public:
      * @param dataProvider  Pointer to IWeatherDataProvider (may be nullptr).
      */
     explicit WeatherScreenController(IWeatherDataProvider* dataProvider);
+
+    /**
+     * @brief Destroy the controller, unsubscribing from EventBus if wired.
+     */
+    ~WeatherScreenController() override;
 
     /**
      * @brief Wire the EventBus subscription for weather.updated events.

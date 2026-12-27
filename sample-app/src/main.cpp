@@ -231,17 +231,20 @@ void setup() {
 #endif
 #endif
 
-#ifdef WITH_BUTTONS
-    // Advance display carousel on button click
-    #ifdef WITH_DISPLAY_U8G2GL
+#if defined(WITH_BUTTONS) && defined(WITH_DISPLAY_U8G2GL) && !defined(WITH_U8G2GL_INPUT)
+    // Advance display carousel on button click (wake-and-swallow when screensaver active)
     app.getEventBus().subscribe("button.click", [](const char*, const void*, void* ctx) {
         auto* display = static_cast<U8G2GLDisplayModule*>(ctx);
-        if (display) {
-            display->resetActivity();
-            display->getCarousel().nextScreen(millis());
+        if (display == nullptr) {
+            return;
         }
+        const bool wasScreensaverActive = display->getScreensaver().isActive();
+        display->resetActivity();
+        if (wasScreensaverActive || display->getCarousel().isSuspended()) {
+            return;
+        }
+        display->getCarousel().nextScreen(static_cast<uint32_t>(millis()));
     }, &displayModule);
-    #endif
 #endif
 
 #ifdef WITH_ENCODER
