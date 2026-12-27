@@ -7,7 +7,7 @@ title: CI WITH_U8G2GL_INPUT host check, loose-end cleanups, and docs/ADR/CHANGEL
 complexity: standard
 depends_on:
 - WO-384.5
-status: PENDING
+status: COMPLETED
 allowed_files:
 - modules/U8G2GLDisplay/README.md
 - scripts/check_doc_cpp_samples.py
@@ -89,4 +89,28 @@ Complete the remaining CI, loose-end, and documentation items in `PR-384` Charte
 ## Completion Report
 <!-- Written by the Tier 3 Worker at task completion -->
 
-_Pending execution._
+### Summary of Changes
+- **`scripts/check_doc_cpp_samples.py`:** Removed the two obsolete legacy `U8G2Display` exemptions (`("docs/developer/custom-branding.md", 178)` and `("docs/developer/sample-app-walkthrough.md", 602)`), preserving the two protected `docs/design_specification.md` exemptions.
+- **`.github/workflows/ci.yml`:**
+  - Added `Run WITH_U8G2GL_INPUT host unit tests` step to `native-tests` using `gcc -c` for `test/test_helpers/u8g2_native_stubs.c` and `g++ -std=c++17 -pthread` with `-DWITH_U8G2GL_INPUT` + `gtest-all.cc`, executing `test_u8g2gl_input` inside `tmp/ci-input-test` with automatic cleanup.
+  - Refreshed the stale `esp32dev_all_on` comment at lines 200–201 to `sample-app: 98.7%, 20.4 KiB free with Unicode enabled`.
+- **Header & Web Loose-End Cleanups:**
+  - Replaced stale `U8G2DisplayModule` comments with `U8G2GLDisplayModule` in `include/interfaces/IBootReporter.hpp`, `include/types/BootBranding.h` (including `U8G2BootLogo` → `U8G2GLBootLogo`), and `include/utils/BufferStream.h`.
+  - Removed unused `var flipToggle;` in `web/display/display.js`.
+- **Documentation, ADR, & Changelog Sync:**
+  - `docs/developer/sample-app-walkthrough.md`: Replaced stale `IGate` snippet (`getGateName`/`isSatisfied`/`getHelpText`) in §6.5 with `WeatherModule::registerPreconditions(IPreconditionRegistry&)` and updated prose to explain `Cause::NotConfigured`, `Cause::Indeterminate`, and cached `std::atomic<bool> _hasApiKey`.
+  - `modules/U8G2GLDisplay/README.md`: Removed `DATA_SOURCE_HEALTH` from subscribed topics, documented `screensaverPolicy` across config schema v3/REST/MCP, `uint32_t` timeout types + `blankTimeout == 0`, `DisplayMessagePayload::durationMs`, `U8G2GLDisplayWeb.cpp`/`U8G2GLDisplayMCP.cpp` split, deferred brightness callback, CI `WITH_U8G2GL_INPUT` coverage, and `PR-384` measured firmware footprints.
+  - `docs/developer/adr/adr-u8g2gl-display-integration.md`: Added `### 9. Hardware Correctness & Exemplar Pass (PR-384)`, `### Measured Footprint (PR-384 Final)` table with exact PA-measured sizes, and marked all 8 resolved follow-up items as completed in `PR-384`.
+  - `CHANGELOG.md`: Added `[Unreleased]` `Changed`, `Fixed`, and `Performance` entries summarizing `PR-384` fixes and measured footprints, and updated `Release Gates & Follow-Ups`.
+
+### Verification Results
+- **`verification_command`:** **PASSED (exit code 0)**
+  - `ruby -ryaml -e "YAML.load_file('.github/workflows/ci.yml')"`: OK
+  - `python3 scripts/check_newlib_printf.py`: `OK (0 violations)`
+  - `python3 scripts/doc_lint.py`: OK
+  - `python3 scripts/check_doc_cpp_samples.py`: `47 contracts PASSED, 40 samples PASSED, 133 SKIPPED, 0 FAILED`
+  - `/usr/local/bin/python3 -m pytest scripts/tests/`: `377 passed in 2.21s`
+  - `python3 scripts/run_web_tests.py`: `111 passed`
+- **Exact CI `Run WITH_U8G2GL_INPUT host unit tests` step (extracted from `.github/workflows/ci.yml` and executed via `bash -euo pipefail`):** **PASSED (7/7 `U8G2GLInputTest.*` passed, `tmp/ci-input-test` cleaned up)**.
+- **Implementation Commit (10 files strictly within `allowed_files`):** `cab4bcc6058fc154f6cb6070566a07f31d5c4385` (`chore(ci,docs): add WITH_U8G2GL_INPUT host check, clean loose ends, and sync PR-384 docs`, `PA-WorkOrder: WO-384.6`).
+- **`pa wo verify WO-384.6`:** Reported only pre-existing unrelated dirty/untracked legacy PA workspace files and `.memory/**`; zero `WO-384.6` files were flagged; unrelated dirty files were left untouched.
