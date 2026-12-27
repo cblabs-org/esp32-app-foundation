@@ -17,14 +17,14 @@
  * @brief Display-agnostic boot branding descriptor.
  *
  * Consumers create a constexpr instance at file scope and pass it to
- * their display module constructor. Both U8G2DisplayModule and
+ * their display module constructor. Both U8G2GLDisplayModule and
  * LVGLDisplayModule accept this struct.
  *
  * Example:
  *   #include "my_logo.h"   // XBM byte array
- *   static constexpr U8G2BootLogo myLogo{MY_LOGO_WIDTH, MY_LOGO_HEIGHT, my_logo_bits};
+ *   static constexpr U8G2GLBootLogo myLogo{MY_LOGO_WIDTH, MY_LOGO_HEIGHT, my_logo_bits};
  *   static constexpr BootBranding branding{"My Product"};
- *   static U8G2DisplayModule displayModule(&branding, &myLogo);
+ *   static U8G2GLDisplayModule displayModule(&branding, &myLogo);
  */
 struct BootBranding {
     const char* appTitle = nullptr;   ///< Application title shown on boot screen (nullptr = "ESP32 App Foundation")

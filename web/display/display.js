@@ -12,7 +12,6 @@
   // DOM references (populated on first init)
   // -------------------------------------------------------------------------
   var brightnessSlider, brightnessValue;
-  var flipToggle;
   var screensaverToggle, screensaverStatusBadge;
   var dimDelaySelect, blankDelaySelect;
   var wakeBtn, sleepBtn;

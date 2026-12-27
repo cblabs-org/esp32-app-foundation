@@ -8,7 +8,7 @@
  * Module: include/utils/BufferStream.h
  * Description: In-memory Print sink that accumulates byte output into a
  *              contiguous PSRAM-backed buffer. Used by display modules
- *              (U8G2DisplayModule, LVGLDisplayModule) and MCP tools for
+ *              (U8G2GLDisplayModule, LVGLDisplayModule) and MCP tools for
  *              buffered PNG rendering and base64 encoding.
  *
  *              Internally wraps a VectorCompat struct — a minimal

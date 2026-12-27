@@ -23,7 +23,7 @@ This module replaces the retired legacy `U8G2DisplayModule` (`modules/U8G2Displa
 - **Strict Fault Fallback**: Reserves direct U8g2 drawing exclusively for `U8G2GLFaultScreen`, activated only when `!ui_display_matches(_u8g2)`.
 - **Opt-In Input Dispatch (`WITH_U8G2GL_INPUT`)**: Routes `ButtonModule` and `EncoderModule` EventBus events through a bounded, zero-heap FIFO queue to `u8g2gl_dispatch()` on `tick()`, with zero flash/RAM overhead when undefined.
 - **Tear-Free Screenshot Capture**: Snapshots the 1bpp U8g2 tile buffer under a mutex before encoding PNG off the HTTP stack on `png_worker`.
-- **Web Portal & MCP Remote Management**: Exposes `/api/display/*` REST routes, portal sub-tabs (`Settings`, `Screenshot`, `Carousel`), and remote MCP tools (`display_status`, `display_control`, `capture_display`).
+- **Web Portal & MCP Remote Management**: Implemented in dedicated [`U8G2GLDisplayWeb.cpp`](U8G2GLDisplayWeb.cpp) and [`U8G2GLDisplayMCP.cpp`](U8G2GLDisplayMCP.cpp) translation units exposing `/api/display/*` REST routes (including a deferred main-loop brightness callback via `DisplayServiceHelper::registerBrightnessRoute()`), portal sub-tabs (`Settings`, `Screenshot`, `Carousel`), and remote MCP tools (`display_status`, `display_control`, `capture_display`).
 
 ---
 
@@ -66,6 +66,8 @@ Targets not rebuilt in `PR-383` retain their `PR-381` baseline measurements:
 
 > [!NOTE]
 > `sample-app/sdkconfig.defaults.esp32dev_all_on` lowers the ESP-IDF log ceiling from `INFO` (3) to `WARN` (2) for the compile-only `esp32dev_all_on` environment so all feature flags remain inside the 1.5 MiB app slot. Default/production `sample-app` targets remain at `INFO` (3).
+>
+> **Post-`PR-384` hardware correctness & exemplar measurements** (preserving `0` symbols for `u8g2gl_scroll_label`, `u8g2_font_helvR08_tf`, and `u8g2gl_dispatch` on `root esp32dev` and `sample-app esp32dev`, with Unicode re-enabled in `sample-app` for `°C`/`°F`): `root esp32dev` ELF `1,390,719 B` (`61,488 B` RAM; `.bin` `1,391,120 B`, `88.4%`, `177.5 KiB` free), `root esp32dev_ota` ELF `1,486,927 B` (`68,408 B` RAM; `.bin` `1,487,328 B`, `94.6%`, `83.5 KiB` free), `root esp32s3nano` ELF `1,420,579 B` (`63,756 B` RAM; `.bin` `1,420,976 B`, `33.9%`, `2,708.3 KiB` free), `root crowpanel-128-rotary` ELF `1,947,811 B` (`66,068 B` RAM; `.bin` `1,948,208 B`, `46.4%`, `2,193.5 KiB` free), `sample-app esp32dev` ELF `1,483,087 B` (`61,860 B` RAM; `.bin` `1,483,488 B`, `94.3%`, `87.3 KiB` free), `sample-app esp32dev_all_on` ELF `1,551,583 B` (`69,788 B` RAM; `.bin` `1,551,984 B`, `98.7%`, `20.4 KiB` free), `sample-app esp32s3nano` ELF `1,498,859 B` (`64,244 B` RAM; `.bin` `1,499,264 B`, `35.7%`, `2,631.9 KiB` free), and `template-app esp32dev` ELF `1,350,443 B` (`59,964 B` RAM; `.bin` `1,350,848 B`, `85.9%`, `216.8 KiB` free).
 
 ---
 
@@ -94,6 +96,7 @@ Configuration is managed by `ConfigManager` under namespace `"display"`, **schem
     "brightness": 255,
     "flip": false,
     "screensaverEnabled": true,
+    "screensaverPolicy": "FullSleep",
     "dimTimeout": 150000,
     "blankTimeout": 300000,
     "rotationInterval": 8000,
@@ -110,9 +113,10 @@ Configuration is managed by `ConfigManager` under namespace `"display"`, **schem
 | `brightness` | `uint8_t` | `255` | Clamped to `0`–`255` (maps to U8g2 contrast). |
 | `flip` | `bool` | `false` | Rotates display 180° via `setFlipMode(flip ? 1 : 0)`. |
 | `screensaverEnabled` | `bool` | `true` | Enables/disables `Active -> Dimmed -> Blanked` transitions. |
-| `dimTimeout` | `unsigned long` | `150000` | Inactivity ms before dimming and showing the bouncing clock (`0` disables timeout). |
-| `blankTimeout` | `unsigned long` | `300000` | Inactivity ms before blanking (`setPowerSave(1)`). |
-| `rotationInterval` | `unsigned long` | `8000` | Carousel rotation interval in ms (`U8G2GLCarouselEngine::DEFAULT_INTERVAL_MS`). |
+| `screensaverPolicy` | `string` | `"FullSleep"` | `"DimOnly"` (stay dimmed on bouncing clock, never power-save) or `"FullSleep"` (dim then blank). |
+| `dimTimeout` | `uint32_t` | `150000` | Inactivity ms before dimming and showing the bouncing clock (`0` disables timeout). |
+| `blankTimeout` | `uint32_t` | `300000` | Inactivity ms before blanking (`setPowerSave(1)`); `0` disables blanking ("Never"). |
+| `rotationInterval` | `uint32_t` | `8000` | Carousel rotation interval in ms (`U8G2GLCarouselEngine::DEFAULT_INTERVAL_MS`). |
 | `targetFps` | `uint8_t` | `30` | Clamped to `1`–`60` (`0` resets to `30`); sets `_targetFrameIntervalMs = 1000 / targetFps`. |
 | `clockFontSize` | `uint8_t` | `2` | Screensaver clock size: `1` (small 36×12), `2` (medium 48×14), `3` (large 56×16). |
 
@@ -245,7 +249,7 @@ When `-D WITH_U8G2GL_INPUT` is defined:
 - **Why `u8g2gl_dispatch()` Directly**: Generated `ui_dispatch()` is only emitted when a UI project defines a focus ring or `<event_cb>`, and wraps `return u8g2gl_dispatch(event);`. Calling `u8g2gl_dispatch()` directly works identically for both focus-less framework UIs and focus-enabled consumer UIs.
 
 > [!NOTE]
-> Default CI `[env:native]` leaves `WITH_U8G2GL_INPUT` undefined, so the `#ifdef WITH_U8G2GL_INPUT` branch is verified via host `g++` test compilation/execution rather than default native CI.
+> Default `[env:native]` leaves `WITH_U8G2GL_INPUT` undefined to preserve zero-overhead parity; CI (`native-tests` job in `.github/workflows/ci.yml`) additionally compiles and runs `test_u8g2gl_input.cpp` with `-DWITH_U8G2GL_INPUT` on the host.
 
 ---
 
@@ -272,32 +276,32 @@ When `-D WITH_U8G2GL_INPUT` is defined:
 
 ### REST API Endpoints (`/api/display/*`)
 
-HTTP and MCP readers pull status and board metadata from bounded, zero-heap fixed buffers guarded by `_statusMutex` (`MAX_SNAPSHOT_BOARDS = 16`, `BOARD_NAME_CAPACITY = 32`), and mutating control requests enqueue into a bounded fixed array (`MAX_PENDING_CONTROL_COMMANDS = 16`) drained on the main `tick()` loop.
+HTTP (`U8G2GLDisplayWeb.cpp`) and MCP (`U8G2GLDisplayMCP.cpp`) readers pull status and board metadata from bounded, zero-heap fixed buffers guarded by `_statusMutex` (`MAX_SNAPSHOT_BOARDS = 16`, `BOARD_NAME_CAPACITY = 32`), and mutating control requests — including `POST /api/display/brightness` via `DisplayServiceHelper`'s optional deferred brightness callback — enqueue into a bounded fixed array (`MAX_PENDING_CONTROL_COMMANDS = 16`) drained on the main `tick()` loop so hardware SPI and flash config writes never execute on the 8 KiB `httpd` task.
 
 | Method | Path | Source | Description |
 |---|---|---|---|
-| `GET` | `/api/display/status` | `U8G2GLDisplayModule` | Geometry, brightness, dim/sleep state, flip, timeouts, interval, `boardCount`, `clockFontSize`, `targetFps`, `activeBoard`. |
-| `POST` | `/api/display/brightness` | `DisplayServiceHelper` | Set brightness (`{"value": 0..255}`). |
+| `GET` | `/api/display/status` | `U8G2GLDisplayWeb.cpp` | Geometry, brightness, dim/sleep state, flip, `screensaverEnabled`, `screensaverPolicy`, timeouts, interval, `boardCount`, `clockFontSize`, `targetFps`, `activeBoard`. |
+| `POST` | `/api/display/brightness` | `DisplayServiceHelper` (deferred callback) | Enqueues brightness (`{"value": 0..255}`) onto the main-loop control queue and persists config on `tick()`. |
 | `GET` | `/api/display/screenshot` | `DisplayServiceHelper` | Return PNG screenshot (`503` while OTA is active). |
-| `POST` | `/api/display/flip` | `U8G2GLDisplayModule` | Rotate display 180° (`{"value": bool}`). |
-| `POST` | `/api/display/sleep` | `U8G2GLDisplayModule` | Force `"sleep"`/`"wake"`, enable/disable screensaver, set `dimTimeout`/`blankTimeout`, or legacy `timeout`. |
-| `GET` | `/api/display/boards` | `U8G2GLDisplayModule` | List carousel screens (`index`, `name`, `isActive`, `isExpired`). |
-| `POST` | `/api/display/interval` | `U8G2GLDisplayModule` | Set carousel rotation interval in ms (`{"value": ms}`). |
-| `POST` | `/api/display/clockFontSize` | `U8G2GLDisplayModule` | Set screensaver clock size (`{"value": 1..3}`). |
-| `POST` | `/api/display/show` | `U8G2GLDisplayModule` | Force-display carousel screen by index (`{"index": n}`). |
+| `POST` | `/api/display/flip` | `U8G2GLDisplayWeb.cpp` | Rotate display 180° (`{"value": bool}`). |
+| `POST` | `/api/display/sleep` | `U8G2GLDisplayWeb.cpp` | Force `"sleep"`/`"wake"`, enable/disable screensaver, set `screensaverPolicy` (`"DimOnly"`/`"FullSleep"`), `dimTimeout`/`blankTimeout`, or legacy `timeout`. |
+| `GET` | `/api/display/boards` | `U8G2GLDisplayWeb.cpp` | List carousel screens (`index`, `name`, `isActive`, `isExpired`). |
+| `POST` | `/api/display/interval` | `U8G2GLDisplayWeb.cpp` | Set carousel rotation interval in ms (`{"value": ms}`). |
+| `POST` | `/api/display/clockFontSize` | `U8G2GLDisplayWeb.cpp` | Set screensaver clock size (`{"value": 1..3}`). |
+| `POST` | `/api/display/show` | `U8G2GLDisplayWeb.cpp` | Force-display carousel screen by index (`{"index": n}`). |
 
 ### EventBus Topics Published
 
 - `display.sleep` / `display.wake` (`U8G2GLDisplayEvents::DISPLAY_SLEEP`, `DISPLAY_WAKE`)
 - `display.board.changed` (`DisplayBoardChangedPayload`: `boardName`, `boardIndex`)
-- Subscribes to `display.message` (`DisplayMessagePayload`), `APP_CONFIGURING`, `APP_RUNNING`, `PRECONDITION_HEALTH`, `DATA_SOURCE_HEALTH`, and (under `WITH_OTA`) `OTA_PROGRESS`.
+- Subscribes to `display.message` (`DisplayMessagePayload`, honoring `durationMs` auto-expiry when `> 0`), `APP_CONFIGURING`, `APP_RUNNING`, `PRECONDITION_HEALTH`, and (under `WITH_OTA`) `OTA_PROGRESS`.
 
 ### MCP Tools
 
 | Tool | Mutates State | Description |
 |---|---|---|
-| `display_status` | `false` | Brightness, flip, `clockFontSize`, `targetFps`, `activeBoard`, screensaver state/timeouts, and carousel metadata. |
-| `display_control` | `true` | Deferred main-loop control for `action` (`"wake"`/`"sleep"`), `brightness`, `screensaverEnabled`, `dimTimeout`, `blankTimeout`, `flip`, `clockFontSize`, and `rotationInterval`. |
+| `display_status` | `false` | Brightness, flip, `clockFontSize`, `targetFps`, `activeBoard`, `screensaverPolicy`, screensaver state/timeouts, and carousel metadata. |
+| `display_control` | `true` | Deferred main-loop control for `action` (`"wake"`/`"sleep"`), `brightness`, `screensaverEnabled`, `screensaverPolicy`, `dimTimeout`, `blankTimeout`, `flip`, `clockFontSize`, and `rotationInterval`. |
 | `capture_display` | `false` | Base64-encoded PNG capture via `DisplayServiceHelper`. |
 
 ---

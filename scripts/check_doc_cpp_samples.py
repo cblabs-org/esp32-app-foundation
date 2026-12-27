@@ -39,9 +39,6 @@ KNOWN_SPEC_EXEMPTIONS = {
     # docs/design_specification.md §16.1: Module implementation checklist contains legacy
     # registerTools(MCPServer&) signature pending formal spec-change-request.
     ("docs/design_specification.md", 2664): "§16.1 legacy checklist template pending spec-change-request",
-    # Retired legacy U8G2Display / IDisplayBoard doc samples pending migration in PR-382.
-    ("docs/developer/custom-branding.md", 178): "legacy U8G2Display/IDisplayBoard example pending PR-382 migration",
-    ("docs/developer/sample-app-walkthrough.md", 602): "legacy WeatherClockBoard/IDisplayBoard example pending PR-382 migration",
 }
 
 # Interfaces to verify for exact signature parity when defined in documentation.

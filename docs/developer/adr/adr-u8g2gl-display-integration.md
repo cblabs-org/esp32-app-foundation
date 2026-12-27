@@ -56,7 +56,7 @@ Replace legacy `modules/U8G2Display/` with the standalone declarative [`U8G2GLDi
 - Guard `ButtonModule` (`"button.click"`, `"button.long_press"`) and `EncoderModule` (`"encoder.rotate"`) EventBus subscriptions strictly behind `#ifdef WITH_U8G2GL_INPUT`.
 - Defer events into a bounded, mutex-protected zero-heap `std::array` FIFO (`MAX_PENDING_INPUT_EVENTS = 16`, `MAX_ENCODER_STEPS_PER_EVENT = 16`) drained on `tick()`, calling `u8g2gl_dispatch()` directly (generated `ui_dispatch()` is emitted only when a UI defines a focus ring or `<event_cb>` and wraps `return u8g2gl_dispatch(event);`).
 - Always reset the screensaver inactivity timer on non-empty input, **swallow** the waking event when `_screensaver.isActive()`, and discard queued input while `_faultMode` is true.
-- Leave zero fields, includes, subscriptions, or `u8g2gl_dispatch()` references compiled when `WITH_U8G2GL_INPUT` is undefined. (Because CI default `[env:native]` omits `WITH_U8G2GL_INPUT`, the enabled branch is validated via host `g++` test compilation/execution.)
+- Leave zero fields, includes, subscriptions, or `u8g2gl_dispatch()` references compiled when `WITH_U8G2GL_INPUT` is undefined. Default `[env:native]` leaves `WITH_U8G2GL_INPUT` undefined for zero-overhead parity, while CI (`native-tests` job in `.github/workflows/ci.yml`) additionally compiles and runs `test_u8g2gl_input.cpp` with `-DWITH_U8G2GL_INPUT` on the host.
 
 ### 7. Breaking SemVer Impact & `esp32dev_all_on` Log Ceiling
 
@@ -66,7 +66,7 @@ Replace legacy `modules/U8G2Display/` with the standalone declarative [`U8G2GLDi
   3. Port custom `IDisplayBoard` implementations to `IU8G2GLScreen` / `U8G2GLScreenAdapter`.
   4. Migrate `display` configs if relying on custom `sleepTimeout` behavior (automatic fallback remains supported).
   5. Opt in to `-D WITH_U8G2GL_INPUT` only when hardware buttons or rotary encoders should drive `u8g2gl_dispatch()`.
-- For the compile-only `sample-app esp32dev_all_on` environment (which overflowed at `1,585,155 B` / `100.8%` under `INFO` logs), `sample-app/sdkconfig.defaults.esp32dev_all_on` lowers the ESP-IDF log ceiling from `INFO` (3) to `WARN` (2), bringing it to `1,550,711 B` (`98.6%`) in `PR-381` and `1,547,535 B` (`98.4%`) after `PR-383`. Production/default `sample-app` targets remain at `INFO` (3).
+- For the compile-only `sample-app esp32dev_all_on` environment (which overflowed at `1,585,155 B` / `100.8%` under `INFO` logs), `sample-app/sdkconfig.defaults.esp32dev_all_on` lowers the ESP-IDF log ceiling from `INFO` (3) to `WARN` (2), bringing it to `1,550,711 B` (`98.6%`) in `PR-381`, `1,547,535 B` (`98.4%`) in `PR-383`, and `1,551,583 B` (`98.7%`, `20.4 KiB` free on `.bin`) in `PR-384` with Unicode re-enabled for `°C`/`°F`. Production/default `sample-app` targets remain at `INFO` (3).
 
 ### 8. Flash Optimization Pass (`PR-383`)
 
@@ -75,6 +75,16 @@ Following the `PR-381`/`PR-382` cutover, `PR-383` reclaimed `-3,080 B` to `-5,12
 1. **Unlink `u8g2gl_scroll_label.cpp.o` via `long_mode="dots"`:** Changed `sys_error_message` (`screen_sys_error.xml`) and `sys_gate_help` (`screen_sys_gate_helper.xml`) from `long_mode="scroll"` to `long_mode="dots"` in both root and `sample-app` UI projects. Verified `u8g2gl_scroll_label.cpp.o` = `0 B` in `.text`/`.rodata`/`.data`/`.bss` (`0` symbols in `firmware.elf`).
 2. **Switch `u8g2_font_helvR08_tf` → `u8g2_font_helvR08_tr` + ASCII `" | "` separator:** Updated both UI projects and `U8G2GLFaultScreen` from `_tf` (`2,180 B`) to `_tr` (`1,041 B`, saving `1,139 B`; `u8g2_font_helvR08_tf` = `0 B` / `0` symbols in `firmware.elf` and `0` linked sections in `firmware.map`), and switched `DiagnosticsScreen` from UTF-8 middle dot to ASCII `" | "`, while preserving `u8g2_font_helvB14_tf` (`3,681 B`) in `sample-app` for `°C`.
 3. **Zero-heap fixed snapshot & control arrays:** Replaced `std::vector<BoardSnapshot>` (with `std::string`), `std::string activeBoard`, and `std::vector<PendingControlCommand>` in `U8G2GLDisplayModule` with bounded `std::array` and `char[32]` buffers (`MAX_SNAPSHOT_BOARDS = 16`, `BOARD_NAME_CAPACITY = 32`, `MAX_PENDING_CONTROL_COMMANDS = 16`), splitting compact `DisplayStatusSnapshot` from `_boardSnapshots` to conserve HTTP/MCP task stacks (`0` symbols for `std::vector<BoardSnapshot>` and `std::vector<PendingControlCommand>`; static `.bss` RAM `+1,088 B` to `+1,112 B` eliminating dynamic heap fragmentation). Also updated `_syncStatusSnapshot()` so `entry.isActive` checks `!_screensaver.isActive()`.
+
+### 9. Hardware Correctness & Exemplar Pass (`PR-384`)
+
+Live `esp32s3nano` hardware bench testing and adversarial review surfaced timing, SPI concurrency, Unicode, and layout issues fixed in `PR-384` without regressing the `PR-383` link-time invariants (`0` symbols for `u8g2gl_scroll_label`, `u8g2_font_helvR08_tf`, and `u8g2gl_dispatch` on `root esp32dev` and `sample-app esp32dev`):
+
+1. **Uniform 32-bit `uint32_t` monotonic timing & `screensaverPolicy`:** Converted monotonic millisecond timestamps across `U8G2GLScreensaverController`, `U8G2GLCarouselEngine`, `U8G2GLDisplay`, `SystemScreens`, and `DiagnosticsScreen` to `uint32_t` with wrap/skew-safe signed difference guards, atomic `_activityResetPending` latching inside `U8G2GLScreensaverController::tick()`, `blankTimeout == 0` ("Never") support, and end-to-end `screensaverPolicy` (`"DimOnly"` | `"FullSleep"`) across config schema v3, REST, and MCP.
+2. **Thread-safe deferred brightness route:** Added an optional `BrightnessCallback` hook on `DisplayServiceHelper::registerBrightnessRoute()` (preserving 1-arg backward compatibility for `LVGLDisplay`) so `POST /api/display/brightness` enqueues onto `U8G2GLDisplayModule`'s main-loop control queue instead of touching U8g2 SPI or LittleFS config on the 8 KiB `httpd` task.
+3. **`sample-app` Unicode `°C`/`°F`, precondition cache, & zero-heap weather tick:** Removed `-DU8G2_WITHOUT_UNICODE` from `sample-app/platformio.ini` so `u8g2_font_helvB14_tf` renders real `°C`/`°F` via `drawUTF8()`; cached `std::atomic<bool> _hasApiKey` in `WeatherModule` so `PreconditionEngine` avoids per-tick LittleFS/JSON/AES-GCM thrash; added buffer-filling `copyUnits()` / `copyCondition()` overloads on `IWeatherDataProvider` for zero-heap `WeatherScreenController::tick()` plus RAII unsubscribe and `Mist`/`Fog`/`Haze` icon mapping; hardened `sample-app/src/main.cpp` `button.click` handling (wake-and-swallow, carousel suspension, wrap-safe timing, `#ifndef WITH_U8G2GL_INPUT` guard).
+4. **XML glyph-box heights & diagnostics polish:** Adjusted vertical label heights in both root and `sample-app` UI XMLs so ascenders/descenders never clip under `setFontRefHeightAll()`, switched `screen_diagnostics.xml` to `long_mode="dots"`, formatted `WiFi.localIP()` octets directly into stack buffers in `DiagnosticsScreen`, fixed initial `< 1000 ms` refresh, and refreshed `diag_hostname` on tick.
+5. **Exemplar split, functional fixes, & CI verification:** Split `U8G2GLDisplayWeb.cpp` and `U8G2GLDisplayMCP.cpp` out of `U8G2GLDisplay.cpp`, serialized `/api/display/status` into a stack buffer, honored `DisplayMessagePayload::durationMs` auto-expiry, preserved OTA failure reason text, synced `u8g2gl_set_active_screen()` before `_drainPendingInput()`, replaced `_pendingPreconditionUpdates` with a fixed bounded array, removed dead `DATA_SOURCE_HEALTH` subscription and redundant `vTaskDelay(1)`, wired `_bootLogo`, throttled `_syncStatusSnapshot()` via revision tracking, fixed `U8G2GLCarouselEngine` activation/eviction/overflow edge cases, deduplicated native U8g2 test stubs into `test/test_helpers/`, and added a `WITH_U8G2GL_INPUT` host test step to `.github/workflows/ci.yml`.
 
 ## Alternatives Considered
 
@@ -98,7 +108,7 @@ Dynamically allocating screen widgets or multiple UI namespaces at runtime was r
 
 - **Positive:** Declarative XML UI authoring with designer/host-render workflows, strict panel-contract verification (`ui_display_matches`), single `ui_` namespace with static buffers, tear-free 1bpp PNG snapshots, zero overhead on LVGL targets (`+32 B`) and when `WITH_U8G2GL_INPUT` is undefined, zero-heap fixed snapshot/control arrays (`PR-383`, reclaiming `-3.01 to -5.01 KiB` binary / `-3.08 to -5.13 KB` decimal flash vs `PR-381`), and removal of legacy imperative display board classes.
 - **Negative / Breaking:** Consumers migrating from `U8G2DisplayModule` face a breaking SemVer change (`WITH_DISPLAY_U8G2` → `WITH_DISPLAY_U8G2GL`, `IDisplayBoard` → `IU8G2GLScreen`, `U8G2GLUI` dependency). Post-`PR-383`, U8G2GL adds `+15.6–18.5 KiB` binary (`+16.0–18.9 KB` decimal) of flash across INFO-level rebuilt targets (down from `+19.9–21.8 KiB` / `+20.3–22.3 KB` in `PR-381`) and `+1,088–1,112 B` static `.bss` RAM for zero-heap snapshot/control arrays, giving `esp32dev_ota` `87.5 KiB` free on `.bin` (`87.9 KiB` binary / `90.0 KB` decimal ELF free) while retaining the `WARN` log ceiling on the compile-only `sample-app esp32dev_all_on` target (`98.4%`, `24.3 KiB` free).
-- **Testing caveat:** Default CI `[env:native]` leaves `WITH_U8G2GL_INPUT` undefined; the enabled `#ifdef WITH_U8G2GL_INPUT` path relies on dedicated host `g++` test compilation/execution.
+- **Testing coverage:** Default `[env:native]` leaves `WITH_U8G2GL_INPUT` undefined to assert zero-overhead parity, while CI (`native-tests` job in `.github/workflows/ci.yml`) additionally compiles and executes `test_u8g2gl_input.cpp` with `-DWITH_U8G2GL_INPUT` on the host.
 
 ## Measured Footprint (`PR-381` → `PR-383`)
 
@@ -127,15 +137,31 @@ Targets not rebuilt in `PR-383` retain their `PR-381` baseline measurements:
 - **Reclamation vs `PR-381` (6 rebuilt targets):** `-3,080 B` (`root esp32dev_ota`) to `-5,128 B` (`root esp32dev`) = **`-3.01 to -5.01 KiB`** binary (`-3.08 to -5.13 KB` decimal); static `.bss` RAM `+1,088 B` to `+1,112 B`.
 - **Updated delta vs legacy `U8G2Display` (INFO-level rebuilt U8G2GL targets):** `+15,952 B` (`root esp32dev`) to `+18,928 B` (`root esp32dev_ota`) = **`+15.6–18.5 KiB`** binary (`+16.0–18.9 KB` decimal).
 
+### Measured Footprint (`PR-384` Final)
+
+Verified via `pio_build` (`forceExecution: true`), `scripts/check_firmware_size.py`, and `xtensa-esp32-elf-nm` (`0` symbols for `u8g2gl_scroll_label`, `u8g2_font_helvR08_tf`, and `u8g2gl_dispatch` on both `root esp32dev` and `sample-app esp32dev`):
+
+| Project / Environment | `PR-384` ELF Flash (RAM) | `.bin` (`check_firmware_size.py`) | Notes |
+|---|---|---|---|
+| root `esp32dev` | `1,390,719 B` (`61,488 B` RAM) | `1,391,120 B` (`88.4%`, `177.5 KiB` free) | `0` symbols: `u8g2gl_scroll_label`, `u8g2_font_helvR08_tf`, `u8g2gl_dispatch` |
+| root `esp32dev_ota` | `1,486,927 B` (`68,408 B` RAM) | `1,487,328 B` (`94.6%`, `83.5 KiB` free) | 1.5 MiB OTA slot |
+| root `esp32s3nano` | `1,420,579 B` (`63,756 B` RAM) | `1,420,976 B` (`33.9%`, `2,708.3 KiB` free) | 4 MiB app slot |
+| root `crowpanel-128-rotary` | `1,947,811 B` (`66,068 B` RAM) | `1,948,208 B` (`46.4%`, `2,193.5 KiB` free) | LVGL target (unaffected) |
+| `sample-app esp32dev` | `1,483,087 B` (`61,860 B` RAM) | `1,483,488 B` (`94.3%`, `87.3 KiB` free) | Unicode enabled (`°C`/`°F`); `0` scroll/helvR08_tf/dispatch symbols |
+| `sample-app esp32dev_all_on` | `1,551,583 B` (`69,788 B` RAM) | `1,551,984 B` (`98.7%`, `20.4 KiB` free) | `WARN` ceiling, Unicode enabled |
+| `sample-app esp32s3nano` | `1,498,859 B` (`64,244 B` RAM) | `1,499,264 B` (`35.7%`, `2,631.9 KiB` free) | Unicode enabled |
+| `template-app esp32dev` | `1,350,443 B` (`59,964 B` RAM) | `1,350,848 B` (`85.9%`, `216.8 KiB` free) | Consumer template |
+
 ## Follow-Ups & Gates
 
 - **Pre-merge human gate:** Physical hardware bench verification on `esp32s3nano` + `esp32dev` SSD1322 hardware following Tag → Build → Flash (`.agents/rules/03-versioning.md`).
 - **Manual closure reminder:** Close superseded draft PR **`#292`** on GitHub manually (not closed autonomously in `local_git` mode).
-- **Thread-safe brightness route (`PR-381` Audit R1 `NON-BLOCKING-2`):** `lib/DisplayServiceHelper/DisplayServiceHelper.cpp` `registerBrightnessRoute()` calls `setBrightness()` directly on the HTTP task thread without queueing to the main loop.
-- **Remove obsolete doc-sample exemptions:** Delete the two temporary exemptions in `scripts/check_doc_cpp_samples.py:42-44` (`docs/developer/custom-branding.md:178`, `docs/developer/sample-app-walkthrough.md:602`) after `PR-382` migrates those guides.
-- **Refresh stale CI comment:** Update `.github/workflows/ci.yml:200-201` (`"sample-app: 98.9%, 16.2 KB free"`) to reflect the `98.4%` (`24.3 KiB` free, post-`PR-383`) `WARN` ceiling.
-- **Update stale header comment:** Update `include/interfaces/IBootReporter.hpp:17`, which still names `U8G2DisplayModule` (outside `PR-382` scope).
-- **Optional engineering polish:**
-  - Add buffer-filling overloads on `IWeatherDataProvider` to reduce temporary string formatting.
-  - Deduplicate shared native U8g2 test stubs (e.g., `test_mcpServer`).
-  - Add unit tests covering the remaining display POST HTTP route handlers (`/api/display/flip`, `/sleep`, `/interval`, `/clockFontSize`); `/api/display/status`, `/api/display/boards`, and `/api/display/show` are now unit-tested (`PR-383`).
+- **Completed in `PR-384`:**
+  - ~~Thread-safe brightness route (`PR-381` Audit R1 `NON-BLOCKING-2`)~~ — `DisplayServiceHelper::registerBrightnessRoute()` now supports an optional deferred `BrightnessCallback`, wired by `U8G2GLDisplayWeb.cpp` to enqueue onto the main-loop control queue.
+  - ~~Remove obsolete doc-sample exemptions~~ — deleted the two legacy exemptions in `scripts/check_doc_cpp_samples.py` (`custom-branding.md:178`, `sample-app-walkthrough.md:602`).
+  - ~~Refresh stale CI comment~~ — updated `.github/workflows/ci.yml` to reflect `98.7%` (`20.4 KiB` free with Unicode enabled).
+  - ~~Update stale header comment~~ — updated `include/interfaces/IBootReporter.hpp`, `include/types/BootBranding.h`, and `include/utils/BufferStream.h` from `U8G2DisplayModule` to `U8G2GLDisplayModule`.
+  - ~~Buffer-filling overloads on `IWeatherDataProvider`~~ — added `copyUnits()` / `copyCondition()` and converted `WeatherScreenController::tick()` to zero-heap formatting.
+  - ~~Deduplicate shared native U8g2 test stubs~~ — consolidated into `test/test_helpers/u8g2_native_stubs.c` and `test/test_helpers/test_native_u8g2_hooks.h`.
+  - ~~Unit tests for remaining display POST HTTP routes~~ — added coverage for `/api/display/flip`, `/sleep`, `/interval`, `/clockFontSize`, plus `DisplayServiceHelper` deferred brightness callback.
+  - ~~CI `WITH_U8G2GL_INPUT` host test step~~ — added `Run WITH_U8G2GL_INPUT host unit tests` to `.github/workflows/ci.yml` (`native-tests` job).
