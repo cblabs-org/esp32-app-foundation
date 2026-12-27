@@ -580,26 +580,67 @@ This exposes the same data as `GET /api/weather/status` but via the MCP JSON-RPC
 
 ### 6.5 — Boot Gating (`IPreconditionContributor`)
 
-The weather module gates the CONFIGURING → RUNNING transition on having an API key configured:
+The weather module gates the `CONFIGURING` → `RUNNING` transition on having both an OpenWeatherMap API key and a configured location, and also contributes an operational precondition for API connectivity:
 
-```cpp
-const char* WeatherModule::getGateName() const {
-    return "Weather API Key";
-}
+```cpp no-compile
+void WeatherModule::registerPreconditions(IPreconditionRegistry& reg) {
+    // Precondition 1: API Key — Startup, requires WiFi
+    static const Edge apiKeyEdges[] = {
+        {PreconditionNames::WIFI_STATION, EdgeKind::Requires}
+    };
+    reg.add("Weather API Key", PreconditionRole::Startup,
+        [](void* ctx) -> PreconditionStatus {
+            auto* self = static_cast<WeatherModule*>(ctx);
+            if (!self->_keyManager)
+                return {false, Cause::Indeterminate};
+            if (!self->_apiKeyLoaded.exchange(true, std::memory_order_acq_rel)) {
+                self->refreshApiKeyCache();
+            }
+            return self->_hasApiKey.load(std::memory_order_acquire)
+                ? PreconditionStatus{true, Cause::Met}
+                : PreconditionStatus{false, Cause::NotConfigured};
+        },
+        [](Cause c, char* buf, size_t len, void*) {
+            switch (c) {
+                case Cause::NotConfigured:
+                    snprintf(buf, len, "Enter your OpenWeatherMap API key in the Weather tab");
+                    break;
+                case Cause::Indeterminate:
+                    snprintf(buf, len, "BUG: KeyManager not wired — call begin(app)");
+                    break;
+                default:
+                    snprintf(buf, len, "Weather API key check");
+                    break;
+            }
+        },
+        this,
+        apiKeyEdges, 1);
 
-bool WeatherModule::isSatisfied() const {
-    if (!_keyManager) return true;  // No KeyManager wired — don't block boot
-    return !_keyManager->getKeyById("owm_api_key").empty();
-}
-
-const char* WeatherModule::getHelpText() const {
-    return "Enter your OpenWeatherMap API key via the Weather tab";
+    // Precondition 2: Location — Startup, requires WiFi
+    static const Edge locationEdges[] = {
+        {PreconditionNames::WIFI_STATION, EdgeKind::Requires}
+    };
+    reg.add("Weather Location", PreconditionRole::Startup,
+        [](void* ctx) -> PreconditionStatus {
+            auto* self = static_cast<WeatherModule*>(ctx);
+            return self->_locationConfigured.load(std::memory_order_acquire)
+                ? PreconditionStatus{true, Cause::Met}
+                : PreconditionStatus{false, Cause::NotConfigured};
+        },
+        [](Cause c, char* buf, size_t len, void*) {
+            snprintf(buf, len, "%s",
+                     c == Cause::NotConfigured
+                         ? "Set latitude and longitude in the Weather tab"
+                         : "Weather location check");
+        },
+        this,
+        locationEdges, 1);
 }
 ```
 
-On first flash, the device stays in `CONFIGURING` mode with the captive portal active until the user enters an OWM API key via the Weather tab. The `getHelpText()` message is displayed on the system status board to guide the user. Once the key is stored, the gate opens and the framework transitions to `RUNNING`.
+On first flash, the device stays in `CONFIGURING` mode with the captive portal active until the user enters an OWM API key and coordinates via the Weather tab. While unsatisfied (`Cause::NotConfigured`), the human-readable remediation callback supplies the prompt shown on the `SYS: Configuring` and `SYS: Gate Helper` screens.
 
-The defensive `if (!_keyManager) return true` ensures the module never blocks boot if the dependency wasn't wired — fail-open, not fail-closed.
+Because `PreconditionEngine` evaluates predicates frequently on `loopTask`, `registerPreconditions()` reads a cached `std::atomic<bool> _hasApiKey` (lazily populated once via `refreshApiKeyCache()` and updated whenever `POST /api/weather/config` stores or clears the key) rather than calling `KeyManager::getKeyById()` (LittleFS + JSON + AES-GCM decrypt) on every tick. Once both startup preconditions report `Cause::Met`, the framework transitions to `RUNNING`.
 
 ---
 
