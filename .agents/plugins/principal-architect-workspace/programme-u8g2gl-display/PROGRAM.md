@@ -136,6 +136,25 @@ prs:
   - pio-antigravity
   status: PLANNED
   github_pr: null
+- id: PR-386
+  slug: pr-386-u8g2gl-stored-png-esp32dev
+  title: 'fix(U8G2GLDisplay): implement zero-heap captureStoredPNG() for zero-PSRAM
+    esp32dev screenshots'
+  branch: feat/pr-386-u8g2gl-stored-png-esp32dev
+  base_branch: feat/pr-384-u8g2gl-exemplar-fixes
+  depends_on:
+  - PR-384
+  allowed_modules:
+  - modules/U8G2GLDisplay/
+  - test/test_unit/test_u8g2glDisplay/
+  - docs/developer/adr/
+  - .agents/skills/framework-expert/systems/display/
+  required_skills:
+  - embedded-systems
+  - framework-expert
+  - pio-antigravity
+  status: PLANNED
+  github_pr: null
 ---
 
 # U8G2GL Dot-Matrix Display Integration
@@ -201,9 +220,11 @@ main (4513fcc6)
 | `PR-U8G2GL-02` / `PR-381` | `feat/pr-381-u8g2gl-cutover-and-retire-legacy` | `feat/pr-380-...` | `AUDIT_APPROVED` (Round 1: 0/6) | `2f082fdc20139bbdfee40780f596cbae4d8dc488` *(`bbf08076`)* |
 | `PR-U8G2GL-03` / `PR-382` | `feat/pr-382-u8g2gl-input-docs-and-cleanup` | `feat/pr-381-...` | `AUDIT_APPROVED` (Round 1: 0/4) | `365ac043b69d1eed1a38a7e67099892148ccdaa7` *(`d52a7ee2`)* |
 | `PR-U8G2GL-04` / `PR-383` | `feat/pr-383-u8g2gl-flash-quick-wins` | `feat/pr-382-...` | `AUDIT_APPROVED` (Round 1: 0/4) | `ef8e30d34bc7fd1e640b90309389ba7b82c9eaa7` *(`b43a8130`)* |
-| `PR-U8G2GL-05` / `PR-384` | `feat/pr-384-u8g2gl-exemplar-fixes` | `feat/pr-383-...` | `AUDIT_APPROVED` (Round 1: 0/4) | `458a187c` *(audit commit, pre-restack `aefb6b38`; `PROGRAM.md` tip follows)* |
+| `PR-U8G2GL-05` / `PR-384` | `feat/pr-384-u8g2gl-exemplar-fixes` | `feat/pr-383-...` | `AUDIT_APPROVED` (Round 1: 0/4) | `4670db91297a61a90c08f05ccf0758608cb43dc3` *(audit `458a187c`, pre-restack `aefb6b38`)* |
+| `PR-U8G2GL-06` / `PR-386` | `feat/pr-386-u8g2gl-stored-png-esp32dev` | `feat/pr-384-...` | `AUDIT_APPROVED` (Round 1: 0/3) | `1a0ad02f67df467d958d96a024101ed097732b77` *(code `63df34b6`; `PROGRAM.md` tip follows)* |
 
 - `2026-12-27`: **Restacked onto `main` @ `0e3923eae049544406bee5195e9b10657e7e1587`** (PR `#381`, `DataManager` WiFi/lwIP readiness gate resolving `#380`). `git rebase --onto main 4513fcc640f0007a7a6c27b2b50b678cf4d82af0 --update-refs --autostash` rebased 78/78 commits cleanly with zero conflicts and zero file overlap with PR `#381`.
+- `2026-12-27`: `PR-386` (`PR-U8G2GL-06`, `feat/pr-386-u8g2gl-stored-png-esp32dev`) reached **`AUDIT_APPROVED`** (Round 1: 0 blocking, 3 non-blocking) at `1a0ad02f67df467d958d96a024101ed097732b77` (audited code `63df34b64b03f06d6d5fc9606d0ff94736fe10a2`, stacked on `PR-384` @ `4670db91`). Zero-heap `captureStoredPNG(Print&)` verified via `xtensa-esp32-elf-objdump`: **`96 B` combined stack frame** (`32 B` `captureStoredPNG` + `64 B` `writeGrayscale1bppFromTiles`). Matrix: `native` PASS, `native_ha` PASS, `doc_lint` PASS, `check_newlib_printf` PASS, `check_doc_cpp_samples` `47/40/0` failed, root `esp32dev` `1,391,792 B` (`88.5%`), `sample-app esp32dev` `1,484,208 B` (`94.4%`), `nm` 0-symbol checks PASS. This commit updates only `PROGRAM.md`.
 
 ### `PR-384` Final Firmware Size & Verification Matrix
 
