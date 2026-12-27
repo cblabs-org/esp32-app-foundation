@@ -51,49 +51,49 @@ work_orders:
   slug: wo1-display-service-helper-deferred-brightness
   title: Add optional deferred brightness callback hook to DisplayServiceHelper
   complexity: standard
-  status: PENDING
-  attempts: 0
-  commit_sha: null
+  status: COMPLETED
+  attempts: 1
+  commit_sha: 857ef9e5170f9e9f55352859dcc5288aa3ea8ce1
 - id: WO-384.2
   slug: wo2-xml-glyph-boxes-and-render-harness
   title: Fix XML vertical glyph-box clipping, diagnostics dots mode, and render harness
     geometry
   complexity: standard
-  status: PENDING
-  attempts: 0
-  commit_sha: null
+  status: COMPLETED
+  attempts: 1
+  commit_sha: a8fc6569d53e9564eb8c0370a53a80da5a81454b
 - id: WO-384.3
   slug: wo3-u8g2gl-core-fixes-and-split
   title: Core U8G2GLDisplay P0/P1/P2 timing, SPI safety, screensaverPolicy, and exemplar
     split
   complexity: architect
-  status: PENDING
-  attempts: 0
-  commit_sha: null
+  status: COMPLETED
+  attempts: 1
+  commit_sha: ba85d55e464331547a4b6643960c17f64a27fac4
 - id: WO-384.4
   slug: wo4-sample-app-weather-and-button-fixes
   title: Fix sample-app Unicode degree glyph, WeatherModule precondition thrash, zero-heap
     tick, and button handler
   complexity: standard
-  status: PENDING
-  attempts: 0
-  commit_sha: null
+  status: COMPLETED
+  attempts: 1
+  commit_sha: ea3ec9e7acb747dac7d4d2246208bfa4a32b9bdd
 - id: WO-384.5
   slug: wo5-test-hygiene-and-regression-suite
   title: Deduplicate native U8g2 test stubs and add comprehensive PR-384 regression
     tests
   complexity: standard
-  status: PENDING
-  attempts: 0
-  commit_sha: null
+  status: COMPLETED
+  attempts: 1
+  commit_sha: 2132653eb616cca983a7fbfc5de39120fab8c8d7
 - id: WO-384.6
   slug: wo6-ci-loose-ends-and-docs
   title: CI WITH_U8G2GL_INPUT host check, loose-end cleanups, and docs/ADR/CHANGELOG
     updates
   complexity: standard
-  status: PENDING
-  attempts: 0
-  commit_sha: null
+  status: COMPLETED
+  attempts: 1
+  commit_sha: cab4bcc6058fc154f6cb6070566a07f31d5c4385
 ---
 
 # PR-384 — fix(display,sample-app): fix hardware timing/SPI/unicode bugs and elevate U8G2GLDisplay to exemplar quality
@@ -169,3 +169,4 @@ work_orders:
 ## 4. Outcome & Session Log
 
 - `2026-12-27`: Claimed `PR-384` on `feat/pr-384-u8g2gl-exemplar-fixes`, decomposed into `WO-384.1..WO-384.6`. `pa-critic` surfaced 4 blocking + 4 non-blocking items (including cold-boot `WeatherModule` `KeyManager` ordering and C++ `"\xC2\xB0C"` hex-escape overflow); all 8 findings addressed in WOs prior to plan lock.
+- `2026-12-27`: Completed `WO-384.1` (`857ef9e5`), `WO-384.2` (`a8fc6569`), `WO-384.3` (`ba85d55e`), `WO-384.4` (`ea3ec9e7`), `WO-384.5` (`2132653e`), `WO-384.6` (`cab4bcc6`). All verification gates GREEN (`pio_test` `native` & `native_ha`, 7/7 host `-DWITH_U8G2GL_INPUT`, 8/8 firmware builds + `check_firmware_size.py` incl. `sample-app esp32dev_all_on` `98.7%` with Unicode enabled, `0` symbols for `u8g2gl_scroll_label`/`u8g2_font_helvR08_tf`/`u8g2gl_dispatch`, 16/16 PBM render frames, `check_newlib_printf` 0, `doc_lint` OK, `check_doc_cpp_samples` 47/40/0, 377 pytest, 111 web tests, `ruby -ryaml`, both `u8g2gl validate` & `generate --check`). Launching Step 6A Cold-Firewall Audit (`pa-auditor`).
