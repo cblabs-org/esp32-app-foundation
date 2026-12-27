@@ -1,6 +1,6 @@
 <screen name="sys_ota">
     <view>
-        <u8g2gl_label name="ota_title" x="0" y="2" width="256" height="14"
+        <u8g2gl_label name="ota_title" x="0" y="2" width="256" height="15"
                       style="subtitle_medium" long_mode="dots" bind_text="sys_ota_title" />
 
         <u8g2gl_progress_bar name="ota_progress" x="16" y="22" width="224" height="16"

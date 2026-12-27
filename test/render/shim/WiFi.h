@@ -11,6 +11,8 @@
 
 #pragma once
 
+#include <cstdint>
+#include <cstdio>
 #include <string>
 #include <utility>
 
@@ -29,6 +31,23 @@ class IPAddress {
 public:
     explicit IPAddress(std::string text) : _text(std::move(text)) {}
     String toString() const { return String(_text); }
+    uint8_t operator[](int index) const {
+        if (index < 0 || index > 3 || _text.empty() || _text[0] < '0' || _text[0] > '9') {
+            return 0;
+        }
+        unsigned int octets[4] = {0, 0, 0, 0};
+        char extra = '\0';
+        if (std::sscanf(_text.c_str(), "%u.%u.%u.%u%c",
+                        &octets[0], &octets[1], &octets[2], &octets[3], &extra) != 4) {
+            return 0;
+        }
+        for (unsigned int v : octets) {
+            if (v > 255U) {
+                return 0;
+            }
+        }
+        return static_cast<uint8_t>(octets[index]);
+    }
 
 private:
     std::string _text;

@@ -202,10 +202,10 @@ static bool verifyAsciiPipeSeparator(HostDisplay256x64& display,
         return false;
     }
 
-    // diag_wifi label in screen_diagnostics.xml: x=4, y=16, w=248, h=11
+    // diag_wifi label in screen_diagnostics.xml: x=4, y=19, w=248, h=11
     constexpr int kDiagWifiX = 4;
-    constexpr int kDiagWifiY0 = 16;
-    constexpr int kDiagWifiY1 = 27;
+    constexpr int kDiagWifiY0 = 19;
+    constexpr int kDiagWifiY1 = 30;
 
     const char* prefix = "MyNetwork ";
     const char* prefixWithPipe = "MyNetwork |";

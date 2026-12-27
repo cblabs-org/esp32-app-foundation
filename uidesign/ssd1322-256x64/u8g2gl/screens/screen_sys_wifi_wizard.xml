@@ -1,6 +1,6 @@
 <screen name="sys_wifi_wizard">
     <view>
-        <u8g2gl_label name="wifi_title" x="0" y="4" width="256" height="14"
+        <u8g2gl_label name="wifi_title" x="0" y="4" width="256" height="15"
                       style="subtitle_medium" long_mode="dots" bind_text="sys_wifi_title" />
 
         <u8g2gl_label name="wifi_ssid" x="8" y="24" width="240" height="12"
