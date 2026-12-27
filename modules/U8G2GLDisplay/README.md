@@ -259,7 +259,7 @@ When `-D WITH_U8G2GL_INPUT` is defined:
 
 1. `capturePNG(Print& sink)` locks `_frameSnapshotMutex`, copies the 2 KiB (`2,048 B`) tile buffer into a local vector, releases the mutex immediately, and calls `PngWriter::writeGrayscale1bppFromTiles(sink, w, h, localCopy.data())`.
 2. `DisplayServiceHelper` executes `capturePNG()` on the dedicated `png_worker` task (`DeepStackExecutor`) to avoid exhausting the 8 KiB `httpd` stack.
-3. **`captureStoredPNG()` intentionally returns `false`**: Running a 2 KiB snapshot copy plus PNG encoding inline on the 8 KiB `BOARD_HTTP_STACK_SIZE` `httpd` stack risks stack/heap exhaustion under low-heap fallback conditions.
+3. **`captureStoredPNG(Print& sink)` streams directly with zero heap**: Calls `PngWriter::writeGrayscale1bppFromTiles()` directly under `_frameSnapshotMutex` (0 B heap, ~40 B stack, avoiding the 2 KiB copy), enabling tear-free `/api/display/screenshot` and MCP `capture_display` on zero-PSRAM boards (`esp32dev`) when `DeepStackExecutor` is unavailable (safe on the 8 KiB `BOARD_HTTP_STACK_SIZE` `httpd` stack). Under `UNIT_TEST` (where `PngWriter` is in `env:native` `lib_ignore`), it returns `!_frameSnapshot.empty()`.
 
 ---
 

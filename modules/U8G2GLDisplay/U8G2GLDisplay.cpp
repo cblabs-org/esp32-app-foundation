@@ -819,11 +819,24 @@ bool U8G2GLDisplayModule::capturePNG(Print& sink) {
 }
 
 bool U8G2GLDisplayModule::captureStoredPNG(Print& sink) {
-    // Intentionally unsupported: DeepStackExecutor OOM fallback runs on the
-    // 8 KiB BOARD_HTTP_STACK_SIZE httpd stack, where a 2 KiB snapshot copy
-    // plus PNG encode risks stack/heap exhaustion under low-heap conditions.
+#ifndef UNIT_TEST
+    // PngWriter::writeGrayscale1bppFromTiles() writes an uncompressed stored
+    // DEFLATE block byte-by-byte (~40 B stack, 0 B heap). Streaming directly
+    // under _frameSnapshotMutex avoids a 2 KiB copy and is safe on the
+    // 8 KiB BOARD_HTTP_STACK_SIZE httpd stack for zero-PSRAM boards (esp32dev).
+    std::lock_guard<std::mutex> lock(_frameSnapshotMutex);
+    if (_frameSnapshot.empty()) {
+        return false;
+    }
+    return PngWriter::writeGrayscale1bppFromTiles(
+        sink, _displayWidth, _displayHeight, _frameSnapshot.data());
+#else
+    // PngWriter is in env:native lib_ignore; validate snapshot availability
+    // so unit tests verify the uninitialized vs initialized contract.
     (void)sink;
-    return false;
+    std::lock_guard<std::mutex> lock(_frameSnapshotMutex);
+    return !_frameSnapshot.empty();
+#endif
 }
 
 size_t U8G2GLDisplayModule::getFrameSnapshotSize() const {

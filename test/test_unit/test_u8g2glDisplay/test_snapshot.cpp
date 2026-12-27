@@ -8,7 +8,8 @@
  * Module: test/test_unit/test_u8g2glDisplay/test_snapshot.cpp
  * Description: Verifies the tear-free 2 KB 1bpp tile snapshot buffer matches
  *              rendered U8g2 tile contents, updates on subject mutation, and
- *              that captureStoredPNG() returns false.
+ *              that captureStoredPNG() validates snapshot availability (false
+ *              before begin(), true after begin()).
  */
 
 #include <gtest/gtest.h>
@@ -78,12 +79,15 @@ TEST_F(SnapshotTest, SnapshotMatchesRenderedTileBuffer2048Bytes) {
     EXPECT_NE(memcmp(snapA.data(), snapB.data(), expectedBytes), 0);
 }
 
-TEST_F(SnapshotTest, CaptureStoredPngReturnsFalse) {
+TEST_F(SnapshotTest, CaptureStoredPngValidatesSnapshotAvailability) {
     U8G2GLDisplayModule display(nullptr, nullptr, &mockTick);
-    display.begin();
-
     NullPrint sink;
     EXPECT_FALSE(display.captureStoredPNG(sink));
+
+    display.begin();
+
+    EXPECT_EQ(display.getFrameSnapshotSize(), 2048U);
+    EXPECT_TRUE(display.captureStoredPNG(sink));
 }
 
 TEST_F(SnapshotTest, ConcurrentSnapshotCopyNeverTearsBetweenFrames) {

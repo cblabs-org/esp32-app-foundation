@@ -99,7 +99,7 @@ Legacy configs containing `sleepTimeout` (without `dimTimeout` / `blankTimeout`)
 
 ## Tear-Free Snapshot Capture
 
-After dirty-gated rendering, `U8G2GLDisplayModule::_updateFrameSnapshot()` copies the U8G2 tile buffer under `_frameSnapshotMutex` (**2,048 bytes / 2 KiB** for a 256×64 SSD1322 1bpp panel) only when bytes change. `capturePNG()` encodes from a local copy via `PngWriter::writeGrayscale1bppFromTiles()`, keeping HTTP/MCP captures tear-free and decoupled from `ui_handler()`. `captureStoredPNG()` intentionally returns `false` because the DeepStackExecutor OOM path runs on the 8 KiB `httpd` stack where copying 2 KiB plus PNG encoding risks stack/heap exhaustion.
+After dirty-gated rendering, `U8G2GLDisplayModule::_updateFrameSnapshot()` copies the U8G2 tile buffer under `_frameSnapshotMutex` (**2,048 bytes / 2 KiB** for a 256×64 SSD1322 1bpp panel) only when bytes change. `capturePNG()` encodes from a local copy via `PngWriter::writeGrayscale1bppFromTiles()`, keeping HTTP/MCP captures tear-free and decoupled from `ui_handler()`. `captureStoredPNG()` streams `PngWriter::writeGrayscale1bppFromTiles()` directly under `_frameSnapshotMutex` (0 B heap, ~40 B stack, no 2 KiB copy), enabling tear-free `/api/display/screenshot` and MCP `capture_display` on zero-PSRAM boards (`esp32dev`) when `DeepStackExecutor` is unavailable.
 
 ## Flash Footprint vs Legacy `U8G2Display`
 
