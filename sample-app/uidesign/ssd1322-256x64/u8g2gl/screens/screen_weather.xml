@@ -4,10 +4,10 @@
                       font="u8g2_font_open_iconic_weather_4x_t" glyphs="A@CDF"
                       bind_index="weather_icon" align="center" valign="center" />
 
-        <u8g2gl_label name="weather_temp" x="113" y="15" width="120" height="20"
+        <u8g2gl_label name="weather_temp" x="113" y="13" width="120" height="23"
                       style="weather_temp_style" long_mode="clip" bind_text="weather_temp" />
 
-        <u8g2gl_label name="weather_condition" x="113" y="37" width="120" height="12"
+        <u8g2gl_label name="weather_condition" x="113" y="38" width="120" height="12"
                       style="weather_cond_style" long_mode="dots" bind_text="weather_condition" />
     </view>
 </screen>

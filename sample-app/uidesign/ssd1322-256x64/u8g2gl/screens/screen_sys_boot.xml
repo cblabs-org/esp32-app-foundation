@@ -1,6 +1,6 @@
 <screen name="sys_boot">
     <view>
-        <u8g2gl_label name="app_title" x="0" y="0" width="256" height="14"
+        <u8g2gl_label name="app_title" x="0" y="0" width="256" height="17"
                       style="title_large" long_mode="dots" bind_text="sys_app_title" />
 
         <u8g2gl_xbm name="boot_logo" x="73" y="18" width="110" height="32"
