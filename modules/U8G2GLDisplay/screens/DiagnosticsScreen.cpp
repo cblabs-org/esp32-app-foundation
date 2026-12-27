@@ -16,6 +16,7 @@
 #include "ui.hpp"
 
 #include "DiagnosticsScreen.hpp"
+#include "../U8G2GLScreensaverController.hpp"
 
 #include <cstdio>
 #include <cstring>
@@ -30,20 +31,23 @@ DiagnosticsInputs readDiagnosticsInputs(WifiManager* wifiManager) {
 
     inputs.wifiConnected = WiFi.isConnected();
     if (wifiManager != nullptr) {
+        wifiManager->copyHostname(inputs.hostname, sizeof(inputs.hostname));
         if (inputs.wifiConnected) {
             wifiManager->copySSID(inputs.ssid, sizeof(inputs.ssid));
         } else {
             inputs.apMode = wifiManager->getAPMode();
-            if (inputs.apMode) {
-                wifiManager->copyHostname(inputs.hostname, sizeof(inputs.hostname));
-            }
         }
     }
     if (inputs.wifiConnected) {
-        snprintf(inputs.ip, sizeof(inputs.ip), "%s", WiFi.localIP().toString().c_str());
+        const IPAddress ip = WiFi.localIP();
+        snprintf(inputs.ip, sizeof(inputs.ip), "%u.%u.%u.%u",
+                 static_cast<unsigned>(ip[0]),
+                 static_cast<unsigned>(ip[1]),
+                 static_cast<unsigned>(ip[2]),
+                 static_cast<unsigned>(ip[3]));
     }
 
-    inputs.uptimeMs = millis();
+    inputs.uptimeMs = static_cast<uint32_t>(millis());
     inputs.freeHeapBytes = heap_caps_get_free_size(MALLOC_CAP_8BIT);
     return inputs;
 }
@@ -57,7 +61,7 @@ void formatDiagnostics(const DiagnosticsInputs& inputs, DiagnosticsLines& lines)
         snprintf(lines.wifi, sizeof(lines.wifi), "WiFi: Not connected");
     }
 
-    const unsigned long totalSeconds = inputs.uptimeMs / 1000UL;
+    const unsigned long totalSeconds = static_cast<unsigned long>(inputs.uptimeMs / 1000U);
     const unsigned long hours = totalSeconds / 3600UL;
     const unsigned long minutes = (totalSeconds % 3600UL) / 60UL;
     const unsigned long seconds = totalSeconds % 60UL;
@@ -78,6 +82,7 @@ const u8g2gl_screen* DiagnosticsScreen::screen() const {
 
 void DiagnosticsScreen::configure(WifiManager* wifiManager) {
     _wifiManager = wifiManager;
+    _hasRefreshed = false;
     if (_wifiManager != nullptr) {
         char hostname[DIAGNOSTICS_NAME_CAPACITY] = {0};
         _wifiManager->copyHostname(hostname, sizeof(hostname));
@@ -90,12 +95,16 @@ void DiagnosticsScreen::tick(uint32_t currentMillis) {
         return;
     }
 
-    if (static_cast<unsigned long>(currentMillis) - _lastRefreshMs >= REFRESH_INTERVAL_MS) {
-        _lastRefreshMs = static_cast<unsigned long>(currentMillis);
+    if (!_hasRefreshed || u8g2glElapsedMs(currentMillis, _lastRefreshMs) >= REFRESH_INTERVAL_MS) {
+        _hasRefreshed = true;
+        _lastRefreshMs = currentMillis;
 
         const DiagnosticsInputs inputs = readDiagnosticsInputs(_wifiManager);
         DiagnosticsLines lines;
         formatDiagnostics(inputs, lines);
+        if (inputs.hostname[0] != '\0') {
+            ui_set_diag_hostname(inputs.hostname);
+        }
         ui_set_diag_wifi(lines.wifi);
         ui_set_diag_uptime(lines.uptime);
         ui_set_diag_heap(lines.heap);

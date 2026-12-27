@@ -10,6 +10,7 @@
  */
 
 #include "U8G2GLCarouselEngine.hpp"
+#include "U8G2GLScreensaverController.hpp"
 #include "platform/LogShim.h"
 
 static constexpr const char* TAG = "U8G2GLCarouselEngine";
@@ -23,6 +24,7 @@ void U8G2GLCarouselEngine::add(IU8G2GLScreen* screen) {
         return;
     }
     _pool.push_back(screen);
+    ++_revision;
     ESP_LOGI(TAG, "Added screen '%s' (pool size: %u)",
              screen->getScreenName(), static_cast<unsigned>(_pool.size()));
 }
@@ -35,6 +37,10 @@ bool U8G2GLCarouselEngine::remove(IU8G2GLScreen* screen) {
     for (auto it = _pool.begin(); it != _pool.end(); ++it) {
         if (*it == screen) {
             const int removedIndex = static_cast<int>(it - _pool.begin());
+            const bool wasActive = (removedIndex == _activeIndex);
+            if (wasActive) {
+                screen->onDeactivate();
+            }
             ESP_LOGI(TAG, "Removed screen '%s' (pool size: %u)",
                      screen->getScreenName(), static_cast<unsigned>(_pool.size() - 1));
             _pool.erase(it);
@@ -43,9 +49,17 @@ bool U8G2GLCarouselEngine::remove(IU8G2GLScreen* screen) {
                 _activeIndex = 0;
             } else if (removedIndex < _activeIndex) {
                 --_activeIndex;
-            } else if (removedIndex == _activeIndex && _activeIndex >= static_cast<int>(_pool.size())) {
+            } else if (wasActive && _activeIndex >= static_cast<int>(_pool.size())) {
                 _activeIndex = 0;
             }
+
+            if (wasActive) {
+                IU8G2GLScreen* nextActive = currentScreen();
+                if (nextActive != nullptr) {
+                    nextActive->onActivate();
+                }
+            }
+            ++_revision;
             return true;
         }
     }
@@ -55,7 +69,9 @@ bool U8G2GLCarouselEngine::remove(IU8G2GLScreen* screen) {
 void U8G2GLCarouselEngine::clear() {
     _pool.clear();
     _activeIndex = 0;
-    _lastRotationMs = 0;
+    _lastRotationMs = 0U;
+    _resetRotationOnResume = false;
+    ++_revision;
     ESP_LOGI(TAG, "Pool cleared");
 }
 
@@ -93,7 +109,7 @@ int U8G2GLCarouselEngine::activeIndex() const {
     return _pool.empty() ? -1 : _activeIndex;
 }
 
-void U8G2GLCarouselEngine::show(IU8G2GLScreen* screen, unsigned long currentMs) {
+void U8G2GLCarouselEngine::show(IU8G2GLScreen* screen, uint32_t currentMs) {
     if (screen == nullptr) {
         return;
     }
@@ -103,24 +119,27 @@ void U8G2GLCarouselEngine::show(IU8G2GLScreen* screen, unsigned long currentMs) 
             IU8G2GLScreen* outgoing = currentScreen();
             _activeIndex = static_cast<int>(i);
             _lastRotationMs = currentMs;
+            _resetRotationOnResume = false;
             if (outgoing != screen) {
                 if (outgoing != nullptr) {
                     outgoing->onDeactivate();
                 }
                 screen->onActivate();
             }
+            ++_revision;
             break;
         }
     }
 }
 
-void U8G2GLCarouselEngine::nextScreen(unsigned long currentMs) {
+void U8G2GLCarouselEngine::nextScreen(uint32_t currentMs) {
     if (_pool.empty()) {
         return;
     }
     IU8G2GLScreen* outgoing = currentScreen();
     _activeIndex = (_activeIndex + 1) % static_cast<int>(_pool.size());
     _lastRotationMs = currentMs;
+    _resetRotationOnResume = false;
     IU8G2GLScreen* incoming = currentScreen();
     if (outgoing != incoming) {
         if (outgoing != nullptr) {
@@ -130,9 +149,10 @@ void U8G2GLCarouselEngine::nextScreen(unsigned long currentMs) {
             incoming->onActivate();
         }
     }
+    ++_revision;
 }
 
-void U8G2GLCarouselEngine::previousScreen(unsigned long currentMs) {
+void U8G2GLCarouselEngine::previousScreen(uint32_t currentMs) {
     if (_pool.empty()) {
         return;
     }
@@ -140,6 +160,7 @@ void U8G2GLCarouselEngine::previousScreen(unsigned long currentMs) {
     const int count = static_cast<int>(_pool.size());
     _activeIndex = (_activeIndex - 1 + count) % count;
     _lastRotationMs = currentMs;
+    _resetRotationOnResume = false;
     IU8G2GLScreen* incoming = currentScreen();
     if (outgoing != incoming) {
         if (outgoing != nullptr) {
@@ -149,39 +170,56 @@ void U8G2GLCarouselEngine::previousScreen(unsigned long currentMs) {
             incoming->onActivate();
         }
     }
+    ++_revision;
 }
 
 void U8G2GLCarouselEngine::suspend() {
     _suspended = true;
+    ++_revision;
 }
 
 void U8G2GLCarouselEngine::resume() {
     _suspended = false;
+    _resetRotationOnResume = true;
+    ++_revision;
 }
 
-void U8G2GLCarouselEngine::setInterval(unsigned long ms) {
+void U8G2GLCarouselEngine::resume(uint32_t currentMs) {
+    _suspended = false;
+    _lastRotationMs = currentMs;
+    _resetRotationOnResume = false;
+    ++_revision;
+}
+
+void U8G2GLCarouselEngine::setInterval(uint32_t ms) {
     _intervalMs = ms;
+    ++_revision;
 }
 
-unsigned long U8G2GLCarouselEngine::getInterval() const {
+uint32_t U8G2GLCarouselEngine::getInterval() const {
     return _intervalMs;
 }
 
-void U8G2GLCarouselEngine::setMaxHoldMs(unsigned long ms) {
+void U8G2GLCarouselEngine::setMaxHoldMs(uint32_t ms) {
     _maxHoldMs = ms;
 }
 
-unsigned long U8G2GLCarouselEngine::getMaxHoldMs() const {
+uint32_t U8G2GLCarouselEngine::getMaxHoldMs() const {
     return _maxHoldMs;
 }
 
-void U8G2GLCarouselEngine::tick(unsigned long currentMs) {
+void U8G2GLCarouselEngine::tick(uint32_t currentMs) {
     if (_suspended) {
         return;
     }
 
+    if (_resetRotationOnResume) {
+        _lastRotationMs = currentMs;
+        _resetRotationOnResume = false;
+    }
+
     IU8G2GLScreen* prevActive = currentScreen();
-    const unsigned long heldMs = currentMs - _lastRotationMs;
+    const uint32_t heldMs = u8g2glElapsedMs(currentMs, _lastRotationMs);
 
     if (heldMs < _intervalMs) {
         if (_evictExpired()) {
@@ -195,7 +233,7 @@ void U8G2GLCarouselEngine::tick(unsigned long currentMs) {
     }
 
     if (prevActive != nullptr && !prevActive->canAdvance()) {
-        if (heldMs <= _intervalMs + _maxHoldMs) {
+        if ((heldMs - _intervalMs) <= _maxHoldMs) {
             if (_evictExpired()) {
                 IU8G2GLScreen* nextActive = currentScreen();
                 if (prevActive != nextActive && nextActive != nullptr) {
@@ -206,7 +244,7 @@ void U8G2GLCarouselEngine::tick(unsigned long currentMs) {
             return;
         }
         ESP_LOGW(TAG, "Screen '%s' held past max hold (%lu ms) — forcing rotation",
-                 prevActive->getScreenName(), _maxHoldMs);
+                 prevActive->getScreenName(), static_cast<unsigned long>(_maxHoldMs));
     }
 
     _advance();
@@ -214,18 +252,25 @@ void U8G2GLCarouselEngine::tick(unsigned long currentMs) {
 }
 
 bool U8G2GLCarouselEngine::_evictExpired() {
+    IU8G2GLScreen* activePtr = currentScreen();
     bool activeRemoved = false;
+    bool anyRemoved = false;
 
     for (auto it = _pool.begin(); it != _pool.end(); ) {
         if ((*it)->isExpired()) {
             const int removedIndex = static_cast<int>(it - _pool.begin());
-            ESP_LOGI(TAG, "Removing expired screen: %s", (*it)->getScreenName());
+            IU8G2GLScreen* expiring = *it;
+            if (expiring == activePtr) {
+                expiring->onDeactivate();
+                activeRemoved = true;
+            }
+            ESP_LOGI(TAG, "Removing expired screen: %s", expiring->getScreenName());
             it = _pool.erase(it);
+            anyRemoved = true;
 
             if (removedIndex < _activeIndex) {
                 --_activeIndex;
             } else if (removedIndex == _activeIndex) {
-                activeRemoved = true;
                 if (_activeIndex >= static_cast<int>(_pool.size()) && !_pool.empty()) {
                     _activeIndex = 0;
                 }
@@ -237,6 +282,9 @@ bool U8G2GLCarouselEngine::_evictExpired() {
 
     if (_pool.empty()) {
         _activeIndex = 0;
+    }
+    if (anyRemoved) {
+        ++_revision;
     }
 
     return activeRemoved;
@@ -255,12 +303,16 @@ void U8G2GLCarouselEngine::_advance() {
     }
 
     if (!activeRemoved) {
-        _activeIndex = (_activeIndex + 1) % static_cast<int>(_pool.size());
+        const int nextIndex = (_activeIndex + 1) % static_cast<int>(_pool.size());
+        if (nextIndex != _activeIndex) {
+            _activeIndex = nextIndex;
+            ++_revision;
+        }
     }
 
     IU8G2GLScreen* incoming = currentScreen();
     if (outgoing != incoming) {
-        if (outgoing != nullptr && !activeRemoved) {
+        if (!activeRemoved && outgoing != nullptr) {
             outgoing->onDeactivate();
         }
         if (incoming != nullptr) {

@@ -16,7 +16,6 @@
 #include "screens/SystemScreens.hpp"
 #include "platform/LogShim.h"
 
-#include <Arduino.h>
 #include <U8g2lib.h>
 
 [[maybe_unused]] static constexpr const char* TAG = "U8G2GLScreensaver";
@@ -30,12 +29,12 @@ void U8G2GLScreensaverController::getClockDimensions(uint8_t size, int16_t& widt
             break;
         case 3:
             width = 56;
-            height = 16;
+            height = 17;
             break;
         case 2:
         default:
             width = 48;
-            height = 14;
+            height = 15;
             break;
     }
 }
@@ -53,23 +52,22 @@ uint32_t U8G2GLScreensaverController::computeLocalDaySeconds(time_t nowEpoch) {
     );
 }
 
-unsigned long U8G2GLScreensaverController::_nowMs() const {
-    return (_tickCb != nullptr) ? static_cast<unsigned long>(_tickCb()) : millis();
-}
-
 void U8G2GLScreensaverController::setEnabled(bool enabled) {
     _enabled = enabled;
     if (!_enabled && (_dimmed || _blanked)) {
-        _wakeRequested = true;
+        _wakeRequested.store(true, std::memory_order_release);
     }
+    ++_revision;
 }
 
-void U8G2GLScreensaverController::setDimTimeout(unsigned long ms) {
+void U8G2GLScreensaverController::setDimTimeout(uint32_t ms) {
     _dimTimeoutMs = ms;
+    ++_revision;
 }
 
-void U8G2GLScreensaverController::setBlankTimeout(unsigned long ms) {
+void U8G2GLScreensaverController::setBlankTimeout(uint32_t ms) {
     _blankTimeoutMs = ms;
+    ++_revision;
 }
 
 void U8G2GLScreensaverController::setDimLevel(uint8_t level) {
@@ -78,6 +76,7 @@ void U8G2GLScreensaverController::setDimLevel(uint8_t level) {
 
 void U8G2GLScreensaverController::setPolicy(U8G2GLScreensaverPolicy policy) {
     _policy = policy;
+    ++_revision;
 }
 
 void U8G2GLScreensaverController::setClockFontSize(uint8_t size) {
@@ -89,20 +88,17 @@ void U8G2GLScreensaverController::setClockFontSize(uint8_t size) {
     }
     _clockFontSize = size;
     ui_set_sys_clock_size(static_cast<int32_t>(_clockFontSize));
+    ++_revision;
 }
 
 void U8G2GLScreensaverController::resetActivity() {
-    _lastActivityMs = _nowMs();
-    if (_dimmed || _blanked) {
-        _wakeRequested = true;
-    }
+    _forceTimeoutPending.store(false, std::memory_order_release);
+    _activityResetPending.store(true, std::memory_order_release);
 }
 
 void U8G2GLScreensaverController::forceTimeout() {
-    const unsigned long maxTimeout = (_blankTimeoutMs > _dimTimeoutMs)
-        ? _blankTimeoutMs
-        : _dimTimeoutMs;
-    _lastActivityMs = _nowMs() - (maxTimeout + 1UL);
+    _activityResetPending.store(false, std::memory_order_release);
+    _forceTimeoutPending.store(true, std::memory_order_release);
 }
 
 void U8G2GLScreensaverController::tick(uint32_t currentMs,
@@ -117,33 +113,61 @@ void U8G2GLScreensaverController::tick(uint32_t currentMs,
         displayHeight = display.getDisplayHeight();
     }
 
-    if (_wakeRequested) {
-        _wake(display, activeBrightness);
-        _wakeRequested = false;
+    const bool activityReset = _activityResetPending.exchange(false, std::memory_order_acq_rel);
+    const bool wakeReq = _wakeRequested.exchange(false, std::memory_order_acq_rel);
+
+    if (activityReset) {
+        _lastActivityMs = currentMs;
+        _forcedTimeout = false;
+        if (_dimmed || _blanked) {
+            _wake(display, activeBrightness);
+            return;
+        }
+    } else if (wakeReq) {
+        _lastActivityMs = currentMs;
+        _forcedTimeout = false;
+        if (_dimmed || _blanked) {
+            _wake(display, activeBrightness);
+            return;
+        }
+    }
+
+    if (_forceTimeoutPending.exchange(false, std::memory_order_acq_rel)) {
+        _forcedTimeout = true;
+    }
+
+    if (!_enabled) {
+        _forcedTimeout = false;
         return;
     }
 
-    if (_dimTimeoutMs == 0 || !_enabled) {
+    if (_dimTimeoutMs == 0U && !_forcedTimeout) {
         return;
     }
 
-    const unsigned long elapsed = static_cast<unsigned long>(currentMs) - _lastActivityMs;
+    const uint32_t elapsed = u8g2glElapsedMs(currentMs, _lastActivityMs);
 
-    if (!_dimmed && elapsed >= _dimTimeoutMs) {
+    if (!_dimmed && (_forcedTimeout || elapsed >= _dimTimeoutMs)) {
         _dim(display, currentMs, displayWidth, displayHeight);
         return;
     }
 
     if (_dimmed && !_blanked &&
         _policy == U8G2GLScreensaverPolicy::FullSleep &&
-        elapsed >= _blankTimeoutMs) {
+        _blankTimeoutMs > 0U &&
+        (_forcedTimeout || elapsed >= _blankTimeoutMs)) {
         _blank(display);
+        _forcedTimeout = false;
         return;
     }
 
+    if (_dimmed && _forcedTimeout) {
+        _forcedTimeout = false;
+    }
+
     if (_dimmed && !_blanked) {
-        if (static_cast<unsigned long>(currentMs) - _lastBounceMs >= BOUNCE_INTERVAL_MS) {
-            _lastBounceMs = static_cast<unsigned long>(currentMs);
+        if (u8g2glElapsedMs(currentMs, _lastBounceMs) >= BOUNCE_INTERVAL_MS) {
+            _lastBounceMs = currentMs;
             _updateClockTime();
             _stepBounce(displayWidth, displayHeight);
         }
@@ -157,7 +181,8 @@ void U8G2GLScreensaverController::_dim(U8G2& display,
     ESP_LOGI(TAG, "Display dimmed (inactivity)");
     display.setContrast(_dimLevel);
     _dimmed = true;
-    _lastBounceMs = static_cast<unsigned long>(currentMs);
+    _lastBounceMs = currentMs;
+    ++_revision;
 
     int16_t clockW = 0;
     int16_t clockH = 0;
@@ -188,6 +213,7 @@ void U8G2GLScreensaverController::_blank(U8G2& display) {
     ESP_LOGI(TAG, "Display blanked (entering power save)");
     display.setPowerSave(1);
     _blanked = true;
+    ++_revision;
 }
 
 void U8G2GLScreensaverController::_wake(U8G2& display, uint8_t activeBrightness) {
@@ -197,6 +223,7 @@ void U8G2GLScreensaverController::_wake(U8G2& display, uint8_t activeBrightness)
     _dimmed = false;
     _blanked = false;
     _hasPublishedTime = false;
+    ++_revision;
 
     if (_screen != nullptr) {
         _screen->deactivate();

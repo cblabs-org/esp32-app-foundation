@@ -32,7 +32,7 @@ struct DiagnosticsInputs {
     char hostname[DIAGNOSTICS_NAME_CAPACITY] = {0};
     char ssid[DIAGNOSTICS_NAME_CAPACITY] = {0};
     char ip[DIAGNOSTICS_IP_CAPACITY] = {0};
-    unsigned long uptimeMs = 0;
+    uint32_t uptimeMs = 0U;
     size_t freeHeapBytes = 0;
 };
 
@@ -70,17 +70,18 @@ public:
     const char* getScreenName() const override { return "APP: Diagnostics"; }
 
     /**
-     * @brief Inject WifiManager and publish the static hostname subject once.
+     * @brief Inject WifiManager and publish the initial hostname subject.
      */
     void configure(WifiManager* wifiManager);
 
     /**
-     * @brief Refresh telemetry subjects at 1-second intervals.
+     * @brief Refresh telemetry subjects immediately on first tick and every 1 second thereafter.
      */
     void tick(uint32_t currentMillis) override;
 
 private:
     WifiManager* _wifiManager = nullptr;
-    unsigned long _lastRefreshMs = 0;
-    static constexpr unsigned long REFRESH_INTERVAL_MS = 1000;
+    uint32_t _lastRefreshMs = 0U;
+    bool _hasRefreshed = false;
+    static constexpr uint32_t REFRESH_INTERVAL_MS = 1000U;
 };

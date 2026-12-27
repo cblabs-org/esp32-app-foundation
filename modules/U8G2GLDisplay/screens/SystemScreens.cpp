@@ -15,6 +15,7 @@
 #include "ui.hpp"
 
 #include "SystemScreens.hpp"
+#include "../U8G2GLScreensaverController.hpp"
 
 #include <Arduino.h>
 #include <cstdio>
@@ -43,7 +44,7 @@ static char causeToPrefix(const U8G2GLPreconditionSnapshot& item, uint8_t animFr
 // BootScreenController
 // =============================================================================
 
-BootScreenController::BootScreenController(const char* appTitle, unsigned long splashDurationMs)
+BootScreenController::BootScreenController(const char* appTitle, uint32_t splashDurationMs)
     : _appTitle(appTitle), _splashDurationMs(splashDurationMs) {}
 
 u8g2gl_screen* BootScreenController::screen() {
@@ -54,8 +55,8 @@ const u8g2gl_screen* BootScreenController::screen() const {
     return &ui_screen_sys_boot;
 }
 
-unsigned long BootScreenController::_nowMs() const {
-    return (_tickCb != nullptr) ? static_cast<unsigned long>(_tickCb()) : millis();
+uint32_t BootScreenController::_nowMs() const {
+    return (_tickCb != nullptr) ? _tickCb() : static_cast<uint32_t>(millis());
 }
 
 void BootScreenController::setAppTitle(const char* title) {
@@ -69,6 +70,7 @@ void BootScreenController::activate(const char* version, const char* appTitle) {
     _activated = true;
     _loading = false;
     _complete = false;
+    _messageDurationMs = 0U;
     _progress = -1.0f;
     _splashStartMs = _nowMs();
 
@@ -89,6 +91,7 @@ void BootScreenController::activate(const char* version, const char* appTitle) {
 
 void BootScreenController::setStatus(const char* msg, float progress) {
     _complete = false;
+    _messageDurationMs = 0U;
     _progress = progress;
     if (msg != nullptr) {
         ui_set_sys_boot_status(msg);
@@ -102,7 +105,7 @@ void BootScreenController::setStatus(const char* msg, float progress) {
         ui_set_sys_boot_progress(static_cast<int32_t>(clamped * 100.0f));
     }
 
-    if (!_loading && _activated && (_nowMs() - _splashStartMs) >= _splashDurationMs) {
+    if (!_loading && _activated && u8g2glElapsedMs(_nowMs(), _splashStartMs) >= _splashDurationMs) {
         _loading = true;
         ui_set_sys_boot_loading(true);
     }
@@ -111,20 +114,35 @@ void BootScreenController::setStatus(const char* msg, float progress) {
 void BootScreenController::showMessage(const char* message) {
     _complete = false;
     _loading = true;
+    _messageDurationMs = 0U;
     ui_set_sys_boot_loading(true);
     ui_set_sys_boot_status(message != nullptr ? message : "");
     ui_set_sys_boot_progress(0);
 }
 
+void BootScreenController::showMessage(const char* message, uint32_t durationMs, uint32_t currentMs) {
+    showMessage(message);
+    if (durationMs > 0U) {
+        _messageDurationMs = durationMs;
+        _messageStartMs = currentMs;
+    }
+}
+
 void BootScreenController::setComplete() {
     _complete = true;
+    _messageDurationMs = 0U;
 }
 
 void BootScreenController::tick(uint32_t currentMillis) {
     if (_activated && !_loading &&
-        (static_cast<unsigned long>(currentMillis) - _splashStartMs) >= _splashDurationMs) {
+        u8g2glElapsedMs(currentMillis, _splashStartMs) >= _splashDurationMs) {
         _loading = true;
         ui_set_sys_boot_loading(true);
+    }
+    if (_messageDurationMs > 0U && !_complete &&
+        u8g2glElapsedMs(currentMillis, _messageStartMs) >= _messageDurationMs) {
+        _complete = true;
+        _messageDurationMs = 0U;
     }
 }
 
@@ -138,10 +156,6 @@ u8g2gl_screen* ConfiguringScreenController::screen() {
 
 const u8g2gl_screen* ConfiguringScreenController::screen() const {
     return &ui_screen_sys_configuring;
-}
-
-void ConfiguringScreenController::setActionableGateName(const char* gateName) {
-    _actionableGateName = gateName;
 }
 
 void ConfiguringScreenController::setConnectionInfo(const char* network, const char* url) {
@@ -207,7 +221,6 @@ void ConfiguringScreenController::clear() {
     _startupCount = 0;
     _startupMetCount = 0;
     _animFrame = 0;
-    _actionableGateName = nullptr;
     _networkName[0] = '\0';
     _deviceUrl[0] = '\0';
     _dismissed = false;
@@ -232,8 +245,8 @@ void ConfiguringScreenController::tick(uint32_t currentMillis) {
         return;
     }
 
-    if (static_cast<unsigned long>(currentMillis) - _lastAnimMs >= 50U) {
-        _lastAnimMs = static_cast<unsigned long>(currentMillis);
+    if (u8g2glElapsedMs(currentMillis, _lastAnimMs) >= 50U) {
+        _lastAnimMs = currentMillis;
         ++_animFrame;
         _recomputeAndPublish();
     }
@@ -358,8 +371,8 @@ const u8g2gl_screen* OtaProgressScreenController::screen() const {
     return &ui_screen_sys_ota;
 }
 
-unsigned long OtaProgressScreenController::_nowMs() const {
-    return (_tickCb != nullptr) ? static_cast<unsigned long>(_tickCb()) : millis();
+uint32_t OtaProgressScreenController::_nowMs() const {
+    return (_tickCb != nullptr) ? _tickCb() : static_cast<uint32_t>(millis());
 }
 
 void OtaProgressScreenController::setProgress(float progress, const char* status) {
@@ -381,19 +394,19 @@ void OtaProgressScreenController::setProgress(float progress, const char* status
     }
 }
 
-void OtaProgressScreenController::setComplete(bool success) {
+void OtaProgressScreenController::setComplete(bool success, const char* status) {
     _complete = true;
     _failed = !success;
     if (_failed) {
         _failedAtMs = _nowMs();
-        ui_set_sys_ota_status("FAILED");
+        ui_set_sys_ota_status((status != nullptr && status[0] != '\0') ? status : "FAILED");
     }
 }
 
 void OtaProgressScreenController::reset() {
     _complete = false;
     _failed = false;
-    _failedAtMs = 0;
+    _failedAtMs = 0U;
     ui_set_sys_ota_title("Firmware Update");
     ui_set_sys_ota_progress(0);
     ui_set_sys_ota_status("Checking for updates...");
@@ -406,7 +419,7 @@ bool OtaProgressScreenController::isExpired() const {
     if (!_failed) {
         return true;
     }
-    return (_nowMs() - _failedAtMs) >= kFailureTimeoutMs;
+    return u8g2glElapsedMs(_nowMs(), _failedAtMs) >= kFailureTimeoutMs;
 }
 
 // =============================================================================
