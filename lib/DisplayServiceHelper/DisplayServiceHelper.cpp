@@ -29,9 +29,11 @@ void DisplayServiceHelper::setSaveCallback(SaveCallback callback, void* ctx) {
     _saveCtx = ctx;
 }
 
-void DisplayServiceHelper::registerBrightnessRoute(PsychicHttpServer& server) {
+void DisplayServiceHelper::registerBrightnessRoute(PsychicHttpServer& server,
+                                                   BrightnessCallback onBrightness,
+                                                   void* brightnessCtx) {
     server.on("/api/display/brightness", HTTP_POST,
-        [this](PsychicRequest *request, PsychicResponse* response) {
+        [this, onBrightness, brightnessCtx](PsychicRequest *request, PsychicResponse* response) {
             const char* body = request->bodyCStr();
             if (!body || strlen(body) == 0) {
                 response->send(400, "application/json", "{\"error\":\"body_required\"}");
@@ -48,8 +50,13 @@ void DisplayServiceHelper::registerBrightnessRoute(PsychicHttpServer& server) {
             if (value < 0) value = 0;
             if (value > 255) value = 255;
 
-            _display->setBrightness(static_cast<uint8_t>(value));
-            if (_saveCallback) _saveCallback(_saveCtx);
+            const uint8_t clamped = static_cast<uint8_t>(value);
+            if (onBrightness != nullptr) {
+                onBrightness(clamped, brightnessCtx);
+            } else {
+                _display->setBrightness(clamped);
+                if (_saveCallback) _saveCallback(_saveCtx);
+            }
 
             response->send(200, "application/json", "{\"status\":\"ok\"}");
             return ESP_OK;
