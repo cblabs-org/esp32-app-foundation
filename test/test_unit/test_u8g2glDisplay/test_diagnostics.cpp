@@ -12,12 +12,15 @@
  */
 
 #include <gtest/gtest.h>
+#include <ArduinoJson.h>
 
+#include "ui.hpp"
 #include <Arduino.h>
 #include <WiFi.h>
 #include <cstdio>
 #include <cstring>
 
+#include "WifiManager.hpp"
 #include "U8G2GLDisplay/screens/DiagnosticsScreen.hpp"
 
 TEST(DiagnosticsTest, ConnectedUsesAsciiPipeSeparatorUptimeAndHeap) {
@@ -105,6 +108,56 @@ TEST(DiagnosticsTest, ReadDiagnosticsInputsNullWifiManagerReturnsSafeDefaults) {
     EXPECT_STREQ(inputs.ip, "");
     EXPECT_EQ(inputs.uptimeMs, 12345UL);
     EXPECT_GT(inputs.freeHeapBytes, 0U);
+
+    WiFi.resetTestStubs();
+    setMockMillis(0);
+}
+
+TEST(DiagnosticsTest, DiagnosticsScreenRefreshesImmediatelyBelowOneSecondAndUpdatesHostname) {
+    ui_init();
+    WiFi.resetTestStubs();
+    WiFi.stub_is_connected = true;
+    WiFi.stub_status = WL_CONNECTED;
+    WiFi.stub_local_ip = IPAddress(10, 20, 30, 40);
+    setMockMillis(100UL);
+
+    WifiManager wifi;
+    {
+        JsonDocument cfgDoc;
+        JsonObject cfg = cfgDoc.to<JsonObject>();
+        cfg["ssid"] = "LabNet";
+        cfg["hostname"] = "node-alpha";
+        wifi.applyConfig(cfg);
+    }
+
+    DiagnosticsScreen diag;
+    diag.configure(&wifi);
+    EXPECT_STREQ(ui_subject_diag_hostname.get(), "node-alpha");
+
+    // First tick at < 1000 ms must refresh immediately via _hasRefreshed and
+    // format WiFi.localIP() octets directly.
+    diag.tick(100U);
+    EXPECT_STREQ(ui_subject_diag_hostname.get(), "node-alpha");
+    EXPECT_STREQ(ui_subject_diag_wifi.get(), "LabNet | 10.20.30.40");
+    EXPECT_STREQ(ui_subject_diag_uptime.get(), "Up: 0h 0m 0s");
+    EXPECT_NE(strstr(ui_subject_diag_heap.get(), "Heap: "), nullptr);
+
+    // Update hostname and verify subsequent tick (>= 1000 ms later) refreshes diag_hostname.
+    {
+        JsonDocument cfgDoc;
+        JsonObject cfg = cfgDoc.to<JsonObject>();
+        cfg["hostname"] = "node-beta";
+        wifi.applyConfig(cfg);
+    }
+
+    // Before 1000 ms elapsed, still rate-limited.
+    diag.tick(900U);
+    EXPECT_STREQ(ui_subject_diag_hostname.get(), "node-alpha");
+
+    setMockMillis(1100UL);
+    diag.tick(1100U);
+    EXPECT_STREQ(ui_subject_diag_hostname.get(), "node-beta");
+    EXPECT_STREQ(ui_subject_diag_uptime.get(), "Up: 0h 0m 1s");
 
     WiFi.resetTestStubs();
     setMockMillis(0);

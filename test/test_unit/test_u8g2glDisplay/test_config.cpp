@@ -15,7 +15,7 @@
 #include <ArduinoJson.h>
 
 #include "U8G2GLDisplay.hpp"
-#include "test_native_u8g2_hooks.h"
+#include "../../test_helpers/test_native_u8g2_hooks.h"
 
 namespace {
 
@@ -176,4 +176,67 @@ TEST_F(ConfigTest, ResetConfigRestoresFactoryDefaults) {
     EXPECT_EQ(display.getCarousel().getInterval(), 8000UL);
     EXPECT_EQ(display.getTargetFps(), 30);
     EXPECT_EQ(display.getClockFontSize(), 2);
+}
+
+TEST_F(ConfigTest, ScreensaverPolicyConfigRoundTripAndDefaultFallback) {
+    U8G2GLDisplayModule display(nullptr, nullptr, &mockTick);
+
+    // Missing screensaverPolicy key defaults to "FullSleep" (schema v3 backward compat).
+    {
+        JsonDocument inDoc;
+        JsonObject inObj = inDoc.to<JsonObject>();
+        inObj["brightness"] = 128;
+        display.applyConfig(inObj);
+        EXPECT_EQ(display.getScreensaver().getPolicy(), U8G2GLScreensaverPolicy::FullSleep);
+
+        JsonDocument outDoc;
+        JsonObject outObj = outDoc.to<JsonObject>();
+        display.serializeConfig(outObj);
+        EXPECT_STREQ(outObj["screensaverPolicy"].as<const char*>(), "FullSleep");
+    }
+
+    // "DimOnly" round-trips cleanly.
+    {
+        JsonDocument inDoc;
+        JsonObject inObj = inDoc.to<JsonObject>();
+        inObj["screensaverPolicy"] = "DimOnly";
+        display.applyConfig(inObj);
+        EXPECT_EQ(display.getScreensaver().getPolicy(), U8G2GLScreensaverPolicy::DimOnly);
+
+        JsonDocument outDoc;
+        JsonObject outObj = outDoc.to<JsonObject>();
+        display.serializeConfig(outObj);
+        EXPECT_STREQ(outObj["screensaverPolicy"].as<const char*>(), "DimOnly");
+    }
+
+    // "FullSleep" round-trips cleanly.
+    {
+        JsonDocument inDoc;
+        JsonObject inObj = inDoc.to<JsonObject>();
+        inObj["screensaverPolicy"] = "FullSleep";
+        display.applyConfig(inObj);
+        EXPECT_EQ(display.getScreensaver().getPolicy(), U8G2GLScreensaverPolicy::FullSleep);
+
+        JsonDocument outDoc;
+        JsonObject outObj = outDoc.to<JsonObject>();
+        display.serializeConfig(outObj);
+        EXPECT_STREQ(outObj["screensaverPolicy"].as<const char*>(), "FullSleep");
+    }
+
+    // resetConfig() restores "FullSleep".
+    {
+        JsonDocument inDoc;
+        JsonObject inObj = inDoc.to<JsonObject>();
+        inObj["screensaverPolicy"] = "DimOnly";
+        display.applyConfig(inObj);
+        ASSERT_EQ(display.getScreensaver().getPolicy(), U8G2GLScreensaverPolicy::DimOnly);
+
+        display.resetConfig();
+        EXPECT_EQ(display.getScreensaver().getPolicy(), U8G2GLScreensaverPolicy::FullSleep);
+    }
+
+    // setSleepTimeout(60000) sets both dimTimeout == 30000 and blankTimeout == 60000.
+    display.setSleepTimeout(60000);
+    EXPECT_EQ(display.getScreensaver().getDimTimeout(), 30000U);
+    EXPECT_EQ(display.getScreensaver().getBlankTimeout(), 60000U);
 }

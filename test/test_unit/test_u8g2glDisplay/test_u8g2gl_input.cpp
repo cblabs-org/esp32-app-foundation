@@ -21,7 +21,7 @@
 
 #include "U8G2GLDisplay.hpp"
 #include "EventBus.hpp"
-#include "test_native_u8g2_hooks.h"
+#include "../../test_helpers/test_native_u8g2_hooks.h"
 
 #ifdef WITH_U8G2GL_INPUT
 #include "ButtonModule/ButtonConfig.h"
@@ -108,6 +108,10 @@ TEST_F(U8G2GLInputTest, DisabledInputIsStrictNoOp) {
     display.begin(&bus);
     ASSERT_FALSE(display.isFaultMode());
     display.clearStatus();
+    // Latch _lastActivityMs = 1000 on first tick before advancing past timeouts.
+    display.tick(1000);
+    ASSERT_FALSE(display.isDimmed());
+    ASSERT_FALSE(display.isSleeping());
 
     // Advance through dimmed -> blanked.
     s_nowMs = 1500;
@@ -338,6 +342,62 @@ TEST_F(U8G2GLInputTest, QueueIsBoundedAndHandlesInt32MinEncoderDelta) {
     s_nowMs = 1150;
     display.tick(s_nowMs);
     EXPECT_EQ(s_hits.size(), U8G2GLDisplayModule::MAX_PENDING_INPUT_EVENTS - 10U);
+}
+
+TEST_F(U8G2GLInputTest, FaultModeDiscardsQueuedInputWithoutDispatch) {
+    s_hits.clear();
+    s_nowMs = 1000;
+    g_native_u8g2_use_256x64 = 0;
+
+    EventBus bus;
+    U8G2GLDisplayModule display(nullptr, nullptr, &mockTick);
+    display.begin(&bus);
+    ASSERT_TRUE(display.isFaultMode());
+
+    ButtonEvent click{"ok", ButtonGesture::CLICK};
+    ButtonEvent longPress{"ok", ButtonGesture::LONG_PRESS};
+    EncoderEvent rot{"main", 3, 50};
+    EXPECT_EQ(bus.publish("button.click", &click), 1);
+    EXPECT_EQ(bus.publish("button.long_press", &longPress), 1);
+    EXPECT_EQ(bus.publish("encoder.rotate", &rot), 1);
+
+    // tick() in fault mode must drain and discard queued input with zero dispatches.
+    s_nowMs = 1050;
+    display.tick(s_nowMs);
+    EXPECT_TRUE(s_hits.empty());
+    EXPECT_TRUE(display.isFaultMode());
+
+    // A follow-up tick remains clean with no stale events lingering.
+    s_nowMs = 1100;
+    display.tick(s_nowMs);
+    EXPECT_TRUE(s_hits.empty());
+}
+
+TEST_F(U8G2GLInputTest, ActiveScreenSyncedBeforeInputDrainOnSameTick) {
+    s_hits.clear();
+    s_nowMs = 1000;
+    EventBus bus;
+    TestFocusableScreen testScr;
+    U8G2GLDisplayModule display(nullptr, nullptr, &mockTick);
+    display.getScreensaver().setEnabled(false);
+    display.begin(&bus);
+    ASSERT_FALSE(display.isFaultMode());
+
+    // Switch modal to testScr and immediately publish input BEFORE any tick().
+    display.showModal(&testScr.wrapper);
+    ASSERT_NE(u8g2gl_get_active_screen(), &testScr.scr);
+
+    ButtonEvent click{"ok", ButtonGesture::CLICK};
+    EXPECT_EQ(bus.publish("button.click", &click), 1);
+    EXPECT_TRUE(s_hits.empty());
+
+    // A single tick() must sync u8g2gl_set_active_screen(&testScr.scr) BEFORE
+    // draining pending input so the click hits testScr.item0 on that same tick.
+    display.tick(s_nowMs);
+    EXPECT_EQ(u8g2gl_get_active_screen(), &testScr.scr);
+    ASSERT_EQ(s_hits.size(), 1U);
+    EXPECT_EQ(s_hits[0].target, &testScr.item0);
+    EXPECT_EQ(s_hits[0].trigger, U8G2GL_TRIGGER_PRESS);
 }
 
 #endif // WITH_U8G2GL_INPUT

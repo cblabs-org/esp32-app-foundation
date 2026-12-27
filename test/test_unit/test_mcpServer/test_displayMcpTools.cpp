@@ -21,7 +21,7 @@
 
 #include "MCPToolRegistry.hpp"
 #include "U8G2GLDisplay.hpp"
-#include "test_native_u8g2_hooks.h"
+#include "../../test_helpers/test_native_u8g2_hooks.h"
 
 namespace {
 
@@ -428,5 +428,50 @@ TEST_F(DisplayMcpToolsTest, Control_SleepAndWakeActions_TransitionScreensaverSta
 
     display->tick(s_nowMs);
     EXPECT_STREQ(callTool("display_status")["screensaver"]["state"].as<const char*>(), "active");
+}
+
+/** display_status must expose default screensaverPolicy and screensaver.policy ("FullSleep"). */
+TEST_F(DisplayMcpToolsTest, Status_DefaultScreensaverPolicy_IsFullSleep) {
+    auto result = callTool("display_status");
+    EXPECT_STREQ(result["screensaverPolicy"].as<const char*>(), "FullSleep");
+    EXPECT_STREQ(result["screensaver"]["policy"].as<const char*>(), "FullSleep");
+}
+
+/** display_control screensaverPolicy updates status and ignores invalid policy strings safely. */
+TEST_F(DisplayMcpToolsTest, Control_ScreensaverPolicy_UpdatesAndIgnoresInvalid) {
+    auto resDim = callTool("display_control", [](JsonObject& p) {
+        p["screensaverPolicy"] = "DimOnly";
+    });
+    EXPECT_STREQ(resDim["status"].as<const char*>(), "ok");
+    display->tick(s_nowMs);
+
+    auto statusDim = callTool("display_status");
+    EXPECT_STREQ(statusDim["screensaverPolicy"].as<const char*>(), "DimOnly");
+    EXPECT_STREQ(statusDim["screensaver"]["policy"].as<const char*>(), "DimOnly");
+    EXPECT_EQ(display->getScreensaver().getPolicy(), U8G2GLScreensaverPolicy::DimOnly);
+
+    // Invalid policy string must be ignored safely without mutating current policy.
+    auto resInvalid = callTool("display_control", [](JsonObject& p) {
+        p["screensaverPolicy"] = "InvalidPolicy";
+    });
+    EXPECT_STREQ(resInvalid["status"].as<const char*>(), "ok");
+    display->tick(s_nowMs);
+
+    auto statusAfterInvalid = callTool("display_status");
+    EXPECT_STREQ(statusAfterInvalid["screensaverPolicy"].as<const char*>(), "DimOnly");
+    EXPECT_STREQ(statusAfterInvalid["screensaver"]["policy"].as<const char*>(), "DimOnly");
+    EXPECT_EQ(display->getScreensaver().getPolicy(), U8G2GLScreensaverPolicy::DimOnly);
+
+    // Switching back to FullSleep updates both fields cleanly.
+    auto resFull = callTool("display_control", [](JsonObject& p) {
+        p["screensaverPolicy"] = "FullSleep";
+    });
+    EXPECT_STREQ(resFull["status"].as<const char*>(), "ok");
+    display->tick(s_nowMs);
+
+    auto statusFull = callTool("display_status");
+    EXPECT_STREQ(statusFull["screensaverPolicy"].as<const char*>(), "FullSleep");
+    EXPECT_STREQ(statusFull["screensaver"]["policy"].as<const char*>(), "FullSleep");
+    EXPECT_EQ(display->getScreensaver().getPolicy(), U8G2GLScreensaverPolicy::FullSleep);
 }
 #endif

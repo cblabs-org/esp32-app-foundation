@@ -14,6 +14,7 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <ctime>
 
@@ -21,7 +22,7 @@
 #include "EventBus.hpp"
 #include "Application.hpp"
 #include "interfaces/IPrecondition.hpp"
-#include "test_native_u8g2_hooks.h"
+#include "../../test_helpers/test_native_u8g2_hooks.h"
 
 namespace {
 
@@ -101,7 +102,10 @@ TEST_F(CarouselAndEventsTest, CarouselAddRemoveClearSuspendShowNextPrev) {
 
     car.resume();
     EXPECT_FALSE(car.isSuspended());
+    // resume() latches a fresh rotation timestamp on the next tick().
     car.tick(5000);
+    EXPECT_EQ(car.currentScreen(), &s3);
+    car.tick(6000);
     EXPECT_EQ(car.currentScreen(), &s1);
 
     EXPECT_TRUE(car.remove(&s2));
@@ -164,6 +168,7 @@ TEST_F(CarouselAndEventsTest, ScreensaverFullSleepLifecycleAndWake) {
 
     s_nowMs = 10000;
     ss.resetActivity();
+    ss.tick(10000, display, 200, 256, 64);
 
     ss.tick(10999, display, 200, 256, 64);
     EXPECT_FALSE(ss.isDimmed());
@@ -202,9 +207,20 @@ TEST_F(CarouselAndEventsTest, ScreensaverDimOnlyForceTimeoutWraparoundAndTime) {
     ss.setBlankTimeout(1000);
     ss.setPolicy(U8G2GLScreensaverPolicy::DimOnly);
 
-    // millis() wraparound: activity near UINT32_MAX, tick past 0.
+    // millis() wraparound: latch activity near UINT32_MAX, verify both
+    // non-expiration and expiration past 0.
     s_nowMs = 0xFFFFFF00U;
     ss.resetActivity();
+    ss.tick(0xFFFFFF00U, display, 180, 256, 64);
+    EXPECT_FALSE(ss.isDimmed());
+    EXPECT_FALSE(ss.isBlanked());
+
+    // 384 ms elapsed across 32-bit rollover (< 500 ms dimTimeout): still awake.
+    ss.tick(0x00000080U, display, 180, 256, 64);
+    EXPECT_FALSE(ss.isDimmed());
+    EXPECT_FALSE(ss.isBlanked());
+
+    // 768 ms elapsed across 32-bit rollover (>= 500 ms dimTimeout): dimmed.
     ss.tick(0x00000200U, display, 180, 256, 64);
     EXPECT_TRUE(ss.isDimmed());
     EXPECT_FALSE(ss.isBlanked());
@@ -472,6 +488,9 @@ TEST_F(CarouselAndEventsTest, ClearModalWhileDimmedPreservesDimContrast) {
     ASSERT_FALSE(display.isFaultMode());
 
     display.clearStatus();
+    // Latch _lastActivityMs = 1000 on first tick before advancing past dimTimeout.
+    display.tick(1000);
+    ASSERT_FALSE(display.isDimmed());
 
     // Advance past dimTimeout so the display enters the dimmed state.
     s_nowMs = 1500;
@@ -491,4 +510,298 @@ TEST_F(CarouselAndEventsTest, ClearModalWhileDimmedPreservesDimContrast) {
     EXPECT_EQ(tempModal.deactivateCount, 1);
     EXPECT_TRUE(display.getScreensaver().isActive());
     EXPECT_EQ(g_u8g2_last_contrast, 7);
+}
+
+// =============================================================================
+// PR-384 Regression Tests: Timing, Screensaver, Modals, OTA, Carousel, Events
+// =============================================================================
+
+TEST_F(CarouselAndEventsTest, ScreensaverClockSkewUnderflowDoesNotDimOrBlank) {
+    NativeU8G2Display display(U8G2_R0);
+    display.begin();
+
+    U8G2GLScreensaverController ss;
+    ss.setTickSource(&mockTick);
+    ss.setDimTimeout(500);
+    ss.setBlankTimeout(1000);
+    ss.setPolicy(U8G2GLScreensaverPolicy::FullSleep);
+
+    ss.resetActivity();
+    ss.tick(1000, display, 200, 256, 64);
+    EXPECT_FALSE(ss.isDimmed());
+    EXPECT_FALSE(ss.isBlanked());
+
+    // Backward clock skew (1 ms and 500 ms) must saturate elapsed to 0, never underflow.
+    ss.tick(999, display, 200, 256, 64);
+    EXPECT_FALSE(ss.isDimmed());
+    EXPECT_FALSE(ss.isBlanked());
+
+    ss.tick(500, display, 200, 256, 64);
+    EXPECT_FALSE(ss.isDimmed());
+    EXPECT_FALSE(ss.isBlanked());
+
+    // Verify module-level resetActivity() + tick(now) when _tickCb is 1 ms ahead.
+    s_nowMs = 1001;
+    U8G2GLDisplayModule mod(nullptr, nullptr, &mockTick);
+    mod.getScreensaver().setDimTimeout(500);
+    mod.getScreensaver().setBlankTimeout(1000);
+    mod.begin();
+    ASSERT_FALSE(mod.isFaultMode());
+    mod.clearStatus();
+
+    mod.resetActivity();
+    mod.tick(1000);
+    EXPECT_FALSE(mod.isDimmed());
+    EXPECT_FALSE(mod.isSleeping());
+
+    mod.tick(999);
+    EXPECT_FALSE(mod.isDimmed());
+    EXPECT_FALSE(mod.isSleeping());
+}
+
+TEST_F(CarouselAndEventsTest, ScreensaverTrue32BitRolloverNonExpirationAndExpiration) {
+    NativeU8G2Display display(U8G2_R0);
+    display.begin();
+
+    U8G2GLScreensaverController ss;
+    ss.setTickSource(&mockTick);
+    ss.setDimTimeout(1000);
+    ss.setBlankTimeout(2000);
+    ss.setPolicy(U8G2GLScreensaverPolicy::FullSleep);
+
+    // Latch at 0xFFFFFF00U.
+    ss.resetActivity();
+    ss.tick(0xFFFFFF00U, display, 200, 256, 64);
+    ASSERT_FALSE(ss.isDimmed());
+    ASSERT_FALSE(ss.isBlanked());
+
+    // 0x00000100U - 0xFFFFFF00U == 0x200 == 512 ms elapsed: neither dimmed nor blanked.
+    ss.tick(0x00000100U, display, 200, 256, 64);
+    EXPECT_FALSE(ss.isDimmed());
+    EXPECT_FALSE(ss.isBlanked());
+
+    // 0x000002E8U - 0xFFFFFF00U == 0x3E8 == 1000 ms elapsed: dimmed, not blanked.
+    ss.tick(0x000002E8U, display, 200, 256, 64);
+    EXPECT_TRUE(ss.isDimmed());
+    EXPECT_FALSE(ss.isBlanked());
+
+    // 0x000006D0U - 0xFFFFFF00U == 0x7D0 == 2000 ms elapsed: blanked.
+    ss.tick(0x000006D0U, display, 200, 256, 64);
+    EXPECT_TRUE(ss.isDimmed());
+    EXPECT_TRUE(ss.isBlanked());
+}
+
+TEST_F(CarouselAndEventsTest, ScreensaverBlankTimeoutZeroNeverBlanks) {
+    NativeU8G2Display display(U8G2_R0);
+    display.begin();
+
+    U8G2GLScreensaverController ss;
+    ss.setTickSource(&mockTick);
+    ss.setPolicy(U8G2GLScreensaverPolicy::FullSleep);
+    ss.setDimTimeout(500);
+    ss.setBlankTimeout(0);
+
+    ss.resetActivity();
+    ss.tick(1000, display, 200, 256, 64);
+    ASSERT_FALSE(ss.isDimmed());
+    ASSERT_FALSE(ss.isBlanked());
+
+    ss.tick(1500, display, 200, 256, 64);
+    EXPECT_TRUE(ss.isDimmed());
+    EXPECT_FALSE(ss.isBlanked());
+
+    // blankTimeout == 0 ("Never") must stay dimmed and never enter power-save blank.
+    ss.tick(500000, display, 200, 256, 64);
+    EXPECT_TRUE(ss.isDimmed());
+    EXPECT_FALSE(ss.isBlanked());
+    EXPECT_EQ(g_u8g2_last_power_save, 0);
+}
+
+TEST_F(CarouselAndEventsTest, DisplayMessageDurationMsAutoExpiresModal) {
+    s_nowMs = 1000;
+    EventBus bus;
+    U8G2GLDisplayModule display(nullptr, nullptr, &mockTick);
+    display.getScreensaver().setEnabled(false);
+    display.begin(&bus);
+    ASSERT_FALSE(display.isFaultMode());
+
+    display.clearStatus();
+    ASSERT_EQ(display.visibleScreen(), nullptr);
+
+    DisplayMessagePayload transientMsg{"Transient", 1500};
+    bus.publish(U8G2GLDisplayEvents::DISPLAY_MESSAGE, &transientMsg);
+
+    // Drain at now = 1000: modal becomes visible.
+    display.tick(1000);
+    ASSERT_EQ(display.visibleScreen(), &display.getBootScreen());
+    EXPECT_STREQ(ui_subject_sys_boot_status.get(), "Transient");
+
+    // At now + 1000 (2000): still visible.
+    s_nowMs = 2000;
+    display.tick(2000);
+    EXPECT_EQ(display.visibleScreen(), &display.getBootScreen());
+
+    // At now + 1500 (2500): auto-expired and cleared.
+    s_nowMs = 2500;
+    display.tick(2500);
+    EXPECT_EQ(display.visibleScreen(), nullptr);
+
+    // durationMs == 0 must stay visible indefinitely.
+    DisplayMessagePayload persistentMsg{"Sticky", 0};
+    bus.publish(U8G2GLDisplayEvents::DISPLAY_MESSAGE, &persistentMsg);
+    s_nowMs = 3000;
+    display.tick(3000);
+    ASSERT_EQ(display.visibleScreen(), &display.getBootScreen());
+    EXPECT_STREQ(ui_subject_sys_boot_status.get(), "Sticky");
+
+    s_nowMs = 103000;
+    display.tick(103000);
+    EXPECT_EQ(display.visibleScreen(), &display.getBootScreen());
+}
+
+TEST_F(CarouselAndEventsTest, OtaFailurePreservesStatusMessage) {
+    OtaProgressScreenController ota;
+    ota.setTickSource(&mockTick);
+    s_nowMs = 5000;
+
+    ota.setComplete(false, "SHA-256 mismatch");
+    EXPECT_STREQ(ui_subject_sys_ota_status.get(), "SHA-256 mismatch");
+    EXPECT_FALSE(ota.isExpired());
+
+    ota.setComplete(false, nullptr);
+    EXPECT_STREQ(ui_subject_sys_ota_status.get(), "FAILED");
+
+    ota.setComplete(false, "");
+    EXPECT_STREQ(ui_subject_sys_ota_status.get(), "FAILED");
+
+#ifdef WITH_OTA
+    s_nowMs = 6000;
+    EventBus bus;
+    U8G2GLDisplayModule display(nullptr, nullptr, &mockTick);
+    display.getScreensaver().setEnabled(false);
+    display.begin(&bus);
+    ASSERT_FALSE(display.isFaultMode());
+
+    ApplicationEvents::OtaProgressPayload otaFail{1.0f, "Verify failed", true, false};
+    bus.publish(ApplicationEvents::OTA_PROGRESS, &otaFail);
+    s_nowMs = 6050;
+    display.tick(s_nowMs);
+
+    ASSERT_NE(display.visibleScreen(), nullptr);
+    EXPECT_STREQ(display.visibleScreen()->getScreenName(), "SYS: OTA Progress");
+    EXPECT_STREQ(ui_subject_sys_ota_status.get(), "Verify failed");
+#endif
+}
+
+TEST_F(CarouselAndEventsTest, CarouselRemoveAndEvictInvokeDeactivateAndActivate) {
+    U8G2GLCarouselEngine car;
+    FakeScreen s1("One"), s2("Two"), s3("Three");
+    car.add(&s1);
+    car.add(&s2);
+    car.add(&s3);
+    ASSERT_EQ(car.currentScreen(), &s1);
+
+    // Removing the active screen invokes onDeactivate() on it and onActivate() on next.
+    EXPECT_TRUE(car.remove(&s1));
+    EXPECT_EQ(s1.deactivateCount, 1);
+    EXPECT_EQ(car.currentScreen(), &s2);
+    EXPECT_EQ(s2.activateCount, 1);
+
+    // Evicting an expired active screen invokes onDeactivate() on it and onActivate() on replacement.
+    s2.expired = true;
+    car.setInterval(1000);
+    car.tick(500); // within interval -> _evictExpired() path
+    EXPECT_FALSE(car.contains(&s2));
+    EXPECT_EQ(s2.deactivateCount, 1);
+    EXPECT_EQ(car.currentScreen(), &s3);
+    EXPECT_EQ(s3.activateCount, 1);
+
+    // Bounded maxHoldMs near UINT32_MAX - interval must not wrap/overflow.
+    FakeScreen hold("Hold"), next("Next");
+    hold.allowAdvance = false;
+    U8G2GLCarouselEngine holdCar;
+    holdCar.setInterval(1000);
+    holdCar.setMaxHoldMs(UINT32_MAX - 500U);
+    holdCar.add(&hold);
+    holdCar.add(&next);
+
+    holdCar.tick(2000); // heldMs = 2000 >= interval, heldMs - interval = 1000 <= maxHoldMs
+    EXPECT_EQ(holdCar.currentScreen(), &hold);
+    EXPECT_EQ(hold.deactivateCount, 0);
+    EXPECT_EQ(next.activateCount, 0);
+}
+
+TEST_F(CarouselAndEventsTest, AppConfiguringCopiesStringsIntoBoundedBuffers) {
+    s_nowMs = 1000;
+    EventBus bus;
+    U8G2GLDisplayModule display(nullptr, nullptr, &mockTick);
+    display.getScreensaver().setEnabled(false);
+    display.begin(&bus);
+    ASSERT_FALSE(display.isFaultMode());
+
+    // 1. WiFi Wizard path with mutable stack buffers overwritten before tick().
+    {
+        char preName[32];
+        char host[32];
+        char ip[32];
+        char help[64];
+        snprintf(preName, sizeof(preName), "%s", PreconditionNames::WIFI_STATION);
+        snprintf(host, sizeof(host), "MySetupAP");
+        snprintf(ip, sizeof(ip), "192.168.4.1");
+        snprintf(help, sizeof(help), "Join AP");
+
+        AppConfiguringPayload payload{};
+        payload.preconditionName = preName;
+        payload.severity = Severity::NeedsUser;
+        payload.hostname = host;
+        payload.deviceIP = ip;
+        payload.helpText = help;
+        bus.publish(ApplicationEvents::APP_CONFIGURING, &payload);
+
+        // Clobber caller stack buffers before tick() drains the deferred snapshot.
+        snprintf(preName, sizeof(preName), "CORRUPTED");
+        snprintf(host, sizeof(host), "CORRUPTED");
+        snprintf(ip, sizeof(ip), "0.0.0.0");
+        snprintf(help, sizeof(help), "CORRUPTED");
+    }
+
+    s_nowMs += 50;
+    display.tick(s_nowMs);
+    ASSERT_NE(display.visibleScreen(), nullptr);
+    EXPECT_STREQ(display.visibleScreen()->getScreenName(), "SYS: WiFi Wizard");
+    EXPECT_STREQ(ui_subject_sys_wifi_ssid.get(), "SSID: MySetupAP");
+    EXPECT_STREQ(ui_subject_sys_wifi_url.get(), "visit: http://192.168.4.1");
+
+    // 2. Generic Gate Helper path with mutable stack buffers overwritten before tick().
+    {
+        char preName[32];
+        char host[32];
+        char ip[32];
+        char help[64];
+        snprintf(preName, sizeof(preName), "Weather Key");
+        snprintf(host, sizeof(host), "esp32-lab");
+        snprintf(ip, sizeof(ip), "10.0.0.55");
+        snprintf(help, sizeof(help), "Enter API key in portal");
+
+        AppConfiguringPayload payload{};
+        payload.preconditionName = preName;
+        payload.severity = Severity::NeedsUser;
+        payload.hostname = host;
+        payload.deviceIP = ip;
+        payload.helpText = help;
+        bus.publish(ApplicationEvents::APP_CONFIGURING, &payload);
+
+        snprintf(preName, sizeof(preName), "CORRUPTED");
+        snprintf(host, sizeof(host), "CORRUPTED");
+        snprintf(ip, sizeof(ip), "0.0.0.0");
+        snprintf(help, sizeof(help), "CORRUPTED");
+    }
+
+    s_nowMs += 50;
+    display.tick(s_nowMs);
+    ASSERT_NE(display.visibleScreen(), nullptr);
+    EXPECT_STREQ(display.visibleScreen()->getScreenName(), "SYS: Gate Helper");
+    EXPECT_STREQ(ui_subject_sys_gate_title.get(), "Weather Key");
+    EXPECT_STREQ(ui_subject_sys_gate_help.get(), "Enter API key in portal");
+    EXPECT_STREQ(ui_subject_sys_gate_url.get(), "http://10.0.0.55");
 }

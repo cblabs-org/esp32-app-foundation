@@ -5,10 +5,10 @@
  *
  * SPDX-License-Identifier: Apache-2.0
  *
- * Module: test/test_unit/test_u8g2glDisplay/test_native_u8g2_hooks.h
- * Description: C test hooks exposed by the stateful u8g2_native_stubs.c for
- *              panel geometry selection (128x64 vs 256x64) and buffer/call
- *              observation across unit tests.
+ * Module: test/test_helpers/test_native_u8g2_hooks.h
+ * Description: Canonical C test hooks exposed by u8g2_native_stubs.c for panel
+ *              geometry selection (128x64 vs 256x64) and buffer/call
+ *              observation across native unit test suites.
  */
 
 #pragma once
