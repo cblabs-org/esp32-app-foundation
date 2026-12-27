@@ -6,43 +6,43 @@
  * SPDX-License-Identifier: Apache-2.0
  *
  * Module: test/test_unit/test_mcpServer/test_displayMcpTools.cpp
- * Description: GoogleTest unit-test suite for the U8G2DisplayModule's MCP tool
- *              contributions. Validates that registerMCPTools() correctly registers
- *              display_status (read-safe) and display_control (mutating) tools,
- *              and that both tools produce correct JSON responses for various inputs.
- *
- *              Tests use a live U8G2DisplayModule instance (in native builds mode)
- *              and a standalone MCPToolRegistry — no MCPServer or Application wiring
- *              is needed.
- *
- * Exported Functions:
- * - (GoogleTest fixtures — discovered automatically by gtest_main)
+ * Description: GoogleTest unit-test suite for U8G2GLDisplayModule's MCP tool
+ *              contributions. Validates that registerMCPTools() registers
+ *              display_status (read-safe) and display_control (mutating) tools
+ *              against the real U8G2GLDisplayModule (under UNIT_TEST, capture
+ *              and DisplayServiceHelper common fields are excluded).
  */
 
-#ifdef WITH_DISPLAY_U8G2
+#ifdef WITH_DISPLAY_U8G2GL
 #include <gtest/gtest.h>
 #include <ArduinoJson.h>
-#include <U8g2lib.h>
+#include <functional>
+#include <memory>
+
 #include "MCPToolRegistry.hpp"
-#include "U8G2Display.hpp"
+#include "U8G2GLDisplay.hpp"
+#include "../../test_helpers/test_native_u8g2_hooks.h"
+
+namespace {
+
+uint32_t s_nowMs = 0;
+uint32_t mockTick() { return s_nowMs; }
+
+} // namespace
 
 // =============================================================================
-// Mock IDisplayBoard — minimal concrete board for carousel state tests
+// Mock IU8G2GLScreen — minimal concrete screen for carousel state tests
 // =============================================================================
 
-/** @brief Minimal IDisplayBoard mock for verifying display_status carousel output. */
-class DisplayMcpMockBoard : public IDisplayBoard {
+/** @brief Minimal IU8G2GLScreen mock for verifying display_status carousel output. */
+class DisplayMcpMockScreen : public IU8G2GLScreen {
 public:
-    const char* name = "MockBoard";
+    const char* name = "MockScreen";
 
-    /** @brief Render stub — no-op in native builds. */
-    void render(U8G2& /*u8g2*/) override {}
-
-    /** @brief Never expires. */
+    u8g2gl_screen* screen() override { return nullptr; }
+    const u8g2gl_screen* screen() const override { return nullptr; }
     bool isExpired() const override { return false; }
-
-    /** @brief Return the configured board name. */
-    const char* getBoardName() const override { return name; }
+    const char* getScreenName() const override { return name; }
 };
 
 // =============================================================================
@@ -50,31 +50,32 @@ public:
 // =============================================================================
 
 /**
- * @brief Fixture that creates a U8G2DisplayModule + MCPToolRegistry and
- *        calls registerMCPTools() once during SetUp().
+ * @brief Fixture creating a real U8G2GLDisplayModule (256x64 panel mode) +
+ *        MCPToolRegistry and registering display MCP tools during SetUp().
  *
- * Each test can invoke display_status or display_control via the registry's
- * findTool() → handler() path without requiring MCPServer plumbing.
+ * Because display_control enqueues mutations drained on tick() and
+ * display_status reads the tick-synchronized _statusSnapshot, tests call
+ * display->tick(s_nowMs) after control calls and direct carousel mutations.
  */
 class DisplayMcpToolsTest : public ::testing::Test {
 protected:
-    U8G2DisplayModule display;   ///< Fresh display module (native-safe)
-    MCPToolRegistry registry;    ///< Standalone registry for tool registration
+    std::unique_ptr<U8G2GLDisplayModule> display;
+    MCPToolRegistry registry;
 
     void SetUp() override {
-        display.registerMCPTools(registry);
+        s_nowMs = 1000;
+        g_native_u8g2_use_256x64 = 1;
+        native_u8g2_reset_counters();
+
+        display = std::make_unique<U8G2GLDisplayModule>(nullptr, nullptr, &mockTick);
+        display->begin();
+        ASSERT_FALSE(display->isFaultMode());
+        display->tick(s_nowMs);
+        display->registerMCPTools(registry);
     }
 
     /**
-     * @brief Helper: invoke a registered tool by name with the given params.
-     *
-     * Allocates a temporary JsonDocument for params and result, calls the
-     * handler, and returns the result document. Returns an empty document
-     * if the tool is not found.
-     *
-     * @param toolName Name of the registered tool.
-     * @param paramSetup Lambda that populates the params JsonObject.
-     * @return JsonDocument containing the handler result.
+     * @brief Invoke a registered tool by name with optional params setup.
      */
     JsonDocument callTool(const char* toolName,
                           std::function<void(JsonObject&)> paramSetup = nullptr) {
@@ -96,9 +97,9 @@ protected:
 // Test Group: Tool Registration
 // =============================================================================
 
-/** registerMCPTools must register exactly three tools. */
-TEST_F(DisplayMcpToolsTest, Registration_RegistersThreeTools) {
-    EXPECT_EQ(registry.size(), 3u);
+/** Under UNIT_TEST, DisplayServiceHelper::registerCaptureTool is excluded (2 tools). */
+TEST_F(DisplayMcpToolsTest, Registration_RegistersTwoToolsUnderUnitTest) {
+    EXPECT_EQ(registry.size(), 2u);
 }
 
 /** display_status must be findable in the registry. */
@@ -129,16 +130,22 @@ TEST_F(DisplayMcpToolsTest, Registration_DisplayControlMutates) {
 // Test Group: display_status — Response Structure
 // =============================================================================
 
-/** display_status must return a "brightness" key. */
-TEST_F(DisplayMcpToolsTest, Status_ContainsBrightness) {
-    auto result = callTool("display_status");
-    EXPECT_TRUE(result["brightness"].is<int>());
-}
-
 /** display_status must return a "flip" key. */
 TEST_F(DisplayMcpToolsTest, Status_ContainsFlip) {
     auto result = callTool("display_status");
     EXPECT_TRUE(result["flip"].is<bool>());
+}
+
+/** display_status must return a "clockFontSize" key. */
+TEST_F(DisplayMcpToolsTest, Status_ContainsClockFontSize) {
+    auto result = callTool("display_status");
+    EXPECT_TRUE(result["clockFontSize"].is<int>());
+}
+
+/** display_status must return a "targetFps" key. */
+TEST_F(DisplayMcpToolsTest, Status_ContainsTargetFps) {
+    auto result = callTool("display_status");
+    EXPECT_TRUE(result["targetFps"].is<int>());
 }
 
 /** display_status must return an "activeBoard" key. */
@@ -214,17 +221,15 @@ TEST_F(DisplayMcpToolsTest, Status_CarouselContainsSuspended) {
 
 /** A fresh display module must report default brightness (255). */
 TEST_F(DisplayMcpToolsTest, Status_DefaultBrightness_Is255) {
-    auto result = callTool("display_status");
-    EXPECT_EQ(result["brightness"].as<int>(), 255);
+    EXPECT_EQ(display->getBrightness(), 255);
 }
 
-/** A fresh display module must report no active board (no modal or carousel). */
+/** After begin(), activeBoard reports the boot screen (non-null). */
 TEST_F(DisplayMcpToolsTest, Status_DefaultActiveBoard_IsBootOrNone) {
     auto result = callTool("display_status");
-    // In native build with no begin() called, visibleBoard() returns the
-    // boot board or nullptr depending on _bootComplete state.
     const char* board = result["activeBoard"].as<const char*>();
     EXPECT_NE(board, nullptr);
+    EXPECT_STREQ(board, "SYS: Boot");
 }
 
 /** A fresh display must report screensaver enabled by default. */
@@ -241,7 +246,7 @@ TEST_F(DisplayMcpToolsTest, Status_DefaultScreensaverState_IsActive) {
     EXPECT_STREQ(ss["state"].as<const char*>(), "active");
 }
 
-/** A fresh display must report zero carousel boards. */
+/** A fresh display must report zero carousel screens. */
 TEST_F(DisplayMcpToolsTest, Status_DefaultCarouselBoardCount_IsZero) {
     auto result = callTool("display_status");
     JsonObject car = result["carousel"];
@@ -259,21 +264,23 @@ TEST_F(DisplayMcpToolsTest, Status_DefaultCarouselSuspended_IsFalse) {
 // Test Group: display_status — Reflects Carousel State
 // =============================================================================
 
-/** display_status boardCount must reflect added carousel boards. */
+/** display_status boardCount must reflect added carousel screens after tick(). */
 TEST_F(DisplayMcpToolsTest, Status_CarouselBoardCount_ReflectsAddedBoards) {
-    DisplayMcpMockBoard boardA;
-    DisplayMcpMockBoard boardB;
-    display.carousel.add(&boardA);
-    display.carousel.add(&boardB);
+    DisplayMcpMockScreen screenA;
+    DisplayMcpMockScreen screenB;
+    display->getCarousel().add(&screenA);
+    display->getCarousel().add(&screenB);
+    display->tick(s_nowMs);
 
     auto result = callTool("display_status");
     JsonObject car = result["carousel"];
     EXPECT_EQ(car["boardCount"].as<int>(), 2);
 }
 
-/** display_status suspended must reflect carousel.suspend(). */
+/** display_status suspended must reflect carousel.suspend() after tick(). */
 TEST_F(DisplayMcpToolsTest, Status_CarouselSuspended_ReflectsSuspend) {
-    display.carousel.suspend();
+    display->getCarousel().suspend();
+    display->tick(s_nowMs);
 
     auto result = callTool("display_status");
     JsonObject car = result["carousel"];
@@ -281,7 +288,7 @@ TEST_F(DisplayMcpToolsTest, Status_CarouselSuspended_ReflectsSuspend) {
 }
 
 // =============================================================================
-// Test Group: display_control — Basic Operation
+// Test Group: display_control — Queued Mutations & Clamping
 // =============================================================================
 
 /** display_control with no params must return status "ok". */
@@ -290,63 +297,109 @@ TEST_F(DisplayMcpToolsTest, Control_EmptyParams_ReturnsOk) {
     EXPECT_STREQ(result["status"].as<const char*>(), "ok");
 }
 
-/** display_control screensaverEnabled=false must disable screensaver. */
+/** display_control screensaverEnabled=false must disable screensaver after tick(). */
 TEST_F(DisplayMcpToolsTest, Control_DisableScreensaver_UpdatesStatus) {
-    // Disable screensaver via control tool
     callTool("display_control", [](JsonObject& p) {
         p["screensaverEnabled"] = false;
     });
+    display->tick(s_nowMs);
 
-    // Verify via status tool
     auto result = callTool("display_status");
     JsonObject ss = result["screensaver"];
     EXPECT_FALSE(ss["enabled"].as<bool>());
 }
 
-/** display_control screensaverEnabled=true must re-enable screensaver. */
+/** display_control screensaverEnabled=true must re-enable screensaver after tick(). */
 TEST_F(DisplayMcpToolsTest, Control_EnableScreensaver_UpdatesStatus) {
-    // Disable then re-enable
     callTool("display_control", [](JsonObject& p) {
         p["screensaverEnabled"] = false;
     });
+    display->tick(s_nowMs);
     callTool("display_control", [](JsonObject& p) {
         p["screensaverEnabled"] = true;
     });
+    display->tick(s_nowMs);
 
     auto result = callTool("display_status");
     JsonObject ss = result["screensaver"];
     EXPECT_TRUE(ss["enabled"].as<bool>());
 }
 
-/** display_control dimTimeout must update the screensaver dim timeout. */
+/** display_control dimTimeout must update the screensaver dim timeout after tick(). */
 TEST_F(DisplayMcpToolsTest, Control_SetDimTimeout_UpdatesStatus) {
     callTool("display_control", [](JsonObject& p) {
-        p["dimTimeout"] = 60000;
+        p["dimTimeout"] = 60000UL;
     });
+    display->tick(s_nowMs);
 
     auto result = callTool("display_status");
     JsonObject ss = result["screensaver"];
     EXPECT_EQ(ss["dimTimeout"].as<unsigned long>(), 60000u);
 }
 
-/** display_control blankTimeout must update the screensaver blank timeout. */
+/** display_control blankTimeout must update the screensaver blank timeout after tick(). */
 TEST_F(DisplayMcpToolsTest, Control_SetBlankTimeout_UpdatesStatus) {
     callTool("display_control", [](JsonObject& p) {
-        p["blankTimeout"] = 120000;
+        p["blankTimeout"] = 120000UL;
     });
+    display->tick(s_nowMs);
 
     auto result = callTool("display_status");
     JsonObject ss = result["screensaver"];
     EXPECT_EQ(ss["blankTimeout"].as<unsigned long>(), 120000u);
 }
 
-/** display_control with multiple params must apply all at once. */
+/** display_control must apply flip, clockFontSize, rotationInterval, and brightness clamping. */
+TEST_F(DisplayMcpToolsTest, Control_FlipClockFontRotationAndBrightnessClamp) {
+    callTool("display_control", [](JsonObject& p) {
+        p["flip"] = true;
+        p["clockFontSize"] = 0;
+        p["rotationInterval"] = 15000UL;
+        p["brightness"] = -10;
+    });
+    // Must remain unchanged until tick() drains the command queue.
+    EXPECT_EQ(display->getBrightness(), 255);
+    EXPECT_FALSE(display->getFlipScreen());
+
+    display->tick(s_nowMs);
+
+    EXPECT_EQ(display->getBrightness(), 0);
+    auto lowResult = callTool("display_status");
+    EXPECT_TRUE(lowResult["flip"].as<bool>());
+    EXPECT_EQ(lowResult["clockFontSize"].as<int>(), 1);
+    EXPECT_EQ(lowResult["carousel"]["rotationInterval"].as<unsigned long>(), 15000u);
+
+    callTool("display_control", [](JsonObject& p) {
+        p["flip"] = false;
+        p["clockFontSize"] = 9;
+        p["brightness"] = 999;
+    });
+    display->tick(s_nowMs);
+
+    EXPECT_EQ(display->getBrightness(), 255);
+    auto highResult = callTool("display_status");
+    EXPECT_FALSE(highResult["flip"].as<bool>());
+    EXPECT_EQ(highResult["clockFontSize"].as<int>(), 3);
+
+    callTool("display_control", [](JsonObject& p) {
+        p["brightness"] = 128;
+        p["clockFontSize"] = 2;
+    });
+    display->tick(s_nowMs);
+
+    EXPECT_EQ(display->getBrightness(), 128);
+    auto midResult = callTool("display_status");
+    EXPECT_EQ(midResult["clockFontSize"].as<int>(), 2);
+}
+
+/** display_control with multiple params must apply all at once after tick(). */
 TEST_F(DisplayMcpToolsTest, Control_MultipleParams_AllApplied) {
     callTool("display_control", [](JsonObject& p) {
         p["screensaverEnabled"] = false;
-        p["dimTimeout"] = 30000;
-        p["blankTimeout"] = 90000;
+        p["dimTimeout"] = 30000UL;
+        p["blankTimeout"] = 90000UL;
     });
+    display->tick(s_nowMs);
 
     auto result = callTool("display_status");
     JsonObject ss = result["screensaver"];
@@ -355,19 +408,70 @@ TEST_F(DisplayMcpToolsTest, Control_MultipleParams_AllApplied) {
     EXPECT_EQ(ss["blankTimeout"].as<unsigned long>(), 90000u);
 }
 
-/** display_control action=wake must not crash (no-op in native). */
-TEST_F(DisplayMcpToolsTest, Control_WakeAction_DoesNotCrash) {
-    auto result = callTool("display_control", [](JsonObject& p) {
-        p["action"] = "wake";
-    });
-    EXPECT_STREQ(result["status"].as<const char*>(), "ok");
-}
-
-/** display_control action=sleep must not crash (no-op in native). */
-TEST_F(DisplayMcpToolsTest, Control_SleepAction_DoesNotCrash) {
-    auto result = callTool("display_control", [](JsonObject& p) {
+/** display_control action=sleep then action=wake drives screensaver state via tick(). */
+TEST_F(DisplayMcpToolsTest, Control_SleepAndWakeActions_TransitionScreensaverState) {
+    auto sleepRes = callTool("display_control", [](JsonObject& p) {
         p["action"] = "sleep";
     });
-    EXPECT_STREQ(result["status"].as<const char*>(), "ok");
+    EXPECT_STREQ(sleepRes["status"].as<const char*>(), "ok");
+
+    display->tick(s_nowMs);
+    EXPECT_STREQ(callTool("display_status")["screensaver"]["state"].as<const char*>(), "dimmed");
+
+    display->tick(s_nowMs);
+    EXPECT_STREQ(callTool("display_status")["screensaver"]["state"].as<const char*>(), "blanked");
+
+    auto wakeRes = callTool("display_control", [](JsonObject& p) {
+        p["action"] = "wake";
+    });
+    EXPECT_STREQ(wakeRes["status"].as<const char*>(), "ok");
+
+    display->tick(s_nowMs);
+    EXPECT_STREQ(callTool("display_status")["screensaver"]["state"].as<const char*>(), "active");
+}
+
+/** display_status must expose default screensaverPolicy and screensaver.policy ("FullSleep"). */
+TEST_F(DisplayMcpToolsTest, Status_DefaultScreensaverPolicy_IsFullSleep) {
+    auto result = callTool("display_status");
+    EXPECT_STREQ(result["screensaverPolicy"].as<const char*>(), "FullSleep");
+    EXPECT_STREQ(result["screensaver"]["policy"].as<const char*>(), "FullSleep");
+}
+
+/** display_control screensaverPolicy updates status and ignores invalid policy strings safely. */
+TEST_F(DisplayMcpToolsTest, Control_ScreensaverPolicy_UpdatesAndIgnoresInvalid) {
+    auto resDim = callTool("display_control", [](JsonObject& p) {
+        p["screensaverPolicy"] = "DimOnly";
+    });
+    EXPECT_STREQ(resDim["status"].as<const char*>(), "ok");
+    display->tick(s_nowMs);
+
+    auto statusDim = callTool("display_status");
+    EXPECT_STREQ(statusDim["screensaverPolicy"].as<const char*>(), "DimOnly");
+    EXPECT_STREQ(statusDim["screensaver"]["policy"].as<const char*>(), "DimOnly");
+    EXPECT_EQ(display->getScreensaver().getPolicy(), U8G2GLScreensaverPolicy::DimOnly);
+
+    // Invalid policy string must be ignored safely without mutating current policy.
+    auto resInvalid = callTool("display_control", [](JsonObject& p) {
+        p["screensaverPolicy"] = "InvalidPolicy";
+    });
+    EXPECT_STREQ(resInvalid["status"].as<const char*>(), "ok");
+    display->tick(s_nowMs);
+
+    auto statusAfterInvalid = callTool("display_status");
+    EXPECT_STREQ(statusAfterInvalid["screensaverPolicy"].as<const char*>(), "DimOnly");
+    EXPECT_STREQ(statusAfterInvalid["screensaver"]["policy"].as<const char*>(), "DimOnly");
+    EXPECT_EQ(display->getScreensaver().getPolicy(), U8G2GLScreensaverPolicy::DimOnly);
+
+    // Switching back to FullSleep updates both fields cleanly.
+    auto resFull = callTool("display_control", [](JsonObject& p) {
+        p["screensaverPolicy"] = "FullSleep";
+    });
+    EXPECT_STREQ(resFull["status"].as<const char*>(), "ok");
+    display->tick(s_nowMs);
+
+    auto statusFull = callTool("display_status");
+    EXPECT_STREQ(statusFull["screensaverPolicy"].as<const char*>(), "FullSleep");
+    EXPECT_STREQ(statusFull["screensaver"]["policy"].as<const char*>(), "FullSleep");
+    EXPECT_EQ(display->getScreensaver().getPolicy(), U8G2GLScreensaverPolicy::FullSleep);
 }
 #endif

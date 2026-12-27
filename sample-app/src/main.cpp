@@ -70,8 +70,7 @@ Application app;
 WeatherModule weatherModule;
 
 // --- Display (Ring-2 Optional) ---
-#if defined(WITH_DISPLAY_LVGL) || defined(WITH_DISPLAY_U8G2)
-#include "WeatherBoard.hpp"
+#if defined(WITH_DISPLAY_LVGL) || defined(WITH_DISPLAY_U8G2GL)
 #include <types/BootBranding.h>
 static constexpr BootBranding branding{"Weather Station"};
 #endif
@@ -80,14 +79,13 @@ static constexpr BootBranding branding{"Weather Station"};
 #include "adapters/lvgl/CrowPanel128Adapter.hpp"
 static CrowPanel128Adapter displayAdapter;
 static LVGLDisplayModule displayModule(displayAdapter, &branding);
-#elif defined(WITH_DISPLAY_U8G2)
-#include "U8G2Display.hpp"
-#include "boards/DiagnosticsBoard.hpp"
-static U8G2DisplayModule displayModule(&branding);
-static DiagnosticsBoard diagnosticsBoard{256, 64};
+#elif defined(WITH_DISPLAY_U8G2GL)
+#include "U8G2GLDisplay.hpp"
+#include "WeatherScreenController.hpp"
+static U8G2GLDisplayModule displayModule(&branding);
 // F04: EventBus wiring deferred to setup() — at file scope, Application
 // members may not be fully initialized (static init order fiasco).
-static WeatherBoard weatherBoard(&weatherModule);
+static WeatherScreenController weatherScreen(&weatherModule);
 #endif
 
 /**
@@ -142,7 +140,7 @@ void setup() {
     app.registerModule(&timePrecondition);
 #endif
 
-#if defined(WITH_DISPLAY_U8G2) || defined(WITH_DISPLAY_LVGL)
+#if defined(WITH_DISPLAY_U8G2GL) || defined(WITH_DISPLAY_LVGL)
     app.registerModule(&displayModule);
 #endif
 
@@ -221,30 +219,32 @@ void setup() {
     weatherModule.wireHomeAssistant(haModule);
 #endif
 
-#if defined(WITH_DISPLAY_U8G2) || defined(WITH_DISPLAY_LVGL)
+#if defined(WITH_DISPLAY_U8G2GL) || defined(WITH_DISPLAY_LVGL)
     displayModule.setConfigManager(&app.getConfigManager());
     displayModule.begin(&app.getEventBus());
-#ifdef WITH_DISPLAY_U8G2
-    diagnosticsBoard.configure(&app.getWifiManager());
-    displayModule.boards.configuringStatus.setEngine(&app.getPreconditionEngine());
-    displayModule.carousel.add(&diagnosticsBoard);
-    displayModule.carousel.add(&weatherBoard);
+#ifdef WITH_DISPLAY_U8G2GL
+    displayModule.getDiagnostics().configure(&app.getWifiManager());
+    displayModule.getCarousel().add(&displayModule.getDiagnostics());
+    displayModule.getCarousel().add(&weatherScreen);
     // F04: Wire EventBus subscription now that Application is fully constructed.
-    weatherBoard.wireEventBus(app.getEventBus());
+    weatherScreen.wireEventBus(app.getEventBus());
 #endif
 #endif
 
-#ifdef WITH_BUTTONS
-    // Advance display carousel on button click
-    #ifdef WITH_DISPLAY_U8G2
+#if defined(WITH_BUTTONS) && defined(WITH_DISPLAY_U8G2GL) && !defined(WITH_U8G2GL_INPUT)
+    // Advance display carousel on button click (wake-and-swallow when screensaver active)
     app.getEventBus().subscribe("button.click", [](const char*, const void*, void* ctx) {
-        auto* display = static_cast<U8G2DisplayModule*>(ctx);
-        if (display) {
-            display->resetActivity();
-            display->carousel.nextBoard(millis());
+        auto* display = static_cast<U8G2GLDisplayModule*>(ctx);
+        if (display == nullptr) {
+            return;
         }
+        const bool wasScreensaverActive = display->getScreensaver().isActive();
+        display->resetActivity();
+        if (wasScreensaverActive || display->getCarousel().isSuspended()) {
+            return;
+        }
+        display->getCarousel().nextScreen(static_cast<uint32_t>(millis()));
     }, &displayModule);
-    #endif
 #endif
 
 #ifdef WITH_ENCODER

@@ -102,7 +102,7 @@ Determines scheduling grouping:
 > `JsonListener`), the parser callbacks (`key()`, `value()`, `endDocument()`) will
 > execute inside `fetchUpdate()` on the DataManager's background task. Any class
 > members written by these callbacks and read by main-thread interfaces (`ITickable`,
-> `IWebContributor`, `IDisplayBoard`) require thread-safe access patterns.
+> `IWebContributor`, `IU8G2GLScreen`) require thread-safe access patterns.
 >
 > For numeric values, use `std::atomic<float>` or `std::atomic<int>`. For strings,
 > use a fixed `char[]` buffer protected by a FreeRTOS mutex (`xSemaphoreCreateMutex()`).
@@ -156,7 +156,7 @@ DataManager surfaces source health across five channels:
 1. **EventBus**: `ApplicationEvents::DATA_SOURCE_HEALTH` (`"data.source.health"`) with payload `const DataSourceHealthPayload*`.
 2. **REST API**: `GET /api/data/sources` and `POST /api/data/sources/reset`.
 3. **Web Portal**: Data Sources card on Status tab with live state badges and reset button.
-4. **Display**: Deferred subscription in `U8G2DisplayModule` and `LVGLDisplayModule`.
+4. **Display**: Deferred subscription in `U8G2GLDisplayModule` and `LVGLDisplayModule`.
 5. **MCP Server**: `get_data_sources` tool for AI agents and diagnostics.
 
 ---

@@ -1,0 +1,26 @@
+<screen name="sys_boot">
+    <view>
+        <u8g2gl_label name="app_title" x="0" y="0" width="256" height="17"
+                      style="title_large" long_mode="dots" bind_text="sys_app_title" />
+
+        <u8g2gl_xbm name="boot_logo" x="73" y="18" width="110" height="32"
+                    src="cblabs_logo">
+            <bind_flag_if_eq subject="sys_boot_loading" ref_value="true" flag="hidden" />
+        </u8g2gl_xbm>
+
+        <u8g2gl_label name="boot_version" x="0" y="52" width="256" height="11"
+                      style="body_small_center" long_mode="dots" bind_text="sys_boot_version">
+            <bind_flag_if_eq subject="sys_boot_loading" ref_value="true" flag="hidden" />
+        </u8g2gl_label>
+
+        <u8g2gl_label name="boot_status" x="8" y="22" width="240" height="12"
+                      style="body_small_center" long_mode="dots" bind_text="sys_boot_status">
+            <bind_flag_if_eq subject="sys_boot_loading" ref_value="false" flag="hidden" />
+        </u8g2gl_label>
+
+        <u8g2gl_progress_bar name="boot_progress" x="16" y="38" width="224" height="14"
+                             bind_value="sys_boot_progress">
+            <bind_flag_if_eq subject="sys_boot_loading" ref_value="false" flag="hidden" />
+        </u8g2gl_progress_bar>
+    </view>
+</screen>

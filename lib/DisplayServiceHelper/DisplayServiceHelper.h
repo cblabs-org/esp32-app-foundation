@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <ArduinoJson.h>
 #include "DeepStackExecutor.h"
 
@@ -12,6 +13,7 @@ class DisplayServiceHelper {
 public:
     using SaveCallback = void (*)(void* ctx);
     using OtaPredicate = bool (*)(void* ctx);
+    using BrightnessCallback = void (*)(uint8_t value, void* ctx);
 
     explicit DisplayServiceHelper(IDisplayModule* display);
 
@@ -25,7 +27,23 @@ public:
     }
 
     // Route helpers
-    void registerBrightnessRoute(PsychicHttpServer& server);
+
+    /**
+     * @brief Register POST /api/display/brightness route on the HTTP server.
+     *
+     * Validates the JSON request body and clamps integer `value` to `[0, 255]`.
+     * When @p onBrightness is non-null, invokes `onBrightness(clamped, brightnessCtx)`
+     * without calling `_display->setBrightness()` or `_saveCallback()` on the HTTP
+     * task thread. When @p onBrightness is null, applies brightness synchronously via
+     * `_display->setBrightness()` and invokes `_saveCallback()` if configured.
+     *
+     * @param server        HTTP server on which to register the route.
+     * @param onBrightness  Optional deferred brightness callback.
+     * @param brightnessCtx Opaque context pointer passed to @p onBrightness.
+     */
+    void registerBrightnessRoute(PsychicHttpServer& server,
+                                 BrightnessCallback onBrightness = nullptr,
+                                 void* brightnessCtx = nullptr);
     void registerScreenshotRoute(PsychicHttpServer& server);
     void populateCommonStatus(JsonDocument& doc);
 

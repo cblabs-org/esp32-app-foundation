@@ -79,8 +79,8 @@ constexpr bool HAS_PSRAM = false;
 //                                          // 4 MB boards: use 16384 (16 KiB)
 //                                          // 16 MB boards: use 65536 (64 KiB)
 
-// ── Display pin block (U8G2 Option Example) ──────────────────────────────────
-#ifdef WITH_DISPLAY_U8G2
+// ── Display pin block (U8G2GL Display Option) ────────────────────────────────
+#ifdef WITH_DISPLAY_U8G2GL
 #define U8G2_DISPLAY_TYPE U8G2_SSD1322_NHD_256X64_F_4W_HW_SPI
 
 // NOTE: Each pin is declared as both a constexpr (for C++ type safety) and a
@@ -198,21 +198,21 @@ constexpr int8_t PIN_AUX_I2C_SCL  = 39;
 
 // ── Custom Boot Branding & Logo Example ───────────────────────────────────────
 // Downstream board authors can optionally define board-level boot branding and
-// logos to pass to U8G2DisplayModule or LVGLDisplayModule in main.cpp.
+// logos to pass to U8G2GLDisplayModule or LVGLDisplayModule in main.cpp.
 // See `docs/developer/custom-branding.md` for full details.
 //
-// Example (U8G2):
+// Example (U8G2GL):
 //   #include <types/BootBranding.h>
-//   #include "U8G2Display/U8G2BootLogo.h"
+//   #include "U8G2GLDisplay.hpp"
 //   #include "board_logo_xbm.h"  // Custom XBM byte array (PROGMEM)
 //
 //   static constexpr BootBranding BOARD_BRANDING{ .appTitle = "My Custom Board" };
-//   static constexpr U8G2BootLogo BOARD_BOOT_LOGO{
+//   static constexpr U8G2GLBootLogo BOARD_BOOT_LOGO{
 //       .width = BOARD_LOGO_WIDTH,
 //       .height = BOARD_LOGO_HEIGHT,
 //       .bits = board_logo_bits
 //   };
-//   // In main.cpp: U8G2DisplayModule displayModule(&BOARD_BRANDING, &BOARD_BOOT_LOGO);
+//   // In main.cpp: U8G2GLDisplayModule displayModule(&BOARD_BRANDING, &BOARD_BOOT_LOGO);
 
 // ── Encoder configuration (WITH_ENCODER) ──────────────────────────────────────
 // When WITH_ENCODER is enabled, define your rotary encoder hardware descriptors.

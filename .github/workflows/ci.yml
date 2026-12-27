@@ -117,15 +117,100 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.platformio
-          key: ${{ runner.os }}-pio-native-v3-${{ hashFiles('platformio.ini') }}
+          key: ${{ runner.os }}-pio-native-v4-${{ hashFiles('platformio.ini') }}
           restore-keys: |
-            ${{ runner.os }}-pio-native-v3-
+            ${{ runner.os }}-pio-native-v4-
 
       - name: Install PlatformIO
         run: pip install "pioarduino==6.2.1"
 
       - name: Run native unit tests
         run: pio test -e native
+
+      - name: Run WITH_U8G2GL_INPUT host unit tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p tmp/ci-input-test
+          trap 'rm -rf tmp/ci-input-test' EXIT
+
+          GTEST_SRC="$(find .pio/libdeps/native "$HOME/.platformio/packages" -path '*/googletest/src/gtest-all.cc' 2>/dev/null | head -n 1)"
+          test -n "$GTEST_SRC"
+          GTEST_DIR="$(cd "$(dirname "$GTEST_SRC")/.." && pwd)"
+
+          U8G2GL_SRCS=()
+          while IFS= read -r src; do
+            U8G2GL_SRCS+=("$src")
+          done < <(find .pio/libdeps/native/u8g2gl/src -name '*.cpp' ! -path '*/editor/*' | sort)
+
+          INC_FLAGS=()
+          for d in modules/*/ lib/*/; do
+            [ -d "$d" ] && INC_FLAGS+=(-I "$d")
+          done
+
+          gcc -c \
+            -DUNIT_TEST \
+            -DARDUINO=100 \
+            -DU8G2_WITHOUT_FONT_ROTATION \
+            -DU8G2_WITHOUT_UNICODE \
+            -I test/stubs/platform \
+            -I .pio/libdeps/native/U8g2/src \
+            -I .pio/libdeps/native/U8g2/src/clib \
+            -I include \
+            -I . \
+            test/test_helpers/u8g2_native_stubs.c \
+            -o tmp/ci-input-test/u8g2_native_stubs.o
+
+          g++ -std=c++17 -pthread \
+            -DUNIT_TEST \
+            -DARDUINO=100 \
+            -DWITH_DISPLAY_U8G2GL \
+            -DWITH_U8G2GL_INPUT \
+            -DWITH_OTA \
+            -DBUILD_VERSION="\"0.0.0-native\"" \
+            -DBOARD_ID="\"native\"" \
+            -DBOARD_HEADER="\"hardware/native/board.h\"" \
+            -DU8G2_WITHOUT_FONT_ROTATION \
+            -DU8G2_WITHOUT_UNICODE \
+            -I "$GTEST_DIR" \
+            -I "$GTEST_DIR/include" \
+            -I test/stubs/platform \
+            -I .pio/libdeps/native/ArduinoJson/src \
+            -I .pio/libdeps/native/U8g2/src \
+            -I .pio/libdeps/native/U8g2/src/clib \
+            -I .pio/libdeps/native/u8g2gl/src \
+            -I uidesign/ssd1322-256x64/u8g2gl/generated \
+            "${INC_FLAGS[@]}" \
+            -I include \
+            -I modules \
+            -I hardware \
+            -I hardware/_common \
+            -I . \
+            tmp/ci-input-test/u8g2_native_stubs.o \
+            modules/U8G2GLDisplay/U8G2GLDisplay.cpp \
+            modules/U8G2GLDisplay/U8G2GLDisplayWeb.cpp \
+            modules/U8G2GLDisplay/U8G2GLDisplayMCP.cpp \
+            modules/U8G2GLDisplay/U8G2GLCarouselEngine.cpp \
+            modules/U8G2GLDisplay/U8G2GLScreensaverController.cpp \
+            modules/U8G2GLDisplay/screens/*.cpp \
+            uidesign/ssd1322-256x64/u8g2gl/generated/*.cpp \
+            "${U8G2GL_SRCS[@]}" \
+            modules/EventBus/EventBus.cpp \
+            modules/ConfigManager/ConfigManager.cpp \
+            modules/ConfigManager/ConfigRoot.cpp \
+            modules/ConfigManager/JsonPatch.cpp \
+            modules/MCPServer/MCPToolRegistry.cpp \
+            modules/WifiManager/WifiManager.cpp \
+            modules/KeyManager/KeyManager.cpp \
+            lib/ConfigManifest/ConfigManifest.cpp \
+            lib/Redactor/Redactor.cpp \
+            lib/DeviceCrypto/DeviceCrypto.cpp \
+            test/test_unit/test_u8g2glDisplay/test_u8g2gl_input.cpp \
+            test/test_unit/test_u8g2glDisplay/test_main.cpp \
+            "$GTEST_SRC" \
+            -o tmp/ci-input-test/test_u8g2gl_input
+
+          ./tmp/ci-input-test/test_u8g2gl_input
 
       - name: Run native Home Assistant unit tests
         run: pio test -e native_ha
@@ -146,7 +231,7 @@ jobs:
             pathb_smoke: false
           - name: root-s3nano
             dir: .
-            envs: esp32s3nano esp32s3nano_ble
+            envs: esp32s3nano esp32s3nano_ble esp32s3nano_ble_ota
             pathb_smoke: false
           - name: root-crowpanel
             dir: .
@@ -180,10 +265,10 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.platformio
-          key: ${{ runner.os }}-pio-fw-v3-${{ matrix.name }}-${{ hashFiles('platformio.ini', 'sample-app/platformio.ini', 'template-app/platformio.ini') }}
+          key: ${{ runner.os }}-pio-fw-v4-${{ matrix.name }}-${{ hashFiles('platformio.ini', 'sample-app/platformio.ini', 'template-app/platformio.ini') }}
           restore-keys: |
-            ${{ runner.os }}-pio-fw-v3-${{ matrix.name }}-
-            ${{ runner.os }}-pio-fw-v3-
+            ${{ runner.os }}-pio-fw-v4-${{ matrix.name }}-
+            ${{ runner.os }}-pio-fw-v4-
 
       - name: Install PlatformIO
         run: pip install "pioarduino==6.2.1"
@@ -198,7 +283,7 @@ jobs:
             # Run the size check immediately after each build because subsequent
             # pio run invocations can drop earlier envs' firmware.bin artifacts.
             # Compile-only all-flags env (esp32dev_all_on) exceeds 98% on 1.5 MiB
-            # slots (sample-app: 98.9%, 16.2 KB free) — warn at 85%, fail > 100%.
+            # slots (sample-app: 98.7%, 20.4 KiB free with Unicode enabled) — warn at 85%, fail > 100%.
             fail_pct=98
             if [ "$env" = "esp32dev_all_on" ]; then
               fail_pct=100

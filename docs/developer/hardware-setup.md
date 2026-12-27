@@ -161,7 +161,7 @@ build_flags =
     ${env:base_esp32.build_flags}
     -DBOARD_ID=\"esp32dev\"
     -DBOARD_HEADER=\"hardware/esp32dev/board.h\"
-    -D WITH_DISPLAY_U8G2
+    -D WITH_DISPLAY_U8G2GL
 
 [env:esp32s3nano]
 board = um_nanos3
@@ -171,12 +171,12 @@ build_flags =
     -DBOARD_ID=\"esp32s3nano\"
     -DBOARD_HEADER=\"hardware/esp32s3nano/board.h\"
     -DBOARD_HAS_PSRAM
-    -D WITH_DISPLAY_U8G2
+    -D WITH_DISPLAY_U8G2GL
 ```
 
 Each board header (`hardware/esp32dev/board.h`, `hardware/esp32s3nano/board.h`, `hardware/crowpanel-128-rotary/board.h`) includes a complete **ASCII pinout diagram** and **pin allocation priority notes** directly at the top of the header file.
 
-To add a new custom hardware target or downstream board, see the [Custom Board Authoring Guide](custom-boards.md) (zero framework edits required).
+To add a new custom hardware target or downstream board, see the [Custom Board Authoring Guide](custom-boards.md) (zero framework edits required). For dot-matrix OLED targets, `platformio.ini` also adds `uidesign/ssd1322-256x64` to `lib_extra_dirs` and sets `lib_ignore = LVGLDisplay`; add `-D WITH_U8G2GL_INPUT` only if you want deferred `EventBus` button/encoder dispatch into `u8g2gl_dispatch()`.
 
 ---
 

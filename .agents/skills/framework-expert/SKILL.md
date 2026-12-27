@@ -11,9 +11,10 @@ description: >
   architecture document. (3) Building and extending — registerModule,
   AppFoundation.h, ITickable, IConfigurable, IWebContributor, IMCPContributor,
   IPreconditionContributor, IDataSource, FetchContext, DeadlineToken,
-  IDisplayBoard, ILVGLHardwareAdapter, IOTAVerifier, EventBus, ConfigManager,
-  LittleFS, web portal, display carousel, LVGL Pro, UIDesign, uidesign,
-  sys_*, subjects, ui_init, screen_create, bind_text, bind_value,
+  IU8G2GLScreen, U8G2GLDisplayModule, WITH_DISPLAY_U8G2GL, WITH_U8G2GL_INPUT,
+  ILVGLHardwareAdapter, IOTAVerifier, EventBus, ConfigManager,
+  LittleFS, web portal, display carousel, LVGL Pro, UIDesign, U8G2GLUI, uidesign,
+  sys_*, diag_*, subjects, ui_init, u8g2gl_generate, screen_create, bind_text, bind_value,
   LV_USE_OBSERVER, OTA verification, MCP server/device tools,
   PreconditionEngine, precondition, Cause, Severity, IPreconditionRegistry,
   ITabRegistry, registerTabs, DataSourceHealthPayload, data.source.health,
@@ -151,7 +152,7 @@ paths instead, e.g. `include/modules/my-module/MyTypes.hpp`.
 | `IPreconditionRegistry` | Collects preconditions and dependency edges from `IPreconditionContributor` modules. | `add()` |
 | `IDataSource` | Scheduled background data fetch worker managed by `DataManager`. | `fetchUpdate(const FetchContext&)` |
 | `IStatusReporter` | Displays boot-phase progress status and unrecoverable errors. | `reportStatus(const char*, float)` |
-| `IDisplayBoard` | Renders a telemetry pane inside the monochrome display carousel (U8G2). | `render(U8G2&)` |
+| `IU8G2GLScreen` | Thin subject-driven screen controller inside `U8G2GLCarouselEngine` (monochrome U8G2GL OLEDs; replaces retired `IDisplayBoard`). | `screen()`, `tick(uint32_t)`, `isExpired()` |
 | `ILVGLHardwareAdapter` | Abstracts display hardware (SPI/bus init, backlight PWM, touch, encoder inputs) for `LVGLDisplayModule`. | `createDisplay()`, `setBrightness()`, `createTouchInput()`, `createEncoderInput()` |
 | `ISanitizer` | Pure abstract interface for in-place string/buffer sanitization and secret redaction. | `sanitize(char*, size_t)` |
 | `IOTAVerifier` | Streaming cryptographic firmware verification for OTA updates. | `verify()` |
@@ -180,7 +181,8 @@ This skill uses a progressive disclosure model. Based on your query, load and re
 | **Registration System** (registerModule, compact-and-lock) | `references/registration.md` |
 | **Build System** (PlatformIO, version injection, LittleFS) | `references/build-system.md` |
 | **Display System — LVGL Pro & Colour TFTs** (Architecture, 23 sys_* subjects, ILVGLHardwareAdapter, UIDesign) | `systems/display/lvgl-display.md` |
-| **Display System — U8G2 Monochrome** (Carousel, custom boards, replacing U8G2) | `systems/display/overview.md` |
+| **Display System — U8G2GL Monochrome** (`U8G2GLDisplayModule`, `U8G2GLUI`, 8 screens, 31 subjects, `WITH_U8G2GL_INPUT`) | `systems/display/u8g2gl-display.md` |
+| **Display System — Overview** (U8G2GL & LVGL, carousel, screensaver, replacing display) | `systems/display/overview.md` |
 | **Input System** (buttons, rotary encoders, gestures) | `systems/input/` |
 | **Config System** (Persistence, FrameworkConfig, ConfigManifest) | `systems/config/` |
 | **Event Bus** (Topics, pub/sub, custom topics) | `systems/event-bus/` |
@@ -229,7 +231,7 @@ A failing source degrades itself; it **never reboots the device**.
 - **EventBus**: Publishes `ApplicationEvents::DATA_SOURCE_HEALTH` (`"data.source.health"`) with payload `const DataSourceHealthPayload*`.
 - **REST Endpoints**: `GET /api/data/sources` and `POST /api/data/sources/reset`.
 - **Portal**: Data Sources card on Status tab with live state badges and reset action.
-- **Display**: Deferred vector+mutex subscriber in `U8G2DisplayModule` and `LVGLDisplayModule`.
+- **Display**: Deferred vector+mutex subscriber in `U8G2GLDisplayModule` and `LVGLDisplayModule`.
 - **MCP Server**: `get_data_sources` built-in tool returns current health snapshots and backoff timings.
 ## BLE Memory Profiles
 
@@ -368,15 +370,17 @@ These references are optimized distillations for AI agents. If the human develop
   "Cause", "Severity", "PreconditionRole", "precondition",
   "IDataSource", "FetchContext", "DeadlineToken", "DataSourceHealthPayload",
   "data.source.health", "get_data_sources", "resetSourceHealth",
-  "IStatusReporter", "IDisplayBoard", "ILVGLHardwareAdapter", "ITabRegistry", "registerTabs".
+  "IStatusReporter", "IU8G2GLScreen", "U8G2GLDisplayModule", "U8G2GLUI", "WITH_DISPLAY_U8G2GL", "WITH_U8G2GL_INPUT", "ILVGLHardwareAdapter", "ITabRegistry", "registerTabs".
 - **Core systems**: "EventBus", "ConfigManager", "FrameworkConfig", "config system",
   "extension point", "framework architecture", "AppFoundation.h", "tick function",
   "boot sequence", "LittleFS layout", "DataManager", "fetchUpdate", "queueDataJob",
   "TimeManager", "WITH_TIME", "DHCP NTP", "Option 42", "RFC 4833", "Option 100", "Option 101",
   "lwip_dhcp_tz_hooks.h", "dhcpNtp", "dhcpTz", "time_dhcp_ntp", "time_dhcp_tz".
-- **Display**: "display board", "carousel", "screensaver", "replace the display",
+- **Display**: "display screen", "display board", "carousel", "screensaver", "replace the display",
   "use a TFT", "different screen", "e-ink display", "LVGL Pro", "UIDesign",
-  "uidesign", "ILVGLHardwareAdapter", "LVGLDisplayModule", "subjects", "sys_*",
+  "uidesign", "U8G2GL", "U8G2GLUI", "U8G2GLDisplayModule", "IU8G2GLScreen",
+  "WITH_DISPLAY_U8G2GL", "WITH_U8G2GL_INPUT", "u8g2gl_generate",
+  "ILVGLHardwareAdapter", "LVGLDisplayModule", "subjects", "sys_*", "diag_*",
   "ui_init", "screen_create", "bind_text", "bind_value", "LV_USE_OBSERVER".
 - **Input**: "button", "ButtonModule", "WITH_BUTTONS", "rotary encoder",
   "EncoderModule", "WITH_ENCODER", "PCNT", "quadrature", "gesture",

@@ -14,8 +14,8 @@
  *              the full framework boot sequence begins.
  *
  *              Implementations:
- *              - U8G2DisplayModule  (monochrome OLED/LCD via u8g2)
- *              - LVGLDisplayModule  (colour TFT via LVGL v9.5)
+ *              - U8G2GLDisplayModule (monochrome OLED/LCD via U8G2GL / U8g2)
+ *              - LVGLDisplayModule   (colour TFT via LVGL v9.5)
  */
 #pragma once
 

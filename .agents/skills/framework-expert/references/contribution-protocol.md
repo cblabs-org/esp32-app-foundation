@@ -91,7 +91,7 @@ To prevent documentation drift, any PR modifying framework capabilities must upd
 - **Interface Changes:** Any PR modifying or adding a public interface must update the corresponding `interfaces/*.md` reference document in this skill.
 - **Routing Table:** If a topic is added or moved, update the routing table in `SKILL.md`.
 - **Manifest Refresh:** Update `skill_manifest.json` whenever adding or removing skill files.
-- **Cautionary Precedent (Issue #19):** Issue #19 serves as the project's primary lesson on documentation drift, where skill docs drifted from the actual `IDisplayBoard` API implementation. Co-updating skill docs with code changes is mandatory.
+- **Cautionary Precedent (Issue #19):** Issue #19 serves as the project's primary lesson on documentation drift, where skill docs drifted from the actual `IDisplayBoard` API implementation (legacy U8G2Display, retired in PR-381 in favor of U8G2GLDisplay/IU8G2GLScreen). Co-updating skill docs with code changes is mandatory.
 
 ---
 

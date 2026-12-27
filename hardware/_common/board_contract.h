@@ -44,35 +44,45 @@
 #endif
 
 
-// ── U8G2 Display Contract Verification ───────────────────────────────────────
+// ── Display Flag Migration & Mutual Exclusion Guards ─────────────────────────
 #ifdef WITH_DISPLAY_U8G2
+#error "WITH_DISPLAY_U8G2 has been removed; replace with WITH_DISPLAY_U8G2GL (and migrate custom boards to U8G2GL XML + IU8G2GLScreen)."
+#endif
+
+#if defined(WITH_DISPLAY_U8G2GL) && defined(WITH_DISPLAY_LVGL)
+#error "WITH_DISPLAY_U8G2GL and WITH_DISPLAY_LVGL are mutually exclusive; enable only one display driver per environment."
+#endif
+
+
+// ── U8G2GL Display Contract Verification ─────────────────────────────────────
+#ifdef WITH_DISPLAY_U8G2GL
 
 #ifndef PIN_DISPLAY_CS
-#error "WITH_DISPLAY_U8G2 set but PIN_DISPLAY_CS undefined"
+#error "WITH_DISPLAY_U8G2GL set but PIN_DISPLAY_CS undefined"
 #endif
 
 #ifndef PIN_DISPLAY_DC
-#error "WITH_DISPLAY_U8G2 set but PIN_DISPLAY_DC undefined"
+#error "WITH_DISPLAY_U8G2GL set but PIN_DISPLAY_DC undefined"
 #endif
 
 #ifndef PIN_DISPLAY_SCK
-#error "WITH_DISPLAY_U8G2 set but PIN_DISPLAY_SCK undefined"
+#error "WITH_DISPLAY_U8G2GL set but PIN_DISPLAY_SCK undefined"
 #endif
 
 #ifndef PIN_DISPLAY_MISO
-#error "WITH_DISPLAY_U8G2 set but PIN_DISPLAY_MISO undefined"
+#error "WITH_DISPLAY_U8G2GL set but PIN_DISPLAY_MISO undefined"
 #endif
 
 #ifndef PIN_DISPLAY_MOSI
-#error "WITH_DISPLAY_U8G2 set but PIN_DISPLAY_MOSI undefined"
+#error "WITH_DISPLAY_U8G2GL set but PIN_DISPLAY_MOSI undefined"
 #endif
 
 #ifndef U8G2_DISPLAY_TYPE
-#error "WITH_DISPLAY_U8G2 set but U8G2_DISPLAY_TYPE undefined"
+#error "WITH_DISPLAY_U8G2GL set but U8G2_DISPLAY_TYPE undefined"
 #endif
 
 #ifndef PIN_DISPLAY_RST
-#error "WITH_DISPLAY_U8G2 set but PIN_DISPLAY_RST undefined (use PIN_UNASSIGNED if not wired)"
+#error "WITH_DISPLAY_U8G2GL set but PIN_DISPLAY_RST undefined (use PIN_UNASSIGNED if not wired)"
 #endif
 
 // Compile-time assertion that mandatory pin symbols are valid symbols
@@ -83,7 +93,7 @@ static_assert(PIN_DISPLAY_MISO >= -1 && PIN_DISPLAY_MISO <= 48, "PIN_DISPLAY_MIS
 static_assert(PIN_DISPLAY_MOSI >= -1 && PIN_DISPLAY_MOSI <= 48, "PIN_DISPLAY_MOSI out of valid GPIO range");
 static_assert(PIN_DISPLAY_RST >= -1 && PIN_DISPLAY_RST <= 48, "PIN_DISPLAY_RST out of valid GPIO range");
 
-#endif // WITH_DISPLAY_U8G2
+#endif // WITH_DISPLAY_U8G2GL
 
 
 // ── LVGL Display Contract Verification ───────────────────────────────────────

@@ -1,7 +1,7 @@
 // web/portal/display.js
 // Display → Settings sub-pill — hardware display controls.
 // Brightness, screen flip, screensaver enable/disable, dim/blank timeouts.
-// Hooks into the "Settings" sub-tab contributed by U8G2DisplayModule.
+// Hooks into the "Settings" sub-tab contributed by U8G2GLDisplayModule.
 // All settings persist via the REST API → ConfigManager pipeline.
 
 (function() {
@@ -12,7 +12,6 @@
   // DOM references (populated on first init)
   // -------------------------------------------------------------------------
   var brightnessSlider, brightnessValue;
-  var flipToggle;
   var screensaverToggle, screensaverStatusBadge;
   var dimDelaySelect, blankDelaySelect;
   var wakeBtn, sleepBtn;

@@ -1,0 +1,12 @@
+{
+  "u8g2gl_samples": 1,
+  "screens": ["screens/screen_sys_configuring.xml"],
+  "values": {
+    "sys_cfg_title": "Configuring...",
+    "sys_cfg_row_0": "WiFi: Connected (192.168.1.42)",
+    "sys_cfg_row_1": "Time: Syncing NTP...",
+    "sys_cfg_row_2": "MQTT: Waiting for broker",
+    "sys_cfg_progress": 50,
+    "sys_cfg_footer": "Please wait..."
+  }
+}

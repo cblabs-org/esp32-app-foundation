@@ -33,9 +33,9 @@ To fix it:
 
 There is one exception to the stub-header rule: Display code. 
 
-U8g2 and LVGL display logic is too complex to reasonably mock via stub headers. For display-specific modules or code paths, we use the `WITH_DISPLAY_U8G2` / `WITH_DISPLAY_LVGL` macro pattern.
+U8g2/U8G2GL and LVGL display logic is often too hardware-specific to mock directly via stub headers. For display-specific modules or code paths, we use the `WITH_DISPLAY_U8G2GL` / `WITH_DISPLAY_LVGL` macro pattern (legacy `WITH_DISPLAY_U8G2` was removed in `PR-381` and triggers a compile-time `#error` in `hardware/_common/board_contract.h`).
 
-If a module exists purely to render to a screen (e.g., `U8G2DisplayModule`), it can be wrapped in `#ifdef WITH_DISPLAY_U8G2`. These macros are defined in hardware environments but excluded from the native environment, completely compiling out the display code during tests.
+If a module exists purely to render to a screen (e.g., `U8G2GLDisplayModule`), it can be guarded with `#ifdef WITH_DISPLAY_U8G2GL`. On hardware environments, `WITH_DISPLAY_U8G2GL` and `WITH_DISPLAY_LVGL` are mutually exclusive; for host verification, `test/test_unit/test_u8g2glDisplay/` exercises `U8G2GLDisplayModule` against `UNIT_TEST` + `WITH_DISPLAY_U8G2GL` (and opt-in `WITH_U8G2GL_INPUT` separately).
 
 ## 4. Running Native Tests
 

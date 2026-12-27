@@ -1,0 +1,8 @@
+<u8g2gl schema="0.7" name="ssd1322-system-ui" version="0.1.0">
+    <targets>
+        <target name="ssd1322">
+            <display setup="U8G2_SSD1322_NHD_256X64_F_4W_HW_SPI" />
+        </target>
+    </targets>
+    <output dir="generated" />
+</u8g2gl>

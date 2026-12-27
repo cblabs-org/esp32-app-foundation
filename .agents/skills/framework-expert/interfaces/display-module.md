@@ -17,7 +17,7 @@ Any module implementing `IDisplayModule` must provide the following standard API
 
 ## Usage in DisplayServiceHelper
 
-The `DisplayServiceHelper` acts as the shared front-end for REST routes and MCP tools across any display module. Because both `U8G2DisplayModule` and `LVGLDisplayModule` implement `IDisplayModule`, they delegate directly to `DisplayServiceHelper`, avoiding duplicated endpoint handlers for common requests:
+The `DisplayServiceHelper` acts as the shared front-end for REST routes and MCP tools across any display module. Because both `U8G2GLDisplayModule` and `LVGLDisplayModule` implement `IDisplayModule`, they delegate directly to `DisplayServiceHelper`, avoiding duplicated endpoint handlers for common requests:
 
 - `/api/display/brightness`
 - `/api/display/screenshot`
@@ -26,12 +26,12 @@ The `DisplayServiceHelper` acts as the shared front-end for REST routes and MCP 
 
 Similarly, the MCP tools `display_status`, `display_control`, and `capture_display` now utilize the standard `IDisplayModule` API under the hood, making them universally compatible regardless of the active renderer.
 
-## Relationship to IDisplayBoard
+## Relationship to `IU8G2GLScreen` and Declarative UIs
 
-While `IDisplayModule` provides a hardware abstraction and standard interactions, it **does not** enforce a unified rendering API. 
+While `IDisplayModule` provides a hardware abstraction and standard interactions, it **does not** enforce a unified rendering API.
 
-The framework adheres to the philosophy that native types (`U8G2&` or `lv_obj_t*`) are the correct way to render UI. Thus:
-- `IDisplayModule` is for **hardware properties and lifecycle** (dimensions, backlight, screenshotting).
-- **`IDisplayBoard` (for U8G2)** or application-specific LVGL UIs are for **rendering content**. 
+The framework keeps UI design native to the active display engine:
+- `IDisplayModule` is for **hardware properties and lifecycle** (dimensions, brightness, screenshotting).
+- **Declarative U8G2GL XML screens + [`IU8G2GLScreen`](../../../../modules/U8G2GLDisplay/IU8G2GLScreen.hpp) controllers** (for monochrome OLEDs; legacy `IDisplayBoard` was removed in `PR-381`) or **LVGL Pro XML UIs** (for colour TFTs) are for **rendering content**.
 
-These two boundaries keep the hardware contract standard, while allowing UI rendering to leverage the full power and native API of the selected graphics library.
+These two boundaries keep the hardware contract standard while allowing each UI stack to use reactive subjects and native layouts.

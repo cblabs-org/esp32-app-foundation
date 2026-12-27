@@ -106,10 +106,9 @@ BASE_PREAMBLE = """
 #include "Redactor.h"
 #include "interfaces/ITabRegistry.hpp"
 #include "interfaces/IPreconditionRegistry.hpp"
-#include "IDisplayBoard.hpp"
 #include <U8g2lib.h>
 #include "NativeU8G2DisplayType.h"
-#include "U8G2Display.hpp"
+#include "U8G2GLDisplay.hpp"
 
 // Forward declarations for application sample types
 class WeatherModule;
@@ -183,6 +182,8 @@ def discover_include_paths(repo_root: Path) -> list[str]:
         ".pio/libdeps/native/ArduinoJson/src",
         ".pio/libdeps/native/U8g2/src",
         ".pio/libdeps/native/U8g2/src/clib",
+        ".pio/libdeps/native/u8g2gl/src",
+        "uidesign/ssd1322-256x64/u8g2gl/generated",
         "include",
         "modules",
         "lib",
@@ -242,7 +243,7 @@ def build_compiler_cmd(compiler: str, include_paths: list[str]) -> list[str]:
         "-DWITH_BLE",
         "-DU8G2_WITHOUT_FONT_ROTATION",
         "-DU8G2_WITHOUT_UNICODE",
-        "-DWITH_DISPLAY_U8G2",
+        "-DWITH_DISPLAY_U8G2GL",
     ]
     for inc in include_paths:
         cmd.extend(["-I", inc])
@@ -379,7 +380,6 @@ using ::MCPServer;
 using ::MCPToolRegistry;
 using ::ITabRegistry;
 using ::IPreconditionRegistry;
-using ::IDisplayBoard;
 
 {body_str}
 

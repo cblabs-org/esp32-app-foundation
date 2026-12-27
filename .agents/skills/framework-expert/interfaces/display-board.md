@@ -1,74 +1,30 @@
-# IDisplayBoard
+# `IDisplayBoard` (Retired — Removed in `PR-381`)
 
-Contract for a U8G2 carousel display board. 
+> [!IMPORTANT]
+> **`IDisplayBoard`, `IU8G2SystemScreens`, `modules/U8G2Display/`, and `-D WITH_DISPLAY_U8G2` have been removed.**
+> This file is retained as a migration pointer so existing links do not break.
 
-## Overview
+## Replacement Contract
 
-The `u8g2Display` module maintains a rotation of "boards". Each board is a full-screen rendering unit.
+Monochrome OLED UIs are now built declaratively with U8G2GL XML screens (`schema="0.7"`) driven by reactive subjects and thin [`IU8G2GLScreen`](../../../../modules/U8G2GLDisplay/IU8G2GLScreen.hpp) controllers inside `U8G2GLDisplayModule` (`-D WITH_DISPLAY_U8G2GL`).
 
-```cpp
-class IDisplayBoard {
-public:
-    virtual ~IDisplayBoard() = default;
-    virtual void render(U8G2& u8g2) = 0;
-    virtual bool isExpired() const = 0;
-    virtual bool canAdvance() const { return true; }
-    virtual const char* getBoardName() const = 0;
-    virtual void onActivate() {}
-    virtual void onDeactivate() {}
-    virtual void tick(uint32_t currentMillis) {}
-};
-```
+| Retired Symbol | Replacement |
+|---|---|
+| `IDisplayBoard` | [`IU8G2GLScreen`](../../../../modules/U8G2GLDisplay/IU8G2GLScreen.hpp) + declarative XML screen (`uidesign/<target>/u8g2gl/screens/`) |
+| `U8G2DisplayModule` | [`U8G2GLDisplayModule`](../../../../modules/U8G2GLDisplay/U8G2GLDisplay.hpp) |
+| `IU8G2SystemScreens` | 8 contracted `ui_screen_sys_*` / `ui_screen_diagnostics` XML screens + `sys_*` / `diag_*` subjects |
+| `CarouselEngine` | [`U8G2GLCarouselEngine`](../../../../modules/U8G2GLDisplay/U8G2GLCarouselEngine.hpp) |
+| `-D WITH_DISPLAY_U8G2` | `-D WITH_DISPLAY_U8G2GL` (plus opt-in `-D WITH_U8G2GL_INPUT`) |
 
-## Lifecycle
+## Quick Migration
 
-The `CarouselEngine` manages the transition between boards. The lifecycle is:
+1. Define your screen layout in XML under `uidesign/<target>/u8g2gl/screens/` and bind widgets to subjects in `globals.xml`.
+2. Regenerate via `U8G2GL_CLI=/path/to/cli.js python3 scripts/u8g2gl_generate.py`.
+3. Implement `IU8G2GLScreen` (returning `u8g2gl_screen*`, `isExpired()`, `getScreenName()`, optional `canAdvance()`, `onActivate()`, `onDeactivate()`, `tick(uint32_t)`), updating subjects without heap allocation in `tick()`. See [`sample-app/src/WeatherScreenController.hpp`](../../../../sample-app/src/WeatherScreenController.hpp).
+4. Add the screen pointer to `display.getCarousel().add(&screen)`.
 
-1. **Activate**: `onActivate()` is called when the board becomes the active target. Use this to reset scroll positions, initialize animations, or snapshot telemetry.
-2. **Tick**: `tick()` is called on every main loop iteration while the board is active. Use this for per-frame timing (advancing scroll counters).
-3. **Render**: `render()` is called within the U8G2 draw loop. Use the `u8g2` reference to draw primitives and text.
-4. **Deactivate**: `onDeactivate()` is called when the board goes off-screen.
-5. **Expiry**: `isExpired()` is polled. If it returns true, the board is evicted from the carousel pool entirely. (System boards typically never expire; dynamic notification boards do).
+## See Also
 
-## Pacing: canAdvance()
-
-Once the carousel's rotation interval elapses, the engine asks the active board `canAdvance()` before rotating away from it. This is an **opt-in, pull-based** pacing hook — the default implementation returns `true`, so existing boards need no changes.
-
-Override it to defer rotation while an in-flight scroll, page transition, or multi-frame animation is still running:
-
-```cpp
-bool MyScrollingBoard::canAdvance() const {
-    return _scrollComplete;
-}
-```
-
-Contract:
-- **Pure query, no side effects.** Do not mutate board state or reach into the carousel from this method.
-- **Per-board, not global.** Unlike `suspend()`/`resume()` (which freeze the whole pool), this only holds back rotation away from *this* board — other boards are unaffected.
-- **Bounded.** The `CarouselEngine` caps the hold at `getInterval() + getMaxHoldMs()` (default max hold 30 s). A board that never returns `true` is forced to rotate anyway, with a warning logged — it cannot wedge the display permanently.
-- **Does not affect eviction.** `isExpired()` is still polled and honoured every tick, hold or no hold.
-
-See [Carousel Engine — Bounded Hold](../systems/display/carousel.md#bounded-hold-canadvance) for the engine-side behaviour.
-
-## Implementation Example
-
-```cpp
-void MyBoard::onActivate() {
-    _scrollPos = 0;
-}
-
-void MyBoard::tick(uint32_t currentMillis) {
-    if (currentMillis - _lastTick > 100) {
-        _scrollPos++;
-        _lastTick = currentMillis;
-    }
-}
-
-void MyBoard::render(U8G2& u8g2) {
-    u8g2.setFont(u8g2_font_ncenB08_tr);
-    u8g2.drawStr(0, 10 - _scrollPos, "Scrolling Text...");
-}
-```
-
-> [!NOTE]
-> `render()` is executing synchronously on the main thread and MUST be fast. Do not perform any heavy calculation or network I/O during rendering.
+- [`../systems/display/u8g2gl-display.md`](../systems/display/u8g2gl-display.md) — Full `U8G2GLDisplayModule` reference
+- [`../systems/display/carousel.md`](../systems/display/carousel.md) — `U8G2GLCarouselEngine` API & bounded `canAdvance()` hold
+- [`../systems/display/custom-boards.md`](../systems/display/custom-boards.md) — Authoring declarative screens and `IU8G2GLScreen` controllers

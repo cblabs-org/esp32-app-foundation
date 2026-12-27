@@ -207,9 +207,9 @@ Optional display modules contribute additional MCP tools when registered:
 
 | Module | Tool | Description | Mutates State |
 |---|---|---|---|
-| `U8G2DisplayModule` | `display_status` | Get display state, brightness, active board, and screensaver status | No |
-| `U8G2DisplayModule` | `display_control` | Control display brightness, screensaver, board navigation, and orientation | Yes |
-| `U8G2DisplayModule` | `capture_display` | Capture display framebuffer and return as Base64-encoded PNG image | No |
+| `U8G2GLDisplayModule` | `display_status` | Get display state, brightness, flip, active screen (`activeBoard`), screensaver, and carousel status | No |
+| `U8G2GLDisplayModule` | `display_control` | Control wake/sleep, brightness, screensaver, timeouts, flip, clockFontSize, and rotationInterval | Yes |
+| `U8G2GLDisplayModule` | `capture_display` | Capture display framebuffer and return as Base64-encoded PNG image | No |
 | `LVGLDisplayModule` | `display_status` | Get display state, brightness, active screen, and screensaver status | No |
 | `LVGLDisplayModule` | `display_control` | Control display brightness, screensaver, and screen navigation | Yes |
 | `LVGLDisplayModule` | `capture_display` | Capture display framebuffer and return as Base64-encoded PNG image | No |

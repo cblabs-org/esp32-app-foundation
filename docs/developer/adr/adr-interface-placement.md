@@ -37,7 +37,7 @@ Accepted.
 | `ITickable` | `include/interfaces/` | **Correctly placed** | Called by Kernel loop, generic |
 | `IWebContributor` | `include/interfaces/` | **Correctly placed** | Called by WebServer, generic |
 | `ILVGLHardwareAdapter` | `include/interfaces/` | **Misplaced** | Fails rules 1 and 2 — `#include "lvgl.h"`, returns `lv_display_t*`, called by LVGLDisplay module not kernel |
-| `IDisplayBoard` | `modules/U8G2Display/` | **Correctly placed** | Module-local extension point |
+| `IDisplayBoard` *(retired in `PR-381`)* | `modules/U8G2Display/` *(removed)* | **Historical — superseded** | Module-local extension point; superseded by `IU8G2GLScreen` in `modules/U8G2GLDisplay/` (also a module-local extension point). |
 
 ## Consequences
 

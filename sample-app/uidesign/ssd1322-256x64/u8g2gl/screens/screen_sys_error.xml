@@ -1,0 +1,12 @@
+<screen name="sys_error">
+    <view>
+        <u8g2gl_label name="error_title" x="0" y="2" width="256" height="15"
+                      style="title_medium" long_mode="dots" bind_text="sys_error_title" />
+
+        <u8g2gl_label name="error_message" x="8" y="22" width="240" height="18"
+                      style="body_small_center" long_mode="dots" bind_text="sys_error_message" />
+
+        <u8g2gl_label name="error_code" x="8" y="46" width="240" height="12"
+                      style="body_small_center" long_mode="dots" bind_text="sys_error_code" />
+    </view>
+</screen>

@@ -35,8 +35,9 @@ Consumers gate optional modules and display drivers via `build_flags` in
 | `WITH_ENCODER` | `EncoderModule` | `systems/input/encoder-module.md` |
 | `WITH_TIME` | `TimeManager` (SNTP, `/api/time/*`, DHCP Option 42/100/101) | `docs/developer/using-optional-modules.md` |
 | `WITH_AUDIT` | `AuditModule` | `references/audit-module-guide.md` |
-| `WITH_DISPLAY_LVGL` | LVGL colour-TFT display module | `systems/display/` |
-| `WITH_DISPLAY_U8G2` | U8G2 monochrome display module | `systems/display/` |
+| `WITH_DISPLAY_LVGL` | LVGL colour-TFT display module | `systems/display/lvgl-display.md` |
+| `WITH_DISPLAY_U8G2GL` | U8G2GL declarative monochrome OLED module (`uidesign/`, `U8G2GLUI`) | `systems/display/u8g2gl-display.md` |
+| `WITH_U8G2GL_INPUT` | Opt-in deferred EventBus input dispatch to `u8g2gl_dispatch()` (zero overhead when off) | `systems/display/u8g2gl-display.md` |
 
 ### Hardware Budget Constants
 

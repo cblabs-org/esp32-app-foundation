@@ -1,61 +1,53 @@
-# Carousel Engine
+# Carousel Engine (`U8G2GLCarouselEngine`)
 
-The `CarouselEngine` manages the rotation of multiple UI "boards" (panes) on the display. It is the primary orchestrator for the Content Layer of the display.
+[`U8G2GLCarouselEngine`](../../../../../modules/U8G2GLDisplay/U8G2GLCarouselEngine.hpp) manages the rotation of multiple declarative U8G2GL screens wrapped as [`IU8G2GLScreen`](../../../../../modules/U8G2GLDisplay/IU8G2GLScreen.hpp) pointers. (It replaces the legacy `CarouselEngine` / `IDisplayBoard` removed in `PR-381`.)
 
 ## Core API
 
-The engine exposes a simple API for board management:
+The engine exposes a runtime-mutable pool API:
 
-- `void add(IDisplayBoard* board)`: Registers a new board to the carousel pool.
-- `bool remove(IDisplayBoard* board)`: Unregisters a board from the pool.
-- `void show(IDisplayBoard* board, unsigned long currentMs)`: Force-shows a specific board and resets the rotation timer. Fires lifecycle hooks.
-- `void nextBoard(unsigned long currentMs)`: Advances to the next board. Bypasses `canAdvance()` hold — intended for user-initiated navigation.
-- `void previousBoard(unsigned long currentMs)`: Returns to the previous board. Bypasses `canAdvance()` hold — intended for user-initiated navigation.
-- `void suspend()`: Halts auto-rotation (timer frozen).
-- `void resume()`: Resumes auto-rotation.
-- `void setMaxHoldMs(unsigned long ms)`: Sets the bounded ceiling for `canAdvance()` defers (default 30 000 ms).
-- `unsigned long getMaxHoldMs() const`: Gets the bounded max-hold ceiling.
+- `void add(IU8G2GLScreen* screen)`: Registers a screen in the pool (null pointers and duplicates are ignored).
+- `bool remove(IU8G2GLScreen* screen)`: Unregisters a screen from the pool.
+- `void clear()`: Removes all screens and resets rotation state.
+- `bool contains(IU8G2GLScreen* screen) const`: Checks whether a screen is already registered.
+- `int screenCount() const`: Number of screens currently in the pool.
+- `IU8G2GLScreen* getScreen(int index) const`: Returns a screen by index, or `nullptr` if out of bounds.
+- `IU8G2GLScreen* currentScreen() const` / `int activeIndex() const`: Active screen pointer or index (`-1` if empty).
+- `void show(IU8G2GLScreen* screen, unsigned long currentMs)`: Force-shows a specific pool screen and resets the rotation timer.
+- `void nextScreen(unsigned long currentMs)`: Advances immediately to the next screen (bypasses `canAdvance()`).
+- `void previousScreen(unsigned long currentMs)`: Moves immediately to the previous screen (bypasses `canAdvance()`).
+- `void suspend()` / `void resume()` / `bool isSuspended() const`: Globally pauses/resumes auto-rotation.
+- `void setInterval(unsigned long ms)` / `unsigned long getInterval() const`: Rotation interval (default `8000` ms).
+- `void setMaxHoldMs(unsigned long ms)` / `unsigned long getMaxHoldMs() const`: Bounded hold ceiling beyond interval for `canAdvance()` defers (default `30000` ms).
+- `void tick(unsigned long currentMs)`: Evicts expired screens every tick and rotates when the interval elapses.
 
-## Board Pool & Registration
+## Screen Pool & Registration
 
-Modules that implement [`IDisplayBoard`](../../interfaces/display-board.md) can inject themselves into the carousel. This is typically done during the module's `begin()` phase.
+Modules or app code register [`IU8G2GLScreen`](../../../../../modules/U8G2GLDisplay/IU8G2GLScreen.hpp) controllers (or lightweight `U8G2GLScreenAdapter` wrappers around generated `u8g2gl_screen*` handles) on `U8G2GLDisplayModule::getCarousel()`:
 
 ```cpp
-void MyModule::begin() {
-    // Register with the display's carousel engine
-    app.getDisplay().carousel.add(&_myBoard);
-}
+// In setup() after display initialization:
+display.getCarousel().add(&weatherScreen);
 ```
-
-The pool stores pointers to the boards. The engine iterates over this pool sequentially.
 
 ## Rotation Timing
 
-Auto-rotation is driven by the framework's main loop calling `tick(currentMs)` on the `CarouselEngine`.
+Auto-rotation is driven by `U8G2GLDisplayModule::tick()` calling `tick(currentMs)` on `_carousel`.
 
-1. **Rotation Interval**: The carousel rotates between boards at a fixed interval, which can be customized via `setInterval(unsigned long ms)`. The default interval is 8 seconds.
-2. **Tick Evaluation**: On every tick, the engine evaluates whether the rotation interval has elapsed.
-3. **Transition**: When the interval elapses, the engine calls `onDeactivate()` on the active board, advances to the next board, calls `onActivate()` on the newly active board, and resets the rotation timer.
+1. **Eviction First**: Every tick polls `isExpired()` on pool screens and evicts any that return `true`.
+2. **Rotation Interval**: Default `DEFAULT_INTERVAL_MS = 8000` ms, configurable via `setInterval()` or `/mod/display.json` (`rotationInterval`).
+3. **Transition**: Calls `onDeactivate()` on the outgoing screen, advances index, calls `onActivate()` on the incoming screen, and resets the rotation timer.
 
-### Bounded Hold: canAdvance()
+### Bounded Hold: `canAdvance()`
 
-Once the rotation interval elapses, the engine does not rotate unconditionally — it first asks the active board's [`canAdvance()`](../../interfaces/display-board.md#pacing-canadvance):
+Once the rotation interval elapses, the engine queries the active screen's `canAdvance()`:
 
-- If `canAdvance()` returns `true` (the default, for boards that don't override it), rotation proceeds exactly as before.
-- If it returns `false`, rotation is **deferred**. The engine re-queries `canAdvance()` on every subsequent tick and rotates as soon as it returns `true`.
-- The hold is **bounded**: once the elapsed time since the last rotation exceeds `getInterval() + getMaxHoldMs()`, the engine forces rotation anyway and logs a warning. This guarantees a board with a bug (or a pathologically long-running animation) cannot freeze the display permanently.
-- Eviction is unaffected by a hold — expired boards are still collected every tick, hold or no hold.
+- Returning `true` (the default) rotates normally.
+- Returning `false` defers rotation while a multi-step view or animation completes; the engine re-checks each tick.
+- Once elapsed time exceeds `getInterval() + getMaxHoldMs()` (`DEFAULT_MAX_HOLD_MS = 30000`), the engine forces rotation and logs a warning so a screen cannot wedge the display.
+- Eviction (`isExpired()`) is unaffected by holds.
 
-This is per-board and pull-based: the engine asks, the board answers. It does not require a board to reach into the carousel (unlike `suspend()`/`resume()`, which pause the whole pool globally).
+### Screen Eviction (Expiry)
 
-### Board Eviction (Expiry)
-
-During rotation, the engine evaluates if any boards in the pool are expired by polling `isExpired()`.
-- **Permanent boards**: Return `false` and remain in the pool rotation indefinitely.
-- **Transient boards**: Return `true` when their display condition or duration is complete. The engine evicts them from the pool during the rotation step.
-
-## System vs User Boards
-
-The carousel treats all boards equally. However, system-level boards (like the `NetworkStatusBoard`) are typically registered early by the `Application` bootstrap sequence. Module boards are appended later.
-
-Because boards can be dynamically added and removed, a module can register temporary notification or alert boards when an event occurs, and let them auto-evict by returning `true` from `isExpired()`.
+- **Permanent screens** (e.g. `DiagnosticsScreen`, `WeatherScreenController`): Return `false` from `isExpired()`.
+- **Transient screens** (e.g. `BootScreenController`, `OtaProgressScreenController`, `ErrorScreenController`): Return `true` when complete/dismissed so the engine evicts them cleanly.

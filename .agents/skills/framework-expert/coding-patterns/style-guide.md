@@ -30,7 +30,7 @@ Acronyms and initialisms **preserve their canonical uppercase casing** when embe
 | OTA | `OTAUpdateManager` | `_otaManager` |
 | MCP | `MCPServer` | `_mcpServer` |
 | MD5 | `MD5Utils` | `md5Hash` |
-| U8G2 | `U8G2Display` | `_u8g2Display` |
+| U8G2 | `U8G2GLDisplay` | `_u8g2glDisplay` |
 | HTTP | `HTTPClient` | `httpClient` |
 | WiFi | `WifiManager` | `_wifiManager` |
 

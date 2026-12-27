@@ -1,0 +1,23 @@
+{
+  "name": "U8G2GLUI",
+  "version": "0.1.0",
+  "description": "Generated U8G2GL system UI for 256x64 SSD1322 displays",
+  "license": "Apache-2.0",
+  "frameworks": "*",
+  "platforms": "*",
+  "dependencies": [
+    {
+      "name": "U8g2",
+      "owner": "olikraus",
+      "version": "^2.36.18"
+    },
+    {
+      "name": "u8g2gl",
+      "version": "https://github.com/cblabs-org/u8g2gl.git#f1882b87f2130c83ea78afe9b7428ec49813d73a"
+    }
+  ],
+  "build": {
+    "srcDir": "generated",
+    "includeDir": "generated"
+  }
+}

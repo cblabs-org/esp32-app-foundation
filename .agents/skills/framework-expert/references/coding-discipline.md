@@ -6,7 +6,7 @@ The Orchestrator Anti-Pattern and encapsulation violations cause the most archit
 ## SOLID Principles (Framework Mapping)
 - **Single Responsibility Principle (SRP)**: A module has one reason to change. Configuration persistence is handled by `ConfigManager`, but modules own their configuration structure.
 - **Open/Closed Principle (OCP)**: The system is closed for modification but open for extension. Add new modules implementing framework interfaces rather than modifying the core application loop.
-- **Liskov Substitution Principle (LSP)**: Interface implementations must be perfectly substitutable without the consumer knowing the specific type (e.g., `CarouselEngine` accepts any `IDisplayBoard`).
+- **Liskov Substitution Principle (LSP)**: Interface implementations must be perfectly substitutable without the consumer knowing the specific type (e.g., `U8G2GLCarouselEngine` accepts any `IU8G2GLScreen`).
 - **Interface Segregation Principle (ISP)**: Use granular capability contracts (`ITickable`, `IConfigurable`, `IWebContributor`) rather than monolithic `IModule` interfaces.
 - **Dependency Inversion Principle (DIP)**: Depend on abstractions rather than concretions. Inject dependencies during `begin()`.
 - **Deferred DIP**: Do not abstract when only one implementation exists. Skip the interface boilerplate and use the concrete type until a second implementation is actually needed.

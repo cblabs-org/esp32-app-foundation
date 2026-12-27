@@ -25,7 +25,7 @@ The framework's architecture directly maps to the five SOLID principles:
 2. **Open/Closed Principle (OCP)**
    The core system is closed for modification but open for extension. You add functionality by creating new modules that implement framework interfaces, not by modifying the `Application` class.
 3. **Liskov Substitution Principle (LSP)**
-   Any component implementing an interface must be perfectly substitutable. The `CarouselEngine` can accept any `IDisplayBoard` without knowing its specific implementation.
+   Any component implementing an interface must be perfectly substitutable. `U8G2GLCarouselEngine` can accept any `IU8G2GLScreen` without knowing its specific implementation.
 4. **Interface Segregation Principle (ISP)**
    Instead of a monolithic `IModule` interface, the framework provides granular capability contracts (`ITickable`, `IConfigurable`, `IWebContributor`, etc.). Modules only implement what they need.
 5. **Dependency Inversion Principle (DIP)**
