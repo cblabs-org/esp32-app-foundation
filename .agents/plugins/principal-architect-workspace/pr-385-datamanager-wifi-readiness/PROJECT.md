@@ -21,7 +21,7 @@ charter:
   - python3 scripts/check_newlib_printf.py
   charter_locked: true
   charter_hash: 4887a3527c8ccc7e7342b8f305ebced8ac0441f38a40515c1be01fc2b2173f70
-status: APPROVED
+status: AUDIT_APPROVED
 approved_at: '2026-12-27T19:50:26.610120Z'
 github_pr: null
 work_orders:
