@@ -8,7 +8,7 @@ complexity: architect
 depends_on:
 - WO-384.1
 - WO-384.2
-status: PENDING
+status: COMPLETED
 allowed_files:
 - modules/U8G2GLDisplay/U8G2GLScreensaverController.hpp
 - modules/U8G2GLDisplay/U8G2GLScreensaverController.cpp
@@ -296,4 +296,32 @@ Notice how this handles BOTH:
 ## Completion Report
 <!-- Written by the Tier 3 Worker at task completion -->
 
-_Pending execution._
+### Summary of Changes
+- **Wrap/skew-safe monotonic timing & `U8G2GLScreensaverController` (`U8G2GLScreensaverController.{hpp,cpp}`):**
+  - Added shared inline `u8g2glElapsedMs(uint32_t nowMs, uint32_t sinceMs)` handling both backward clock skew (`< 0` -> `0U`) and 32-bit `millis()` rollover.
+  - Converted all monotonic ms constants, fields, and signatures to `uint32_t`, updated `getClockDimensions()` heights to `12 / 15 / 17`, added lock-free atomic `_activityResetPending{true}`, `_forceTimeoutPending{false}`, `_wakeRequested{false}` and `_revision` tracking, made `resetActivity()` / `forceTimeout()` never call `millis()`, fixed `blankTimeout == 0` ("Never"), and cleared `_forcedTimeout` when disabled or when blanking is disallowed.
+- **`U8G2GLCarouselEngine` (`U8G2GLCarouselEngine.{hpp,cpp}`):**
+  - Converted all monotonic ms constants, fields, and signatures to `uint32_t`; added `_revision` tracking across all pool/index/suspension/interval changes.
+  - Fixed `remove()` and `_evictExpired()` / `_advance()` `onDeactivate()`/`onActivate()` lifecycle ordering (handling multi-screen eviction without double-deactivating or deactivating inactive screens), fixed `resume()` timer reset (`_resetRotationOnResume` + `resume(uint32_t)` overload), and used overflow-safe `(heldMs - _intervalMs) <= _maxHoldMs` with `u8g2glElapsedMs()`.
+- **System & Diagnostics Screens (`screens/SystemScreens.{hpp,cpp}`, `screens/DiagnosticsScreen.{hpp,cpp}`):**
+  - Converted monotonic ms fields/methods to `uint32_t` with `u8g2glElapsedMs()`.
+  - Added 2-overload `BootScreenController::showMessage()` supporting `durationMs` auto-expiry in `tick()`.
+  - Preserved OTA failure reason text in `OtaProgressScreenController::setComplete(bool success, const char* status = nullptr)`.
+  - Removed dead `ConfiguringScreenController::_actionableGateName` / `setActionableGateName()` / `getActionableGateName()`.
+  - Updated `DiagnosticsScreen` with zero-heap `WiFi.localIP()` octet formatting via `snprintf`, `_hasRefreshed` immediate initial refresh (`< 1000 ms`), and per-tick `diag_hostname` refresh.
+- **Core Module & Exemplar Split (`U8G2GLDisplay.{hpp,cpp}`, `U8G2GLDisplayWeb.cpp`, `U8G2GLDisplayMCP.cpp`):**
+  - Wired `screensaverPolicy` (`"DimOnly"` | `"FullSleep"`, schema v3 backward-compatible default) end-to-end across `applyConfig`, `serializeConfig`, `resetConfig`, `/api/display/status`, `/api/display/sleep`, and MCP `display_status` / `display_control`.
+  - Wired `_serviceHelper.registerBrightnessRoute()` deferred callback in `U8G2GLDisplayWeb.cpp` so SPI contrast and config persistence never execute on `httpd`.
+  - Extracted single-source clamp/policy helpers (`_clampBrightness`, `_clampClockFontSize`, `_clampTargetFps`, `_policyToString`, `_parsePolicy`), shared `parseJsonBody()` in `U8G2GLDisplayWeb.cpp`, stack `char buf[512]` in `/api/display/status`, and consistent `DisplayStatusSnapshot snap` reads in MCP `display_status` (casting fixed `char[N]` via `static_cast<const char*>`).
+  - Replaced dynamic EventBus queues with bounded `PendingConfiguringSnapshot` and fixed `std::array<PendingPreconditionSnapshot, 16>` (with coalescing), removed dead `DATA_SOURCE_HEALTH` subscription and redundant `vTaskDelay(1)`, wired `_bootLogo` onto `ui_sys_boot_boot_logo`, aligned `setSleepTimeout()`, made `resetActivity()` strictly lock-free, synced `u8g2gl_set_active_screen()` before `_drainPendingInput()` with single `resetActivity()` and `_faultMode` discard, and throttled `_syncStatusSnapshotIfNeeded()` by carousel/screensaver revisions and visible screen pointer.
+  - Preserved `WITH_U8G2GL_INPUT`-off zero-overhead parity and avoided any `u8g2gl_scroll_label` or `u8g2_font_helvR08_tf` references.
+
+### Verification Results
+- **`verification_command`:** **PASSED (exit code 0)**
+  - `check_newlib_printf: OK (0 violations)`
+  - `g++ -std=c++17 -fsyntax-only -Wall -Wextra` (all 7 `.cpp` files without `-DWITH_U8G2GL_INPUT` + `U8G2GLDisplay.cpp` with `-DWITH_U8G2GL_INPUT`): **0 errors, 0 warnings in `modules/U8G2GLDisplay/`**.
+- **Host render harness (`cmake --build tmp/render-build --target verify_all`):** **PASSED (exit code 0)**
+  - `Render verification PASSED (16 frames, all deterministic and non-blank).`
+- **Commit (12 allowed files):** `ba85d55e464331547a4b6643960c17f64a27fac4` (`fix(display): fix U8G2GL timing, SPI safety, screensaverPolicy, and split Web/MCP`, `PA-WorkOrder: WO-384.3`).
+- **`pa wo verify WO-384.3 --path /Users/mcneillm/Documents/Projects/esp32-app-foundation`:**
+  - Reported only pre-existing unrelated dirty/untracked legacy PA workspace files and `.memory/**` outside `allowed_files`; none of the 12 `WO-384.3` files were flagged; unrelated dirty files were left untouched.
