@@ -7,7 +7,7 @@ title: Deduplicate native U8g2 test stubs and add comprehensive PR-384 regressio
 complexity: standard
 depends_on:
 - WO-384.3
-status: PENDING
+status: COMPLETED
 allowed_files:
 - test/test_helpers/test_native_u8g2_hooks.h
 - test/test_helpers/u8g2_native_stubs.c
@@ -118,4 +118,33 @@ Consolidate the duplicated 572-line `u8g2_native_stubs.c` and `test_native_u8g2_
 ## Completion Report
 <!-- Written by the Tier 3 Worker at task completion -->
 
-_Pending execution._
+### Summary of Changes
+- **Deduplicated native U8g2 stubs into `test/test_helpers/`:**
+  - Created canonical `test/test_helpers/test_native_u8g2_hooks.h` and `test/test_helpers/u8g2_native_stubs.c`.
+  - Removed duplicate `test/test_unit/test_u8g2glDisplay/test_native_u8g2_hooks.h` and `test/test_unit/test_mcpServer/test_native_u8g2_hooks.h`.
+  - Replaced both `test/test_unit/test_u8g2glDisplay/u8g2_native_stubs.c` and `test/test_unit/test_mcpServer/u8g2_native_stubs.c` with thin wrappers including `../../test_helpers/u8g2_native_stubs.c`.
+  - Updated `#include "test_native_u8g2_hooks.h"` → `#include "../../test_helpers/test_native_u8g2_hooks.h"` across all `test_u8g2glDisplay/*.cpp` (`test_carousel_and_events.cpp`, `test_config.cpp`, `test_lifecycle.cpp`, `test_render_gating.cpp`, `test_snapshot.cpp`, `test_u8g2gl_input.cpp`) and `test/test_unit/test_mcpServer/test_displayMcpTools.cpp`.
+- **Updated existing tests for P0/P1 behavioral fixes:**
+  - `CarouselAddRemoveClearSuspendShowNextPrev`: verified `resume()` latches `_lastRotationMs = 5000` on first tick (stays on `s3`) and advances to `s1` on `tick(6000)`.
+  - `ScreensaverFullSleepLifecycleAndWake`: added latching `ss.tick(10000, ...)` after `ss.resetActivity()`.
+  - `ScreensaverDimOnlyForceTimeoutWraparoundAndTime`: added latching `ss.tick(0xFFFFFF00U, ...)` and verified both non-expiration (`0x00000080U`) and expiration (`0x00000200U`) across 32-bit rollover.
+  - `ClearModalWhileDimmedPreservesDimContrast` and `DisabledInputIsStrictNoOp`: added latching `display.tick(1000)` right after `display.clearStatus()`.
+- **Added PR-384 regression tests:**
+  - `test_carousel_and_events.cpp`: `ScreensaverClockSkewUnderflowDoesNotDimOrBlank`, `ScreensaverTrue32BitRolloverNonExpirationAndExpiration`, `ScreensaverBlankTimeoutZeroNeverBlanks`, `DisplayMessageDurationMsAutoExpiresModal`, `OtaFailurePreservesStatusMessage`, `CarouselRemoveAndEvictInvokeDeactivateAndActivate`, `AppConfiguringCopiesStringsIntoBoundedBuffers`.
+  - `test_config.cpp`: `ScreensaverPolicyConfigRoundTripAndDefaultFallback` (including schema v3 missing-key fallback, `resetConfig()`, and `setSleepTimeout(60000)`).
+  - `test_diagnostics.cpp`: `DiagnosticsScreenRefreshesImmediatelyBelowOneSecondAndUpdatesHostname` (`< 1000 ms` initial refresh, octet IP formatting, and hostname refresh on subsequent tick).
+  - `test_lifecycle.cpp`: `HttpPostRoutesFlipSleepIntervalClockFontSize` (valid/clamped/400 error cases + `GET /api/display/status` `screensaverPolicy`) and `CustomBootLogoWiresXbmSource`.
+  - `test_u8g2gl_input.cpp` (`#ifdef WITH_U8G2GL_INPUT`): `FaultModeDiscardsQueuedInputWithoutDispatch` and `ActiveScreenSyncedBeforeInputDrainOnSameTick`.
+  - `test_displayMcpTools.cpp`: `Status_DefaultScreensaverPolicy_IsFullSleep` and `Control_ScreensaverPolicy_UpdatesAndIgnoresInvalid`.
+
+### Verification Results
+- **`verification_command`:** **PASSED (exit code 0)**
+  - `check_newlib_printf: OK (0 violations)`
+  - Canonical stub files present in `test/test_helpers/`, duplicate `test_native_u8g2_hooks.h` files removed.
+  - `cc -fsyntax-only` on `test/test_helpers/u8g2_native_stubs.c` and `g++ -std=c++17 -fsyntax-only` across all test files (both without and with `-DWITH_U8G2GL_INPUT`): **0 errors**.
+- **Native host GoogleTest runtime execution (built in `tmp/wo5-test/` and cleaned up):**
+  - `test_u8g2glDisplay` (without `WITH_U8G2GL_INPUT`): **46/46 PASSED**.
+  - `test_u8g2gl_input` (with `-DWITH_U8G2GL_INPUT`): **7/7 PASSED**.
+  - `test_displayMcpTools`: **36/36 PASSED**.
+- **Commit (13 changed/renamed/deleted files strictly within `allowed_files`):** `2132653eb616cca983a7fbfc5de39120fab8c8d7` (`test(display): deduplicate native U8g2 stubs and add PR-384 regression suite`, `PA-WorkOrder: WO-384.5`).
+- **`pa wo verify WO-384.5`:** Reported only pre-existing unrelated dirty/untracked legacy PA workspace files and `.memory/**` outside `allowed_files`; zero `WO-384.5` files were flagged; unrelated dirty files were left untouched.
