@@ -6,23 +6,22 @@
  * SPDX-License-Identifier: Apache-2.0
  *
  * Module: modules/U8G2GLDisplay/U8G2GLDisplay.cpp
- * Description: Standalone U8G2GL display module implementation with dirty-gated
- *              ui_handler() rendering, tear-free 1bpp tile snapshot capture,
- *              deferred EventBus dispatch, schema v3 persistence, REST API, and
- *              MCP tools.
+ * Description: Standalone U8G2GL display module core lifecycle, tick-driven
+ *              rendering, tear-free 1bpp tile snapshot capture, deferred
+ *              EventBus dispatch, and schema v3 configuration persistence.
  */
 
+// Generated UI header first (via U8G2GLDisplay.hpp) so u8g2gl_generated_config.h precedes defaults.
 #include "U8G2GLDisplay.hpp"
 
+#include "widgets/xbm/u8g2gl_xbm.h"
 #include "Application.hpp"
 #include "ConfigManager.hpp"
 #include "EventBus.hpp"
-#include "MCPToolRegistry.hpp"
 #include "interfaces/IPrecondition.hpp"
 #include "platform/LogShim.h"
 
 #include <Arduino.h>
-#include <PsychicHttp.h>
 #include <cstdio>
 #include <cstring>
 #include <vector>
@@ -34,18 +33,86 @@
 #endif
 
 #ifndef UNIT_TEST
-#include "utils/BufferStream.h"
-#include "utils/serveGzipAsset.hpp"
 #include <SPI.h>
-#include <freertos/FreeRTOS.h>
-#include <freertos/task.h>
-#include "portal_assets/carousel_js.hpp"
-#include "portal_assets/display_js.hpp"
-#include "portal_assets/screenshot_html.hpp"
-#include "portal_assets/screenshot_js.hpp"
 #endif
 
 static constexpr const char* TAG = "U8G2GLDisplayModule";
+
+// =============================================================================
+// Static Helpers
+// =============================================================================
+
+uint32_t U8G2GLDisplayModule::_defaultTickCb() {
+    return static_cast<uint32_t>(millis());
+}
+
+void U8G2GLDisplayModule::_copyBoundedString(char* dst, size_t dstSize, const char* src, const char* fallback) {
+    if (dst == nullptr || dstSize == 0) {
+        return;
+    }
+    const char* effective = (src != nullptr) ? src : ((fallback != nullptr) ? fallback : "");
+    const size_t len = strnlen(effective, dstSize - 1);
+    if (len > 0) {
+        memcpy(dst, effective, len);
+    }
+    dst[len] = '\0';
+}
+
+uint8_t U8G2GLDisplayModule::_clampBrightness(int value) {
+    if (value < 0) {
+        return 0;
+    }
+    if (value > 255) {
+        return 255;
+    }
+    return static_cast<uint8_t>(value);
+}
+
+uint8_t U8G2GLDisplayModule::_clampClockFontSize(int value) {
+    if (value < 1) {
+        return 1;
+    }
+    if (value > 3) {
+        return 3;
+    }
+    return static_cast<uint8_t>(value);
+}
+
+uint8_t U8G2GLDisplayModule::_clampTargetFps(int value) {
+    if (value == 0) {
+        return 30;
+    }
+    if (value < 1) {
+        return 1;
+    }
+    if (value > 60) {
+        return 60;
+    }
+    return static_cast<uint8_t>(value);
+}
+
+const char* U8G2GLDisplayModule::_policyToString(U8G2GLScreensaverPolicy policy) {
+    return (policy == U8G2GLScreensaverPolicy::DimOnly) ? "DimOnly" : "FullSleep";
+}
+
+bool U8G2GLDisplayModule::_parsePolicy(const char* str, U8G2GLScreensaverPolicy& out) {
+    if (str == nullptr) {
+        return false;
+    }
+    if (strcmp(str, "DimOnly") == 0) {
+        out = U8G2GLScreensaverPolicy::DimOnly;
+        return true;
+    }
+    if (strcmp(str, "FullSleep") == 0) {
+        out = U8G2GLScreensaverPolicy::FullSleep;
+        return true;
+    }
+    return false;
+}
+
+uint32_t U8G2GLDisplayModule::_currentNowMs() const {
+    return (_tickCb != nullptr) ? _tickCb() : static_cast<uint32_t>(millis());
+}
 
 // =============================================================================
 // Lifecycle
@@ -75,7 +142,6 @@ U8G2GLDisplayModule::~U8G2GLDisplayModule() {
         _eventBus->unsubscribe(ApplicationEvents::APP_CONFIGURING, _onAppConfiguring, this);
         _eventBus->unsubscribe(ApplicationEvents::APP_RUNNING, _onAppRunning, this);
         _eventBus->unsubscribe(ApplicationEvents::PRECONDITION_HEALTH, _onPreconditionHealth, this);
-        _eventBus->unsubscribe(ApplicationEvents::DATA_SOURCE_HEALTH, _onDataSourceHealth, this);
 #ifdef WITH_U8G2GL_INPUT
         _eventBus->unsubscribe("button.click", _onButtonClick, this);
         _eventBus->unsubscribe("button.long_press", _onButtonLongPress, this);
@@ -83,26 +149,6 @@ U8G2GLDisplayModule::~U8G2GLDisplayModule() {
 #endif
         _eventBus = nullptr;
     }
-}
-
-uint32_t U8G2GLDisplayModule::_defaultTickCb() {
-    return static_cast<uint32_t>(millis());
-}
-
-void U8G2GLDisplayModule::_copyBoundedString(char* dst, size_t dstSize, const char* src, const char* fallback) {
-    if (dst == nullptr || dstSize == 0) {
-        return;
-    }
-    const char* effective = (src != nullptr) ? src : ((fallback != nullptr) ? fallback : "");
-    const size_t len = strnlen(effective, dstSize - 1);
-    if (len > 0) {
-        memcpy(dst, effective, len);
-    }
-    dst[len] = '\0';
-}
-
-uint32_t U8G2GLDisplayModule::_currentNowMs() const {
-    return (_tickCb != nullptr) ? _tickCb() : static_cast<uint32_t>(millis());
 }
 
 void U8G2GLDisplayModule::_initHardwareAndUi() {
@@ -137,6 +183,20 @@ void U8G2GLDisplayModule::_initHardwareAndUi() {
     if (!_uiInitialized) {
         ui_init();
         _uiInitialized = true;
+    }
+
+    if (_bootLogo != nullptr && _bootLogo->bits != nullptr) {
+        ui_sys_boot_boot_logo.set_src(_bootLogo->bits);
+        if (_bootLogo->width > 0 && _bootLogo->height > 0) {
+            const int16_t logoX = (static_cast<int32_t>(_displayWidth) > static_cast<int32_t>(_bootLogo->width))
+                ? static_cast<int16_t>((static_cast<int32_t>(_displayWidth) - static_cast<int32_t>(_bootLogo->width)) / 2)
+                : 0;
+            ui_sys_boot_boot_logo.set_coords(
+                logoX,
+                18,
+                static_cast<int16_t>(_bootLogo->width),
+                static_cast<int16_t>(_bootLogo->height));
+        }
     }
 
     if (_appTitle != nullptr) {
@@ -185,14 +245,14 @@ void U8G2GLDisplayModule::bootstrapHardware() {
     _updateFrameSnapshot();
 
 #ifndef UNIT_TEST
-    const unsigned long kFadeDurationMs = 1000;
-    const unsigned long kHoldDurationMs = 2000;
+    const uint32_t kFadeDurationMs = 1000U;
+    const uint32_t kHoldDurationMs = 2000U;
     const int kFadeSteps = 250;
-    const unsigned long kStepMs = kFadeDurationMs / kFadeSteps;
+    const uint32_t kStepMs = kFadeDurationMs / static_cast<uint32_t>(kFadeSteps);
     for (int i = 1; i <= kFadeSteps; ++i) {
-        uint8_t level = static_cast<uint8_t>(
-            (static_cast<unsigned long>(_brightness) * static_cast<unsigned long>(i)) /
-            static_cast<unsigned long>(kFadeSteps));
+        const uint8_t level = static_cast<uint8_t>(
+            (static_cast<uint32_t>(_brightness) * static_cast<uint32_t>(i)) /
+            static_cast<uint32_t>(kFadeSteps));
         _u8g2.setContrast(level);
         delay(kStepMs);
     }
@@ -246,7 +306,6 @@ void U8G2GLDisplayModule::begin(EventBus* eventBus) {
         _eventBus->subscribe(ApplicationEvents::APP_CONFIGURING, _onAppConfiguring, this);
         _eventBus->subscribe(ApplicationEvents::APP_RUNNING, _onAppRunning, this);
         _eventBus->subscribe(ApplicationEvents::PRECONDITION_HEALTH, _onPreconditionHealth, this);
-        _eventBus->subscribe(ApplicationEvents::DATA_SOURCE_HEALTH, _onDataSourceHealth, this);
 #ifdef WITH_U8G2GL_INPUT
         _eventBus->subscribe("button.click", _onButtonClick, this);
         _eventBus->subscribe("button.long_press", _onButtonLongPress, this);
@@ -263,18 +322,20 @@ void U8G2GLDisplayModule::begin(EventBus* eventBus) {
 // ITickable
 // =============================================================================
 
-void U8G2GLDisplayModule::_drainPendingEvents() {
+void U8G2GLDisplayModule::_drainPendingEvents(uint32_t now) {
 #ifdef WITH_OTA
-    const bool otaComplete = _pendingOtaComplete.exchange(false);
-    const bool otaUpdate = _pendingOtaUpdate.exchange(false);
+    const bool otaComplete = _pendingOtaComplete.exchange(false, std::memory_order_acq_rel);
+    const bool otaUpdate = _pendingOtaUpdate.exchange(false, std::memory_order_acq_rel);
     if (otaComplete) {
         bool success = false;
+        char statusBuf[sizeof(_pendingOtaStatus)] = {};
         {
             std::lock_guard<std::mutex> lock(_pendingEventMutex);
             success = _pendingOtaSuccess;
+            _copyBoundedString(statusBuf, sizeof(statusBuf), _pendingOtaStatus);
         }
         _otaInProgress.store(false, std::memory_order_relaxed);
-        _otaScreen.setComplete(success);
+        _otaScreen.setComplete(success, statusBuf);
         if (success) {
             if (_modal == &_otaScreen) {
                 clearModal();
@@ -289,8 +350,7 @@ void U8G2GLDisplayModule::_drainPendingEvents() {
         {
             std::lock_guard<std::mutex> lock(_pendingEventMutex);
             prog = _pendingOtaProgress;
-            strncpy(statusBuf, _pendingOtaStatus, sizeof(statusBuf) - 1);
-            statusBuf[sizeof(statusBuf) - 1] = '\0';
+            _copyBoundedString(statusBuf, sizeof(statusBuf), _pendingOtaStatus);
         }
         _otaScreen.setProgress(prog, statusBuf[0] != '\0' ? statusBuf : "Updating...");
         showModal(&_otaScreen);
@@ -298,81 +358,77 @@ void U8G2GLDisplayModule::_drainPendingEvents() {
     }
 #endif
 
-    if (_pendingMessage.exchange(false)) {
+    if (_pendingMessage.exchange(false, std::memory_order_acq_rel)) {
         char msgBuf[sizeof(_pendingMessageText)] = {};
+        uint32_t durationMs = 0U;
         {
             std::lock_guard<std::mutex> lock(_pendingEventMutex);
-            strncpy(msgBuf, _pendingMessageText, sizeof(msgBuf) - 1);
-            msgBuf[sizeof(msgBuf) - 1] = '\0';
+            _copyBoundedString(msgBuf, sizeof(msgBuf), _pendingMessageText);
+            durationMs = _pendingMessageDurationMs;
         }
-        _bootScreen.showMessage(msgBuf);
+        _bootScreen.showMessage(msgBuf, durationMs, now);
         showModal(&_bootScreen);
         resetActivity();
     }
 
-    if (_pendingPreconditionHealth.exchange(false)) {
-        std::vector<PreconditionHealthPayload> updates;
+    if (_pendingPreconditionHealth.exchange(false, std::memory_order_acq_rel)) {
+        std::array<PendingPreconditionSnapshot, MAX_PENDING_PRECONDITION_UPDATES> updates{};
+        size_t count = 0;
         {
             std::lock_guard<std::mutex> lock(_pendingEventMutex);
-            std::swap(updates, _pendingPreconditionUpdates);
+            count = (_pendingPreconditionCount < MAX_PENDING_PRECONDITION_UPDATES)
+                        ? _pendingPreconditionCount
+                        : MAX_PENDING_PRECONDITION_UPDATES;
+            for (size_t i = 0; i < count; ++i) {
+                updates[i] = _pendingPreconditionQueue[i];
+            }
+            _pendingPreconditionCount = 0;
         }
-        for (const auto& payload : updates) {
-            _configuringScreen.updatePrecondition(payload);
+        for (size_t i = 0; i < count; ++i) {
+            const auto& u = updates[i];
+            _configuringScreen.updatePrecondition(u.name, u.cause, u.severity, u.everMet, u.role);
         }
     }
 
-    if (_pendingDataSourceHealth.exchange(false)) {
-        std::vector<DataSourceHealthPayload> updates;
-        {
-            std::lock_guard<std::mutex> lock(_pendingEventMutex);
-            std::swap(updates, _dataSourceUpdates);
-        }
-        for (const auto& payload : updates) {
-            ESP_LOGD(TAG, "Data source health: %s state=%d",
-                     payload.name ? payload.name : "?", static_cast<int>(payload.state));
-        }
-    }
-
-    if (_pendingConfiguring.exchange(false)) {
-        AppConfiguringPayload p;
+    if (_pendingConfiguring.exchange(false, std::memory_order_acq_rel)) {
+        PendingConfiguringSnapshot p;
         {
             std::lock_guard<std::mutex> lock(_pendingEventMutex);
             p = _pendingConfiguringPayload;
         }
 
         _carousel.suspend();
-        _configuringScreen.setActionableGateName(p.preconditionName);
 
         char urlBuf[48] = "";
-        if (p.deviceIP != nullptr && p.deviceIP[0] != '\0') {
+        if (p.deviceIP[0] != '\0') {
             snprintf(urlBuf, sizeof(urlBuf), "http://%s", p.deviceIP);
         }
         _configuringScreen.setConnectionInfo(
-            p.hostname != nullptr ? p.hostname : "",
-            (p.deviceIP != nullptr && p.deviceIP[0] != '\0') ? urlBuf : "");
+            p.hostname,
+            (p.deviceIP[0] != '\0') ? urlBuf : "");
 
         showBase(&_configuringScreen);
         clearModal();
 
         if (p.severity == Severity::NeedsUser) {
-            if (p.preconditionName != nullptr &&
+            if (p.preconditionName[0] != '\0' &&
                 strcmp(p.preconditionName, PreconditionNames::WIFI_STATION) == 0) {
-                _wifiWizard.configure(p.hostname, p.deviceIP != nullptr ? p.deviceIP : "192.168.4.1");
+                _wifiWizard.configure(p.hostname, p.deviceIP[0] != '\0' ? p.deviceIP : "192.168.4.1");
                 showModal(&_wifiWizard);
             } else {
                 _gateHelper.configure(
-                    p.preconditionName != nullptr ? p.preconditionName : "Configuration",
-                    p.helpText != nullptr ? p.helpText : "",
-                    p.deviceIP != nullptr ? p.deviceIP : "");
+                    p.preconditionName[0] != '\0' ? p.preconditionName : "Configuration",
+                    p.helpText,
+                    p.deviceIP);
                 showModal(&_gateHelper);
             }
         }
     }
 
-    if (_pendingAppRunning.exchange(false)) {
+    if (_pendingAppRunning.exchange(false, std::memory_order_acq_rel)) {
         clearModal();
         showBase(nullptr);
-        _carousel.resume();
+        _carousel.resume(now);
     }
 
     if (_pendingControl.exchange(false, std::memory_order_acq_rel)) {
@@ -402,6 +458,9 @@ void U8G2GLDisplayModule::_drainPendingEvents() {
             if (cmd.hasScreensaverEnabled) {
                 _screensaver.setEnabled(cmd.screensaverEnabled);
             }
+            if (cmd.hasScreensaverPolicy) {
+                _screensaver.setPolicy(cmd.screensaverPolicy);
+            }
             if (cmd.hasDimTimeout) {
                 _screensaver.setDimTimeout(cmd.dimTimeout);
             }
@@ -418,7 +477,7 @@ void U8G2GLDisplayModule::_drainPendingEvents() {
                 setRotationInterval(cmd.rotationInterval);
             }
             if (cmd.hasShowIndex && cmd.showIndex >= 0 && cmd.showIndex < _carousel.screenCount()) {
-                _carousel.show(_carousel.getScreen(cmd.showIndex), _currentNowMs());
+                _carousel.show(_carousel.getScreen(cmd.showIndex), now);
             }
             if (cmd.persist) {
                 needsPersist = true;
@@ -452,12 +511,13 @@ void U8G2GLDisplayModule::_syncStatusSnapshot() {
     const uint8_t brightness = _brightness;
     const bool flip = _flipScreen;
     const bool screensaverEnabled = _screensaver.isEnabled();
+    const U8G2GLScreensaverPolicy screensaverPolicy = _screensaver.getPolicy();
     const bool screensaverActive = _screensaver.isActive();
     const bool dimmed = _screensaver.isDimmed();
     const bool blanked = _screensaver.isBlanked();
-    const unsigned long dimTimeout = _screensaver.getDimTimeout();
-    const unsigned long blankTimeout = _screensaver.getBlankTimeout();
-    const unsigned long rotationInterval = _carousel.getInterval();
+    const uint32_t dimTimeout = _screensaver.getDimTimeout();
+    const uint32_t blankTimeout = _screensaver.getBlankTimeout();
+    const uint32_t rotationInterval = _carousel.getInterval();
     const int count = _carousel.screenCount();
     const int activeIdx = _carousel.activeIndex();
     const bool carouselSuspended = _carousel.isSuspended();
@@ -472,57 +532,69 @@ void U8G2GLDisplayModule::_syncStatusSnapshot() {
     _cachedDimmed.store(dimmed, std::memory_order_relaxed);
     _cachedSleeping.store(blanked, std::memory_order_relaxed);
 
-    std::lock_guard<std::mutex> lock(_statusMutex);
-    _statusSnapshot.flip = flip;
-    _statusSnapshot.screensaverEnabled = screensaverEnabled;
-    _statusSnapshot.dimmed = dimmed;
-    _statusSnapshot.blanked = blanked;
-    _statusSnapshot.dimTimeout = dimTimeout;
-    _statusSnapshot.blankTimeout = blankTimeout;
-    _statusSnapshot.rotationInterval = rotationInterval;
-    _statusSnapshot.boardCount = count;
-    _statusSnapshot.carouselSuspended = carouselSuspended;
-    _statusSnapshot.clockFontSize = clockFontSize;
-    _statusSnapshot.targetFps = targetFps;
-    _copyBoundedString(_statusSnapshot.activeBoard, sizeof(_statusSnapshot.activeBoard), activeName, "none");
+    {
+        std::lock_guard<std::mutex> lock(_statusMutex);
+        _statusSnapshot.brightness = brightness;
+        _statusSnapshot.flip = flip;
+        _statusSnapshot.screensaverEnabled = screensaverEnabled;
+        _statusSnapshot.screensaverPolicy = screensaverPolicy;
+        _statusSnapshot.dimmed = dimmed;
+        _statusSnapshot.blanked = blanked;
+        _statusSnapshot.dimTimeout = dimTimeout;
+        _statusSnapshot.blankTimeout = blankTimeout;
+        _statusSnapshot.rotationInterval = rotationInterval;
+        _statusSnapshot.boardCount = count;
+        _statusSnapshot.carouselSuspended = carouselSuspended;
+        _statusSnapshot.clockFontSize = clockFontSize;
+        _statusSnapshot.targetFps = targetFps;
+        _copyBoundedString(_statusSnapshot.activeBoard, sizeof(_statusSnapshot.activeBoard), activeName, "none");
 
-    size_t outIdx = 0;
-    for (int i = 0; i < count && outIdx < MAX_SNAPSHOT_BOARDS; ++i) {
-        IU8G2GLScreen* scr = _carousel.getScreen(i);
-        if (scr == nullptr) {
-            continue;
+        size_t outIdx = 0;
+        for (int i = 0; i < count && outIdx < MAX_SNAPSHOT_BOARDS; ++i) {
+            IU8G2GLScreen* scr = _carousel.getScreen(i);
+            if (scr == nullptr) {
+                continue;
+            }
+            BoardSnapshot& entry = _boardSnapshots[outIdx++];
+            entry.index = i;
+            _copyBoundedString(entry.name, sizeof(entry.name), scr->getScreenName(), "");
+            entry.isActive = (i == activeIdx && _modal == nullptr && _baseScreen == nullptr && !screensaverActive);
+            entry.isExpired = scr->isExpired();
         }
-        BoardSnapshot& entry = _boardSnapshots[outIdx++];
-        entry.index = i;
-        _copyBoundedString(entry.name, sizeof(entry.name), scr->getScreenName(), "");
-        entry.isActive = (i == activeIdx && _modal == nullptr && _baseScreen == nullptr && !screensaverActive);
-        entry.isExpired = scr->isExpired();
+        _boardSnapshotCount = outIdx;
     }
-    _boardSnapshotCount = outIdx;
+
+    _statusDirty = false;
+    _lastCarouselRev = _carousel.revision();
+    _lastScreensaverRev = _screensaver.revision();
+    _lastVisibleScreen = active;
+}
+
+void U8G2GLDisplayModule::_syncStatusSnapshotIfNeeded() {
+    const uint32_t carRev = _carousel.revision();
+    const uint32_t ssRev = _screensaver.revision();
+    const IU8G2GLScreen* vis = visibleScreen();
+    if (!_statusDirty &&
+        carRev == _lastCarouselRev &&
+        ssRev == _lastScreensaverRev &&
+        vis == _lastVisibleScreen) {
+        return;
+    }
+    _syncStatusSnapshot();
 }
 
 void U8G2GLDisplayModule::tick(uint32_t now) {
-    _drainPendingEvents();
-#ifdef WITH_U8G2GL_INPUT
-    _drainPendingInput();
-#endif
-    _syncStatusSnapshot();
+    struct SnapshotSyncGuard {
+        U8G2GLDisplayModule* self;
+        ~SnapshotSyncGuard() { self->_syncStatusSnapshotIfNeeded(); }
+    } syncGuard{this};
+
+    _drainPendingEvents(now);
 
     if (_faultMode) {
-        return;
-    }
-
-    const bool wasBlanked = _screensaver.isBlanked();
-    _screensaver.tick(now, _u8g2, _brightness, _displayWidth, _displayHeight);
-    const bool isBlanked = _screensaver.isBlanked();
-
-    if (wasBlanked != isBlanked && _eventBus != nullptr) {
-        _eventBus->publish(isBlanked ? U8G2GLDisplayEvents::DISPLAY_SLEEP
-                                     : U8G2GLDisplayEvents::DISPLAY_WAKE);
-    }
-
-    if (isBlanked) {
-        _syncStatusSnapshot();
+#ifdef WITH_U8G2GL_INPUT
+        _drainPendingInput();
+#endif
         return;
     }
 
@@ -530,15 +602,54 @@ void U8G2GLDisplayModule::tick(uint32_t now) {
         clearModal();
     }
 
-    _carousel.tick(now);
-    _syncStatusSnapshot();
+#ifdef WITH_U8G2GL_INPUT
+    {
+        IU8G2GLScreen* preInputVisible = visibleScreen();
+        if (preInputVisible != nullptr &&
+            preInputVisible->screen() != nullptr &&
+            preInputVisible->screen() != u8g2gl_get_active_screen()) {
+            u8g2gl_set_active_screen(preInputVisible->screen());
+            _publishBoardChanged(preInputVisible);
+        }
+    }
+    _drainPendingInput();
+#endif
 
-    IU8G2GLScreen* visible = visibleScreen();
-    if (visible == nullptr) {
+    const bool wasBlanked = _screensaver.isBlanked();
+    _screensaver.tick(now, _u8g2, _brightness, _displayWidth, _displayHeight);
+    const bool isBlanked = _screensaver.isBlanked();
+
+    if (wasBlanked != isBlanked) {
+        _syncStatusSnapshotIfNeeded();
+        if (_eventBus != nullptr) {
+            _eventBus->publish(isBlanked ? U8G2GLDisplayEvents::DISPLAY_SLEEP
+                                         : U8G2GLDisplayEvents::DISPLAY_WAKE);
+        }
+    }
+
+    if (isBlanked) {
         return;
     }
 
-    visible->tick(now);
+    _carousel.tick(now);
+
+    IU8G2GLScreen* visible = visibleScreen();
+    if (visible != nullptr) {
+        visible->tick(now);
+    }
+
+    if (_modal != nullptr && _modal->isExpired()) {
+        clearModal();
+        IU8G2GLScreen* nextVisible = visibleScreen();
+        if (nextVisible != nullptr && nextVisible != visible) {
+            nextVisible->tick(now);
+        }
+        visible = nextVisible;
+    }
+
+    if (visible == nullptr) {
+        return;
+    }
 
     u8g2gl_screen* target = visible->screen();
     if (target != nullptr && target != u8g2gl_get_active_screen()) {
@@ -546,30 +657,23 @@ void U8G2GLDisplayModule::tick(uint32_t now) {
         _publishBoardChanged(visible);
     }
 
-    const bool intervalElapsed = !_hasRendered || ((now - _lastRenderMs) >= _targetFrameIntervalMs);
+    const bool intervalElapsed = !_hasRendered || (u8g2glElapsedMs(now, _lastRenderMs) >= _targetFrameIntervalMs);
     if (!intervalElapsed) {
         return;
     }
 
     u8g2gl_screen* active = u8g2gl_get_active_screen();
     const bool isDirty = (active != nullptr && active->dirty);
-    const bool deadlineDue = (_nextUiDeadlineMs == 0) ||
+    const bool deadlineDue = (_nextUiDeadlineMs == 0U) ||
                              (_nextUiDeadlineMs != U8G2GL_IDLE &&
-                              (now - _lastUiHandlerMs) >= _nextUiDeadlineMs);
+                              u8g2glElapsedMs(now, _lastUiHandlerMs) >= _nextUiDeadlineMs);
 
     if (!_hasRendered || isDirty || deadlineDue) {
         _nextUiDeadlineMs = ui_handler(_u8g2);
         _lastUiHandlerMs = now;
         _lastRenderMs = now;
         _hasRendered = true;
-        const bool snapshotChanged = _updateFrameSnapshot();
-#ifndef UNIT_TEST
-        if (isDirty || snapshotChanged) {
-            vTaskDelay(1);
-        }
-#else
-        (void)snapshotChanged;
-#endif
+        _updateFrameSnapshot();
     }
 }
 
@@ -683,7 +787,6 @@ void U8G2GLDisplayModule::setBrightness(uint8_t brightness) {
 
 void U8G2GLDisplayModule::resetActivity() {
     _screensaver.resetActivity();
-    _syncStatusSnapshot();
 }
 
 bool U8G2GLDisplayModule::isDimmed() const {
@@ -752,9 +855,6 @@ void U8G2GLDisplayModule::showSystemState(const SystemDisplayParams& params) {
             true);
         showModal(&_errorScreen);
     } else if (params.state != nullptr && strcmp(params.state, DisplayState::Configuring) == 0) {
-        if (params.title != nullptr) {
-            _configuringScreen.setActionableGateName(params.title);
-        }
         if (params.message != nullptr) {
             _configuringScreen.setConnectionInfo("", params.message);
         }
@@ -858,58 +958,49 @@ void U8G2GLDisplayModule::setAppTitle(const char* title) {
 // =============================================================================
 
 void U8G2GLDisplayModule::applyConfig(const JsonObject& section) {
-    int brightness = section["brightness"] | 255;
-    if (brightness < 0) {
-        brightness = 0;
-    } else if (brightness > 255) {
-        brightness = 255;
-    }
-    _brightness = static_cast<uint8_t>(brightness);
+    _brightness = _clampBrightness(section["brightness"] | 255);
     _flipScreen = section["flip"] | false;
 
     const bool screensaverEnabled = section["screensaverEnabled"] | true;
     _screensaver.setEnabled(screensaverEnabled);
 
+    U8G2GLScreensaverPolicy policy = U8G2GLScreensaverPolicy::FullSleep;
+    if (section["screensaverPolicy"].is<const char*>()) {
+        _parsePolicy(section["screensaverPolicy"].as<const char*>(), policy);
+    }
+    _screensaver.setPolicy(policy);
+
     if (!section["dimTimeout"].isNull() || !section["blankTimeout"].isNull()) {
-        const unsigned long dimTimeoutMs = section["dimTimeout"] | 150000UL;
-        const unsigned long blankTimeoutMs = section["blankTimeout"] | 300000UL;
+        const uint32_t dimTimeoutMs = section["dimTimeout"] | U8G2GLScreensaverController::DEFAULT_DIM_TIMEOUT_MS;
+        const uint32_t blankTimeoutMs = section["blankTimeout"] | U8G2GLScreensaverController::DEFAULT_BLANK_TIMEOUT_MS;
         _screensaver.setDimTimeout(dimTimeoutMs);
         _screensaver.setBlankTimeout(blankTimeoutMs);
     } else if (!section["sleepTimeout"].isNull()) {
-        const unsigned long sleepTimeoutMs = section["sleepTimeout"] | 300000UL;
-        _screensaver.setDimTimeout(sleepTimeoutMs / 2UL);
+        const uint32_t sleepTimeoutMs = section["sleepTimeout"] | U8G2GLScreensaverController::DEFAULT_BLANK_TIMEOUT_MS;
+        _screensaver.setDimTimeout(sleepTimeoutMs / 2U);
         _screensaver.setBlankTimeout(sleepTimeoutMs);
     } else {
-        _screensaver.setDimTimeout(150000UL);
-        _screensaver.setBlankTimeout(300000UL);
+        _screensaver.setDimTimeout(U8G2GLScreensaverController::DEFAULT_DIM_TIMEOUT_MS);
+        _screensaver.setBlankTimeout(U8G2GLScreensaverController::DEFAULT_BLANK_TIMEOUT_MS);
     }
 
-    const unsigned long rotationInterval = section["rotationInterval"] | 8000UL;
+    const uint32_t rotationInterval = section["rotationInterval"] | U8G2GLCarouselEngine::DEFAULT_INTERVAL_MS;
     _carousel.setInterval(rotationInterval);
 
-    int fps = section["targetFps"] | 30;
-    if (fps == 0) {
-        fps = 30;
-    } else if (fps < 1) {
-        fps = 1;
-    } else if (fps > 60) {
-        fps = 60;
-    }
-    setTargetFps(static_cast<uint8_t>(fps));
-
-    const int clockSize = section["clockFontSize"] | 2;
-    setClockFontSize(static_cast<uint8_t>(clockSize < 1 ? 1 : (clockSize > 3 ? 3 : clockSize)));
+    setTargetFps(_clampTargetFps(section["targetFps"] | 30));
+    setClockFontSize(_clampClockFontSize(section["clockFontSize"] | 2));
 
     _u8g2.setContrast(_brightness);
     _u8g2.setFlipMode(_flipScreen ? 1 : 0);
     _syncStatusSnapshot();
 
-    ESP_LOGI(TAG, "Config applied (brightness=%u, flip=%u, screensaver=%u, dim=%lu, blank=%lu, fps=%u)",
+    ESP_LOGI(TAG, "Config applied (brightness=%u, flip=%u, screensaver=%u, policy=%s, dim=%lu, blank=%lu, fps=%u)",
              static_cast<unsigned>(_brightness),
              static_cast<unsigned>(_flipScreen ? 1 : 0),
              static_cast<unsigned>(screensaverEnabled ? 1 : 0),
-             _screensaver.getDimTimeout(),
-             _screensaver.getBlankTimeout(),
+             _policyToString(_screensaver.getPolicy()),
+             static_cast<unsigned long>(_screensaver.getDimTimeout()),
+             static_cast<unsigned long>(_screensaver.getBlankTimeout()),
              static_cast<unsigned>(_targetFps));
 }
 
@@ -917,6 +1008,7 @@ void U8G2GLDisplayModule::serializeConfig(JsonObject& section) const {
     section["brightness"] = _brightness;
     section["flip"] = _flipScreen;
     section["screensaverEnabled"] = _screensaver.isEnabled();
+    section["screensaverPolicy"] = _policyToString(_screensaver.getPolicy());
     section["dimTimeout"] = _screensaver.getDimTimeout();
     section["blankTimeout"] = _screensaver.getBlankTimeout();
     section["rotationInterval"] = _carousel.getInterval();
@@ -928,9 +1020,10 @@ void U8G2GLDisplayModule::resetConfig() {
     _brightness = 255;
     _flipScreen = false;
     _screensaver.setEnabled(true);
-    _screensaver.setDimTimeout(150000UL);
-    _screensaver.setBlankTimeout(300000UL);
-    _carousel.setInterval(8000UL);
+    _screensaver.setPolicy(U8G2GLScreensaverPolicy::FullSleep);
+    _screensaver.setDimTimeout(U8G2GLScreensaverController::DEFAULT_DIM_TIMEOUT_MS);
+    _screensaver.setBlankTimeout(U8G2GLScreensaverController::DEFAULT_BLANK_TIMEOUT_MS);
+    _carousel.setInterval(U8G2GLCarouselEngine::DEFAULT_INTERVAL_MS);
     setTargetFps(30);
     setClockFontSize(2);
 
@@ -949,34 +1042,25 @@ void U8G2GLDisplayModule::setFlipScreen(bool flip) {
     _syncStatusSnapshot();
 }
 
-void U8G2GLDisplayModule::setSleepTimeout(unsigned long timeoutMs) {
+void U8G2GLDisplayModule::setSleepTimeout(uint32_t timeoutMs) {
+    _screensaver.setDimTimeout(timeoutMs / 2U);
     _screensaver.setBlankTimeout(timeoutMs);
     _syncStatusSnapshot();
 }
 
-void U8G2GLDisplayModule::setRotationInterval(unsigned long intervalMs) {
+void U8G2GLDisplayModule::setRotationInterval(uint32_t intervalMs) {
     _carousel.setInterval(intervalMs);
     _syncStatusSnapshot();
 }
 
 void U8G2GLDisplayModule::setTargetFps(uint8_t fps) {
-    if (fps == 0) {
-        fps = 30;
-    } else if (fps > 60) {
-        fps = 60;
-    }
-    _targetFps = fps;
-    _targetFrameIntervalMs = 1000UL / static_cast<unsigned long>(_targetFps);
+    _targetFps = _clampTargetFps(static_cast<int>(fps));
+    _targetFrameIntervalMs = 1000U / static_cast<uint32_t>(_targetFps);
     _syncStatusSnapshot();
 }
 
 void U8G2GLDisplayModule::setClockFontSize(uint8_t size) {
-    if (size < 1) {
-        size = 1;
-    } else if (size > 3) {
-        size = 3;
-    }
-    _clockFontSize = size;
+    _clockFontSize = _clampClockFontSize(static_cast<int>(size));
     _screensaver.setClockFontSize(_clockFontSize);
     _syncStatusSnapshot();
 }
@@ -996,417 +1080,6 @@ void U8G2GLDisplayModule::setTickCallback(u8g2gl_tick_cb_t cb) {
 }
 
 // =============================================================================
-// IWebContributor
-// =============================================================================
-
-const char* U8G2GLDisplayModule::getTabIcon() const {
-    return "<rect x=\"2\" y=\"3\" width=\"20\" height=\"14\" rx=\"2\" ry=\"2\"/>"
-           "<line x1=\"8\" y1=\"21\" x2=\"16\" y2=\"21\"/>"
-           "<line x1=\"12\" y1=\"17\" x2=\"12\" y2=\"21\"/>";
-}
-
-void U8G2GLDisplayModule::registerTabs(ITabRegistry& registry) {
-    registry.addTab("Display", nullptr, 50, getTabIcon(), "/display.js");
-    registry.addTab("Settings", "Display", 10);
-    registry.addTab("Screenshot", "Display", 20);
-    registry.addTab("Carousel", "Display", 30, nullptr, "/carousel.js");
-}
-
-void U8G2GLDisplayModule::registerRoutes(PsychicHttpServer& server) {
-#ifndef UNIT_TEST
-    server.on("/display.js", HTTP_GET, [](PsychicRequest* request, PsychicResponse* response) {
-        return serveGzipAsset(request, response, display_js_gz, display_js_gz_len, display_js_gz_etag, "application/javascript");
-    });
-
-    server.on("/carousel.js", HTTP_GET, [](PsychicRequest* request, PsychicResponse* response) {
-        return serveGzipAsset(request, response, carousel_js_gz, carousel_js_gz_len, carousel_js_gz_etag, "application/javascript");
-    });
-
-    server.on("/screenshot.js", HTTP_GET, [](PsychicRequest* request, PsychicResponse* response) {
-        return serveGzipAsset(request, response, screenshot_js_gz, screenshot_js_gz_len, screenshot_js_gz_etag, "application/javascript");
-    });
-
-    server.on("/screenshot.html", HTTP_GET, [](PsychicRequest* request, PsychicResponse* response) {
-        return serveGzipAsset(request, response, screenshot_html_gz, screenshot_html_gz_len, screenshot_html_gz_etag, "text/html");
-    });
-
-#ifdef WITH_OTA
-    _serviceHelper.setOtaPredicate([](void* ctx) {
-        auto* self = static_cast<U8G2GLDisplayModule*>(ctx);
-        return self->_otaInProgress.load(std::memory_order_relaxed);
-    }, this);
-#endif
-    _serviceHelper.registerBrightnessRoute(server);
-    _serviceHelper.registerScreenshotRoute(server);
-#endif
-
-    server.on("/api/display/status", HTTP_GET, [this](PsychicRequest* /*request*/, PsychicResponse* response) {
-        DisplayStatusSnapshot snap;
-        {
-            std::lock_guard<std::mutex> lock(_statusMutex);
-            snap = _statusSnapshot;
-        }
-
-        JsonDocument doc;
-#ifndef UNIT_TEST
-        _serviceHelper.populateCommonStatus(doc);
-#endif
-        doc["flip"] = snap.flip;
-        doc["screensaverEnabled"] = snap.screensaverEnabled;
-        doc["dimTimeout"] = snap.dimTimeout;
-        doc["blankTimeout"] = snap.blankTimeout;
-        doc["rotationInterval"] = snap.rotationInterval;
-        doc["boardCount"] = snap.boardCount;
-        doc["clockFontSize"] = snap.clockFontSize;
-        doc["targetFps"] = snap.targetFps;
-        doc["activeBoard"] = static_cast<const char*>(snap.activeBoard);
-
-        String output;
-        serializeJson(doc, output);
-        response->send(200, "application/json", output.c_str());
-        return ESP_OK;
-    });
-
-    server.on("/api/display/flip", HTTP_POST, [this](PsychicRequest* request, PsychicResponse* response) {
-        const char* body = request->bodyCStr();
-        if (!body || strlen(body) == 0) {
-            response->send(400, "application/json", "{\"error\":\"body_required\"}");
-            return ESP_FAIL;
-        }
-        JsonDocument doc;
-        DeserializationError err = deserializeJson(doc, body);
-        if (err || !doc["value"].is<bool>()) {
-            response->send(400, "application/json", "{\"error\":\"Invalid JSON or missing 'value'\"}");
-            return ESP_FAIL;
-        }
-
-        PendingControlCommand cmd;
-        cmd.hasFlip = true;
-        cmd.flip = doc["value"] | false;
-        cmd.persist = true;
-        _enqueueControlCommand(cmd);
-
-        response->send(200, "application/json", "{\"status\":\"ok\"}");
-        return ESP_OK;
-    });
-
-    server.on("/api/display/sleep", HTTP_POST, [this](PsychicRequest* request, PsychicResponse* response) {
-        const char* body = request->bodyCStr();
-        if (!body || strlen(body) == 0) {
-            response->send(400, "application/json", "{\"error\":\"body_required\"}");
-            return ESP_FAIL;
-        }
-        JsonDocument doc;
-        DeserializationError err = deserializeJson(doc, body);
-        if (err) {
-            response->send(400, "application/json", "{\"error\":\"Invalid JSON\"}");
-            return ESP_FAIL;
-        }
-
-        PendingControlCommand cmd;
-        bool hasCommand = false;
-        if (doc["action"].is<const char*>()) {
-            const char* action = doc["action"];
-            if (strcmp(action, "sleep") == 0) {
-                cmd.action = ControlAction::Sleep;
-                hasCommand = true;
-            } else if (strcmp(action, "wake") == 0) {
-                cmd.action = ControlAction::Wake;
-                hasCommand = true;
-            }
-        }
-        if (doc["enabled"].is<bool>()) {
-            cmd.hasScreensaverEnabled = true;
-            cmd.screensaverEnabled = doc["enabled"].as<bool>();
-            cmd.persist = true;
-            hasCommand = true;
-        }
-        if (doc["dimTimeout"].is<unsigned long>()) {
-            cmd.hasDimTimeout = true;
-            cmd.dimTimeout = doc["dimTimeout"].as<unsigned long>();
-            cmd.persist = true;
-            hasCommand = true;
-        }
-        if (doc["blankTimeout"].is<unsigned long>()) {
-            cmd.hasBlankTimeout = true;
-            cmd.blankTimeout = doc["blankTimeout"].as<unsigned long>();
-            cmd.persist = true;
-            hasCommand = true;
-        }
-        if (doc["timeout"].is<unsigned long>()) {
-            const unsigned long timeout = doc["timeout"].as<unsigned long>();
-            cmd.hasDimTimeout = true;
-            cmd.dimTimeout = timeout / 2UL;
-            cmd.hasBlankTimeout = true;
-            cmd.blankTimeout = timeout;
-            cmd.persist = true;
-            hasCommand = true;
-        }
-
-        if (hasCommand) {
-            _enqueueControlCommand(cmd);
-        }
-
-        response->send(200, "application/json", "{\"status\":\"ok\"}");
-        return ESP_OK;
-    });
-
-    server.on("/api/display/boards", HTTP_GET, [this](PsychicRequest* /*request*/, PsychicResponse* response) {
-        std::array<BoardSnapshot, MAX_SNAPSHOT_BOARDS> boards{};
-        size_t boardCount = 0;
-        {
-            std::lock_guard<std::mutex> lock(_statusMutex);
-            boardCount = (_boardSnapshotCount < MAX_SNAPSHOT_BOARDS)
-                             ? _boardSnapshotCount
-                             : MAX_SNAPSHOT_BOARDS;
-            for (size_t i = 0; i < boardCount; ++i) {
-                boards[i] = _boardSnapshots[i];
-            }
-        }
-
-        JsonDocument doc;
-        JsonArray boardsArr = doc["boards"].to<JsonArray>();
-
-        for (size_t i = 0; i < boardCount; ++i) {
-            const auto& board = boards[i];
-            JsonObject entry = boardsArr.add<JsonObject>();
-            entry["index"] = board.index;
-            entry["name"] = static_cast<const char*>(board.name);
-            entry["isActive"] = board.isActive;
-            entry["isExpired"] = board.isExpired;
-        }
-
-        String output;
-        serializeJson(doc, output);
-        response->send(200, "application/json", output.c_str());
-        return ESP_OK;
-    });
-
-    server.on("/api/display/interval", HTTP_POST, [this](PsychicRequest* request, PsychicResponse* response) {
-        const char* body = request->bodyCStr();
-        if (!body || strlen(body) == 0) {
-            response->send(400, "application/json", "{\"error\":\"body_required\"}");
-            return ESP_FAIL;
-        }
-        JsonDocument doc;
-        DeserializationError err = deserializeJson(doc, body);
-        if (err || !doc["value"].is<unsigned long>()) {
-            response->send(400, "application/json", "{\"error\":\"Invalid JSON or missing 'value'\"}");
-            return ESP_FAIL;
-        }
-
-        PendingControlCommand cmd;
-        cmd.hasRotationInterval = true;
-        cmd.rotationInterval = doc["value"].as<unsigned long>();
-        cmd.persist = true;
-        _enqueueControlCommand(cmd);
-
-        response->send(200, "application/json", "{\"status\":\"ok\"}");
-        return ESP_OK;
-    });
-
-    server.on("/api/display/clockFontSize", HTTP_POST, [this](PsychicRequest* request, PsychicResponse* response) {
-        const char* body = request->bodyCStr();
-        if (!body || strlen(body) == 0) {
-            response->send(400, "application/json", "{\"error\":\"body_required\"}");
-            return ESP_FAIL;
-        }
-        JsonDocument doc;
-        DeserializationError err = deserializeJson(doc, body);
-        if (err || !doc["value"].is<int>()) {
-            response->send(400, "application/json", "{\"error\":\"Invalid JSON or missing 'value'\"}");
-            return ESP_FAIL;
-        }
-
-        const int value = doc["value"] | 2;
-        PendingControlCommand cmd;
-        cmd.hasClockFontSize = true;
-        cmd.clockFontSize = static_cast<uint8_t>(value < 1 ? 1 : (value > 3 ? 3 : value));
-        cmd.persist = true;
-        _enqueueControlCommand(cmd);
-
-        response->send(200, "application/json", "{\"status\":\"ok\"}");
-        return ESP_OK;
-    });
-
-    server.on("/api/display/show", HTTP_POST, [this](PsychicRequest* request, PsychicResponse* response) {
-        const char* body = request->bodyCStr();
-        if (!body || strlen(body) == 0) {
-            response->send(400, "application/json", "{\"error\":\"body_required\"}");
-            return ESP_FAIL;
-        }
-        JsonDocument doc;
-        DeserializationError err = deserializeJson(doc, body);
-        if (err || !doc["index"].is<int>()) {
-            response->send(400, "application/json", "{\"error\":\"Invalid JSON or missing 'index'\"}");
-            return ESP_FAIL;
-        }
-
-        const int idx = doc["index"] | 0;
-        int boardCount = 0;
-        {
-            std::lock_guard<std::mutex> lock(_statusMutex);
-            boardCount = _statusSnapshot.boardCount;
-        }
-        if (idx < 0 || idx >= boardCount) {
-            response->send(400, "application/json", "{\"error\":\"Index out of range\"}");
-            return ESP_FAIL;
-        }
-
-        PendingControlCommand cmd;
-        cmd.hasShowIndex = true;
-        cmd.showIndex = idx;
-        _enqueueControlCommand(cmd);
-
-        response->send(200, "application/json", "{\"status\":\"ok\"}");
-        return ESP_OK;
-    });
-}
-
-// =============================================================================
-// IMCPContributor
-// =============================================================================
-
-void U8G2GLDisplayModule::registerMCPTools(MCPToolRegistry& registry) {
-#ifndef UNIT_TEST
-    _serviceHelper.registerCaptureTool(registry);
-#endif
-
-    registry.addTool(
-        "display_status",
-        "Get current display state including brightness, flip, active board, screensaver status, and carousel info",
-        [](void* ctx, JsonObject& params, JsonObject& result) {
-            auto* self = static_cast<U8G2GLDisplayModule*>(ctx);
-            (void)params;
-
-            DisplayStatusSnapshot snap;
-            {
-                std::lock_guard<std::mutex> lock(self->_statusMutex);
-                snap = self->_statusSnapshot;
-            }
-
-#ifndef UNIT_TEST
-            self->_serviceHelper.populateCommonMCPStatus(result);
-#endif
-            result["flip"] = snap.flip;
-            result["clockFontSize"] = snap.clockFontSize;
-            result["targetFps"] = snap.targetFps;
-            result["activeBoard"] = static_cast<const char*>(snap.activeBoard);
-
-            JsonObject ss = result["screensaver"].to<JsonObject>();
-            ss["enabled"] = snap.screensaverEnabled;
-            if (snap.blanked) {
-                ss["state"] = "blanked";
-            } else if (snap.dimmed) {
-                ss["state"] = "dimmed";
-            } else {
-                ss["state"] = "active";
-            }
-            ss["dimTimeout"] = snap.dimTimeout;
-            ss["blankTimeout"] = snap.blankTimeout;
-
-            JsonObject car = result["carousel"].to<JsonObject>();
-            car["boardCount"] = snap.boardCount;
-            car["rotationInterval"] = snap.rotationInterval;
-            car["suspended"] = snap.carouselSuspended;
-        },
-        this,
-        /* mutatesState = */ false
-    );
-
-    static constexpr char kDisplayControlSchema[] =
-        R"json({"type":"object","properties":{"action":{"type":"string","description":"Immediate action: 'wake' to reset inactivity, 'sleep' to force screensaver","enum":["wake","sleep"]},"brightness":{"type":"integer","description":"Display brightness level (0-255)","minimum":0,"maximum":255},"screensaverEnabled":{"type":"boolean","description":"Enable or disable the screensaver"},"dimTimeout":{"type":"integer","description":"Milliseconds of inactivity before dimming"},"blankTimeout":{"type":"integer","description":"Milliseconds of inactivity before blanking"},"flip":{"type":"boolean","description":"Flip display 180 degrees"},"clockFontSize":{"type":"integer","description":"Screensaver clock size (1=small, 2=medium, 3=large)","minimum":1,"maximum":3},"rotationInterval":{"type":"integer","description":"Carousel rotation interval in milliseconds"}}})json";
-
-    registry.addTool(
-        "display_control",
-        "Control display settings: wake/sleep, brightness, screensaver, timeouts, flip, clockFontSize, and rotationInterval",
-        kDisplayControlSchema,
-        [](void* ctx, JsonObject& params, JsonObject& result) {
-            auto* self = static_cast<U8G2GLDisplayModule*>(ctx);
-            PendingControlCommand cmd;
-            bool hasCommand = false;
-
-            if (params["action"].is<const char*>()) {
-                const char* action = params["action"].as<const char*>();
-                if (strcmp(action, "wake") == 0) {
-                    cmd.action = ControlAction::Wake;
-                    hasCommand = true;
-                } else if (strcmp(action, "sleep") == 0) {
-                    cmd.action = ControlAction::Sleep;
-                    hasCommand = true;
-                }
-            }
-
-            if (params["brightness"].is<int>()) {
-                int val = params["brightness"].as<int>();
-                if (val < 0) {
-                    val = 0;
-                } else if (val > 255) {
-                    val = 255;
-                }
-                cmd.hasBrightness = true;
-                cmd.brightness = static_cast<uint8_t>(val);
-                cmd.persist = true;
-                hasCommand = true;
-            }
-
-            if (params["screensaverEnabled"].is<bool>()) {
-                cmd.hasScreensaverEnabled = true;
-                cmd.screensaverEnabled = params["screensaverEnabled"].as<bool>();
-                cmd.persist = true;
-                hasCommand = true;
-            }
-
-            if (params["dimTimeout"].is<unsigned long>()) {
-                cmd.hasDimTimeout = true;
-                cmd.dimTimeout = params["dimTimeout"].as<unsigned long>();
-                cmd.persist = true;
-                hasCommand = true;
-            }
-
-            if (params["blankTimeout"].is<unsigned long>()) {
-                cmd.hasBlankTimeout = true;
-                cmd.blankTimeout = params["blankTimeout"].as<unsigned long>();
-                cmd.persist = true;
-                hasCommand = true;
-            }
-
-            if (params["flip"].is<bool>()) {
-                cmd.hasFlip = true;
-                cmd.flip = params["flip"].as<bool>();
-                cmd.persist = true;
-                hasCommand = true;
-            }
-
-            if (params["clockFontSize"].is<int>()) {
-                int val = params["clockFontSize"].as<int>();
-                cmd.hasClockFontSize = true;
-                cmd.clockFontSize = static_cast<uint8_t>(val < 1 ? 1 : (val > 3 ? 3 : val));
-                cmd.persist = true;
-                hasCommand = true;
-            }
-
-            if (params["rotationInterval"].is<unsigned long>()) {
-                cmd.hasRotationInterval = true;
-                cmd.rotationInterval = params["rotationInterval"].as<unsigned long>();
-                cmd.persist = true;
-                hasCommand = true;
-            }
-
-            if (hasCommand) {
-                self->_enqueueControlCommand(cmd);
-            }
-
-            result["status"] = "ok";
-        },
-        this,
-        /* mutatesState = */ true
-    );
-
-    ESP_LOGI(TAG, "Registered MCP tools: display_status, display_control");
-}
-
-// =============================================================================
 // Static EventBus Callbacks (deferred to main loop)
 // =============================================================================
 
@@ -1422,27 +1095,17 @@ void U8G2GLDisplayModule::_onOtaProgress(const char* /*topic*/, const void* payl
         {
             std::lock_guard<std::mutex> lock(self->_pendingEventMutex);
             self->_pendingOtaSuccess = ota->success;
-            if (ota->status != nullptr) {
-                strncpy(self->_pendingOtaStatus, ota->status, sizeof(self->_pendingOtaStatus) - 1);
-                self->_pendingOtaStatus[sizeof(self->_pendingOtaStatus) - 1] = '\0';
-            } else {
-                self->_pendingOtaStatus[0] = '\0';
-            }
+            _copyBoundedString(self->_pendingOtaStatus, sizeof(self->_pendingOtaStatus), ota->status);
         }
-        self->_pendingOtaComplete.store(true);
+        self->_pendingOtaComplete.store(true, std::memory_order_release);
     } else {
         self->_otaInProgress.store(true, std::memory_order_relaxed);
         {
             std::lock_guard<std::mutex> lock(self->_pendingEventMutex);
             self->_pendingOtaProgress = ota->progress;
-            if (ota->status != nullptr) {
-                strncpy(self->_pendingOtaStatus, ota->status, sizeof(self->_pendingOtaStatus) - 1);
-                self->_pendingOtaStatus[sizeof(self->_pendingOtaStatus) - 1] = '\0';
-            } else {
-                self->_pendingOtaStatus[0] = '\0';
-            }
+            _copyBoundedString(self->_pendingOtaStatus, sizeof(self->_pendingOtaStatus), ota->status);
         }
-        self->_pendingOtaUpdate.store(true);
+        self->_pendingOtaUpdate.store(true, std::memory_order_release);
     }
 }
 #endif
@@ -1459,10 +1122,10 @@ void U8G2GLDisplayModule::_onDisplayMessage(const char* /*topic*/, const void* p
     }
     {
         std::lock_guard<std::mutex> lock(self->_pendingEventMutex);
-        strncpy(self->_pendingMessageText, msg->message, sizeof(self->_pendingMessageText) - 1);
-        self->_pendingMessageText[sizeof(self->_pendingMessageText) - 1] = '\0';
+        _copyBoundedString(self->_pendingMessageText, sizeof(self->_pendingMessageText), msg->message);
+        self->_pendingMessageDurationMs = msg->durationMs;
     }
-    self->_pendingMessage.store(true);
+    self->_pendingMessage.store(true, std::memory_order_release);
 }
 
 void U8G2GLDisplayModule::_onAppConfiguring(const char* /*topic*/, const void* payload, void* ctx) {
@@ -1474,9 +1137,21 @@ void U8G2GLDisplayModule::_onAppConfiguring(const char* /*topic*/, const void* p
     const auto* p = static_cast<const AppConfiguringPayload*>(payload);
     {
         std::lock_guard<std::mutex> lock(self->_pendingEventMutex);
-        self->_pendingConfiguringPayload = *p;
+        _copyBoundedString(self->_pendingConfiguringPayload.preconditionName,
+                           sizeof(self->_pendingConfiguringPayload.preconditionName),
+                           p->preconditionName);
+        _copyBoundedString(self->_pendingConfiguringPayload.hostname,
+                           sizeof(self->_pendingConfiguringPayload.hostname),
+                           p->hostname);
+        _copyBoundedString(self->_pendingConfiguringPayload.deviceIP,
+                           sizeof(self->_pendingConfiguringPayload.deviceIP),
+                           p->deviceIP);
+        _copyBoundedString(self->_pendingConfiguringPayload.helpText,
+                           sizeof(self->_pendingConfiguringPayload.helpText),
+                           p->helpText);
+        self->_pendingConfiguringPayload.severity = p->severity;
     }
-    self->_pendingConfiguring.store(true);
+    self->_pendingConfiguring.store(true, std::memory_order_release);
 }
 
 void U8G2GLDisplayModule::_onAppRunning(const char* /*topic*/, const void* /*payload*/, void* ctx) {
@@ -1484,7 +1159,7 @@ void U8G2GLDisplayModule::_onAppRunning(const char* /*topic*/, const void* /*pay
     if (self == nullptr) {
         return;
     }
-    self->_pendingAppRunning.store(true);
+    self->_pendingAppRunning.store(true, std::memory_order_release);
 }
 
 void U8G2GLDisplayModule::_onPreconditionHealth(const char* /*topic*/, const void* payload, void* ctx) {
@@ -1494,25 +1169,43 @@ void U8G2GLDisplayModule::_onPreconditionHealth(const char* /*topic*/, const voi
     }
 
     const auto* p = static_cast<const PreconditionHealthPayload*>(payload);
-    {
-        std::lock_guard<std::mutex> lock(self->_pendingEventMutex);
-        self->_pendingPreconditionUpdates.push_back(*p);
-    }
-    self->_pendingPreconditionHealth.store(true);
-}
-
-void U8G2GLDisplayModule::_onDataSourceHealth(const char* /*topic*/, const void* payload, void* ctx) {
-    auto* self = static_cast<U8G2GLDisplayModule*>(ctx);
-    if (self == nullptr || payload == nullptr) {
+    if (p->name == nullptr || p->name[0] == '\0') {
         return;
     }
 
-    const auto* p = static_cast<const DataSourceHealthPayload*>(payload);
+    bool dropped = false;
     {
         std::lock_guard<std::mutex> lock(self->_pendingEventMutex);
-        self->_dataSourceUpdates.push_back(*p);
+        bool coalesced = false;
+        for (size_t i = 0; i < self->_pendingPreconditionCount; ++i) {
+            if (strcmp(self->_pendingPreconditionQueue[i].name, p->name) == 0) {
+                self->_pendingPreconditionQueue[i].role = p->role;
+                self->_pendingPreconditionQueue[i].cause = p->cause;
+                self->_pendingPreconditionQueue[i].severity = p->severity;
+                self->_pendingPreconditionQueue[i].everMet = p->everMet;
+                coalesced = true;
+                break;
+            }
+        }
+        if (!coalesced) {
+            if (self->_pendingPreconditionCount >= MAX_PENDING_PRECONDITION_UPDATES) {
+                dropped = true;
+            } else {
+                PendingPreconditionSnapshot& slot = self->_pendingPreconditionQueue[self->_pendingPreconditionCount++];
+                _copyBoundedString(slot.name, sizeof(slot.name), p->name);
+                slot.role = p->role;
+                slot.cause = p->cause;
+                slot.severity = p->severity;
+                slot.everMet = p->everMet;
+            }
+        }
     }
-    self->_pendingDataSourceHealth.store(true);
+    if (dropped) {
+        ESP_LOGW(TAG, "Pending precondition queue full (%u) — dropping '%s'",
+                 static_cast<unsigned>(MAX_PENDING_PRECONDITION_UPDATES), p->name);
+        return;
+    }
+    self->_pendingPreconditionHealth.store(true, std::memory_order_release);
 }
 
 #ifdef WITH_U8G2GL_INPUT
@@ -1602,12 +1295,13 @@ void U8G2GLDisplayModule::_drainPendingInput() {
         return;
     }
 
+    const bool wasScreensaverActive = _screensaver.isActive();
+    resetActivity();
+    if (wasScreensaverActive) {
+        return;
+    }
+
     for (size_t i = 0; i < count; ++i) {
-        const bool wasScreensaverActive = _screensaver.isActive();
-        resetActivity();
-        if (wasScreensaverActive) {
-            continue;
-        }
         // Call u8g2gl_dispatch() directly rather than generated ui_dispatch():
         // ui_dispatch() is only emitted when a UI project XML defines a focus
         // ring or <event_cb>, and its generated body is a 1-line wrapper around

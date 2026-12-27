@@ -38,10 +38,10 @@ struct U8G2GLPreconditionSnapshot {
  */
 class BootScreenController : public IU8G2GLScreen {
 public:
-    static constexpr unsigned long DEFAULT_SPLASH_DURATION_MS = 3000;
+    static constexpr uint32_t DEFAULT_SPLASH_DURATION_MS = 3000U;
 
     explicit BootScreenController(const char* appTitle = nullptr,
-                                  unsigned long splashDurationMs = DEFAULT_SPLASH_DURATION_MS);
+                                  uint32_t splashDurationMs = DEFAULT_SPLASH_DURATION_MS);
 
     u8g2gl_screen* screen() override;
     const u8g2gl_screen* screen() const override;
@@ -52,21 +52,24 @@ public:
     void activate(const char* version, const char* appTitle = nullptr);
     void setStatus(const char* msg, float progress = -1.0f);
     void showMessage(const char* message);
+    void showMessage(const char* message, uint32_t durationMs, uint32_t currentMs);
     void setComplete();
 
     void setAppTitle(const char* title);
     const char* getAppTitle() const { return _appTitle; }
-    void setSplashDurationMs(unsigned long ms) { _splashDurationMs = ms; }
-    unsigned long getSplashDurationMs() const { return _splashDurationMs; }
+    void setSplashDurationMs(uint32_t ms) { _splashDurationMs = ms; }
+    uint32_t getSplashDurationMs() const { return _splashDurationMs; }
     void setTickSource(u8g2gl_tick_cb_t cb) { _tickCb = cb; }
     bool isLoading() const { return _loading; }
 
 private:
-    unsigned long _nowMs() const;
+    uint32_t _nowMs() const;
 
     const char* _appTitle = nullptr;
-    unsigned long _splashDurationMs = DEFAULT_SPLASH_DURATION_MS;
-    unsigned long _splashStartMs = 0;
+    uint32_t _splashDurationMs = DEFAULT_SPLASH_DURATION_MS;
+    uint32_t _splashStartMs = 0U;
+    uint32_t _messageStartMs = 0U;
+    uint32_t _messageDurationMs = 0U;
     float _progress = -1.0f;
     bool _activated = false;
     bool _loading = false;
@@ -88,9 +91,6 @@ public:
     bool isExpired() const override { return _dismissed; }
     const char* getScreenName() const override { return "SYS: Configuring"; }
     void tick(uint32_t currentMillis) override;
-
-    void setActionableGateName(const char* gateName);
-    const char* getActionableGateName() const { return _actionableGateName; }
 
     void setConnectionInfo(const char* network, const char* url);
     void updatePrecondition(const PreconditionHealthPayload& payload);
@@ -115,8 +115,7 @@ private:
     uint8_t _startupCount = 0;
     uint8_t _startupMetCount = 0;
     uint8_t _animFrame = 0;
-    unsigned long _lastAnimMs = 0;
-    const char* _actionableGateName = nullptr;
+    uint32_t _lastAnimMs = 0U;
     char _networkName[33] = "";
     char _deviceUrl[48] = "";
     bool _dismissed = false;
@@ -146,7 +145,7 @@ private:
  */
 class OtaProgressScreenController : public IU8G2GLScreen {
 public:
-    static constexpr unsigned long kFailureTimeoutMs = 10000;
+    static constexpr uint32_t kFailureTimeoutMs = 10000U;
 
     OtaProgressScreenController() = default;
 
@@ -156,16 +155,16 @@ public:
     const char* getScreenName() const override { return "SYS: OTA Progress"; }
 
     void setProgress(float progress, const char* status);
-    void setComplete(bool success);
+    void setComplete(bool success, const char* status = nullptr);
     void reset();
     void setTickSource(u8g2gl_tick_cb_t cb) { _tickCb = cb; }
 
 private:
-    unsigned long _nowMs() const;
+    uint32_t _nowMs() const;
 
     bool _complete = false;
     bool _failed = false;
-    unsigned long _failedAtMs = 0;
+    uint32_t _failedAtMs = 0U;
     u8g2gl_tick_cb_t _tickCb = nullptr;
 };
 

@@ -36,7 +36,6 @@
 #include "interfaces/IOtaMaintenanceModule.hpp"
 #include "events/AppConfiguringPayload.hpp"
 #include "events/PreconditionHealthPayload.hpp"
-#include "events/DataSourceHealthPayload.hpp"
 #include <types/BootBranding.h>
 
 #include "IU8G2GLScreen.hpp"
@@ -58,8 +57,8 @@ class MCPToolRegistry;
 #ifndef DISPLAY_MESSAGE_PAYLOAD_DEFINED
 #define DISPLAY_MESSAGE_PAYLOAD_DEFINED
 struct DisplayMessagePayload {
-    const char* message;       ///< Text to display
-    unsigned long durationMs;  ///< Duration in ms (0 = until cleared)
+    const char* message;  ///< Text to display
+    uint32_t durationMs;  ///< Duration in ms (0 = until cleared)
 };
 #endif
 
@@ -197,11 +196,11 @@ public:
     void setConfigManager(ConfigManager* cm) { _configManager = cm; }
     void setFlipScreen(bool flip);
     bool getFlipScreen() const { return _flipScreen; }
-    void setSleepTimeout(unsigned long timeoutMs);
-    void setRotationInterval(unsigned long intervalMs);
+    void setSleepTimeout(uint32_t timeoutMs);
+    void setRotationInterval(uint32_t intervalMs);
     void setTargetFps(uint8_t fps);
     uint8_t getTargetFps() const { return _targetFps; }
-    unsigned long getTargetFrameIntervalMs() const { return _targetFrameIntervalMs; }
+    uint32_t getTargetFrameIntervalMs() const { return _targetFrameIntervalMs; }
     void setClockFontSize(uint8_t size);
     uint8_t getClockFontSize() const;
 
@@ -240,6 +239,7 @@ public:
     static constexpr size_t MAX_SNAPSHOT_BOARDS = 16;
     static constexpr size_t BOARD_NAME_CAPACITY = 32;
     static constexpr size_t MAX_PENDING_CONTROL_COMMANDS = 16;
+    static constexpr size_t MAX_PENDING_PRECONDITION_UPDATES = 16;
 
 #ifdef WITH_U8G2GL_INPUT
     static constexpr size_t MAX_PENDING_INPUT_EVENTS = 16;
@@ -259,11 +259,12 @@ private:
     };
 
     struct PendingControlCommand {
-        unsigned long dimTimeout = 0;
-        unsigned long blankTimeout = 0;
-        unsigned long rotationInterval = 0;
+        uint32_t dimTimeout = 0U;
+        uint32_t blankTimeout = 0U;
+        uint32_t rotationInterval = 0U;
         int showIndex = -1;
         ControlAction action = ControlAction::None;
+        U8G2GLScreensaverPolicy screensaverPolicy = U8G2GLScreensaverPolicy::FullSleep;
         uint8_t brightness = 0;
         uint8_t clockFontSize = 2;
         bool hasBrightness = false;
@@ -271,12 +272,29 @@ private:
         bool flip = false;
         bool hasScreensaverEnabled = false;
         bool screensaverEnabled = true;
+        bool hasScreensaverPolicy = false;
         bool hasDimTimeout = false;
         bool hasBlankTimeout = false;
         bool hasRotationInterval = false;
         bool hasClockFontSize = false;
         bool hasShowIndex = false;
         bool persist = false;
+    };
+
+    struct PendingConfiguringSnapshot {
+        char preconditionName[48] = {};
+        char hostname[48] = {};
+        char deviceIP[32] = {};
+        char helpText[96] = {};
+        Severity severity = Severity::NeedsUser;
+    };
+
+    struct PendingPreconditionSnapshot {
+        char name[32] = {};
+        PreconditionRole role = PreconditionRole::Operational;
+        Cause cause = Cause::NotConfigured;
+        Severity severity = Severity::NeedsUser;
+        bool everMet = false;
     };
 
     struct BoardSnapshot {
@@ -287,13 +305,15 @@ private:
     };
 
     struct DisplayStatusSnapshot {
+        uint8_t brightness = 255;
         bool flip = false;
         bool screensaverEnabled = true;
+        U8G2GLScreensaverPolicy screensaverPolicy = U8G2GLScreensaverPolicy::FullSleep;
         bool dimmed = false;
         bool blanked = false;
-        unsigned long dimTimeout = U8G2GLScreensaverController::DEFAULT_DIM_TIMEOUT_MS;
-        unsigned long blankTimeout = U8G2GLScreensaverController::DEFAULT_BLANK_TIMEOUT_MS;
-        unsigned long rotationInterval = U8G2GLCarouselEngine::DEFAULT_INTERVAL_MS;
+        uint32_t dimTimeout = U8G2GLScreensaverController::DEFAULT_DIM_TIMEOUT_MS;
+        uint32_t blankTimeout = U8G2GLScreensaverController::DEFAULT_BLANK_TIMEOUT_MS;
+        uint32_t rotationInterval = U8G2GLCarouselEngine::DEFAULT_INTERVAL_MS;
         int boardCount = 0;
         bool carouselSuspended = false;
         uint8_t clockFontSize = 2;
@@ -303,15 +323,22 @@ private:
 
     static uint32_t _defaultTickCb();
     static void _copyBoundedString(char* dst, size_t dstSize, const char* src, const char* fallback = "");
+    static uint8_t _clampBrightness(int value);
+    static uint8_t _clampClockFontSize(int value);
+    static uint8_t _clampTargetFps(int value);
+    static const char* _policyToString(U8G2GLScreensaverPolicy policy);
+    static bool _parsePolicy(const char* str, U8G2GLScreensaverPolicy& out);
+
     uint32_t _currentNowMs() const;
     void _initHardwareAndUi();
-    void _drainPendingEvents();
+    void _drainPendingEvents(uint32_t now);
 #ifdef WITH_U8G2GL_INPUT
     void _enqueueInputEvent(u8g2gl_event_t event);
     void _drainPendingInput();
 #endif
     void _enqueueControlCommand(const PendingControlCommand& cmd);
     void _syncStatusSnapshot();
+    void _syncStatusSnapshotIfNeeded();
     void _publishBoardChanged(IU8G2GLScreen* visible);
     bool _updateFrameSnapshot();
 
@@ -322,7 +349,6 @@ private:
     static void _onAppConfiguring(const char* topic, const void* payload, void* ctx);
     static void _onAppRunning(const char* topic, const void* payload, void* ctx);
     static void _onPreconditionHealth(const char* topic, const void* payload, void* ctx);
-    static void _onDataSourceHealth(const char* topic, const void* payload, void* ctx);
 #ifdef WITH_U8G2GL_INPUT
     static void _onButtonClick(const char* topic, const void* payload, void* ctx);
     static void _onButtonLongPress(const char* topic, const void* payload, void* ctx);
@@ -375,22 +401,28 @@ private:
     bool _faultMode = false;
     bool _bootstrapMode = false;
     bool _hasRendered = false;
-    uint32_t _lastRenderMs = 0;
-    uint32_t _lastUiHandlerMs = 0;
-    uint32_t _nextUiDeadlineMs = 0;
+    uint32_t _lastRenderMs = 0U;
+    uint32_t _lastUiHandlerMs = 0U;
+    uint32_t _nextUiDeadlineMs = 0U;
     float _lastBootProgress = 0.0f;
 
     // --- Display settings ---
     uint8_t _brightness = 255;
     bool _flipScreen = false;
     uint8_t _targetFps = 30;
-    unsigned long _targetFrameIntervalMs = 33;
+    uint32_t _targetFrameIntervalMs = 33U;
     uint8_t _clockFontSize = 2;
 
     // --- Cached atomics for lock-free IDisplayModule reads from HTTP/MCP threads ---
     std::atomic<uint8_t> _cachedBrightness{255};
     std::atomic<bool> _cachedDimmed{false};
     std::atomic<bool> _cachedSleeping{false};
+
+    // --- Status snapshot change detection (loopTask-only) ---
+    bool _statusDirty = true;
+    uint32_t _lastCarouselRev = UINT32_MAX;
+    uint32_t _lastScreensaverRev = UINT32_MAX;
+    const IU8G2GLScreen* _lastVisibleScreen = nullptr;
 
     // --- Status snapshot for HTTP/MCP readers (never nested with other mutexes) ---
     mutable std::mutex _statusMutex;
@@ -417,13 +449,13 @@ private:
 #endif
     std::atomic<bool> _pendingMessage{false};
     char _pendingMessageText[128] = {};
+    uint32_t _pendingMessageDurationMs = 0U;
     std::atomic<bool> _pendingConfiguring{false};
-    AppConfiguringPayload _pendingConfiguringPayload{};
+    PendingConfiguringSnapshot _pendingConfiguringPayload{};
     std::atomic<bool> _pendingAppRunning{false};
     std::atomic<bool> _pendingPreconditionHealth{false};
-    std::vector<PreconditionHealthPayload> _pendingPreconditionUpdates;
-    std::atomic<bool> _pendingDataSourceHealth{false};
-    std::vector<DataSourceHealthPayload> _dataSourceUpdates;
+    std::array<PendingPreconditionSnapshot, MAX_PENDING_PRECONDITION_UPDATES> _pendingPreconditionQueue{};
+    size_t _pendingPreconditionCount = 0;
     std::atomic<bool> _pendingControl{false};
     std::array<PendingControlCommand, MAX_PENDING_CONTROL_COMMANDS> _pendingControlQueue{};
     size_t _pendingControlCount = 0;

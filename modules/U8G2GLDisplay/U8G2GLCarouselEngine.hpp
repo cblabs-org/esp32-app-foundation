@@ -22,8 +22,8 @@
  */
 class U8G2GLCarouselEngine {
 public:
-    static constexpr unsigned long DEFAULT_INTERVAL_MS = 8000;
-    static constexpr unsigned long DEFAULT_MAX_HOLD_MS = 30000;
+    static constexpr uint32_t DEFAULT_INTERVAL_MS = 8000U;
+    static constexpr uint32_t DEFAULT_MAX_HOLD_MS = 30000U;
 
     /** @brief Add a screen to the pool. Null pointers and duplicates are ignored. */
     void add(IU8G2GLScreen* screen);
@@ -50,40 +50,46 @@ public:
     int activeIndex() const;
 
     /** @brief Force-show a specific pool screen and reset the rotation timer. */
-    void show(IU8G2GLScreen* screen, unsigned long currentMs);
+    void show(IU8G2GLScreen* screen, uint32_t currentMs);
 
     /** @brief Advance immediately to the next screen (bypasses canAdvance()). */
-    void nextScreen(unsigned long currentMs);
+    void nextScreen(uint32_t currentMs);
 
     /** @brief Move immediately to the previous screen (bypasses canAdvance()). */
-    void previousScreen(unsigned long currentMs);
+    void previousScreen(uint32_t currentMs);
 
     /** @brief Pause automatic rotation. */
     void suspend();
 
-    /** @brief Resume automatic rotation. */
+    /** @brief Resume automatic rotation, latching a fresh interval on the next tick. */
     void resume();
+
+    /** @brief Resume automatic rotation starting a fresh interval at currentMs. */
+    void resume(uint32_t currentMs);
 
     /** @brief Return true if automatic rotation is suspended. */
     bool isSuspended() const { return _suspended; }
 
     /** @brief Set the rotation interval in milliseconds. */
-    void setInterval(unsigned long ms);
+    void setInterval(uint32_t ms);
 
     /** @brief Get the rotation interval in milliseconds. */
-    unsigned long getInterval() const;
+    uint32_t getInterval() const;
 
     /** @brief Set bounded max-hold ceiling beyond interval for canAdvance() defers. */
-    void setMaxHoldMs(unsigned long ms);
+    void setMaxHoldMs(uint32_t ms);
 
     /** @brief Get bounded max-hold ceiling beyond interval for canAdvance() defers. */
-    unsigned long getMaxHoldMs() const;
+    uint32_t getMaxHoldMs() const;
+
+    /** @brief Monotonic change revision incremented on pool/index/suspension/interval mutations. */
+    uint32_t revision() const { return _revision; }
 
     /**
      * @brief Evict expired screens every tick and rotate when interval elapses.
      * @param currentMs Current monotonic timestamp in milliseconds.
      */
-    void tick(unsigned long currentMs);
+    void tick(uint32_t currentMs);
 
 private:
     bool _evictExpired();
@@ -91,8 +97,10 @@ private:
 
     std::vector<IU8G2GLScreen*> _pool;
     int _activeIndex = 0;
-    unsigned long _lastRotationMs = 0;
-    unsigned long _intervalMs = DEFAULT_INTERVAL_MS;
-    unsigned long _maxHoldMs = DEFAULT_MAX_HOLD_MS;
+    uint32_t _lastRotationMs = 0U;
+    uint32_t _intervalMs = DEFAULT_INTERVAL_MS;
+    uint32_t _maxHoldMs = DEFAULT_MAX_HOLD_MS;
     bool _suspended = false;
+    bool _resetRotationOnResume = false;
+    uint32_t _revision = 0U;
 };
