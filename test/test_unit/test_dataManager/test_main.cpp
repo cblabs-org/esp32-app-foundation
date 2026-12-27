@@ -1523,6 +1523,171 @@ TEST_F(DataManagerTest, NormalBoot_BeginInitializesJobQueue) {
     EXPECT_EQ(dm.getQueuedJobCount(), 1u);
 }
 
+// ===========================================================================
+// Test Group: WiFi Readiness Gate (PR-385 / #380)
+// ===========================================================================
+
+TEST_F(DataManagerTest, NetworkGate_DefaultsReadyForStandaloneUsage) {
+    EXPECT_TRUE(dm.isNetworkReady());
+
+    dm.begin();
+    MockDataSource src("standalone", 5000, PriorityTier::High);
+    dm.registerSource(&src);
+
+    bool jobRan = false;
+    ASSERT_TRUE(dm.queueDataJob([&jobRan](const FetchContext&) { jobRan = true; }, "standalone_job"));
+
+    dm.processNext();
+    EXPECT_EQ(src.fetchCount, 1);
+    EXPECT_TRUE(jobRan);
+    EXPECT_EQ(dm.getQueuedJobCount(), 0u);
+}
+
+TEST_F(DataManagerTest, NetworkGate_BlocksScheduledAndPriorityFetchesUntilWifiConnected) {
+    EventBus bus;
+    bus.begin();
+    dm.setEventBus(&bus);
+
+    // 1. Fresh source with priority fetch stays blocked and Unknown while gated.
+    dm.setNetworkReady(false);
+    EXPECT_FALSE(dm.isNetworkReady());
+
+    MockDataSource freshSrc("fresh", 60000, PriorityTier::High);
+    dm.registerSource(&freshSrc);
+    dm.requestPriorityFetch(&freshSrc);
+    dm.processNext();
+
+    EXPECT_EQ(freshSrc.fetchCount, 0);
+    SourceHealth h = healthOf(dm, &freshSrc);
+    EXPECT_EQ(h.state, SourceHealthState::Unknown);
+    EXPECT_EQ(h.consecutiveFailures, 0u);
+    EXPECT_EQ(h.lastAttemptMs, 0u);
+
+    // 2. Priority request must remain latched when interval has NOT elapsed.
+    bus.publish(WifiEvents::WIFI_CONNECTED);
+    EXPECT_TRUE(dm.isNetworkReady());
+    dm.processNext();
+    EXPECT_EQ(freshSrc.fetchCount, 1);
+
+    // Now freshSrc has been fetched at t=1000 with interval=60000 (not due).
+    dm.setNetworkReady(false);
+    dm.requestPriorityFetch(&freshSrc);
+    dm.processNext();
+    EXPECT_EQ(freshSrc.fetchCount, 1);
+
+    bus.publish(WifiEvents::WIFI_CONNECTED);
+    EXPECT_TRUE(dm.isNetworkReady());
+    // Do not advance time — priorityRequested must still be latched and fire immediately.
+    dm.processNext();
+    EXPECT_EQ(freshSrc.fetchCount, 2);
+
+    dm.setEventBus(nullptr);
+}
+
+TEST_F(DataManagerTest, NetworkGate_DefersUrgentAndNormalJobsUntilWifiConnected) {
+    EventBus bus;
+    bus.begin();
+    dm.begin();
+    dm.setEventBus(&bus);
+    dm.setNetworkReady(false);
+
+    std::vector<std::string> order;
+    ASSERT_TRUE(dm.queueDataJob([&order](const FetchContext&) { order.push_back("normal"); },
+                                DataJobOptions{ .tag = "normal", .urgent = false }));
+    ASSERT_TRUE(dm.queueDataJob([&order](const FetchContext&) { order.push_back("urgent"); },
+                                DataJobOptions{ .tag = "urgent", .urgent = true }));
+    EXPECT_EQ(dm.getQueuedJobCount(), 2u);
+
+    dm.processNext();
+    EXPECT_TRUE(order.empty());
+    EXPECT_EQ(dm.getQueuedJobCount(), 2u);
+
+    bus.publish(WifiEvents::WIFI_CONNECTED);
+    EXPECT_TRUE(dm.isNetworkReady());
+
+    dm.processNext();
+    ASSERT_EQ(order.size(), 2u);
+    EXPECT_EQ(order[0], "urgent");
+    EXPECT_EQ(order[1], "normal");
+    EXPECT_EQ(dm.getQueuedJobCount(), 0u);
+
+    dm.setEventBus(nullptr);
+}
+
+TEST_F(DataManagerTest, NetworkGate_PausesOnWifiDisconnectedWithoutPoisoningHealthAndResumesOnReconnect) {
+    EventBus bus;
+    bus.begin();
+    dm.setEventBus(&bus);
+
+    MockDataSource src("reconnect_src", 2000, PriorityTier::Normal);
+    dm.registerSource(&src);
+
+    // Fetch once while connected -> Healthy.
+    dm.processNext();
+    ASSERT_EQ(src.fetchCount, 1);
+    SourceHealth h = healthOf(dm, &src);
+    ASSERT_EQ(h.state, SourceHealthState::Healthy);
+    ASSERT_EQ(h.consecutiveFailures, 0u);
+
+    // Disconnect and advance past interval -> paused, health untouched.
+    bus.publish(WifiEvents::WIFI_DISCONNECTED);
+    EXPECT_FALSE(dm.isNetworkReady());
+
+    dm.setSimulatedTimeMs(5000);
+    dm.processNext();
+    EXPECT_EQ(src.fetchCount, 1);
+    h = healthOf(dm, &src);
+    EXPECT_EQ(h.state, SourceHealthState::Healthy);
+    EXPECT_EQ(h.consecutiveFailures, 0u);
+
+    // Reconnect -> fetches immediately and remains Healthy.
+    bus.publish(WifiEvents::WIFI_CONNECTED);
+    EXPECT_TRUE(dm.isNetworkReady());
+    dm.processNext();
+    EXPECT_EQ(src.fetchCount, 2);
+    h = healthOf(dm, &src);
+    EXPECT_EQ(h.state, SourceHealthState::Healthy);
+    EXPECT_EQ(h.consecutiveFailures, 0u);
+
+    dm.setEventBus(nullptr);
+}
+
+TEST_F(DataManagerTest, NetworkGate_UnsubscribesCleanlyOnResetAndDestruction) {
+    EventBus bus1;
+    EventBus bus2;
+    EventBus bus3;
+    bus1.begin();
+    bus2.begin();
+    bus3.begin();
+
+    dm.setEventBus(&bus1);
+    EXPECT_EQ(bus1.publish(WifiEvents::WIFI_CONNECTED), 1);
+
+    dm.setEventBus(nullptr);
+    EXPECT_EQ(bus1.publish(WifiEvents::WIFI_CONNECTED), 0);
+    EXPECT_EQ(bus1.publish(WifiEvents::WIFI_DISCONNECTED), 0);
+
+    // Re-bind bus1 -> bus2 cleanly.
+    dm.setEventBus(&bus1);
+    EXPECT_EQ(bus1.publish(WifiEvents::WIFI_CONNECTED), 1);
+    dm.setEventBus(&bus2);
+    EXPECT_EQ(bus1.publish(WifiEvents::WIFI_CONNECTED), 0);
+    EXPECT_EQ(bus1.publish(WifiEvents::WIFI_DISCONNECTED), 0);
+    EXPECT_EQ(bus2.publish(WifiEvents::WIFI_CONNECTED), 1);
+
+    // Detach before local EventBus instances leave scope (avoid dangling pointer in TearDown()).
+    dm.setEventBus(nullptr);
+
+    // Scoped instance unsubscribes in destructor before task deletion.
+    {
+        DataManager localDm;
+        localDm.setEventBus(&bus3);
+        EXPECT_EQ(bus3.publish(WifiEvents::WIFI_CONNECTED), 1);
+    }
+    EXPECT_EQ(bus3.publish(WifiEvents::WIFI_CONNECTED), 0);
+    EXPECT_EQ(bus3.publish(WifiEvents::WIFI_DISCONNECTED), 0);
+}
+
 int main(int argc, char **argv) {
     ::testing::InitGoogleTest(&argc, argv);
     return RUN_ALL_TESTS();

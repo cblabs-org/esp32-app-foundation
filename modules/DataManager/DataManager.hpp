@@ -125,10 +125,28 @@ public:
     void begin();
 
     /**
-     * @brief Sets the EventBus for health state publishing.
+     * @brief Sets the EventBus for health state publishing and WiFi readiness events.
      * @param bus Pointer to the application EventBus.
      */
     void setEventBus(EventBus* bus);
+
+    /**
+     * @brief Gate or resume background source fetches and queued data jobs.
+     *
+     * Defaults to @c true for standalone tests and apps with WiFi disabled.
+     * Application::begin() Step 12 sets this to @c false when @c wifiEnabled is true;
+     * WifiEvents::WIFI_CONNECTED / WIFI_DISCONNECTED then drive transitions.
+     * On a @c false -> @c true transition, wakes the worker task via xTaskNotifyGive().
+     *
+     * @param ready true to allow fetches and queued jobs; false to pause them.
+     */
+    void setNetworkReady(bool ready);
+
+    /**
+     * @brief Query whether the network readiness gate permits fetches and queued jobs.
+     * @return true if network is ready (default); false while gated.
+     */
+    bool isNetworkReady() const { return _networkReady.load(std::memory_order_acquire); }
 
     /**
      * @brief Registers a data source with the manager.
@@ -343,6 +361,10 @@ private:
     uint32_t _workerStackSize = DEFAULT_WORKER_STACK_SIZE;
     uint32_t _simulatedTimeMs = 0;
     EventBus* _eventBus = nullptr;
+    std::atomic<bool> _networkReady{true};
+    bool _wifiSubscribed = false;
+    static void _onWifiConnected(const char* topic, const void* payload, void* ctx);
+    static void _onWifiDisconnected(const char* topic, const void* payload, void* ctx);
     static constexpr size_t HEALTH_PAYLOAD_RING_SIZE = 16;
     DataSourceHealthPayload _healthPayloadRing[HEALTH_PAYLOAD_RING_SIZE]{};
     size_t _healthPayloadRingHead = 0;
