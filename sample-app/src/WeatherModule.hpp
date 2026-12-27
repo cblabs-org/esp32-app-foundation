@@ -40,13 +40,15 @@
  *   - getSunrise():             Thread-safe atomic getter — sunrise UTC epoch (uint32_t)
  *   - getSunset():              Thread-safe atomic getter — sunset UTC epoch (uint32_t)
  *   - getUnits():               Thread-safe mutex-protected getter — units ("metric"/"imperial")
+ *   - copyUnits():              Zero-heap mutex-protected copy — units ("metric"/"imperial")
  *   - getCondition():           Thread-safe mutex-protected getter — weather condition
+ *   - copyCondition():          Zero-heap mutex-protected copy — weather condition
  *   - getIcon():                Thread-safe mutex-protected getter — OWM icon code
  *   - getCityName():            Thread-safe mutex-protected getter — location city name
  *   - getCountry():             Thread-safe mutex-protected getter — location country code
  *
  *   ITickable:
- *   - tick():                   Periodic update hook (drains _publishPending)
+ *   - tick():                   Drains _publishPending, publishes HA sensor states, emits "weather.updated"
  *
  *   IConfigurable ("weather"):
  *   - getConfigNamespace():     Returns "weather" — LittleFS config partition key
@@ -117,13 +119,17 @@ private:
     ConfigManager* _configManager = nullptr;  ///< Persisted config load/save via LittleFS
     DataManager* _dataManager = nullptr;      ///< Background fetch scheduler for IDataSource
 
-    double _lat = 0.0;                        ///< Configured latitude for weather query
-    double _lon = 0.0;                        ///< Configured longitude for weather query
-    bool _locationConfigured = false;         ///< True if location has been configured
-    uint32_t _pollingIntervalMs = 600000;     ///< Fetch interval in ms (default: 10 minutes)
+    double _lat = 0.0;                        ///< Configured latitude for weather query (mutex-protected)
+    double _lon = 0.0;                        ///< Configured longitude for weather query (mutex-protected)
+    std::atomic<bool> _locationConfigured{false}; ///< True if location has been configured
+    std::atomic<uint32_t> _pollingIntervalMs{600000}; ///< Fetch interval in ms (default: 10 minutes)
+    std::atomic<bool> _hasApiKey{false};      ///< Cached API key presence (avoids KeyManager hot-path I/O)
+    std::atomic<bool> _apiKeyLoaded{false};   ///< One-shot lazy initialization latch for _hasApiKey
 
     char _units[16] = "metric";               ///< Temperature units: "metric" (°C) or "imperial" (°F)
     std::atomic<bool> _publishPending{false}; ///< True when a new weather update needs to be published on the main thread
+
+    void refreshApiKeyCache();
 
 #ifdef WITH_HOMEASSISTANT
     // H2: Static member allocation — no bare new
@@ -200,7 +206,7 @@ public:
     bool hasData() const override { return _hasData.load(std::memory_order_acquire); }
 
     /** @brief Returns true if location coordinates have been configured. */
-    bool isLocationConfigured() const { return _locationConfigured; }
+    bool isLocationConfigured() const { return _locationConfigured.load(std::memory_order_acquire); }
 
     /** @brief Returns the current temperature via atomic load. */
     float getTemperature() const override { return _temperature.load(std::memory_order_acquire); }
@@ -268,6 +274,43 @@ public:
     }
 
     /**
+     * @brief Copies configured temperature units into a caller-provided buffer (zero-heap).
+     *
+     * Falls back to "metric" if mutex acquisition fails.
+     */
+    size_t copyUnits(char* buf, size_t len) const override {
+        if (buf == nullptr || len == 0) {
+            return 0;
+        }
+        size_t srcLen = 0;
+        if (_dataMutex != nullptr && xSemaphoreTake(_dataMutex, pdMS_TO_TICKS(50)) == pdTRUE) {
+            srcLen = strlcpy(buf, _units, len);
+            xSemaphoreGive(_dataMutex);
+        } else {
+            srcLen = strlcpy(buf, "metric", len);
+        }
+        return (srcLen < len) ? srcLen : (len - 1);
+    }
+
+    /**
+     * @brief Copies the current weather condition string into a caller-provided buffer (zero-heap).
+     *
+     * Falls back to an empty string if mutex acquisition fails.
+     */
+    size_t copyCondition(char* buf, size_t len) const override {
+        if (buf == nullptr || len == 0) {
+            return 0;
+        }
+        if (_dataMutex != nullptr && xSemaphoreTake(_dataMutex, pdMS_TO_TICKS(50)) == pdTRUE) {
+            const size_t srcLen = strlcpy(buf, _condition, len);
+            xSemaphoreGive(_dataMutex);
+            return (srcLen < len) ? srcLen : (len - 1);
+        }
+        buf[0] = '\0';
+        return 0;
+    }
+
+    /**
      * @brief Returns the OWM weather icon code under mutex protection.
      * @return A copy of the icon code string, or empty string if mutex acquisition fails.
      */
@@ -309,10 +352,11 @@ public:
     // --- ITickable ---
 
     /**
-     * @brief Periodic update hook — intentionally empty.
+     * @brief Drains _publishPending on the main thread, publishes Home Assistant
+     *        sensor states (when enabled), and emits "weather.updated" on EventBus.
      *
-     * Background fetching is handled by IDataSource via DataManager.
-     * This tick exists only to satisfy the ITickable interface contract.
+     * Background fetching is handled by IDataSource via DataManager; this hook
+     * marshals post-fetch notifications onto the main loop task.
      *
      * @param currentMillis  Current system uptime in milliseconds (unused).
      */
@@ -382,7 +426,7 @@ public:
     UpdateStatus fetchUpdate(const FetchContext& ctx) override;
 
     /** @brief Returns the configured polling interval in milliseconds (default: 600000ms / 10min). */
-    uint32_t getUpdateIntervalMs() const override { return _pollingIntervalMs; }
+    uint32_t getUpdateIntervalMs() const override { return _pollingIntervalMs.load(std::memory_order_acquire); }
 
     /** @brief Returns the data source identifier: "OpenWeatherMap". */
     const char* getSourceName() const override { return "OpenWeatherMap"; }

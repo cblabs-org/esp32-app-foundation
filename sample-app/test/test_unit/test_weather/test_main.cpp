@@ -346,6 +346,53 @@ TEST_F(WeatherModuleTest, GetUnitsAfterConfig) {
     EXPECT_EQ(module.getUnits(), "imperial");
 }
 
+TEST_F(WeatherModuleTest, CopyUnitsDefaultAndImperial) {
+    char buf[16] = {};
+    EXPECT_EQ(module.copyUnits(buf, sizeof(buf)), 6u);
+    EXPECT_STREQ(buf, "metric");
+
+    JsonDocument doc;
+    JsonObject obj = doc.to<JsonObject>();
+    obj["units"] = "imperial";
+    module.applyConfig(obj);
+
+    EXPECT_EQ(module.copyUnits(buf, sizeof(buf)), 8u);
+    EXPECT_STREQ(buf, "imperial");
+}
+
+TEST_F(WeatherModuleTest, CopyUnitsTruncationAndGuards) {
+    JsonDocument doc;
+    JsonObject obj = doc.to<JsonObject>();
+    obj["units"] = "imperial";
+    module.applyConfig(obj);
+
+    // Truncation guarantees NUL termination and returns copied length (excluding NUL)
+    char smallBuf[4] = {'X', 'X', 'X', 'X'};
+    EXPECT_EQ(module.copyUnits(smallBuf, sizeof(smallBuf)), 3u);
+    EXPECT_STREQ(smallBuf, "imp");
+
+    char tinyBuf[1] = {'X'};
+    EXPECT_EQ(module.copyUnits(tinyBuf, sizeof(tinyBuf)), 0u);
+    EXPECT_STREQ(tinyBuf, "");
+
+    // Null / zero-length guards
+    EXPECT_EQ(module.copyUnits(nullptr, 16), 0u);
+    char untouched[4] = {'A', 'B', 'C', '\0'};
+    EXPECT_EQ(module.copyUnits(untouched, 0), 0u);
+    EXPECT_STREQ(untouched, "ABC");
+}
+
+TEST_F(WeatherModuleTest, CopyConditionInitialAndGuards) {
+    char buf[32] = {'X', 'X', 'X', '\0'};
+    EXPECT_EQ(module.copyCondition(buf, sizeof(buf)), 0u);
+    EXPECT_STREQ(buf, "");
+
+    EXPECT_EQ(module.copyCondition(nullptr, sizeof(buf)), 0u);
+    char untouched[4] = {'A', 'B', 'C', '\0'};
+    EXPECT_EQ(module.copyCondition(untouched, 0), 0u);
+    EXPECT_STREQ(untouched, "ABC");
+}
+
 // =============================================================================
 // MCP Tool Registration
 // =============================================================================

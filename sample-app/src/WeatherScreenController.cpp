@@ -19,13 +19,24 @@
 #include <cstdio>
 #include <cstring>
 
+#include "EventBus.hpp"
 #include "platform/LogShim.h"
 
 WeatherScreenController::WeatherScreenController(IWeatherDataProvider* dataProvider)
     : _dataProvider(dataProvider) {
 }
 
+WeatherScreenController::~WeatherScreenController() {
+    if (_eventBus != nullptr) {
+        _eventBus->unsubscribe("weather.updated", onWeatherUpdated, this);
+        _eventBus = nullptr;
+    }
+}
+
 void WeatherScreenController::wireEventBus(EventBus& eventBus) {
+    if (_eventBus != nullptr) {
+        _eventBus->unsubscribe("weather.updated", onWeatherUpdated, this);
+    }
     _eventBus = &eventBus;
     _eventBus->subscribe("weather.updated", onWeatherUpdated, this);
 }
@@ -54,8 +65,9 @@ void WeatherScreenController::onActivate() {
 
 void WeatherScreenController::tick(uint32_t currentMillis) {
     const bool forced = _needsRefresh.exchange(false, std::memory_order_acq_rel);
+    const uint32_t elapsed = currentMillis - _lastRefreshMs;
     if (!forced && _hasSynced &&
-        static_cast<uint32_t>(currentMillis - _lastRefreshMs) < REFRESH_INTERVAL_MS) {
+        (static_cast<int32_t>(elapsed) < 0 || elapsed < REFRESH_INTERVAL_MS)) {
         return;
     }
     _lastRefreshMs = currentMillis;
@@ -65,11 +77,13 @@ void WeatherScreenController::tick(uint32_t currentMillis) {
     ui_weather_icon_t icon = UI_WEATHER_ICON_CLEAR;
 
     if (_dataProvider == nullptr) {
-        snprintf(tempBuf, sizeof(tempBuf), "-- \xC2\xB0C");
+        snprintf(tempBuf, sizeof(tempBuf), "-- \xC2\xB0" "C");
         snprintf(condBuf, sizeof(condBuf), "No Data");
     } else {
-        const std::string units = _dataProvider->getUnits();
-        const char* unitSuffix = (units == "imperial") ? "\xC2\xB0F" : "\xC2\xB0C";
+        char unitsBuf[16] = {};
+        _dataProvider->copyUnits(unitsBuf, sizeof(unitsBuf));
+        const char* unitSuffix =
+            (std::strcmp(unitsBuf, "imperial") == 0) ? "\xC2\xB0" "F" : "\xC2\xB0" "C";
 
         if (!_dataProvider->hasData()) {
             snprintf(tempBuf, sizeof(tempBuf), "-- %s", unitSuffix);
@@ -78,20 +92,22 @@ void WeatherScreenController::tick(uint32_t currentMillis) {
             snprintf(tempBuf, sizeof(tempBuf), "%.1f %s",
                      static_cast<double>(_dataProvider->getTemperature()), unitSuffix);
 
-            const std::string cond = _dataProvider->getCondition();
-            if (cond.empty()) {
+            const size_t condLen = _dataProvider->copyCondition(condBuf, sizeof(condBuf));
+            if (condLen == 0) {
                 snprintf(condBuf, sizeof(condBuf), "No Data");
-            } else {
-                snprintf(condBuf, sizeof(condBuf), "%s", cond.c_str());
             }
 
-            if (cond == "Clouds") {
+            if (std::strcmp(condBuf, "Clouds") == 0 ||
+                std::strcmp(condBuf, "Mist") == 0 ||
+                std::strcmp(condBuf, "Fog") == 0 ||
+                std::strcmp(condBuf, "Haze") == 0) {
                 icon = UI_WEATHER_ICON_CLOUDS;
-            } else if (cond == "Rain" || cond == "Drizzle") {
+            } else if (std::strcmp(condBuf, "Rain") == 0 ||
+                       std::strcmp(condBuf, "Drizzle") == 0) {
                 icon = UI_WEATHER_ICON_RAIN;
-            } else if (cond == "Thunderstorm") {
+            } else if (std::strcmp(condBuf, "Thunderstorm") == 0) {
                 icon = UI_WEATHER_ICON_THUNDERSTORM;
-            } else if (cond == "Snow") {
+            } else if (std::strcmp(condBuf, "Snow") == 0) {
                 icon = UI_WEATHER_ICON_SNOW;
             }
         }
