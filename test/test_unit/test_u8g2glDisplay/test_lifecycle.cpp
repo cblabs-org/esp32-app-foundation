@@ -24,8 +24,9 @@
 #include <vector>
 
 #include "U8G2GLDisplay.hpp"
+#include "widgets/xbm/u8g2gl_xbm.h"
 #include "MCPToolRegistry.hpp"
-#include "test_native_u8g2_hooks.h"
+#include "../../test_helpers/test_native_u8g2_hooks.h"
 
 static_assert(std::is_base_of_v<ITickable, U8G2GLDisplayModule>, "must implement ITickable");
 static_assert(std::is_base_of_v<IConfigurable, U8G2GLDisplayModule>, "must implement IConfigurable");
@@ -474,4 +475,144 @@ TEST_F(LifecycleTest, FixedControlQueueOverflowDropsExcessSafely) {
     setBrightnessViaMcp(123);
     display.tick(s_nowMs);
     EXPECT_EQ(display.getBrightness(), 123);
+}
+
+TEST_F(LifecycleTest, HttpPostRoutesFlipSleepIntervalClockFontSize) {
+    g_native_u8g2_use_256x64 = 1;
+    s_nowMs = 1000;
+
+    U8G2GLDisplayModule display(nullptr, nullptr, &mockTick);
+    display.begin();
+    ASSERT_FALSE(display.isFaultMode());
+    display.tick(s_nowMs);
+
+    PsychicHttpServer server;
+    display.registerRoutes(server);
+
+    const auto* statusRoute = findRoute(server, "/api/display/status", HTTP_GET);
+    const auto* flipRoute = findRoute(server, "/api/display/flip", HTTP_POST);
+    const auto* sleepRoute = findRoute(server, "/api/display/sleep", HTTP_POST);
+    const auto* intervalRoute = findRoute(server, "/api/display/interval", HTTP_POST);
+    const auto* fontRoute = findRoute(server, "/api/display/clockFontSize", HTTP_POST);
+    ASSERT_NE(statusRoute, nullptr);
+    ASSERT_NE(flipRoute, nullptr);
+    ASSERT_NE(sleepRoute, nullptr);
+    ASSERT_NE(intervalRoute, nullptr);
+    ASSERT_NE(fontRoute, nullptr);
+
+    auto invokePost = [](const PsychicHttpServer::Route* route, const std::string& body) {
+        LocalBodyPsychicRequest req(body, HTTP_POST);
+        PsychicResponse res;
+        esp_err_t rc = route->handler(&req, &res);
+        int status = res.sentResponses.empty() ? -1 : std::get<0>(res.sentResponses[0]);
+        return std::make_pair(rc, status);
+    };
+
+    auto getStatus = [&]() {
+        LocalBodyPsychicRequest req("", HTTP_GET);
+        PsychicResponse res;
+        EXPECT_EQ(statusRoute->handler(&req, &res), ESP_OK);
+        EXPECT_EQ(res.sentResponses.size(), 1U);
+        EXPECT_EQ(std::get<0>(res.sentResponses[0]), 200);
+        JsonDocument doc;
+        EXPECT_EQ(deserializeJson(doc, std::get<2>(res.sentResponses[0])), DeserializationError::Ok);
+        return doc;
+    };
+
+    // Empty and malformed JSON rejected with 400 on every POST route.
+    for (const auto* route : {flipRoute, sleepRoute, intervalRoute, fontRoute}) {
+        EXPECT_EQ(invokePost(route, ""), std::make_pair(ESP_FAIL, 400));
+        EXPECT_EQ(invokePost(route, "{not-json"), std::make_pair(ESP_FAIL, 400));
+    }
+
+    // POST /api/display/flip
+    EXPECT_EQ(invokePost(flipRoute, "{\"wrong\":true}"), std::make_pair(ESP_FAIL, 400));
+    EXPECT_EQ(invokePost(flipRoute, "{\"value\":true}"), std::make_pair(ESP_OK, 200));
+    EXPECT_FALSE(display.getFlipScreen()); // deferred until tick()
+    display.tick(s_nowMs);
+    EXPECT_TRUE(display.getFlipScreen());
+    EXPECT_EQ(g_u8g2_last_flip_mode, 1);
+
+    // POST /api/display/interval
+    EXPECT_EQ(invokePost(intervalRoute, "{}"), std::make_pair(ESP_FAIL, 400));
+    EXPECT_EQ(invokePost(intervalRoute, "{\"value\":14500}"), std::make_pair(ESP_OK, 200));
+    display.tick(s_nowMs);
+    EXPECT_EQ(display.getCarousel().getInterval(), 14500U);
+
+    // POST /api/display/clockFontSize (valid + low/high clamping)
+    EXPECT_EQ(invokePost(fontRoute, "{\"value\":\"bad\"}"), std::make_pair(ESP_FAIL, 400));
+    EXPECT_EQ(invokePost(fontRoute, "{\"value\":0}"), std::make_pair(ESP_OK, 200));
+    display.tick(s_nowMs);
+    EXPECT_EQ(display.getClockFontSize(), 1);
+
+    EXPECT_EQ(invokePost(fontRoute, "{\"value\":9}"), std::make_pair(ESP_OK, 200));
+    display.tick(s_nowMs);
+    EXPECT_EQ(display.getClockFontSize(), 3);
+
+    // POST /api/display/sleep: invalid screensaverPolicy returns 400
+    EXPECT_EQ(invokePost(sleepRoute, "{\"screensaverPolicy\":\"Bogus\"}"), std::make_pair(ESP_FAIL, 400));
+
+    // POST /api/display/sleep: enabled, dimTimeout, blankTimeout, screensaverPolicy
+    EXPECT_EQ(
+        invokePost(sleepRoute,
+                   "{\"enabled\":false,\"dimTimeout\":12000,\"blankTimeout\":34000,\"screensaverPolicy\":\"DimOnly\"}"),
+        std::make_pair(ESP_OK, 200));
+    display.tick(s_nowMs);
+    EXPECT_FALSE(display.getScreensaver().isEnabled());
+    EXPECT_EQ(display.getScreensaver().getDimTimeout(), 12000U);
+    EXPECT_EQ(display.getScreensaver().getBlankTimeout(), 34000U);
+    EXPECT_EQ(display.getScreensaver().getPolicy(), U8G2GLScreensaverPolicy::DimOnly);
+
+    // GET /api/display/status reflects all updated fields including screensaverPolicy
+    {
+        auto doc = getStatus();
+        EXPECT_EQ(doc["width"].as<int>(), 256);
+        EXPECT_EQ(doc["height"].as<int>(), 64);
+        EXPECT_TRUE(doc["flip"].as<bool>());
+        EXPECT_FALSE(doc["screensaverEnabled"].as<bool>());
+        EXPECT_STREQ(doc["screensaverPolicy"].as<const char*>(), "DimOnly");
+        EXPECT_EQ(doc["dimTimeout"].as<uint32_t>(), 12000U);
+        EXPECT_EQ(doc["blankTimeout"].as<uint32_t>(), 34000U);
+        EXPECT_EQ(doc["rotationInterval"].as<uint32_t>(), 14500U);
+        EXPECT_EQ(doc["clockFontSize"].as<int>(), 3);
+        EXPECT_STREQ(doc["activeBoard"].as<const char*>(), "SYS: Boot");
+    }
+
+    // POST /api/display/sleep: legacy "timeout" sets dim = timeout/2 and blank = timeout,
+    // and switching back to FullSleep + action=sleep / action=wake drives screensaver state.
+    EXPECT_EQ(
+        invokePost(sleepRoute, "{\"enabled\":true,\"screensaverPolicy\":\"FullSleep\",\"timeout\":60000}"),
+        std::make_pair(ESP_OK, 200));
+    display.tick(s_nowMs);
+    EXPECT_TRUE(display.getScreensaver().isEnabled());
+    EXPECT_EQ(display.getScreensaver().getPolicy(), U8G2GLScreensaverPolicy::FullSleep);
+    EXPECT_EQ(display.getScreensaver().getDimTimeout(), 30000U);
+    EXPECT_EQ(display.getScreensaver().getBlankTimeout(), 60000U);
+
+    EXPECT_EQ(invokePost(sleepRoute, "{\"action\":\"sleep\"}"), std::make_pair(ESP_OK, 200));
+    display.tick(s_nowMs);
+    EXPECT_TRUE(display.isDimmed());
+    display.tick(s_nowMs);
+    EXPECT_TRUE(display.isSleeping());
+
+    EXPECT_EQ(invokePost(sleepRoute, "{\"action\":\"wake\"}"), std::make_pair(ESP_OK, 200));
+    display.tick(s_nowMs);
+    EXPECT_FALSE(display.isDimmed());
+    EXPECT_FALSE(display.isSleeping());
+}
+
+TEST_F(LifecycleTest, CustomBootLogoWiresXbmSource) {
+    g_native_u8g2_use_256x64 = 1;
+    static const uint8_t customLogoBits[64] = {0xAA, 0x55, 0xFF, 0x01};
+    const U8G2GLBootLogo customLogo{32, 16, customLogoBits};
+
+    U8G2GLDisplayModule display(nullptr, &customLogo, &mockTick);
+    display.begin();
+    ASSERT_FALSE(display.isFaultMode());
+
+    EXPECT_EQ(display.getBootLogo(), &customLogo);
+    EXPECT_EQ(ui_sys_boot_boot_logo.get_src(), customLogoBits);
+
+    // Restore default generated UI state for subsequent tests.
+    ui_init();
 }

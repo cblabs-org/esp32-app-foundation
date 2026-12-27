@@ -14,7 +14,7 @@
 #include <gtest/gtest.h>
 
 #include "U8G2GLDisplay.hpp"
-#include "test_native_u8g2_hooks.h"
+#include "../../test_helpers/test_native_u8g2_hooks.h"
 
 namespace {
 
