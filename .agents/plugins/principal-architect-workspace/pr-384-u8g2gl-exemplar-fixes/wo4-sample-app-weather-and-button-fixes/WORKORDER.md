@@ -8,7 +8,7 @@ complexity: standard
 depends_on:
 - WO-384.2
 - WO-384.3
-status: PENDING
+status: COMPLETED
 allowed_files:
 - sample-app/platformio.ini
 - sample-app/src/IWeatherDataProvider.hpp
@@ -145,4 +145,27 @@ Fix all P0/P1 `sample-app` hardware and architectural bugs surfaced during `v1.0
 ## Completion Report
 <!-- Written by the Tier 3 Worker at task completion -->
 
-_Pending execution._
+### Summary of Changes
+- **`sample-app/platformio.ini`:** Removed `-DU8G2_WITHOUT_UNICODE` from `[env:esp32dev]` and `[env:esp32s3nano]` (inherited by `esp32dev_all_on`, `esp32dev_all_off`, and `esp32s3nano_ble`) while retaining `-DU8G2_WITHOUT_FONT_ROTATION`, enabling UTF-8 `°C` / `°F` rendering via `drawUTF8()`.
+- **`sample-app/src/IWeatherDataProvider.hpp`:** Added `<cstddef>` and `<cstring>` and backward-compatible virtual buffer-filling getters `copyUnits(char*, size_t)` and `copyCondition(char*, size_t)` handling `nullptr`/`len == 0` safely, guaranteeing NUL termination, and returning copied length (excluding NUL).
+- **`sample-app/src/WeatherModule.{hpp,cpp}`:**
+  - Added `std::atomic<bool> _hasApiKey{false}`, `std::atomic<bool> _apiKeyLoaded{false}`, and private `refreshApiKeyCache()` helper; converted `_locationConfigured` to `std::atomic<bool>` and `_pollingIntervalMs` to `std::atomic<uint32_t>`.
+  - Preserved cold-boot ordering by NOT calling `KeyManager::getKeyById()` inside `WeatherModule::begin(app)` (resetting `_apiKeyLoaded` to `false` instead), and performing a lazy one-shot `refreshApiKeyCache()` inside the `"Weather API Key"` precondition lambda so `PreconditionEngine` performs zero LittleFS/AES-GCM/log I/O on the 50–100 Hz `loopTask` hot path.
+  - Updated cache on `POST /api/weather/config` (when `addKey()` succeeds), `GET /api/weather/config` (`refreshApiKeyCache()`), and `fetchUpdate()`.
+  - Protected `_lat` and `_lon` under `_dataMutex` across `applyConfig`, `serializeConfig`, `resetConfig`, `GET/POST /api/weather/config`, and `fetchUpdate`; cast fixed `char[16]` `localUnits` via `static_cast<const char*>(localUnits)` for ArduinoJson v7.
+  - Implemented zero-heap mutex-protected `copyUnits()` and `copyCondition()` overrides and updated stale `WeatherModule::tick()` Doxygen comments in both `.hpp` and `.cpp`.
+- **`sample-app/src/WeatherScreenController.{hpp,cpp}`:**
+  - Forward-declared `class EventBus;` in `.hpp` and included `"EventBus.hpp"` in `.cpp` for clean host `UNIT_TEST` compilation; added RAII `~WeatherScreenController()` unsubscribing `"weather.updated"`.
+  - Fixed C++ hex-escape overflow bug by replacing `"\xC2\xB0C"` / `"\xC2\xB0F"` with `"\xC2\xB0" "C"` / `"\xC2\xB0" "F"`.
+  - Rewrote `tick(uint32_t)` to be strictly zero-heap using stack `unitsBuf`/`condBuf` with `copyUnits()`/`copyCondition()`, wrap-safe and backward-clock-skew-safe elapsed check (`static_cast<int32_t>(elapsed) < 0 || elapsed < REFRESH_INTERVAL_MS`), and mapped `"Clouds"`, `"Mist"`, `"Fog"`, `"Haze"` → `UI_WEATHER_ICON_CLOUDS`.
+- **`sample-app/src/main.cpp`:** Updated `button.click` carousel handler with `#if defined(WITH_BUTTONS) && defined(WITH_DISPLAY_U8G2GL) && !defined(WITH_U8G2GL_INPUT)` guard, wake-and-swallow when screensaver is active, carousel suspension check, and `static_cast<uint32_t>(millis())`.
+- **`sample-app/test/test_unit/test_weather/test_main.cpp`:** Added unit tests for `copyUnits()` (default `"metric"`, `"imperial"`, truncation, `nullptr`/`0` guards) and `copyCondition()` (empty initial, `nullptr`/`0` guards).
+
+### Verification Results
+- **`verification_command`:** **PASSED (exit code 0)**
+  - `check_newlib_printf: OK (0 violations)`
+  - `! grep -q -- '-DU8G2_WITHOUT_UNICODE' sample-app/platformio.ini`: **PASSED**
+  - `g++ -std=c++17 -fsyntax-only -Wall -Wextra ... sample-app/src/WeatherScreenController.cpp`: **0 errors, 0 warnings**.
+- **Commit (8 allowed files):** `ea3ec9e7acb747dac7d4d2246208bfa4a32b9bdd` (`fix(sample-app): fix Unicode degree glyph, WeatherModule cache, zero-heap tick, and button handler`, `PA-WorkOrder: WO-384.4`).
+- **`pa wo verify WO-384.4 --path /Users/mcneillm/Documents/Projects/esp32-app-foundation`:**
+  - Reported only pre-existing unrelated dirty/untracked legacy PA workspace files and `.memory/**` outside `allowed_files`; none of the 8 `WO-384.4` files were flagged; unrelated dirty files were left untouched.
