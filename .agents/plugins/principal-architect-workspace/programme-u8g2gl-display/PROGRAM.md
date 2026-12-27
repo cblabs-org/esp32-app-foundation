@@ -193,15 +193,17 @@ main (4513fcc6)
 - `2026-12-27`: Live `esp32s3nano` (`v1.0.2-dev.4`) bench testing + adversarial Principal-Engineer review (`cbac3e14-e669-4786-b165-5cb08f0a9f03`) surfaced P0/P1 timing, SPI-thread-safety, Unicode `°C`, precondition-thrash, XML glyph-box, and refactoring issues. User approved follow-on **`PR-384`** (`feat/pr-384-u8g2gl-exemplar-fixes`, stacked on `PR-383` @ `b43a8130`). `PR-380..PR-383` remain untouched at `AUDIT_APPROVED`; `v1.0.2-dev.5` bench re-verification follows `PR-384` `AUDIT_APPROVED`.
 - `2026-12-27`: `PR-384` (`PR-U8G2GL-05`) reached **`AUDIT_APPROVED`** (Round 1: 0 blocking, 4 minor non-blocking) on `feat/pr-384-u8g2gl-exemplar-fixes` @ `aefb6b38de5c4127f874c6bb5d8c70c43b13b441` (audited code `HEAD`: `f86a985eeccef9efdaf757ce9d7e08f416260fb3`, stacked on `PR-383` @ `b43a8130`). This closeout commit updates only `PROGRAM.md`.
 
-### Final Stacked PR Summary (`prog-u8g2gl-display`)
+### Final Stacked PR Summary (`prog-u8g2gl-display`, restacked onto `main` @ `0e3923ea`)
 
-| Logical / PA ID | Branch | Base | Status | SHA (`AUDIT_APPROVED`) |
+| Logical / PA ID | Branch | Base | Status | Restacked SHA *(Pre-Restack `AUDIT_APPROVED`)* |
 |---|---|---|---|---|
-| `PR-U8G2GL-01` / `PR-380` | `feat/pr-380-u8g2gl-module-and-system-ui` | `main` (`4513fcc6`) | `AUDIT_APPROVED` (Round 2: 0/5) | `7bfff27db9c9e965e5f805eac8908c42634b88a7` |
-| `PR-U8G2GL-02` / `PR-381` | `feat/pr-381-u8g2gl-cutover-and-retire-legacy` | `feat/pr-380-...` | `AUDIT_APPROVED` (Round 1: 0/6) | `bbf0807621b0158d38633e0bbe85ea0f6ff50778` |
-| `PR-U8G2GL-03` / `PR-382` | `feat/pr-382-u8g2gl-input-docs-and-cleanup` | `feat/pr-381-...` | `AUDIT_APPROVED` (Round 1: 0/4) | `d52a7ee2a494f2dbd497182fdfa36efca58e26ca` |
-| `PR-U8G2GL-04` / `PR-383` | `feat/pr-383-u8g2gl-flash-quick-wins` | `feat/pr-382-...` | `AUDIT_APPROVED` (Round 1: 0/4) | `b43a81308d1315c5af24250a1c62476492621691` |
-| `PR-U8G2GL-05` / `PR-384` | `feat/pr-384-u8g2gl-exemplar-fixes` | `feat/pr-383-...` | `AUDIT_APPROVED` (Round 1: 0/4) | `aefb6b38de5c4127f874c6bb5d8c70c43b13b441` *(code `f86a985e`)* |
+| `PR-U8G2GL-01` / `PR-380` | `feat/pr-380-u8g2gl-module-and-system-ui` | `main` (`0e3923ea`) | `AUDIT_APPROVED` (Round 2: 0/5) | `f722bf4f42998331c5ac3bd544cbfd4c62878e6f` *(`7bfff27d`)* |
+| `PR-U8G2GL-02` / `PR-381` | `feat/pr-381-u8g2gl-cutover-and-retire-legacy` | `feat/pr-380-...` | `AUDIT_APPROVED` (Round 1: 0/6) | `2f082fdc20139bbdfee40780f596cbae4d8dc488` *(`bbf08076`)* |
+| `PR-U8G2GL-03` / `PR-382` | `feat/pr-382-u8g2gl-input-docs-and-cleanup` | `feat/pr-381-...` | `AUDIT_APPROVED` (Round 1: 0/4) | `365ac043b69d1eed1a38a7e67099892148ccdaa7` *(`d52a7ee2`)* |
+| `PR-U8G2GL-04` / `PR-383` | `feat/pr-383-u8g2gl-flash-quick-wins` | `feat/pr-382-...` | `AUDIT_APPROVED` (Round 1: 0/4) | `ef8e30d34bc7fd1e640b90309389ba7b82c9eaa7` *(`b43a8130`)* |
+| `PR-U8G2GL-05` / `PR-384` | `feat/pr-384-u8g2gl-exemplar-fixes` | `feat/pr-383-...` | `AUDIT_APPROVED` (Round 1: 0/4) | `458a187c` *(audit commit, pre-restack `aefb6b38`; `PROGRAM.md` tip follows)* |
+
+- `2026-12-27`: **Restacked onto `main` @ `0e3923eae049544406bee5195e9b10657e7e1587`** (PR `#381`, `DataManager` WiFi/lwIP readiness gate resolving `#380`). `git rebase --onto main 4513fcc640f0007a7a6c27b2b50b678cf4d82af0 --update-refs --autostash` rebased 78/78 commits cleanly with zero conflicts and zero file overlap with PR `#381`.
 
 ### `PR-384` Final Firmware Size & Verification Matrix
 
