@@ -1957,6 +1957,76 @@ TEST_F(ApplicationTickBudgetLogTest, TickBudgetWarning_DoubleBudgetBoundaryAndOv
 }
 
 // =============================================================================
+// Test Group: DataManager WiFi Readiness Gate (PR-385 / #380)
+// =============================================================================
+
+class ApplicationNetworkGateTest : public ::testing::Test {
+protected:
+    void SetUp() override {
+        OtaBootState::resetForTesting();
+        stub_set_reset_reason(ESP_RST_POWERON);
+    }
+
+    void TearDown() override {
+        OtaBootState::resetForTesting();
+        stub_set_reset_reason(ESP_RST_POWERON);
+    }
+};
+
+namespace {
+class CountingDataSource : public IDataSource {
+public:
+    int fetchCount = 0;
+
+    UpdateStatus fetchUpdate(const FetchContext& /*ctx*/) override {
+        ++fetchCount;
+        return UpdateStatus::Success;
+    }
+    uint32_t getUpdateIntervalMs() const override { return 60000; }
+    const char* getSourceName() const override { return "CountingDataSource"; }
+    PriorityTier getPriorityTier() const override { return PriorityTier::Normal; }
+};
+} // namespace
+
+TEST_F(ApplicationNetworkGateTest, WifiEnabled_StartsDataManagerGatedAndTracksWifiEvents) {
+    Application app;
+    CountingDataSource src;
+    ASSERT_TRUE(app.registerDataSource(&src));
+
+    FrameworkConfig cfg;
+    ASSERT_TRUE(app.begin(cfg));
+
+    EXPECT_FALSE(app.getDataManager().isNetworkReady());
+
+    app.tick();
+    EXPECT_EQ(src.fetchCount, 0);
+
+    app.getEventBus().publish(WifiEvents::WIFI_CONNECTED);
+    EXPECT_TRUE(app.getDataManager().isNetworkReady());
+
+    app.tick();
+    EXPECT_EQ(src.fetchCount, 1);
+
+    app.getEventBus().publish(WifiEvents::WIFI_DISCONNECTED);
+    EXPECT_FALSE(app.getDataManager().isNetworkReady());
+}
+
+TEST_F(ApplicationNetworkGateTest, WifiDisabled_KeepsDataManagerReady) {
+    Application app;
+    app.disableWifi();
+    CountingDataSource src;
+    ASSERT_TRUE(app.registerDataSource(&src));
+
+    FrameworkConfig cfg;
+    ASSERT_TRUE(app.begin(cfg));
+
+    EXPECT_TRUE(app.getDataManager().isNetworkReady());
+
+    app.tick();
+    EXPECT_EQ(src.fetchCount, 1);
+}
+
+// =============================================================================
 // GoogleTest main entry point
 // =============================================================================
 

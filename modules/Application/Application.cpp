@@ -324,6 +324,9 @@ bool Application::begin(const FrameworkConfig& config) {
     // --- Step 12: DataManager — background data workers ---
     if (!isOtaMaintenanceBoot()) {
         _dataManager.setEventBus(&_eventBus);
+        if (wifiEnabled) {
+            _dataManager.setNetworkReady(false);
+        }
         _dataManager.begin();
         for (IDataSource* source : _dataSources) {
             _dataManager.registerSource(source);

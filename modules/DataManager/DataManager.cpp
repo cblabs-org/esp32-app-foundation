@@ -140,6 +140,14 @@ DataManager::DataManager() : _registryMutex(nullptr), _workerTask(nullptr) {
 }
 
 DataManager::~DataManager() {
+    // Unsubscribe from EventBus before deleting the worker task so WiFi callbacks
+    // cannot race teardown or notify a deleted task handle.
+    if (_eventBus && _wifiSubscribed) {
+        _eventBus->unsubscribe(WifiEvents::WIFI_CONNECTED, _onWifiConnected, this);
+        _eventBus->unsubscribe(WifiEvents::WIFI_DISCONNECTED, _onWifiDisconnected, this);
+        _wifiSubscribed = false;
+    }
+
     // Stop worker task first — it may be inside drainJobs()/executeLoop()
     if (_workerTask) {
         vTaskDelete(_workerTask);
@@ -170,7 +178,45 @@ DataManager::~DataManager() {
 }
 
 void DataManager::setEventBus(EventBus* bus) {
+    if (_eventBus && _wifiSubscribed) {
+        _eventBus->unsubscribe(WifiEvents::WIFI_CONNECTED, _onWifiConnected, this);
+        _eventBus->unsubscribe(WifiEvents::WIFI_DISCONNECTED, _onWifiDisconnected, this);
+        _wifiSubscribed = false;
+    }
+
     _eventBus = bus;
+
+    if (_eventBus) {
+        const bool okConn = _eventBus->subscribe(WifiEvents::WIFI_CONNECTED, _onWifiConnected, this);
+        const bool okDisc = _eventBus->subscribe(WifiEvents::WIFI_DISCONNECTED, _onWifiDisconnected, this);
+        _wifiSubscribed = okConn || okDisc;
+        if (!okConn || !okDisc) {
+            ESP_LOGW(TAG, "Failed to subscribe to WiFi events (connected=%d, disconnected=%d)",
+                     static_cast<int>(okConn), static_cast<int>(okDisc));
+        }
+    }
+}
+
+void DataManager::_onWifiConnected(const char* /*topic*/, const void* /*payload*/, void* ctx) {
+    if (!ctx) return;
+    static_cast<DataManager*>(ctx)->setNetworkReady(true);
+}
+
+void DataManager::_onWifiDisconnected(const char* /*topic*/, const void* /*payload*/, void* ctx) {
+    if (!ctx) return;
+    static_cast<DataManager*>(ctx)->setNetworkReady(false);
+}
+
+void DataManager::setNetworkReady(bool ready) {
+    const bool prev = _networkReady.exchange(ready, std::memory_order_acq_rel);
+    if (ready && !prev) {
+        ESP_LOGI(TAG, "Network ready — resuming background fetches");
+        if (_workerTask) {
+            xTaskNotifyGive(_workerTask);
+        }
+    } else if (!ready && prev) {
+        ESP_LOGI(TAG, "Network unavailable — pausing background fetches");
+    }
 }
 
 #ifdef ESP_PLATFORM
@@ -276,6 +322,7 @@ size_t DataManager::getQueuedJobCount() const {
 }
 
 void DataManager::drainJobs(bool urgentOnly) {
+    if (!_networkReady.load(std::memory_order_acquire)) return;
     if (!_jobQueue) return;
 
     // Snapshot current queue depth to bound this drain pass (F8).
@@ -645,6 +692,14 @@ void DataManager::workerTaskLoop(void* param) {
 }
 
 void DataManager::executeLoop() {
+    // Gate background fetches (including priority requests) until the network
+    // reports ready via WifiEvents::WIFI_CONNECTED. This runs BEFORE acquiring
+    // _registryMutex and BEFORE clearing r.priorityRequested so pending priority
+    // requests remain latched across boot and disconnects.
+    // Orthogonal to CG-17 (#146) CONFIGURING self-healing: once WiFi connects,
+    // sources still fetch in CONFIGURING.
+    if (!_networkReady.load(std::memory_order_acquire)) return;
+
     // NOTE: _appRunning is deliberately NOT a blanket early return.
     //
     // It used to be, and that silently voided two guarantees. A source that backs
