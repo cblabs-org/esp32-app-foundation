@@ -10,6 +10,10 @@
 #include <PsychicHttp.h>
 #include <WiFi.h>
 #include <ESPmDNS.h>
+#include <esp_event.h>
+#include <esp_wifi.h>
+#include <esp_rrm.h>
+#include <esp_wnm.h>
 #include <filesystem>
 #include <functional>
 #include "../../../modules/WifiManager/WifiManager.hpp"
@@ -1416,6 +1420,432 @@ TEST_F(WifiLinkLossTest, RadioCoexistenceWindowAndAsyncScanSelfHeal) {
     WiFi.stub_scan_complete = 0;
     wifi.tick(54000);
     EXPECT_FALSE(wifi.isRadioContending());
+}
+
+// ---------------------------------------------------------------------------
+// Issue #200: 802.11k/v Active Roaming Tests
+// ---------------------------------------------------------------------------
+
+namespace {
+
+void dispatchStaConnected(const char* ssid, const uint8_t bssid[6], uint8_t channel = 6) {
+    wifi_event_sta_connected_t ev{};
+    const size_t len = strlen(ssid);
+    ev.ssid_len = static_cast<uint8_t>(len > 32 ? 32 : len);
+    memcpy(ev.ssid, ssid, ev.ssid_len);
+    memcpy(ev.bssid, bssid, 6);
+    ev.channel = channel;
+    esp_event_stub_dispatch(WIFI_EVENT, WIFI_EVENT_STA_CONNECTED, &ev);
+}
+
+void dispatchRssiLow(int32_t rssi) {
+    wifi_event_bss_rssi_low_t ev{};
+    ev.rssi = rssi;
+    esp_event_stub_dispatch(WIFI_EVENT, WIFI_EVENT_STA_BSS_RSSI_LOW, &ev);
+}
+
+class WifiRoamingTest : public ::testing::Test {
+protected:
+    void SetUp() override {
+        WiFi.resetTestStubs();
+        esp_event_stub().reset();
+        esp_wifi_stub().reset();
+        esp_rrm_stub().reset();
+        esp_wnm_stub().reset();
+    }
+    void TearDown() override {
+        WiFi.resetTestStubs();
+        esp_event_stub().reset();
+        esp_wifi_stub().reset();
+        esp_rrm_stub().reset();
+        esp_wnm_stub().reset();
+    }
+
+    void connectReady(WifiManager& wifi, const char* ssid = "MeshNet", uint32_t startMs = 0) {
+        JsonDocument doc;
+        JsonObject sec = doc.to<JsonObject>();
+        sec["ssid"] = ssid;
+        wifi.applyConfig(sec);
+        wifi.begin();
+        wifi.tick(startMs);
+        wifi.tick(startMs + 2500); // Init -> StaConnecting
+        wifi.tick(startMs + 2600); // StaConnecting -> Ready (stub WL_CONNECTED)
+        ASSERT_TRUE(wifi.isReady());
+    }
+};
+
+} // namespace
+
+TEST_F(WifiRoamingTest, ConfigDefaultsClampingRoundTripAndReset) {
+    WifiManager wifi;
+    EXPECT_TRUE(wifi.isRoamEnabled());
+    EXPECT_EQ(WifiManager::RSSI_THRESHOLD_DEFAULT, wifi.getRssiThreshold());
+    EXPECT_EQ(0u, wifi.getRoamCount());
+    EXPECT_FALSE(wifi.isRrmSupported());
+    EXPECT_FALSE(wifi.isBtmSupported());
+
+    // Clamp bounds [-95, -50]
+    EXPECT_EQ(-95, WifiManager::clampRssiThreshold(-120));
+    EXPECT_EQ(-95, WifiManager::clampRssiThreshold(-95));
+    EXPECT_EQ(-72, WifiManager::clampRssiThreshold(-72));
+    EXPECT_EQ(-50, WifiManager::clampRssiThreshold(-50));
+    EXPECT_EQ(-50, WifiManager::clampRssiThreshold(-10));
+    EXPECT_EQ(-50, WifiManager::clampRssiThreshold(0));
+
+    // Apply out-of-range low + disable roaming
+    {
+        JsonDocument doc;
+        JsonObject sec = doc.to<JsonObject>();
+        sec["roamEnabled"] = false;
+        sec["rssiThreshold"] = -120;
+        wifi.applyConfig(sec);
+        EXPECT_FALSE(wifi.isRoamEnabled());
+        EXPECT_EQ(-95, wifi.getRssiThreshold());
+    }
+
+    // Apply out-of-range high + enable roaming
+    {
+        JsonDocument doc;
+        JsonObject sec = doc.to<JsonObject>();
+        sec["roamEnabled"] = true;
+        sec["rssiThreshold"] = -20;
+        wifi.applyConfig(sec);
+        EXPECT_TRUE(wifi.isRoamEnabled());
+        EXPECT_EQ(-50, wifi.getRssiThreshold());
+    }
+
+    // Round-trip serialization
+    {
+        JsonDocument doc;
+        JsonObject sec = doc.to<JsonObject>();
+        sec["ssid"] = "MeshNet";
+        sec["roamEnabled"] = false;
+        sec["rssiThreshold"] = -82;
+        wifi.applyConfig(sec);
+
+        JsonDocument outDoc;
+        JsonObject outSec = outDoc.to<JsonObject>();
+        wifi.serializeConfig(outSec);
+        ASSERT_TRUE(outSec["roamEnabled"].is<bool>());
+        ASSERT_TRUE(outSec["rssiThreshold"].is<int>());
+        EXPECT_FALSE(outSec["roamEnabled"].as<bool>());
+        EXPECT_EQ(-82, outSec["rssiThreshold"].as<int>());
+
+        WifiManager restored;
+        restored.applyConfig(outSec);
+        EXPECT_FALSE(restored.isRoamEnabled());
+        EXPECT_EQ(-82, restored.getRssiThreshold());
+    }
+
+    // resetConfig restores roaming defaults
+    wifi.resetConfig();
+    EXPECT_TRUE(wifi.isRoamEnabled());
+    EXPECT_EQ(WifiManager::RSSI_THRESHOLD_DEFAULT, wifi.getRssiThreshold());
+    EXPECT_EQ(0u, wifi.getRoamCount());
+}
+
+TEST_F(WifiRoamingTest, ConnectStationSets11kvFlagsAndKeeps11rOff) {
+    // Default (roamEnabled = true): rm_enabled=1, btm_enabled=1, ft_enabled=0
+    {
+        WifiManager wifi;
+        esp_wifi_stub().config.sta.ft_enabled = 1; // Ensure ft_enabled is explicitly cleared
+        JsonDocument doc;
+        JsonObject sec = doc.to<JsonObject>();
+        sec["ssid"] = "MeshNet";
+        wifi.applyConfig(sec);
+        wifi.begin();
+        wifi.tick(0);
+        wifi.tick(2500); // Init -> StaConnecting -> connectStation()
+
+        EXPECT_EQ(1, esp_wifi_stub().getConfigCalls);
+        EXPECT_EQ(1, esp_wifi_stub().setConfigCalls);
+        EXPECT_EQ(1, esp_wifi_stub().connectCalls);
+        EXPECT_EQ(WIFI_ALL_CHANNEL_SCAN, esp_wifi_stub().config.sta.scan_method);
+        EXPECT_EQ(WIFI_CONNECT_AP_BY_SIGNAL, esp_wifi_stub().config.sta.sort_method);
+        EXPECT_EQ(1u, esp_wifi_stub().config.sta.rm_enabled);
+        EXPECT_EQ(1u, esp_wifi_stub().config.sta.btm_enabled);
+        EXPECT_EQ(0u, esp_wifi_stub().config.sta.ft_enabled);
+    }
+
+    // Disabled (roamEnabled = false): rm_enabled=0, btm_enabled=0, ft_enabled=0
+    {
+        esp_wifi_stub().reset();
+        esp_event_stub().reset();
+        WifiManager wifi;
+        esp_wifi_stub().config.sta.rm_enabled = 1;
+        esp_wifi_stub().config.sta.btm_enabled = 1;
+        esp_wifi_stub().config.sta.ft_enabled = 1;
+        JsonDocument doc;
+        JsonObject sec = doc.to<JsonObject>();
+        sec["ssid"] = "MeshNet";
+        sec["roamEnabled"] = false;
+        wifi.applyConfig(sec);
+        wifi.begin();
+        wifi.tick(0);
+        wifi.tick(2500);
+
+        EXPECT_EQ(0u, esp_wifi_stub().config.sta.rm_enabled);
+        EXPECT_EQ(0u, esp_wifi_stub().config.sta.btm_enabled);
+        EXPECT_EQ(0u, esp_wifi_stub().config.sta.ft_enabled);
+    }
+}
+
+TEST_F(WifiRoamingTest, EventHandlersRegisterIdempotentlyAndUnregisterOnDestroy) {
+    {
+        WifiManager wifi;
+        wifi.begin();
+        EXPECT_EQ(2, esp_event_stub().activeHandlerCount());
+        wifi.begin(); // Must not double-register
+        EXPECT_EQ(2, esp_event_stub().activeHandlerCount());
+        EXPECT_EQ(2, esp_event_stub().registerCalls);
+    }
+    EXPECT_EQ(0, esp_event_stub().activeHandlerCount());
+    EXPECT_EQ(2, esp_event_stub().unregisterCalls);
+}
+
+TEST_F(WifiRoamingTest, RssiLowDeferredToTickWithRrmAndBtmQueries) {
+    WifiManager wifi;
+    esp_rrm_stub().rrmSupported = true;
+    esp_wnm_stub().btmSupported = true;
+    connectReady(wifi);
+
+    const uint8_t bssid1[6] = {0xAA, 0xBB, 0xCC, 0x00, 0x00, 0x01};
+    dispatchStaConnected("MeshNet", bssid1, 6);
+    EXPECT_TRUE(wifi.isRrmSupported());
+    EXPECT_TRUE(wifi.isBtmSupported());
+    EXPECT_EQ(0u, wifi.getRoamCount());
+    EXPECT_EQ(1, esp_wifi_stub().setRssiThresholdCalls);
+    EXPECT_EQ(-75, esp_wifi_stub().lastRssiThreshold);
+
+    // Event callback must ONLY set the atomic flag — zero RRM/WNM/WiFi calls inside handler
+    dispatchRssiLow(-78);
+    EXPECT_TRUE(wifi.isPendingRssiLowForTesting());
+    EXPECT_EQ(0, esp_rrm_stub().neighborReportReqCalls);
+    EXPECT_EQ(0, esp_wnm_stub().btmQueryCalls);
+    EXPECT_EQ(1, esp_wifi_stub().setRssiThresholdCalls);
+
+    // tick() services the pending flag, sends both queries, and steps threshold down by 5 dB
+    wifi.tick(3000);
+    EXPECT_FALSE(wifi.isPendingRssiLowForTesting());
+    EXPECT_EQ(1, esp_rrm_stub().neighborReportReqCalls);
+    EXPECT_EQ(1, esp_wnm_stub().btmQueryCalls);
+    EXPECT_EQ(REASON_RSSI, esp_wnm_stub().lastQueryReason);
+    EXPECT_EQ(nullptr, esp_wnm_stub().lastBtmCandidates);
+    EXPECT_EQ(0, esp_wnm_stub().lastCandList);
+    EXPECT_EQ(-80, wifi.getActiveRssiThresholdForTesting());
+    EXPECT_EQ(-80, esp_wifi_stub().lastRssiThreshold);
+    EXPECT_EQ(2, esp_wifi_stub().setRssiThresholdCalls);
+    EXPECT_TRUE(wifi.isRoamCooldownActiveForTesting());
+}
+
+TEST_F(WifiRoamingTest, UnsupportedApIsPureNoOpWithNoFallbackReconnect) {
+    WifiManager wifi;
+    esp_rrm_stub().rrmSupported = false;
+    esp_wnm_stub().btmSupported = false;
+    connectReady(wifi);
+
+    const uint8_t bssid1[6] = {0xAA, 0xBB, 0xCC, 0x00, 0x00, 0x01};
+    dispatchStaConnected("LegacyAP", bssid1, 1);
+    EXPECT_FALSE(wifi.isRrmSupported());
+    EXPECT_FALSE(wifi.isBtmSupported());
+
+    const int disconnectsBefore = WiFi.disconnect_call_count;
+    const int connectsBefore = esp_wifi_stub().connectCalls;
+    dispatchRssiLow(-80);
+    wifi.tick(3000);
+
+    EXPECT_EQ(0, esp_rrm_stub().neighborReportReqCalls);
+    EXPECT_EQ(0, esp_wnm_stub().btmQueryCalls);
+    EXPECT_EQ(disconnectsBefore, WiFi.disconnect_call_count);
+    EXPECT_EQ(connectsBefore, esp_wifi_stub().connectCalls);
+    EXPECT_EQ(-80, wifi.getActiveRssiThresholdForTesting());
+    EXPECT_EQ(-80, esp_wifi_stub().lastRssiThreshold);
+}
+
+TEST_F(WifiRoamingTest, CooldownSuppressesThrashingAndHandlesMillisWrap) {
+    WifiManager wifi;
+    esp_rrm_stub().rrmSupported = true;
+    esp_wnm_stub().btmSupported = true;
+    const uint32_t t0 = 0xFFFFFF00u - 3000u; // Next tick(t0 + 3000) == 0xFFFFFF00u (near 32-bit wrap)
+    connectReady(wifi, "MeshNet", t0);
+
+    const uint8_t bssid1[6] = {0xAA, 0xBB, 0xCC, 0x00, 0x00, 0x01};
+    dispatchStaConnected("MeshNet", bssid1, 6);
+
+    // First RSSI low at 0xFFFFFF00u fires queries and steps -75 -> -80
+    dispatchRssiLow(-76);
+    wifi.tick(0xFFFFFF00u);
+    EXPECT_EQ(1, esp_rrm_stub().neighborReportReqCalls);
+    EXPECT_EQ(1, esp_wnm_stub().btmQueryCalls);
+    EXPECT_EQ(-80, wifi.getActiveRssiThresholdForTesting());
+
+    // After millis() wraps to 0x00001000u (elapsed = 4352 ms < 60000 ms), query must be suppressed
+    // while threshold steps down to -85 -> -90 -> -95 -> -95 (clamped).
+    dispatchRssiLow(-82);
+    wifi.tick(0x00001000u);
+    EXPECT_EQ(1, esp_rrm_stub().neighborReportReqCalls);
+    EXPECT_EQ(1, esp_wnm_stub().btmQueryCalls);
+    EXPECT_EQ(-85, wifi.getActiveRssiThresholdForTesting());
+
+    dispatchRssiLow(-86);
+    wifi.tick(0x00002000u);
+    EXPECT_EQ(-90, wifi.getActiveRssiThresholdForTesting());
+
+    dispatchRssiLow(-92);
+    wifi.tick(0x00003000u);
+    EXPECT_EQ(-95, wifi.getActiveRssiThresholdForTesting());
+
+    dispatchRssiLow(-96);
+    wifi.tick(0x00004000u);
+    EXPECT_EQ(-95, wifi.getActiveRssiThresholdForTesting());
+    EXPECT_EQ(-95, esp_wifi_stub().lastRssiThreshold);
+    EXPECT_EQ(1, esp_rrm_stub().neighborReportReqCalls);
+
+    // Past 60000 ms after wrap: 0xFFFFFF00u + 60160 = 0x0000EA00u
+    wifi.tick(0x0000EA00u);
+    EXPECT_FALSE(wifi.isRoamCooldownActiveForTesting());
+    EXPECT_EQ(-75, wifi.getActiveRssiThresholdForTesting());
+    EXPECT_EQ(-75, esp_wifi_stub().lastRssiThreshold);
+
+    // New RSSI low after cooldown expiry triggers queries again
+    dispatchRssiLow(-77);
+    wifi.tick(0x0000EB00u);
+    EXPECT_EQ(2, esp_rrm_stub().neighborReportReqCalls);
+    EXPECT_EQ(2, esp_wnm_stub().btmQueryCalls);
+}
+
+TEST_F(WifiRoamingTest, RoamCountIncrementsOnlyOnSameSsidBssidChangeAndResetsThreshold) {
+    WifiManager wifi;
+    esp_rrm_stub().rrmSupported = true;
+    esp_wnm_stub().btmSupported = true;
+    connectReady(wifi, "MeshNet");
+
+    const uint8_t bssidA[6] = {0x10, 0x20, 0x30, 0x40, 0x50, 0x01};
+    const uint8_t bssidB[6] = {0x10, 0x20, 0x30, 0x40, 0x50, 0x02};
+    const uint8_t bssidC[6] = {0x10, 0x20, 0x30, 0x40, 0x50, 0x03};
+
+    // Initial connect: roamCount stays 0
+    dispatchStaConnected("MeshNet", bssidA, 1);
+    EXPECT_EQ(0u, wifi.getRoamCount());
+
+    // Step threshold down via RSSI low
+    dispatchRssiLow(-78);
+    wifi.tick(3000);
+    EXPECT_EQ(-80, wifi.getActiveRssiThresholdForTesting());
+
+    // Same SSID, same BSSID (reconnect): roamCount stays 0
+    dispatchStaConnected("MeshNet", bssidA, 1);
+    EXPECT_EQ(0u, wifi.getRoamCount());
+    EXPECT_EQ(-75, wifi.getActiveRssiThresholdForTesting());
+    EXPECT_EQ(-75, esp_wifi_stub().lastRssiThreshold);
+
+    // Same SSID, different BSSID (roam): roamCount increments to 1
+    dispatchRssiLow(-78);
+    wifi.tick(4000);
+    dispatchStaConnected("MeshNet", bssidB, 11);
+    EXPECT_EQ(1u, wifi.getRoamCount());
+    EXPECT_EQ(-75, wifi.getActiveRssiThresholdForTesting());
+    EXPECT_FALSE(wifi.isPendingRssiLowForTesting());
+
+    // Different SSID, different BSSID: roamCount does NOT increment
+    dispatchStaConnected("OtherNet", bssidC, 6);
+    EXPECT_EQ(1u, wifi.getRoamCount());
+}
+
+TEST_F(WifiRoamingTest, OtaMaintenanceModeSuppressesRoamingQueries) {
+    WifiManager wifi;
+    esp_rrm_stub().rrmSupported = true;
+    esp_wnm_stub().btmSupported = true;
+    connectReady(wifi);
+
+    const uint8_t bssid1[6] = {0xAA, 0xBB, 0xCC, 0x00, 0x00, 0x01};
+    dispatchStaConnected("MeshNet", bssid1, 6);
+
+    // Trigger RSSI low then enter OTA maintenance mode before tick()
+    dispatchRssiLow(-80);
+    wifi.setOtaMaintenanceMode(true);
+    EXPECT_FALSE(wifi.isPendingRssiLowForTesting());
+
+    dispatchRssiLow(-82);
+    wifi.tick(3000);
+    EXPECT_FALSE(wifi.isPendingRssiLowForTesting());
+    EXPECT_EQ(0, esp_rrm_stub().neighborReportReqCalls);
+    EXPECT_EQ(0, esp_wnm_stub().btmQueryCalls);
+}
+
+TEST_F(WifiRoamingTest, StatusEndpointAndMcpToolExposeRoamingTelemetry) {
+    WifiManager wifi;
+    esp_rrm_stub().rrmSupported = true;
+    esp_wnm_stub().btmSupported = true;
+
+    WiFi.stub_rssi = -67;
+    WiFi.stub_channel = 11;
+    WiFi.stub_bssid = "12:34:56:78:9A:BC";
+
+    JsonDocument cfgDoc;
+    JsonObject cfgSec = cfgDoc.to<JsonObject>();
+    cfgSec["ssid"] = "MeshNet";
+    cfgSec["roamEnabled"] = true;
+    cfgSec["rssiThreshold"] = -72;
+    wifi.applyConfig(cfgSec);
+    wifi.begin();
+    wifi.tick(0);
+    wifi.tick(2500);
+    wifi.tick(2600);
+
+    const uint8_t bssidA[6] = {0x12, 0x34, 0x56, 0x78, 0x9A, 0x01};
+    const uint8_t bssidB[6] = {0x12, 0x34, 0x56, 0x78, 0x9A, 0xBC};
+    dispatchStaConnected("MeshNet", bssidA, 1);
+    dispatchStaConnected("MeshNet", bssidB, 11);
+
+    // REST GET /api/wifi/status
+    PsychicHttpServer server;
+    wifi.registerRoutes(server);
+    PsychicHttpRequestCallback statusHandler = nullptr;
+    for (const auto& r : server.routes) {
+        if (r.uri == "/api/wifi/status" && r.method == HTTP_GET) {
+            statusHandler = r.handler;
+            break;
+        }
+    }
+    ASSERT_NE(statusHandler, nullptr);
+
+    MockWifiHttpRequest req;
+    MockWifiHttpResponse resp;
+    EXPECT_EQ(ESP_OK, statusHandler(&req, &resp));
+    EXPECT_EQ(200, resp.lastCode);
+
+    JsonDocument parsed;
+    ASSERT_EQ(DeserializationError::Ok, deserializeJson(parsed, resp.lastBody));
+    EXPECT_STREQ("STA", parsed["mode"].as<const char*>());
+    EXPECT_STREQ("MeshNet", parsed["ssid"].as<const char*>());
+    EXPECT_STREQ("12:34:56:78:9A:BC", parsed["bssid"].as<const char*>());
+    EXPECT_EQ(11, parsed["channel"].as<int>());
+    EXPECT_EQ(-67, parsed["rssi"].as<int>());
+    EXPECT_TRUE(parsed["rrmSupported"].as<bool>());
+    EXPECT_TRUE(parsed["btmSupported"].as<bool>());
+    EXPECT_TRUE(parsed["roamEnabled"].as<bool>());
+    EXPECT_EQ(-72, parsed["rssiThreshold"].as<int>());
+    EXPECT_EQ(1u, parsed["roamCount"].as<uint32_t>());
+
+    // MCP wifi_get_status
+    MCPToolRegistry registry;
+    wifi.registerMCPTools(registry);
+    const MCPToolEntry* statusTool = registry.findTool("wifi_get_status");
+    ASSERT_NE(statusTool, nullptr);
+    JsonDocument argsDoc, resDoc;
+    JsonObject args = argsDoc.to<JsonObject>();
+    JsonObject res = resDoc.to<JsonObject>();
+    statusTool->handler(statusTool->context, args, res);
+    EXPECT_TRUE(res["connected"].as<bool>());
+    EXPECT_STREQ("12:34:56:78:9A:BC", res["bssid"].as<const char*>());
+    EXPECT_EQ(11, res["channel"].as<int>());
+    EXPECT_EQ(-67, res["rssi"].as<int>());
+    EXPECT_TRUE(res["rrmSupported"].as<bool>());
+    EXPECT_TRUE(res["btmSupported"].as<bool>());
+    EXPECT_TRUE(res["roamEnabled"].as<bool>());
+    EXPECT_EQ(-72, res["rssiThreshold"].as<int>());
+    EXPECT_EQ(1u, res["roamCount"].as<uint32_t>());
 }
 
 int main(int argc, char **argv) {
