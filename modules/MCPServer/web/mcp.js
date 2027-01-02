@@ -33,7 +33,7 @@
       </div>
     </article>
 
-    <article style="background: rgba(30, 136, 229, 0.04); border-color: var(--primary);">
+    <article style="background: var(--primary-alpha); border-color: var(--primary);">
       <header style="color: var(--primary);">MCP Protocol Info</header>
       <div style="font-size:0.8rem; color:var(--text-muted); line-height:1.6;">
         <p>The Model Context Protocol (MCP) server accepts JSON-RPC 2.0 requests

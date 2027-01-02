@@ -326,7 +326,7 @@
         display:flex; align-items:center; gap:0.5rem; padding:0.6rem 0.75rem;
         cursor:pointer; transition:background 0.15s;
         ${i < networks.length - 1 ? 'border-bottom:1px solid var(--border);' : ''}
-        ${isActive ? 'background:rgba(33,150,243,0.08);' : ''}
+        ${isActive ? 'background:var(--primary-alpha);' : ''}
       ">
         <span style="flex:1; font-size:0.85rem; font-weight:${isActive ? '700' : '500'};">${net.ssid}</span>
         ${window.renderSignalBars(net.rssi)}
@@ -354,7 +354,7 @@
     // --- Highlight active in list ---
     networkList.querySelectorAll('.wifi-net-item').forEach(el => {
       const isSel = el.getAttribute('data-ssid') === ssid;
-      el.style.background = isSel ? 'rgba(33,150,243,0.08)' : '';
+      el.style.background = isSel ? 'var(--primary-alpha)' : '';
       el.querySelector('span').style.fontWeight = isSel ? '700' : '500';
     });
 

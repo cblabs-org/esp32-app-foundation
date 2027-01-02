@@ -198,6 +198,39 @@ document.addEventListener('DOMContentLoaded', function() {
   var systemDarkQuery = window.matchMedia('(prefers-color-scheme: dark)');
 
   /**
+   * @brief Sync the browser chrome theme-color meta tag with the active theme.
+   *        Honors a consumer-defined --theme-color token before falling back
+   *        to --bg (or #121212 / #ffffff).
+   */
+  function syncThemeColor(effectiveTheme) {
+    var meta = document.getElementById('meta-theme-color');
+    if (!meta) return;
+    var cs = window.getComputedStyle(document.documentElement);
+    var explicit = cs.getPropertyValue('--theme-color').trim();
+    if (explicit) {
+      meta.setAttribute('content', explicit);
+      return;
+    }
+    var bg = cs.getPropertyValue('--bg').trim();
+    if (bg) {
+      meta.setAttribute('content', bg);
+      return;
+    }
+    meta.setAttribute('content', effectiveTheme === 'dark' ? '#121212' : '#ffffff');
+  }
+
+  /**
+   * @brief Resolve the currently effective theme ('light' or 'dark').
+   */
+  function getEffectiveTheme() {
+    var mode = localStorage.getItem('portal-theme') || 'auto';
+    if (mode === 'auto') {
+      return systemDarkQuery.matches ? 'dark' : 'light';
+    }
+    return mode;
+  }
+
+  /**
    * @brief Apply a theme (auto, light, dark) and persist to localStorage.
    */
   function applyTheme(mode) {
@@ -222,6 +255,8 @@ document.addEventListener('DOMContentLoaded', function() {
     } else {
       document.documentElement.removeAttribute('data-theme');
     }
+
+    syncThemeColor(effectiveTheme);
   }
 
   /**
@@ -722,6 +757,9 @@ document.addEventListener('DOMContentLoaded', function() {
   // Note: the explicit readiness marker `document.body.classList.add('portal-ready')`
   // is set late (after the nav is built), replacing the title as the "ready" signal.
   var _appInfo = null;
+  window.getPortalAppInfo = function() {
+    return _appInfo;
+  };
 
   async function fetchAppInfoAndStyles() {
     try {
@@ -752,6 +790,7 @@ document.addEventListener('DOMContentLoaded', function() {
         // Safety timeout — don't block boot indefinitely
         timer = setTimeout(done, 3000);
       });
+      syncThemeColor(getEffectiveTheme());
     }
   }
 
@@ -759,6 +798,7 @@ document.addEventListener('DOMContentLoaded', function() {
     applyAppTitle();
     applyBrandIcon(_appInfo);
     applyHeadBrandingLinks(_appInfo);
+    if (window.syncLoginBranding) window.syncLoginBranding();
   }
 
   function applyAppTitle() {
@@ -909,6 +949,7 @@ document.addEventListener('DOMContentLoaded', function() {
       .filter(function(s, i, arr) { return arr.indexOf(s) === i; });
 
     loadScripts(tabScripts, function() {
+      applyAppBranding();
       // Scripts are loaded — now safe to build tabs and dispatch tab-changed
       loadTabs(tabs);
       document.body.classList.add('portal-ready');
@@ -917,6 +958,7 @@ document.addEventListener('DOMContentLoaded', function() {
   }).catch(function(err) {
     console.warn('Failed to fetch /api/tabs during boot, loading without tab scripts');
     loadScripts([], function() {
+      applyAppBranding();
       checkApMode().finally(function() {
         loadTabs();
         document.body.classList.add('portal-ready');

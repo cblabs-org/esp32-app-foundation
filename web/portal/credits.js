@@ -35,7 +35,7 @@
   for (var i = 0; i < libs.length; i++) {
     var lib = libs[i];
     html += '<div style="display:flex;align-items:center;justify-content:space-between;' +
-      'padding:10px 0;border-bottom:1px solid var(--card-border,rgba(255,255,255,0.08));">';
+      'padding:10px 0;border-bottom:1px solid var(--border);">';
     html += '<div style="flex:1;min-width:0;">';
     html += '<strong style="font-size:1em;">' + lib.name + '</strong>';
     html += '<span style="display:inline-block;margin-left:8px;padding:2px 8px;' +
@@ -54,11 +54,11 @@
   }
 
   html += '<div style="margin-top:16px;padding-top:12px;' +
-    'border-top:1px solid var(--card-border,rgba(255,255,255,0.08));' +
+    'border-top:1px solid var(--border);' +
     'font-size:0.9em;opacity:0.8;text-align:center;">';
   html += 'Built with <strong>ESP32 App Foundation</strong> by CB Labs &mdash; ';
   html += '<a href="https://github.com/cblabs-org/esp32-app-foundation" ' +
-    'target="_blank" rel="noopener noreferrer" style="color:var(--primary);">' +
+    'target="_blank" rel="noopener noreferrer">' +
     'View on GitHub</a>';
   html += '</div>';
   html += '</div>';

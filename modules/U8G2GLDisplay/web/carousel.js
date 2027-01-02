@@ -93,7 +93,7 @@
           row.style.borderRadius = '8px';
           if (b.isActive) {
             row.style.borderColor = 'var(--primary)';
-            row.style.backgroundColor = 'rgba(33,150,243,0.05)';
+            row.style.backgroundColor = 'var(--primary-alpha)';
           }
 
           var label = document.createElement('span');

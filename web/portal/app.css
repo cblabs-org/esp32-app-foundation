@@ -9,8 +9,8 @@
    ========================================================================== */
 :root {
   --primary: #2196F3;
-  --primary-hover: #1976D2;
-  --primary-alpha: rgba(33, 150, 243, 0.1);
+  --primary-hover: color-mix(in srgb, var(--primary) 85%, black);
+  --primary-alpha: color-mix(in srgb, var(--primary) 10%, transparent);
   --bg: #ffffff;
   --card-bg: #f8f9fa;
   --text: #212529;
@@ -31,7 +31,7 @@
   --text-muted: #adb5bd;
   --border: #333333;
   --nav-bg: #1e1e1e;
-  --primary-alpha: rgba(33, 150, 243, 0.15);
+  --primary-alpha: color-mix(in srgb, var(--primary) 15%, transparent);
 }
 
 /* ==========================================================================
@@ -135,6 +135,18 @@ h2 {
 }
 
 .text-muted { color: var(--text-muted); }
+
+a {
+  color: var(--primary);
+}
+
+a:not(.tab-link):visited {
+  color: var(--primary);
+}
+
+a:not(.tab-link):hover {
+  color: var(--primary-hover);
+}
 
 /* ==========================================================================
    3. AP MODE BANNER
@@ -582,7 +594,7 @@ button.secondary:hover {
 
 #display-font-group label:has(input:checked) {
   border-color: var(--primary);
-  background: rgba(33, 150, 243, 0.08);
+  background: var(--primary-alpha);
   color: var(--primary);
 }
 
@@ -1076,6 +1088,17 @@ input[type="number"]::-webkit-inner-spin-button {
 .login-icon svg {
   width: 48px;
   height: 48px;
+}
+.login-icon img {
+  width: 48px;
+  height: 48px;
+  border-radius: 10px;
+  object-fit: contain;
+  display: block;
+  margin: 0 auto;
+}
+.login-icon [hidden] {
+  display: none;
 }
 .login-card h2 {
   margin: 0 0 4px 0;

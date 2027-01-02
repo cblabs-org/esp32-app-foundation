@@ -58,8 +58,7 @@
         <div style="font-size:0.8rem; color:var(--text-muted); line-height:1.6;">
           <p>The device stores an IANA-to-POSIX timezone mapping database.
           You can update it from the
-          <a href="https://github.com/nayarsystems/posix_tz_db" target="_blank"
-             style="color:var(--primary);">nayarsystems/posix_tz_db</a> repository.</p>
+          <a href="https://github.com/nayarsystems/posix_tz_db" target="_blank">nayarsystems/posix_tz_db</a> repository.</p>
         </div>
         <button id="btn-time-update-db"
                 style="margin-top:0.75rem; width:100%; background:var(--card-bg); color:var(--primary); border:1px solid var(--primary);">
