@@ -69,19 +69,14 @@ CONFIG_BT_CTRL_BLE_MAX_ACT=4
 # ╔═══════════════════════════════════════════════════════════════════════════╗
 # ║  5. RADIO TX POWER                                                       ║
 # ╚═══════════════════════════════════════════════════════════════════════════╝
-# Sets the controller's default TX power at boot to +20 dBm (ESP32-S3 max).
-# This is the sdkconfig-level complement to the runtime call in BLEStack::init():
-#   NimBLEDevice::setPower(20, NimBLETxPowerType::All);
-# Both must agree.  The runtime setPower() covers ADV, SCAN, and DEFAULT power
-# types — it does NOT affect WiFi TX power (that's a separate radio config).
+# Sets the controller's default TX power at boot to +9 dBm.
+# There is no runtime NimBLEDevice::setPower() call in BLEStack::init(); this
+# sdkconfig option is the single source of truth for default BLE TX power and
+# does NOT affect WiFi TX power (that is a separate radio config).
 #
-# +20 dBm maximises advertising range and connection stability.  Validated in
-# the dev.73-dev.80 hardening cycle with 4 Mac CoreBluetooth connection cycles
-# at RSSI -85 to -91 dBm.
-#
-# Trade-off: higher TX power increases current draw by ~40-60 mA during
-# transmission bursts.  Battery-powered devices may want to lower this to
-# +9 dBm (P9) or +3 dBm (P3) in their downstream sdkconfig.
+# Downstream consumers can override this in their own sdkconfig fragment
+# (e.g., P3 for lower current draw, or higher levels if validated for their
+# enclosure/coexistence environment) with no code change required.
 # Default +9 dBm (Issue #239: +20 dBm caused WiFi coex instability in soak testing)
 CONFIG_BT_CTRL_DFT_TX_POWER_LEVEL_P9=y
 
@@ -300,17 +295,24 @@ CONFIG_BT_NIMBLE_DIS_SERVICE=n
 # interfere destructively.
 #
 # This enables the ESP-IDF software coexistence arbiter, which dynamically
-# schedules WiFi and BLE radio access at the MAC/PHY layer.  The default
-# arbitration priority is PREFER_WIFI (enum 0), which gives WiFi auth/assoc
-# frames priority over BLE advertising events.
+# schedules WiFi and BLE radio access at the MAC/PHY layer.  Per ESP-IDF 5.5
+# esp_coexist.h, the arbiter's default preference is balanced (NOT
+# ESP_COEX_PREFER_WIFI, enum 0).
 #
 # IMPORTANT — do NOT call esp_coex_preference_set() in application code:
+# It is @deprecated in ESP-IDF 5.5 (replaced by esp_coex_status_bit_set() /
+# esp_coex_status_bit_clear()).  Earlier explicit overrides degraded WiFi:
 #   - PREFER_BT (dev.76):      Starved WiFi entirely — portal unreachable.
-#   - PREFER_BALANCE (dev.78):  Still caused AUTH_EXPIRE during WiFi 802.11
-#                               association (auth frames have a 1s deadline).
-#   - Default / PREFER_WIFI:    Works reliably.  BLE stability comes from
-#                               +20 dBm TX power and deferred connection
-#                               parameter updates, not from coexistence tuning.
-# Validated in the dev.73–dev.80 hardening cycle.  See bluetooth.md § Radio
-# Settings & Physical Layer for the full analysis.
+#   - PREFER_BALANCE (dev.78): Still saw AUTH_EXPIRE during WiFi 802.11
+#                              association (auth frames have a 1s deadline).
+#   - Unset (IDF default):     Works reliably with the dynamic SW arbiter.
+#                              BLE stability relies on +9 dBm TX power (P9)
+#                              and deferred connection parameter updates, not
+#                              on static coexistence preference overrides.
+#
+# CONFIG_ESP_COEX_POWER_MANAGEMENT (Kconfig default: n in ESP-IDF 5.5
+# components/esp_coex/Kconfig) is intentionally left unset.  It only gates
+# esp_wifi_coex_pwr_configure() and coex flexible-period scheduling, neither
+# of which the framework uses.
+# See docs/developer/bluetooth.md § Radio Settings & Physical Layer.
 CONFIG_ESP_COEX_SW_COEXIST_ENABLE=y
