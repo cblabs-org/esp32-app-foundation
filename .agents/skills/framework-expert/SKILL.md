@@ -103,13 +103,13 @@ A strong symbol override in `BLEStack.cpp` that prevents Arduino's `initArduino(
 The framework automatically registers a standard Bluetooth SIG Device Information Service (DIS, UUID `0x180A`) in `BLEManager::begin()`. It exposes 6 read-only characteristics: Manufacturer (`app.getManufacturer()`, defaults to `"CB Labs"`), Model (`app.getAppName()`), Serial Number (last 3 bytes of WiFi MAC), Firmware Revision (`BUILD_VERSION`), Hardware Revision (`ESP.getChipModel()`), and Software Revision (`"App Foundation " + FRAMEWORK_VERSION`). Consumers do not need to register DIS manually.
 
 ### What TX power does BLE use?
-+20 dBm (maximum). Set in two places that must agree: `NimBLEDevice::setPower(20, NimBLETxPowerType::All)` in `BLEStack::init()`, and `CONFIG_BT_CTRL_DFT_TX_POWER_LEVEL_P20=y` in `sdkconfig.ble.defaults`. The `setPower()` call sets ADV, SCAN, and DEFAULT power types. It does NOT affect WiFi TX power.
++9 dBm (default). Set via `CONFIG_BT_CTRL_DFT_TX_POWER_LEVEL_P9=y` in `hardware/_common/sdkconfig.ble.defaults` — there is no runtime `NimBLEDevice::setPower()` call in `BLEStack::init()`. It does NOT affect WiFi TX power. Lowered from +20 dBm under Issue #239 (soak testing showed WiFi coexistence instability at +20 dBm); downstream consumers can override in their own sdkconfig fragment.
 
 ### What is the BLE advertising interval?
 50ms (80 × 0.625ms units). Set in `BLEStack::startAdvertising()` via `setMinInterval(80)` / `setMaxInterval(80)`. This is twice as fast as Apple's recommended ≤100ms for quick discovery.
 
 ### Should I call `esp_coex_preference_set()`?
-**No.** Leave it at the ESP-IDF default (`PREFER_WIFI`, enum 0). `PREFER_BT` starves WiFi entirely (portal unreachable). `PREFER_BALANCE` causes `AUTH_EXPIRE` during WiFi 802.11 association. WiFi auth frames have a 1-second deadline and need priority. BLE stability comes from +20 dBm TX power and deferred connection parameters instead. See `docs/developer/bluetooth.md` § Radio Settings.
+**No.** `esp_coex_preference_set()` is `@deprecated` in ESP-IDF 5.5 (replaced by `esp_coex_status_bit_set()` / `esp_coex_status_bit_clear()`). Leaving it unset keeps the dynamic SW coexistence arbiter at its default (balanced per `esp_coexist.h`, NOT `PREFER_WIFI` / enum `0`). Earlier explicit overrides degraded WiFi (`PREFER_BT` in dev.76 starved WiFi; `PREFER_BALANCE` in dev.78 still saw `AUTH_EXPIRE` during 802.11 association). BLE stability relies on +9 dBm TX power (P9) and deferred connection parameters instead. See `docs/developer/bluetooth.md` § Radio Settings.
 
 ### Why doesn't the framework call `updateConnParams()` on connect?
 Apple and Android guidelines mandate waiting ≥5 seconds after connection before requesting L2CAP parameter updates. Calling `updateConnParams()` immediately on `PeerConnected` collides with the central's MTU exchange and GATT service discovery, causing Android (nRF Connect) to drop with GATT CONN TIMEOUT (Error 147/0x93 + Error 133/0x85). Instead, the framework updates the supervision timeout to 4.0s after MTU exchange if the central's default is dangerously short (e.g. macOS CoreBluetooth 720ms).

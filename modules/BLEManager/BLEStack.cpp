@@ -272,10 +272,14 @@ bool BLEStack::init(const char* deviceName, void* eventQueue) {
     // can override in their own sdkconfig fragment — no code change needed.
     // See Issue #239: +20 dBm caused WiFi coexistence instability in soak testing.
 
-    // Wi-Fi / BLE coexistence: leave at ESP-IDF default (PREFER_WIFI, enum 0).
-    // PREFER_BT (dev.76) starved WiFi entirely; PREFER_BALANCE (dev.78) still
-    // caused AUTH_EXPIRE during WiFi association.  The default has always worked
-    // and BLE stability comes from +20 dBm TX power and deferred conn params.
+    // Wi-Fi / BLE coexistence: do NOT call the @deprecated
+    // esp_coex_preference_set() (replaced by esp_coex_status_bit_set()/clear()
+    // in ESP-IDF 5.5).  Leaving it unset keeps the dynamic SW coexistence
+    // arbiter at its default (balanced per esp_coexist.h, NOT PREFER_WIFI/0).
+    // Earlier explicit overrides degraded WiFi: PREFER_BT (dev.76) starved
+    // WiFi entirely; PREFER_BALANCE (dev.78) still saw AUTH_EXPIRE during
+    // association.  BLE stability relies on +9 dBm TX power (P9) and deferred
+    // conn params.
 
     _server = NimBLEDevice::createServer();
     if (!_server) {
