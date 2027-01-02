@@ -42,6 +42,7 @@
 #include <stdint.h>
 #include <memory>
 #include <vector>
+#include <mutex>
 #include <ArduinoJson.h>
 #include "DeviceCrypto.hpp"
 #include "interfaces/IWebContributor.hpp"
@@ -77,7 +78,28 @@ struct KeyInfo {
  */
 class KeyManager : public IWebContributor, public IMCPContributor, public IOtaMaintenanceModule {
 private:
+    enum class MutationStatus {
+        Ok,
+        NotFound,
+        SystemLocked,
+        Exclusive,
+        InvalidInput,
+        CryptoNotInitialized,
+        CryptoError,
+        IoError
+    };
+
     DeviceCrypto* _crypto = nullptr; ///< Pointer to injected DeviceCrypto service.
+
+    /**
+     * @brief Serializes registry file access and internal state.
+     *
+     * Lock hierarchy invariant:
+     *   ConfigManager::_configMutex (50 ms timeout) -> KeyManager::_mutex (leaf).
+     * DeviceCrypto::encrypt()/decrypt(), Redactor::registerSecret(), AUDIT(),
+     * and future EventBus publishes (#389) MUST run strictly outside _mutex.
+     */
+    mutable std::mutex _mutex;
     
     /**
      * @brief Loads the JSON registry from the filesystem into a JsonDocument.
@@ -85,13 +107,43 @@ private:
      * @return true if successful or if file doesn't exist yet, false on read error.
      */
     bool loadRegistry(JsonDocument& doc) const;
+
+    /**
+     * @brief Loads the JSON registry (caller must hold _mutex).
+     */
+    bool loadRegistryLocked(JsonDocument& doc) const;
     
     /**
-     * @brief Saves the populated JsonDocument to the filesystem.
+     * @brief Saves the populated JsonDocument to the filesystem atomically.
      * @param doc The JsonDocument to save.
      * @return true on success, false on write error.
      */
     bool saveRegistry(const JsonDocument& doc) const;
+
+    /**
+     * @brief Saves the populated JsonDocument atomically (caller must hold _mutex).
+     */
+    bool saveRegistryLocked(const JsonDocument& doc) const;
+
+    bool isExclusiveLocked(const char* id) const;
+    std::string getOwnerLocked(const char* id) const;
+    bool isSystemLockedLocked(const char* id) const;
+    bool getKeyMetadataLocked(const char* id, KeyInfo& outInfo) const;
+    bool addKeyLocked(const char* id, const char* encryptedValue,
+                      const char* managedBy, bool exclusive, bool systemLocked);
+    bool deleteKeyLocked(const char* id);
+
+    MutationStatus addKeyGuarded(const char* id, const char* secret,
+                                 const char* managedBy,
+                                 bool hasExplicitExclusive, bool explicitExclusive,
+                                 bool allowOwnerOverride,
+                                 bool& outEffectiveExclusive,
+                                 bool& outEffectiveSystemLocked,
+                                 std::string& outOwner);
+    MutationStatus deleteKeyGuarded(const char* id,
+                                    const char* callerManagedBy,
+                                    bool allowOwnerOverride,
+                                    std::string& outOwner);
 
 public:
     KeyManager() = default;
