@@ -105,7 +105,7 @@ public:
 
 ## Step 7: Showing Data on the Screen (`IU8G2GLScreen` + U8G2GL XML)
 
-To show a slide on the monochrome display carousel, define a declarative U8G2GL XML screen (`schema="0.7"`) under `uidesign/<target>/u8g2gl/screens/` bound to subjects in `globals.xml`, regenerate via `scripts/u8g2gl_generate.py`, and implement a thin `IU8G2GLScreen` controller that updates those subjects without heap allocation in `tick()`.
+To show a slide on the monochrome display carousel, define a declarative U8G2GL XML screen (`schema="1.0"`) under `uidesign/<target>/u8g2gl/screens/` bound to subjects in `globals.xml`, regenerate via `scripts/u8g2gl_generate.py`, and implement a thin `IU8G2GLScreen` controller that updates those subjects without heap allocation in `tick()`.
 
 ```cpp
 class WeatherScreenController : public IU8G2GLScreen {

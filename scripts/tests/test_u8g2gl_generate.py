@@ -14,8 +14,10 @@ Description: pytest suite for scripts/u8g2gl_generate.py covering CLI
     Run: pytest scripts/tests/test_u8g2gl_generate.py
 """
 
+import json
 import os
 import pathlib
+import re
 import subprocess
 import sys
 from types import SimpleNamespace
@@ -47,6 +49,30 @@ class TestResolveCli:
         expected = os.path.expanduser("~/tools/u8g2gl/cli.js")
         assert u8g2gl_generate.resolve_cli({"U8G2GL_CLI": "~/tools/u8g2gl/cli.js"}, None) == expected
         assert u8g2gl_generate.resolve_cli({}, "~/tools/u8g2gl/cli.js") == expected
+
+    def test_path_fallback_disabled_by_default(self):
+        assert (
+            u8g2gl_generate.resolve_cli({}, None, which=lambda name: "/usr/local/bin/u8g2gl")
+            is None
+        )
+
+    def test_path_fallback_enabled_finds_binary(self):
+        found = u8g2gl_generate.resolve_cli(
+            {},
+            None,
+            allow_path_fallback=True,
+            which=lambda name: "/usr/local/bin/u8g2gl" if name == "u8g2gl" else None,
+        )
+        assert found == "/usr/local/bin/u8g2gl"
+
+    def test_env_beats_path_fallback(self):
+        found = u8g2gl_generate.resolve_cli(
+            {"U8G2GL_CLI": "/custom/u8g2gl"},
+            None,
+            allow_path_fallback=True,
+            which=lambda name: "/usr/local/bin/u8g2gl",
+        )
+        assert found == "/custom/u8g2gl"
 
 
 class TestGenerateUi:
@@ -137,6 +163,42 @@ class TestGenerateUi:
         assert code == 2
         assert output == "schema mismatch\n"
 
+    def test_binary_cli_invoked_directly_without_node(self, tmp_path):
+        cli = tmp_path / "u8g2gl"
+        cli.write_text("#!/bin/sh\n", encoding="utf-8")
+        cli.chmod(0o755)
+        recorded = {}
+
+        def fake_runner(command, **kwargs):
+            recorded["command"] = command
+            recorded["kwargs"] = kwargs
+            return SimpleNamespace(returncode=0, stdout="ok\n")
+
+        code, output = u8g2gl_generate.generate_ui(
+            str(tmp_path), str(cli), check=True, runner=fake_runner
+        )
+        assert code == 0
+        assert output == "ok\n"
+        assert recorded["command"] == [
+            str(cli),
+            "generate",
+            "--check",
+            u8g2gl_generate.UI_PROJECT,
+            "--target",
+            u8g2gl_generate.UI_TARGET,
+        ]
+
+    def test_binary_permission_error_returns_127(self, tmp_path):
+        cli = tmp_path / "u8g2gl"
+        cli.write_text("not executable", encoding="utf-8")
+
+        def fake_runner(command, **kwargs):
+            raise PermissionError("permission denied")
+
+        code, output = u8g2gl_generate.generate_ui(str(tmp_path), str(cli), runner=fake_runner)
+        assert code == 127
+        assert "not executable" in output
+
 
 class TestRunHook:
     def test_unset_skips_subprocess_and_returns_zero(self, tmp_path):
@@ -199,6 +261,60 @@ class TestRunHook:
         assert any("FAILED (exit 3)" in line for line in lines)
 
 
+class TestMainAllMode:
+    def test_all_and_check_invokes_both_projects_via_path_fallback(self, tmp_path):
+        cli = tmp_path / "u8g2gl"
+        cli.write_text("#!/bin/sh\n", encoding="utf-8")
+        cli.chmod(0o755)
+        commands = []
+        lines = []
+
+        def fake_runner(command, **kwargs):
+            commands.append(command)
+            return SimpleNamespace(returncode=0, stdout="ok\n")
+
+        code = u8g2gl_generate.main(
+            ["--all", "--check", str(tmp_path)],
+            environ={},
+            out=lines.append,
+            runner=fake_runner,
+            which=lambda name: str(cli) if name == "u8g2gl" else None,
+        )
+        assert code == 0
+        assert commands == [
+            [str(cli), "generate", "--check", u8g2gl_generate.UI_PROJECT, "--target", "ssd1322"],
+            [
+                str(cli),
+                "generate",
+                "--check",
+                u8g2gl_generate.SAMPLE_APP_UI_PROJECT,
+                "--target",
+                "ssd1322",
+            ],
+        ]
+
+    def test_all_reports_both_and_returns_first_error(self, tmp_path):
+        cli = tmp_path / "cli.js"
+        cli.write_text("// stub", encoding="utf-8")
+        commands = []
+        lines = []
+
+        def fake_runner(command, **kwargs):
+            commands.append(command)
+            return SimpleNamespace(returncode=2 if len(commands) == 1 else 0, stdout="drift\n")
+
+        code = u8g2gl_generate.main(
+            ["--all", str(tmp_path)],
+            environ={"U8G2GL_CLI": str(cli)},
+            out=lines.append,
+            runner=fake_runner,
+        )
+        assert code == 2
+        assert len(commands) == 2
+        assert any(u8g2gl_generate.UI_PROJECT in line for line in lines)
+        assert any(u8g2gl_generate.SAMPLE_APP_UI_PROJECT in line for line in lines)
+
+
 class TestEnvUsesUi:
     @pytest.mark.parametrize(
         "value,expected",
@@ -235,3 +351,98 @@ def test_scons_free_import_and_no_middleware_or_npx():
     assert "capacity_cc_flags" not in source
     assert "CAPACITY_HEADER" not in source
     assert "RUNTIME_SOURCES" not in source
+
+
+REPO_ROOT = pathlib.Path(SCRIPTS).parent
+
+
+class TestU8g2glPinConsistency:
+    """Ensure all 7 build/manifest pin files agree on the exact U8G2GL ref."""
+
+    _GIT_URL_RE = re.compile(r"https://github\.com/cblabs-org/u8g2gl\.git#([^\s\"',]+)")
+    _CMAKE_PIN_RE = re.compile(r'set\(U8G2GL_PINNED_SHA\s+"([^"]+)"\)')
+    _MAIN_CPP_COMMENT_RE = re.compile(r"cblabs-org/u8g2gl#([^\s,;)]+)")
+
+    @staticmethod
+    def _json_u8g2gl_ref(path):
+        data = json.loads(path.read_text(encoding="utf-8"))
+        deps = [d for d in data.get("dependencies", []) if d.get("name") == "u8g2gl"]
+        assert len(deps) == 1, f"{path}: expected exactly 1 u8g2gl dependency, got {deps}"
+        match = TestU8g2glPinConsistency._GIT_URL_RE.fullmatch(deps[0]["version"])
+        assert match, f"{path}: unexpected u8g2gl version {deps[0]['version']!r}"
+        return match.group(1)
+
+    @staticmethod
+    def _ini_u8g2gl_refs(path):
+        text = path.read_text(encoding="utf-8")
+        refs = TestU8g2glPinConsistency._GIT_URL_RE.findall(text)
+        assert refs, f"{path}: no u8g2gl git URL pin found"
+        return refs
+
+    def test_all_seven_pin_files_match(self):
+        refs = {}
+        for rel in (
+            "platformio.ini",
+            "sample-app/platformio.ini",
+            "template-app/platformio.ini",
+        ):
+            found = self._ini_u8g2gl_refs(REPO_ROOT / rel)
+            assert len(set(found)) == 1, f"{rel}: inconsistent u8g2gl refs {found}"
+            refs[rel] = found[0]
+
+        for rel in (
+            "modules/U8G2GLDisplay/library.json",
+            "uidesign/ssd1322-256x64/u8g2gl/library.json",
+            "sample-app/uidesign/ssd1322-256x64/u8g2gl/library.json",
+        ):
+            refs[rel] = self._json_u8g2gl_ref(REPO_ROOT / rel)
+
+        cmake_path = REPO_ROOT / "test/render/CMakeLists.txt"
+        cmake_match = self._CMAKE_PIN_RE.search(cmake_path.read_text(encoding="utf-8"))
+        assert cmake_match, f"{cmake_path}: U8G2GL_PINNED_SHA not found"
+        refs["test/render/CMakeLists.txt"] = cmake_match.group(1)
+
+        assert len(refs) == 7
+        unique = set(refs.values())
+        assert len(unique) == 1, f"U8G2GL pin mismatch across files: {refs}"
+
+        expected_ref = next(iter(unique))
+        main_cpp = (REPO_ROOT / "test/render/main.cpp").read_text(encoding="utf-8")
+        comment_match = self._MAIN_CPP_COMMENT_RE.search(main_cpp)
+        assert comment_match, "test/render/main.cpp: missing cblabs-org/u8g2gl#<ref> comment"
+        assert comment_match.group(1).rstrip(".") == expected_ref, (
+            f"test/render/main.cpp comment pin {comment_match.group(1)!r} != {expected_ref!r}"
+        )
+
+
+class TestU8g2glSharedScreenParity:
+    """Assert shared XML screens and generated files match root vs sample-app."""
+
+    def test_shared_xml_and_generated_screens_match_byte_for_byte(self):
+        root_ui = REPO_ROOT / u8g2gl_generate.UI_PROJECT
+        sample_ui = REPO_ROOT / u8g2gl_generate.SAMPLE_APP_UI_PROJECT
+
+        root_screens = {p.name for p in (root_ui / "screens").glob("screen_*.xml")}
+        sample_screens = {p.name for p in (sample_ui / "screens").glob("screen_*.xml")}
+        shared = sorted(root_screens & sample_screens)
+        assert len(shared) >= 7, f"Expected shared system screens, found: {shared}"
+
+        for xml_name in shared:
+            assert (root_ui / "screens" / xml_name).read_bytes() == (
+                sample_ui / "screens" / xml_name
+            ).read_bytes(), f"Shared screen XML diverged: {xml_name}"
+
+            stem = xml_name[:-4]  # strip .xml
+            gen_cpp = f"ui_{stem}.cpp"
+            assert (root_ui / "generated" / gen_cpp).read_bytes() == (
+                sample_ui / "generated" / gen_cpp
+            ).read_bytes(), f"Shared generated C++ diverged: {gen_cpp}"
+
+            for hdr_ext in (".h", ".hpp"):
+                gen_hdr = f"ui_{stem}{hdr_ext}"
+                root_hdr = root_ui / "generated" / gen_hdr
+                sample_hdr = sample_ui / "generated" / gen_hdr
+                if root_hdr.exists() or sample_hdr.exists():
+                    assert root_hdr.read_bytes() == sample_hdr.read_bytes(), (
+                        f"Shared generated header diverged: {gen_hdr}"
+                    )

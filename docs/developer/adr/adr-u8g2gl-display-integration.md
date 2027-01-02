@@ -19,10 +19,10 @@ Replace legacy `modules/U8G2Display/` with the standalone declarative [`U8G2GLDi
 
 ### 1. Upstream Pin & Runtime Contract
 
-- Pin `u8g2gl` using the **full 40-character commit SHA** (GitHub shallow fetches reject short SHAs):
-  `https://github.com/cblabs-org/u8g2gl.git#f1882b87f2130c83ea78afe9b7428ec49813d73a`
-- Runtime version: `0.29.8` (MIT license), dependency `olikraus/U8g2 ^2.36.18`, schema `0.7`.
-- Generator version note: pinned upstream CLI `0.47.12`; local CLI `0.47.18` used to regenerate the checked-in `generated/` files in `PR-383` (runtime floor `0.29.8`, schema `0.7`, zero `runtime/` diff from pinned upstream `#f1882b87`).
+- Pin `u8g2gl` using the release tag **`#runtime-v1.0.0`** (upstream commit `14ff4783550cde2896765ec4ca790375998e6212`, shallow-fetch safe):
+  `https://github.com/cblabs-org/u8g2gl.git#runtime-v1.0.0`
+- Runtime version: `1.0.0` (MIT license), dependency `olikraus/U8g2 ^2.36.18`, schema `1.0`.
+- Generator version note: generated with installed CLI `1.1.1` (targets runtime `1.0.0`, schema `1.0`; previously pinned at `#f1882b87f2130c83ea78afe9b7428ec49813d73a`, runtime `0.29.8`, schema `0.7`).
 
 ### 2. In-Place `WITH_DISPLAY_U8G2GL` Rename & Compile-Time Guards
 
@@ -61,7 +61,7 @@ Replace legacy `modules/U8G2Display/` with the standalone declarative [`U8G2GLDi
 ### 7. Breaking SemVer Impact & `esp32dev_all_on` Log Ceiling
 
 - Removing `modules/U8G2Display/`, `IDisplayBoard`, `IU8G2SystemScreens`, and `WITH_DISPLAY_U8G2` is a **breaking SemVer change** requiring downstream migration when tagged for release:
-  1. Replace `-D WITH_DISPLAY_U8G2` with `-D WITH_DISPLAY_U8G2GL` and replace `U8G2Display` in `lib_deps` with `U8G2GLDisplay` + pinned `u8g2gl` (`#f1882b87f2130c83ea78afe9b7428ec49813d73a`).
+  1. Replace `-D WITH_DISPLAY_U8G2` with `-D WITH_DISPLAY_U8G2GL` and replace `U8G2Display` in `lib_deps` with `U8G2GLDisplay` + pinned `u8g2gl` (`#runtime-v1.0.0`).
   2. Supply a `U8G2GLUI` directory in `lib_extra_dirs` (reuse `uidesign/ssd1322-256x64` or author custom XML screens in the single `ui_` namespace).
   3. Port custom `IDisplayBoard` implementations to `IU8G2GLScreen` / `U8G2GLScreenAdapter`.
   4. Migrate `display` configs if relying on custom `sleepTimeout` behavior (automatic fallback remains supported).

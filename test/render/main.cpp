@@ -8,7 +8,7 @@
  * Module: test/render/main.cpp
  * Description: Standalone host render harness exercising all 8 contracted
  *              U8G2GL screens (+ variants) and U8G2GLFaultScreen through real
- *              U8g2 2.36.18 and real cblabs-org/u8g2gl#f1882b87.
+ *              U8g2 2.36.18 and real cblabs-org/u8g2gl#runtime-v1.0.0.
  *              Asserts non-blank output, exact buffer geometry, ASCII " | "
  *              pipe separator glyph rendering with u8g2_font_helvR08_tr on
  *              diagnostics_connected, and byte-level determinism across
