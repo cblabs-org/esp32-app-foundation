@@ -1,6 +1,7 @@
 #pragma once
 #include <cstdint>
 #include <cstddef>
+#include <cstring>
 #include "Arduino.h"
 
 #ifndef ESP_EVENT_BASE_T_DEFINED
@@ -102,7 +103,9 @@ inline void esp_event_stub_dispatch(esp_event_base_t event_base,
     auto& st = esp_event_stub();
     for (const auto& e : st.entries) {
         if (!e.inUse || !e.handler) continue;
-        if (e.base == event_base && (e.id == ESP_EVENT_ANY_ID || e.id == event_id)) {
+        const bool baseMatches = (e.base == event_base) ||
+                                 (e.base != nullptr && event_base != nullptr && std::strcmp(e.base, event_base) == 0);
+        if (baseMatches && (e.id == ESP_EVENT_ANY_ID || e.id == event_id)) {
             e.handler(e.arg, event_base, event_id, event_data);
         }
     }

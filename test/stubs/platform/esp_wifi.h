@@ -9,7 +9,8 @@ typedef enum {
     WIFI_IF_AP  = 1,
 } wifi_interface_t;
 
-inline constexpr esp_event_base_t WIFI_EVENT = "WIFI_EVENT";
+inline constexpr char kWifiEventBaseName[] = "WIFI_EVENT";
+inline constexpr esp_event_base_t WIFI_EVENT = kWifiEventBaseName;
 
 typedef enum {
     WIFI_EVENT_STA_START         = 2,

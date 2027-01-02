@@ -1848,6 +1848,33 @@ TEST_F(WifiRoamingTest, StatusEndpointAndMcpToolExposeRoamingTelemetry) {
     EXPECT_EQ(1u, res["roamCount"].as<uint32_t>());
 }
 
+TEST_F(WifiRoamingTest, EventStubMatchesDistinctBasePointerAndCanonicalWifiEvent) {
+    int callCount = 0;
+    auto handler = [](void* arg, esp_event_base_t, int32_t, void*) {
+        ++(*static_cast<int*>(arg));
+    };
+
+    esp_event_handler_instance_t inst = nullptr;
+    ASSERT_EQ(ESP_OK, esp_event_handler_instance_register(WIFI_EVENT, WIFI_EVENT_STA_BSS_RSSI_LOW, handler, &callCount, &inst));
+
+    // Canonical WIFI_EVENT symbol matches
+    esp_event_stub_dispatch(WIFI_EVENT, WIFI_EVENT_STA_BSS_RSSI_LOW, nullptr);
+    EXPECT_EQ(1, callCount);
+
+    // Separately allocated buffer with identical name (distinct pointer address) also matches
+    char separateBase[] = "WIFI_EVENT";
+    ASSERT_NE(static_cast<const void*>(WIFI_EVENT), static_cast<const void*>(separateBase));
+    esp_event_stub_dispatch(separateBase, WIFI_EVENT_STA_BSS_RSSI_LOW, nullptr);
+    EXPECT_EQ(2, callCount);
+
+    // Unrelated base name does not match
+    char otherBase[] = "IP_EVENT";
+    esp_event_stub_dispatch(otherBase, WIFI_EVENT_STA_BSS_RSSI_LOW, nullptr);
+    EXPECT_EQ(2, callCount);
+
+    ASSERT_EQ(ESP_OK, esp_event_handler_instance_unregister(WIFI_EVENT, WIFI_EVENT_STA_BSS_RSSI_LOW, inst));
+}
+
 int main(int argc, char **argv) {
     ::testing::InitGoogleTest(&argc, argv);
     return RUN_ALL_TESTS();
