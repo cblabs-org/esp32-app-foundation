@@ -121,8 +121,8 @@ bool KeyManager::loadRegistryLocked(JsonDocument& doc) const {
         return true; // Empty registry is valid initially
     }
     if (st.st_size <= 0) {
-        ESP_LOGE(TAG, "Registry file is empty or has invalid size (%lld): %s",
-                 static_cast<long long>(st.st_size), path.c_str());
+        ESP_LOGE(TAG, "Registry file is empty or has invalid size (%ld): %s",
+                 static_cast<long>(st.st_size), path.c_str());
         return false;
     }
     FILE* file = fopen(path.c_str(), "r");
@@ -136,8 +136,9 @@ bool KeyManager::loadRegistryLocked(JsonDocument& doc) const {
     const size_t bytesRead = fread(buf.data(), 1, expectedSize, file);
     fclose(file);
     if (bytesRead != expectedSize) {
-        ESP_LOGE(TAG, "Short read from registry %s: read %zu of %zu bytes",
-                 path.c_str(), bytesRead, expectedSize);
+        ESP_LOGE(TAG, "Short read from registry %s: read %u of %u bytes",
+                 path.c_str(), static_cast<unsigned>(bytesRead),
+                 static_cast<unsigned>(expectedSize));
         return false;
     }
     DeserializationError error = deserializeJson(doc, buf.data(), expectedSize);
@@ -180,8 +181,9 @@ bool KeyManager::saveRegistryLocked(const JsonDocument& doc) const {
 
     const size_t written = fwrite(out.c_str(), 1, out.length(), file);
     if (written != out.length()) {
-        ESP_LOGE(TAG, "Short write to temp registry %s: wrote %zu of %zu bytes (errno=%d)",
-                 tmpPath.c_str(), written, out.length(), errno);
+        ESP_LOGE(TAG, "Short write to temp registry %s: wrote %u of %u bytes (errno=%d)",
+                 tmpPath.c_str(), static_cast<unsigned>(written),
+                 static_cast<unsigned>(out.length()), errno);
         fclose(file);
         unlink(tmpPath.c_str());
         return false;
