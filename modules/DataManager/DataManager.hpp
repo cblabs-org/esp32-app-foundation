@@ -24,7 +24,12 @@
 #include <algorithm>
 #include <vector>
 #include <atomic>
+#include <condition_variable>
 #include <functional>
+#include <mutex>
+#ifndef ESP_PLATFORM
+#include <thread>
+#endif
 #include "interfaces/IDataSource.hpp"
 #include "types/FetchContext.hpp"
 
@@ -156,6 +161,17 @@ public:
 
     /**
      * @brief Formally removes a source from the background registry.
+     *
+     * If the source currently has an in-flight fetchUpdate() on another task/thread,
+     * this method cooperatively cancels its DeadlineToken and blocks until the fetch
+     * (including post-fetch logging, registry bookkeeping, and health event publishing)
+     * finishes before returning. If called re-entrantly from within that source's own
+     * fetchUpdate(), it logs an error and returns immediately to avoid self-deadlock;
+     * the caller must defer object destruction until after fetchUpdate() returns.
+     *
+     * @warning Blocking & lock-ordering contract: callers MUST NOT hold any mutex
+     *          that the source's fetchUpdate() acquires, or a deadlock will occur.
+     *
      * @param source Pointer to the IDataSource implementation to remove.
      */
     void unregisterSource(IDataSource* source);
@@ -356,7 +372,15 @@ private:
     QueueHandle_t _jobQueue = nullptr;
 
     std::vector<SourceRecord> _registry;
-    SemaphoreHandle_t _registryMutex;
+    mutable std::mutex _registryMutex;
+    std::condition_variable _fetchDoneCv;
+    IDataSource* _inFlightSource = nullptr;
+    DeadlineToken* _inFlightDeadline = nullptr;
+#ifdef ESP_PLATFORM
+    TaskHandle_t _inFlightTask = nullptr;
+#else
+    std::thread::id _inFlightThreadId{};
+#endif
     TaskHandle_t _workerTask;
     uint32_t _workerStackSize = DEFAULT_WORKER_STACK_SIZE;
     uint32_t _simulatedTimeMs = 0;
@@ -394,4 +418,11 @@ private:
 
     /** @brief Fill a SourceHealth from a record. Caller MUST hold _registryMutex. */
     static void snapshotHealth(const SourceRecord& r, SourceHealth& out);
+
+    /**
+     * @brief Return true if the calling task/thread is executing the in-flight fetch.
+     *
+     * Caller MUST hold _registryMutex.
+     */
+    bool isCurrentTaskInFlight() const;
 };

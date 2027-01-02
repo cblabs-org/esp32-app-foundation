@@ -18,7 +18,13 @@
 #include <string>
 #include <memory>
 #include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
+#include <future>
+#include <mutex>
 #include <set>
+#include <thread>
 #include <vector>
 
 class MockDataSource : public IDataSource {
@@ -1686,6 +1692,369 @@ TEST_F(DataManagerTest, NetworkGate_UnsubscribesCleanlyOnResetAndDestruction) {
     }
     EXPECT_EQ(bus3.publish(WifiEvents::WIFI_CONNECTED), 0);
     EXPECT_EQ(bus3.publish(WifiEvents::WIFI_DISCONNECTED), 0);
+}
+
+// ===========================================================================
+// Test Group: unregisterSource() In-Flight Barrier (#390)
+// ===========================================================================
+
+TEST_F(DataManagerTest, Unregister_WaitsForInFlightFetchCancelsDeadlineAndPreventsPostFetchNameUaf) {
+    EventBus bus;
+    bus.begin();
+    dm.setEventBus(&bus);
+
+    std::atomic<int> healthEvents{0};
+    bus.subscribe(ApplicationEvents::DATA_SOURCE_HEALTH,
+        [](const char* /*topic*/, const void* /*payload*/, void* ctx) {
+            static_cast<std::atomic<int>*>(ctx)->fetch_add(1, std::memory_order_relaxed);
+        }, &healthEvents);
+
+    struct SyncSource : public IDataSource {
+        std::mutex mu;
+        std::condition_variable cv;
+        bool entered = false;
+        bool allowExit = false;
+        std::atomic<bool> sawCancelled{false};
+        std::atomic<bool> exited{false};
+        std::atomic<bool> unregisterReturned{false};
+        mutable std::atomic<int> nameCallsAfterUnregisterReturned{0};
+        std::string name = "inflight_src";
+
+        UpdateStatus fetchUpdate(const FetchContext& ctx) override {
+            {
+                std::lock_guard<std::mutex> lk(mu);
+                entered = true;
+            }
+            cv.notify_all();
+
+            // Wait for test to release exit; record whether deadline was cancelled.
+            std::unique_lock<std::mutex> lk(mu);
+            cv.wait(lk, [this]() { return allowExit; });
+            sawCancelled.store(ctx.deadline.isCancelled(), std::memory_order_release);
+            exited.store(true, std::memory_order_release);
+            return UpdateStatus::Success;
+        }
+
+        uint32_t getUpdateIntervalMs() const override { return 5000; }
+        const char* getSourceName() const override {
+            if (unregisterReturned.load(std::memory_order_acquire)) {
+                nameCallsAfterUnregisterReturned.fetch_add(1, std::memory_order_relaxed);
+            }
+            return name.c_str();
+        }
+        PriorityTier getPriorityTier() const override { return PriorityTier::High; }
+    };
+
+    SyncSource src;
+    dm.registerSource(&src);
+
+    std::thread worker([&]() { dm.processNext(); });
+
+    // Wait until fetchUpdate() is actively executing on worker thread.
+    {
+        std::unique_lock<std::mutex> lk(src.mu);
+        ASSERT_TRUE(src.cv.wait_for(lk, std::chrono::seconds(2), [&]() { return src.entered; }));
+    }
+
+    std::thread unregThread([&]() {
+        dm.unregisterSource(&src);
+        src.unregisterReturned.store(true, std::memory_order_release);
+    });
+
+    // Give unregThread time to acquire _registryMutex, cancel deadline, and enter wait_for.
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    EXPECT_FALSE(src.unregisterReturned.load(std::memory_order_acquire))
+        << "unregisterSource() must block while fetchUpdate() is still in flight";
+
+    // Release fetchUpdate() and verify both threads finish cleanly.
+    {
+        std::lock_guard<std::mutex> lk(src.mu);
+        src.allowExit = true;
+    }
+    src.cv.notify_all();
+
+    unregThread.join();
+    worker.join();
+
+    EXPECT_TRUE(src.exited.load(std::memory_order_acquire));
+    EXPECT_TRUE(src.sawCancelled.load(std::memory_order_acquire))
+        << "unregisterSource() must cooperatively cancel the in-flight DeadlineToken";
+    EXPECT_EQ(src.nameCallsAfterUnregisterReturned.load(std::memory_order_relaxed), 0)
+        << "post-fetch getSourceName() must not run after unregisterSource() returns";
+    EXPECT_EQ(dm.getSourceCount(), 0u);
+    EXPECT_EQ(healthEvents.load(std::memory_order_relaxed), 0)
+        << "cancelled in-flight fetch must not emit DATA_SOURCE_HEALTH";
+
+    dm.setEventBus(nullptr);
+}
+
+TEST_F(DataManagerTest, Unregister_OtherSourceWhileOneInFlight_DoesNotBlock) {
+    struct BlockingSource : public IDataSource {
+        std::mutex mu;
+        std::condition_variable cv;
+        bool entered = false;
+        bool allowExit = false;
+        std::atomic<bool> sawCancelled{false};
+        std::string name = "srcA";
+
+        UpdateStatus fetchUpdate(const FetchContext& ctx) override {
+            {
+                std::lock_guard<std::mutex> lk(mu);
+                entered = true;
+            }
+            cv.notify_all();
+
+            std::unique_lock<std::mutex> lk(mu);
+            cv.wait(lk, [this]() { return allowExit; });
+            sawCancelled.store(ctx.deadline.isCancelled(), std::memory_order_release);
+            return UpdateStatus::Success;
+        }
+
+        uint32_t getUpdateIntervalMs() const override { return 5000; }
+        const char* getSourceName() const override { return name.c_str(); }
+        PriorityTier getPriorityTier() const override { return PriorityTier::High; }
+    };
+
+    BlockingSource srcA;
+    MockDataSource srcB("srcB", 5000, PriorityTier::Low);
+    dm.registerSource(&srcA);
+    dm.registerSource(&srcB);
+
+    std::thread worker([&]() { dm.processNext(); });
+
+    {
+        std::unique_lock<std::mutex> lk(srcA.mu);
+        ASSERT_TRUE(srcA.cv.wait_for(lk, std::chrono::seconds(2), [&]() { return srcA.entered; }));
+    }
+
+    // Unregistering srcB while srcA is in flight must not block or cancel srcA.
+    std::promise<void> done;
+    auto doneFuture = done.get_future();
+    std::thread unregB([&]() {
+        dm.unregisterSource(&srcB);
+        done.set_value();
+    });
+
+    EXPECT_EQ(doneFuture.wait_for(std::chrono::seconds(1)), std::future_status::ready)
+        << "unregisterSource(srcB) must not wait for unrelated in-flight srcA";
+
+    unregB.join();
+    EXPECT_EQ(dm.getSourceCount(), 1u);
+
+    {
+        std::lock_guard<std::mutex> lk(srcA.mu);
+        srcA.allowExit = true;
+    }
+    srcA.cv.notify_all();
+    worker.join();
+
+    EXPECT_FALSE(srcA.sawCancelled.load(std::memory_order_acquire));
+    SourceHealth h = healthOf(dm, &srcA);
+    EXPECT_EQ(h.state, SourceHealthState::Healthy);
+}
+
+TEST_F(DataManagerTest, Unregister_SelfUnregisterInsideFetch_SynchronousProcessNext_DoesNotDeadlock) {
+    EventBus bus;
+    bus.begin();
+    dm.setEventBus(&bus);
+
+    std::atomic<int> healthEvents{0};
+    bus.subscribe(ApplicationEvents::DATA_SOURCE_HEALTH,
+        [](const char* /*topic*/, const void* /*payload*/, void* ctx) {
+            static_cast<std::atomic<int>*>(ctx)->fetch_add(1, std::memory_order_relaxed);
+        }, &healthEvents);
+
+    struct SelfUnregisterSource : public IDataSource {
+        DataManager& dm;
+        int fetchCount = 0;
+        explicit SelfUnregisterSource(DataManager& m) : dm(m) {}
+
+        UpdateStatus fetchUpdate(const FetchContext& /*ctx*/) override {
+            fetchCount++;
+            dm.unregisterSource(this);
+            return UpdateStatus::Success;
+        }
+        uint32_t getUpdateIntervalMs() const override { return 5000; }
+        const char* getSourceName() const override { return "self_sync"; }
+        PriorityTier getPriorityTier() const override { return PriorityTier::High; }
+    };
+
+    SelfUnregisterSource src(dm);
+    dm.registerSource(&src);
+
+    dm.processNext();
+
+    EXPECT_EQ(src.fetchCount, 1);
+    EXPECT_EQ(dm.getSourceCount(), 0u);
+    EXPECT_EQ(healthEvents.load(std::memory_order_relaxed), 0);
+
+    dm.setEventBus(nullptr);
+}
+
+TEST_F(DataManagerTest, Unregister_SelfUnregisterInsideFetch_Threaded_DoesNotDeadlock) {
+    EventBus bus;
+    bus.begin();
+    dm.setEventBus(&bus);
+
+    std::atomic<int> healthEvents{0};
+    bus.subscribe(ApplicationEvents::DATA_SOURCE_HEALTH,
+        [](const char* /*topic*/, const void* /*payload*/, void* ctx) {
+            static_cast<std::atomic<int>*>(ctx)->fetch_add(1, std::memory_order_relaxed);
+        }, &healthEvents);
+
+    struct SelfUnregisterSource : public IDataSource {
+        DataManager& dm;
+        std::atomic<int> fetchCount{0};
+        explicit SelfUnregisterSource(DataManager& m) : dm(m) {}
+
+        UpdateStatus fetchUpdate(const FetchContext& /*ctx*/) override {
+            fetchCount.fetch_add(1, std::memory_order_relaxed);
+            dm.unregisterSource(this);
+            return UpdateStatus::Success;
+        }
+        uint32_t getUpdateIntervalMs() const override { return 5000; }
+        const char* getSourceName() const override { return "self_threaded"; }
+        PriorityTier getPriorityTier() const override { return PriorityTier::High; }
+    };
+
+    SelfUnregisterSource src(dm);
+    dm.registerSource(&src);
+
+    std::promise<void> finished;
+    auto finishedFuture = finished.get_future();
+    std::thread worker([&]() {
+        dm.processNext();
+        finished.set_value();
+    });
+
+    ASSERT_EQ(finishedFuture.wait_for(std::chrono::seconds(2)), std::future_status::ready)
+        << "self-unregister inside fetchUpdate() must not deadlock";
+    worker.join();
+
+    EXPECT_EQ(src.fetchCount.load(std::memory_order_relaxed), 1);
+    EXPECT_EQ(dm.getSourceCount(), 0u);
+    EXPECT_EQ(healthEvents.load(std::memory_order_relaxed), 0);
+
+    dm.setEventBus(nullptr);
+}
+
+TEST_F(DataManagerTest, CancelledFetch_DiscardsHealthOutcomeAndEmitsNoEvent) {
+    EventBus bus;
+    bus.begin();
+    dm.setEventBus(&bus);
+
+    std::atomic<int> healthEvents{0};
+    bus.subscribe(ApplicationEvents::DATA_SOURCE_HEALTH,
+        [](const char* /*topic*/, const void* /*payload*/, void* ctx) {
+            static_cast<std::atomic<int>*>(ctx)->fetch_add(1, std::memory_order_relaxed);
+        }, &healthEvents);
+
+    struct CancellingSource : public IDataSource {
+        int fetchCount = 0;
+        UpdateStatus fetchUpdate(const FetchContext& ctx) override {
+            fetchCount++;
+            ctx.deadline.cancel();
+            return UpdateStatus::Success;
+        }
+        uint32_t getUpdateIntervalMs() const override { return 5000; }
+        const char* getSourceName() const override { return "cancelled_src"; }
+        PriorityTier getPriorityTier() const override { return PriorityTier::High; }
+    };
+
+    CancellingSource src;
+    dm.registerSource(&src);
+    dm.processNext();
+
+    EXPECT_EQ(src.fetchCount, 1);
+    SourceHealth h = healthOf(dm, &src);
+    EXPECT_EQ(h.state, SourceHealthState::Unknown);
+    EXPECT_EQ(h.consecutiveFailures, 0u);
+    EXPECT_FALSE(h.everSucceeded);
+    EXPECT_EQ(h.lastAttemptMs, 0u);
+    EXPECT_EQ(healthEvents.load(std::memory_order_relaxed), 0);
+
+    dm.setEventBus(nullptr);
+}
+
+TEST_F(DataManagerTest, Unregister_AllowsCleanReRegistrationAtSameAddressAfterWait) {
+    struct ReusableSource : public IDataSource {
+        std::mutex* mu;
+        std::condition_variable* cv;
+        bool* entered;
+        bool* allowExit;
+        bool blockOnFetch;
+        std::string name;
+        int fetchCount = 0;
+
+        ReusableSource(std::mutex* m, std::condition_variable* c, bool* e, bool* a, bool block, std::string n)
+            : mu(m), cv(c), entered(e), allowExit(a), blockOnFetch(block), name(std::move(n)) {}
+
+        UpdateStatus fetchUpdate(const FetchContext& /*ctx*/) override {
+            fetchCount++;
+            if (blockOnFetch) {
+                {
+                    std::lock_guard<std::mutex> lk(*mu);
+                    *entered = true;
+                }
+                cv->notify_all();
+                std::unique_lock<std::mutex> lk(*mu);
+                cv->wait(lk, [this]() { return *allowExit; });
+            }
+            return UpdateStatus::Success;
+        }
+        uint32_t getUpdateIntervalMs() const override { return 5000; }
+        const char* getSourceName() const override { return name.c_str(); }
+        PriorityTier getPriorityTier() const override { return PriorityTier::High; }
+    };
+
+    std::mutex mu;
+    std::condition_variable cv;
+    bool entered = false;
+    bool allowExit = false;
+
+    alignas(ReusableSource) unsigned char storage[sizeof(ReusableSource)];
+    ReusableSource* ptr = new (storage) ReusableSource(&mu, &cv, &entered, &allowExit, true, "gen1");
+
+    dm.registerSource(ptr);
+    std::thread worker([&]() { dm.processNext(); });
+
+    {
+        std::unique_lock<std::mutex> lk(mu);
+        ASSERT_TRUE(cv.wait_for(lk, std::chrono::seconds(2), [&]() { return entered; }));
+    }
+
+    std::atomic<bool> unregDone{false};
+    std::thread unreg([&]() {
+        dm.unregisterSource(ptr);
+        unregDone.store(true, std::memory_order_release);
+    });
+
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    EXPECT_FALSE(unregDone.load(std::memory_order_acquire));
+
+    {
+        std::lock_guard<std::mutex> lk(mu);
+        allowExit = true;
+    }
+    cv.notify_all();
+
+    unreg.join();
+    worker.join();
+
+    // Reuse the exact same pointer address for a brand-new instance.
+    ptr->~ReusableSource();
+    ptr = new (storage) ReusableSource(&mu, &cv, &entered, &allowExit, false, "gen2");
+
+    dm.registerSource(ptr);
+    dm.processNext();
+
+    EXPECT_EQ(ptr->fetchCount, 1);
+    SourceHealth h = healthOf(dm, ptr);
+    EXPECT_STREQ(h.name, "gen2");
+    EXPECT_EQ(h.state, SourceHealthState::Healthy);
+
+    dm.unregisterSource(ptr);
+    ptr->~ReusableSource();
 }
 
 int main(int argc, char **argv) {
