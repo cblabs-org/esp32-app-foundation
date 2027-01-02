@@ -6,7 +6,7 @@
 
 ## Replacement Contract
 
-Monochrome OLED UIs are now built declaratively with U8G2GL XML screens (`schema="0.7"`) driven by reactive subjects and thin [`IU8G2GLScreen`](../../../../modules/U8G2GLDisplay/IU8G2GLScreen.hpp) controllers inside `U8G2GLDisplayModule` (`-D WITH_DISPLAY_U8G2GL`).
+Monochrome OLED UIs are now built declaratively with U8G2GL XML screens (`schema="1.0"`) driven by reactive subjects and thin [`IU8G2GLScreen`](../../../../modules/U8G2GLDisplay/IU8G2GLScreen.hpp) controllers inside `U8G2GLDisplayModule` (`-D WITH_DISPLAY_U8G2GL`).
 
 | Retired Symbol | Replacement |
 |---|---|

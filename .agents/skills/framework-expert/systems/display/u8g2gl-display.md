@@ -1,12 +1,12 @@
 # U8G2GL Display Module
 
-The [`U8G2GLDisplayModule`](../../../../../modules/U8G2GLDisplay/U8G2GLDisplay.hpp) provides monochrome dot-matrix OLED rendering powered by declarative U8G2GL XML screens (`schema="0.7"`), reactive subjects, and thin [`IU8G2GLScreen`](../../../../../modules/U8G2GLDisplay/IU8G2GLScreen.hpp) controllers. It replaces the retired `U8G2DisplayModule` (`WITH_DISPLAY_U8G2` → `WITH_DISPLAY_U8G2GL`) as the peer to [`LVGLDisplayModule`](../../../../../modules/LVGLDisplay/LVGLDisplay.hpp).
+The [`U8G2GLDisplayModule`](../../../../../modules/U8G2GLDisplay/U8G2GLDisplay.hpp) provides monochrome dot-matrix OLED rendering powered by declarative U8G2GL XML screens (`schema="1.0"`), reactive subjects, and thin [`IU8G2GLScreen`](../../../../../modules/U8G2GLDisplay/IU8G2GLScreen.hpp) controllers. It replaces the retired `U8G2DisplayModule` (`WITH_DISPLAY_U8G2` → `WITH_DISPLAY_U8G2GL`) as the peer to [`LVGLDisplayModule`](../../../../../modules/LVGLDisplay/LVGLDisplay.hpp).
 
 ## Upstream Pin & Build Flags
 
-- **Upstream pin:** `https://github.com/cblabs-org/u8g2gl.git#f1882b87f2130c83ea78afe9b7428ec49813d73a`
-  - Runtime `0.29.8` (`u8g2gl_set_binding_pool()` owned by generated code; no SCons `AddBuildMiddleware` or forced header injection).
-  - Pinned upstream CLI `0.47.12` (local CLI `0.47.18` used to regenerate committed `generated/` in `PR-383`; runtime floor `0.29.8`, schema `0.7`, zero `runtime/` diff), `olikraus/U8g2 ^2.36.18`, MIT license.
+- **Upstream pin:** `https://github.com/cblabs-org/u8g2gl.git#runtime-v1.0.0` (commit `14ff4783550cde2896765ec4ca790375998e6212`)
+  - Runtime `1.0.0` (`u8g2gl_set_binding_pool()` owned by generated code; no SCons `AddBuildMiddleware` or forced header injection).
+  - CLI `1.1.1` (targets runtime `1.0.0`, schema `1.0`), `olikraus/U8g2 ^2.36.18`, MIT license.
 - **Required build flag:** `-D WITH_DISPLAY_U8G2GL`
   - Enabling retired `-D WITH_DISPLAY_U8G2` triggers a compile-time `#error` in [`hardware/_common/board_contract.h`](../../../../../hardware/_common/board_contract.h).
   - Mutually exclusive with `-D WITH_DISPLAY_LVGL` (compile-time `#error`).
@@ -35,18 +35,18 @@ UI projects live under `uidesign/<target>/u8g2gl/` (e.g. [`uidesign/ssd1322-256x
 - Regenerate or drift-check deterministically via [`scripts/u8g2gl_generate.py`](../../../../../scripts/u8g2gl_generate.py):
 
 ```bash
-# Regenerate using an explicit CLI checkout
-U8G2GL_CLI=/path/to/cli.js python3 scripts/u8g2gl_generate.py
+# Regenerate both root and sample-app UI projects (uses U8G2GL_CLI or `u8g2gl` on PATH)
+python3 scripts/u8g2gl_generate.py --all
 
 # Verify committed generated/ matches XML (no edits)
-U8G2GL_CLI=/path/to/cli.js python3 scripts/u8g2gl_generate.py --check
+python3 scripts/u8g2gl_generate.py --all --check
 ```
 
-`U8G2GL_CLI` overrides the optional `custom_u8g2gl_cli` option in `platformio.ini`. If neither is set, builds use the committed `generated/` output; if a configured path does not exist, the script fails loudly.
+`U8G2GL_CLI` accepts either a native `u8g2gl` executable or a `cli.js` path (run via `node`) and overrides the optional `custom_u8g2gl_cli` option in `platformio.ini`. Manual CLI runs fall back to `u8g2gl` on `PATH`; the opt-in SCons hook leaves committed `generated/` untouched when unconfigured, and fails loudly if a configured path does not exist.
 
 ## Contracted System & Diagnostics Screens (8)
 
-Every `U8G2GLUI` library targeting `U8G2GLDisplayModule` must define these 8 XML screens (`schema="0.7"`) backed by thin, zero-draw controllers in [`modules/U8G2GLDisplay/screens/`](../../../../../modules/U8G2GLDisplay/screens/SystemScreens.hpp):
+Every `U8G2GLUI` library targeting `U8G2GLDisplayModule` must define these 8 XML screens (`schema="1.0"`) backed by thin, zero-draw controllers in [`modules/U8G2GLDisplay/screens/`](../../../../../modules/U8G2GLDisplay/screens/SystemScreens.hpp):
 
 | XML File | Generated Screen | Controller | Purpose |
 |---|---|---|---|

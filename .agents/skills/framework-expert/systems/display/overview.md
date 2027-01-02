@@ -1,7 +1,7 @@
 # Display Subsystem Overview
 
 The App Foundation uses a decoupled, declarative display architecture. Out of the box, it provides two mutually exclusive display module options:
-1. **[`U8G2GLDisplayModule`](../../../../../modules/U8G2GLDisplay/U8G2GLDisplay.hpp)** (`-D WITH_DISPLAY_U8G2GL`, optional `-D WITH_U8G2GL_INPUT`): Monochrome dot-matrix OLED rendering via U8G2GL XML screens (`schema="0.7"`), reactive subjects, and thin [`IU8G2GLScreen`](../../../../../modules/U8G2GLDisplay/IU8G2GLScreen.hpp) controllers. See [`u8g2gl-display.md`](u8g2gl-display.md) for the complete reference.
+1. **[`U8G2GLDisplayModule`](../../../../../modules/U8G2GLDisplay/U8G2GLDisplay.hpp)** (`-D WITH_DISPLAY_U8G2GL`, optional `-D WITH_U8G2GL_INPUT`): Monochrome dot-matrix OLED rendering via U8G2GL XML screens (`schema="1.0"`), reactive subjects, and thin [`IU8G2GLScreen`](../../../../../modules/U8G2GLDisplay/IU8G2GLScreen.hpp) controllers. See [`u8g2gl-display.md`](u8g2gl-display.md) for the complete reference.
 2. **[`LVGLDisplayModule`](../../../../../modules/LVGLDisplay/LVGLDisplay.hpp)** (`-D WITH_DISPLAY_LVGL`): Optional full-colour TFT implementation using LVGL v9.5, LVGL Pro XML designs, and pluggable hardware adapters (e.g. [`CrowPanel128Adapter`](../../../../../adapters/lvgl/CrowPanel128Adapter.hpp)). See [`lvgl-display.md`](lvgl-display.md).
 
 Enabling both flags together (or using retired `WITH_DISPLAY_U8G2`) triggers a compile-time `#error` in [`hardware/_common/board_contract.h`](../../../../../hardware/_common/board_contract.h). Headless operation (neither flag set) is fully supported.

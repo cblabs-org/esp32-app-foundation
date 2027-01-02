@@ -18,7 +18,7 @@
     },
     {
       "name": "u8g2gl",
-      "version": "https://github.com/cblabs-org/u8g2gl.git#f1882b87f2130c83ea78afe9b7428ec49813d73a"
+      "version": "https://github.com/cblabs-org/u8g2gl.git#runtime-v1.0.0"
     },
     {
       "name": "U8G2GLUI"

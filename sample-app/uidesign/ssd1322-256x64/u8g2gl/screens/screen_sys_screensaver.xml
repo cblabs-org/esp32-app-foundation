@@ -2,21 +2,21 @@
     <view>
         <u8g2gl_clock name="clock_small" width="36" height="12"
                       font="u8g2_font_helvR08_tr" format="hh_mm" blink="true"
-                      align="center" valign="center"
+                      align="center"
                       bind_time="sys_clock_time" bind_x="sys_clock_x" bind_y="sys_clock_y">
             <bind_flag_if_not_eq subject="sys_clock_size" ref_value="1" flag="hidden" />
         </u8g2gl_clock>
 
         <u8g2gl_clock name="clock_medium" width="48" height="15"
                       font="u8g2_font_helvB10_tr" format="hh_mm" blink="true"
-                      align="center" valign="center"
+                      align="center"
                       bind_time="sys_clock_time" bind_x="sys_clock_x" bind_y="sys_clock_y">
             <bind_flag_if_not_eq subject="sys_clock_size" ref_value="2" flag="hidden" />
         </u8g2gl_clock>
 
         <u8g2gl_clock name="clock_large" width="56" height="17"
                       font="u8g2_font_helvB12_tr" format="hh_mm" blink="true"
-                      align="center" valign="center"
+                      align="center"
                       bind_time="sys_clock_time" bind_x="sys_clock_x" bind_y="sys_clock_y">
             <bind_flag_if_not_eq subject="sys_clock_size" ref_value="3" flag="hidden" />
         </u8g2gl_clock>

@@ -6,7 +6,7 @@
 > Legacy `IDisplayBoard` / `IU8G2SystemScreens` / `CarouselEngine` were retired in `PR-381`. See [`../../interfaces/display-board.md`](../../interfaces/display-board.md) for the migration table.
 
 Custom monochrome screens are built in two parts:
-1. **Declarative XML layout & subjects** under `uidesign/<target>/u8g2gl/` (`schema="0.7"`), exporting library name `U8G2GLUI`.
+1. **Declarative XML layout & subjects** under `uidesign/<target>/u8g2gl/` (`schema="1.0"`), exporting library name `U8G2GLUI`.
 2. **Thin [`IU8G2GLScreen`](../../../../../modules/U8G2GLDisplay/IU8G2GLScreen.hpp) controller** that subscribes to EventBus topics via captureless static callbacks and pushes formatted values to generated `ui_set_*()` subject setters — zero direct `U8G2` drawing calls and zero heap allocation in `tick()`.
 
 ## `IU8G2GLScreen` Lifecycle

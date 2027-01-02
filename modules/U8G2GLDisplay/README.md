@@ -16,7 +16,7 @@ This module replaces the retired legacy `U8G2DisplayModule` (`modules/U8G2Displa
 
 ## Key Features
 
-- **Declarative U8G2GL Runtime**: Pins `u8g2gl` at commit `#f1882b87f2130c83ea78afe9b7428ec49813d73a` (runtime `0.29.8`, schema `0.7`, `olikraus/U8g2 ^2.36.18`, MIT license) with dirty-gated, deadline-scheduled `ui_handler()` rendering.
+- **Declarative U8G2GL Runtime**: Pins `u8g2gl` at `#runtime-v1.0.0` (commit `14ff4783550cde2896765ec4ca790375998e6212`, runtime `1.0.0`, CLI `1.1.1`, schema `1.0`, `olikraus/U8g2 ^2.36.18`, MIT license) with dirty-gated, deadline-scheduled `ui_handler()` rendering.
 - **6 Framework Interfaces**: Implements `ITickable`, `IConfigurable`, `IWebContributor`, `IMCPContributor`, `IDisplayModule`, and `IOtaMaintenanceModule` (with `IDisplayModule` inheriting `IBootReporter` and `IStatusReporter`).
 - **8 Contracted XML Screens**: Ships complete SSD1322 256×64 system and diagnostics UI definitions in `uidesign/ssd1322-256x64/u8g2gl/`, driven strictly through 31 reactive `sys_*` / `diag_*` subjects.
 - **Single `ui_` Namespace (`U8G2GLUI`)**: Resolves generated UI sources via PlatformIO `lib_extra_dirs` with zero SCons `AddBuildMiddleware` or forced header injection.
@@ -211,7 +211,7 @@ Verified verbatim against [`uidesign/ssd1322-256x64/u8g2gl/generated/ui.hpp`](..
   "dependencies": [
     { "name": "ArduinoJson", "owner": "bblanchon", "version": "^7.4.3" },
     { "name": "U8g2", "owner": "olikraus", "version": "^2.36.18" },
-    { "name": "u8g2gl", "version": "https://github.com/cblabs-org/u8g2gl.git#f1882b87f2130c83ea78afe9b7428ec49813d73a" },
+    { "name": "u8g2gl", "version": "https://github.com/cblabs-org/u8g2gl.git#runtime-v1.0.0" },
     { "name": "U8G2GLUI" }
   ]
 }
@@ -223,10 +223,42 @@ Verified verbatim against [`uidesign/ssd1322-256x64/u8g2gl/generated/ui.hpp`](..
 - **Regeneration Without Build Middleware**: Upstream runtime `0.29.8+` lets committed `generated/` sources own `ui_binding_pool` via `u8g2gl_set_binding_pool()`, so no SCons `AddBuildMiddleware` or forced `-include` injection is needed. Use [`scripts/u8g2gl_generate.py`](../../scripts/u8g2gl_generate.py) manually (or optionally as a thin `pre:` hook) to regenerate or verify committed outputs:
 
 ```bash
-U8G2GL_CLI=/path/to/u8g2gl/cli.js python3 scripts/u8g2gl_generate.py --check
+# Regenerate both root and sample-app UI projects (uses U8G2GL_CLI or `u8g2gl` on PATH)
+python3 scripts/u8g2gl_generate.py --all
+
+# Check freshness without modifying files
+python3 scripts/u8g2gl_generate.py --all --check
 ```
 
-When neither `U8G2GL_CLI` nor `custom_u8g2gl_cli` is set, the script leaves the committed `uidesign/ssd1322-256x64/u8g2gl/generated/` files untouched. Generator note: the checked-in `generated/` files were regenerated in `PR-383` with local CLI `0.47.18` (runtime floor `0.29.8`, schema `0.7`, zero `runtime/` diff from pinned upstream `#f1882b87` / CLI `0.47.12`).
+`U8G2GL_CLI` accepts either a native `u8g2gl` binary or a `.js` CLI script (run via `node`) and overrides `custom_u8g2gl_cli`. In manual runs, leaving `U8G2GL_CLI` unset falls back to `u8g2gl` on `PATH`. In the opt-in SCons hook, when neither `U8G2GL_CLI` nor `custom_u8g2gl_cli` is set, the script leaves the committed `uidesign/ssd1322-256x64/u8g2gl/generated/` files untouched. Generator note: the checked-in `generated/` files target `#runtime-v1.0.0` (`14ff4783`, runtime `1.0.0`, schema `1.0`) and were regenerated with CLI `1.1.1`.
+
+### Upgrading U8G2GL
+
+Follow this checklist whenever bumping the pinned `u8g2gl` ref:
+
+1. **Update all 7 pin files together** (enforced by `TestU8g2glPinConsistency` in `scripts/tests/test_u8g2gl_generate.py`):
+   - `platformio.ini` (`[u8g2gl] lib_deps`)
+   - `sample-app/platformio.ini`
+   - `template-app/platformio.ini`
+   - `modules/U8G2GLDisplay/library.json`
+   - `uidesign/ssd1322-256x64/u8g2gl/library.json`
+   - `sample-app/uidesign/ssd1322-256x64/u8g2gl/library.json`
+   - `test/render/CMakeLists.txt` (`U8G2GL_PINNED_SHA`; keep `test/render/main.cpp`'s pin comment in sync)
+   Use a release tag (e.g. `#runtime-v1.0.0`) or a full 40-character commit SHA so shallow fetches succeed.
+2. **Match CLI version to target runtime:** Verify `u8g2gl --version` targets the pinned runtime (e.g. CLI `1.1.1` → runtime `1.0.0`).
+3. **Bump XML schema & validate both projects:** Update `schema="..."` in both `u8g2gl.xml` files if required, fix any new validation warnings, and confirm zero errors/warnings on both:
+   - `u8g2gl validate uidesign/ssd1322-256x64/u8g2gl`
+   - `u8g2gl validate sample-app/uidesign/ssd1322-256x64/u8g2gl`
+4. **Regenerate both projects & inspect diffs:** Run `python3 scripts/u8g2gl_generate.py --all`, remove any obsolete files dropped by the generator, and verify shared screen parity (`TestU8g2glSharedScreenParity`).
+5. **Clear stale dependency caches:** Remove `.pio/libdeps/*/u8g2gl`, `sample-app/.pio/libdeps/*/u8g2gl`, `template-app/.pio/libdeps/*/u8g2gl`, and `tmp/render-build` so PlatformIO and CMake fetch the new ref.
+6. **Verify end-to-end:**
+   - `python3 scripts/u8g2gl_generate.py --all --check`
+   - `pytest scripts/tests/`
+   - `native` and `native_ha` PlatformIO tests (confirm resolved `u8g2gl@<version>`)
+   - CI `WITH_U8G2GL_INPUT` host test command (`.github/workflows/ci.yml`)
+   - `test/render` CMake build (`tmp/render-build`) and `render_harness`
+   - Firmware builds across root, `sample-app`, and `template-app`, plus `scripts/check_firmware_size.py` delta review (watch `sample-app esp32dev_all_on` against the 1.5 MiB slot) and `nm` 0-symbol checks (`u8g2gl_scroll_label`, `u8g2_font_helvR08_tf`, `u8g2gl_dispatch`).
+7. **Sync docs & notices:** Update `modules/U8G2GLDisplay/README.md`, `THIRD-PARTY-NOTICES.md`, `docs/developer/adr/adr-u8g2gl-display-integration.md`, `.agents/skills/framework-expert/systems/display/u8g2gl-display.md`, any stale `schema="..."` references, and `CHANGELOG.md`.
 
 > [!IMPORTANT]
 > **Portal Asset Basename Uniqueness (`scripts/portalBuilder.py`)**: Asset collision detection is global across all framework and consumer web directories because each file generates a C symbol and include guard from its basename. `modules/U8G2GLDisplay/web/carousel.js` was moved atomically alongside deletion of `modules/U8G2Display/` in `PR-381` to preserve uniqueness; consumer apps must not add another `carousel.js`, `display.js`, `screenshot.js`, or `screenshot.html`.

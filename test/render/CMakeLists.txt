@@ -8,7 +8,7 @@
 # Description: Standalone host render harness verifying pixel-level rendering of
 #              all 8 contracted U8G2GL system/diagnostics screens plus
 #              U8G2GLFaultScreen using real U8g2 2.36.18 and real
-#              cblabs-org/u8g2gl#f1882b87.
+#              cblabs-org/u8g2gl#runtime-v1.0.0.
 #
 # Usage:
 #   cmake -S test/render -B tmp/render-build \
@@ -29,7 +29,7 @@ endif()
 
 # --- Pinned upstream versions ------------------------------------------------
 set(U8G2_PINNED_VERSION "2.36.18")
-set(U8G2GL_PINNED_SHA "f1882b87f2130c83ea78afe9b7428ec49813d73a")
+set(U8G2GL_PINNED_SHA "runtime-v1.0.0")
 set(HARNESS_BUILD_VERSION "0.0.12-harness")
 
 get_filename_component(REPO_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)
@@ -112,6 +112,7 @@ else()
   FetchContent_Declare(u8g2gl
     GIT_REPOSITORY https://github.com/cblabs-org/u8g2gl.git
     GIT_TAG        ${U8G2GL_PINNED_SHA}
+    GIT_SHALLOW    TRUE
     GIT_SUBMODULES ""
     SOURCE_SUBDIR  no_cmake_project_here)
   FetchContent_MakeAvailable(u8g2gl)

@@ -283,7 +283,7 @@ jobs:
             # Run the size check immediately after each build because subsequent
             # pio run invocations can drop earlier envs' firmware.bin artifacts.
             # Compile-only all-flags env (esp32dev_all_on) exceeds 98% on 1.5 MiB
-            # slots (sample-app: 98.7%, 20.4 KiB free with Unicode enabled) — warn at 85%, fail > 100%.
+            # slots (sample-app: 98.6%, 21.3 KiB free with Unicode enabled) — warn at 85%, fail > 100%.
             fail_pct=98
             if [ "$env" = "esp32dev_all_on" ]; then
               fail_pct=100
