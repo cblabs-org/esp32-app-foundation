@@ -15,6 +15,7 @@
 #include "OtaBootState.hpp"
 #include "platform/LogShim.h"
 #include <algorithm>
+#include <chrono>
 #include <new>
 
 static constexpr const char* TAG = "DataManager";
@@ -120,23 +121,7 @@ private:
 #include "esp_heap_caps.h"
 #include <freertos/idf_additions.h>
 
-/**
- * @brief Helper class to handle mutex locking safely within scopes (RAII).
- */
-class MutexLock {
-public:
-    MutexLock(SemaphoreHandle_t mtx) : mutex(mtx) {
-        if (mutex) xSemaphoreTake(mutex, portMAX_DELAY);
-    }
-    ~MutexLock() {
-        if (mutex) xSemaphoreGive(mutex);
-    }
-private:
-    SemaphoreHandle_t mutex;
-};
-
-DataManager::DataManager() : _registryMutex(nullptr), _workerTask(nullptr) {
-    _registryMutex = xSemaphoreCreateMutex();
+DataManager::DataManager() : _workerTask(nullptr) {
 }
 
 DataManager::~DataManager() {
@@ -161,9 +146,6 @@ DataManager::~DataManager() {
             delete entry;
         }
         vQueueDelete(_jobQueue);
-    }
-    if (_registryMutex) {
-        vSemaphoreDelete(_registryMutex);
     }
 #ifdef ESP_PLATFORM
     if (_secureClient) {
@@ -392,7 +374,7 @@ void DataManager::drainJobs(bool urgentOnly) {
 
 void DataManager::registerSource(IDataSource* source) {
     if (!source) return;
-    MutexLock lock(_registryMutex);
+    std::lock_guard<std::mutex> lock(_registryMutex);
 
     for (const auto& r : _registry) {
         if (r.source == source) return;
@@ -407,20 +389,44 @@ void DataManager::registerSource(IDataSource* source) {
     ESP_LOGI(TAG, "Registered source: %s", source->getSourceName());
 }
 
+bool DataManager::isCurrentTaskInFlight() const {
+#ifdef ESP_PLATFORM
+    return _inFlightTask != nullptr && _inFlightTask == xTaskGetCurrentTaskHandle();
+#else
+    return _inFlightThreadId != std::thread::id{} && _inFlightThreadId == std::this_thread::get_id();
+#endif
+}
+
 void DataManager::unregisterSource(IDataSource* source) {
     if (!source) return;
     ESP_LOGI(TAG, "Unregistering source: %s", source->getSourceName());
-    MutexLock lock(_registryMutex);
+    std::unique_lock<std::mutex> lock(_registryMutex);
 
     _registry.erase(std::remove_if(_registry.begin(), _registry.end(),
         [source](const SourceRecord& r) { return r.source == source; }),
         _registry.end());
+
+    if (_inFlightSource == source) {
+        if (isCurrentTaskInFlight()) {
+            ESP_LOGE(TAG, "self-unregister during fetchUpdate; deferring teardown wait to avoid deadlock");
+            return;
+        }
+        if (_inFlightDeadline != nullptr) {
+            _inFlightDeadline->cancel();
+        }
+        while (_inFlightSource == source) {
+            if (!_fetchDoneCv.wait_for(lock, std::chrono::seconds(5),
+                                       [this, source]() { return _inFlightSource != source; })) {
+                ESP_LOGW(TAG, "Still waiting for in-flight fetch to finish during unregisterSource()");
+            }
+        }
+    }
 }
 
 void DataManager::requestPriorityFetch(IDataSource* source) {
     if (!source) return;
     ESP_LOGI(TAG, "Priority fetch requested for source: %s", source->getSourceName());
-    MutexLock lock(_registryMutex);
+    std::lock_guard<std::mutex> lock(_registryMutex);
 
     for (auto& r : _registry) {
         if (r.source == source) {
@@ -579,13 +585,13 @@ void DataManager::snapshotHealth(const SourceRecord& r, SourceHealth& out) {
 }
 
 size_t DataManager::getSourceCount() const {
-    MutexLock lock(_registryMutex);
+    std::lock_guard<std::mutex> lock(_registryMutex);
     return _registry.size();
 }
 
 bool DataManager::getSourceHealth(IDataSource* source, SourceHealth& out) const {
     if (!source) return false;
-    MutexLock lock(_registryMutex);
+    std::lock_guard<std::mutex> lock(_registryMutex);
     for (const auto& r : _registry) {
         if (r.source == source) {
             snapshotHealth(r, out);
@@ -596,7 +602,7 @@ bool DataManager::getSourceHealth(IDataSource* source, SourceHealth& out) const 
 }
 
 bool DataManager::getSourceHealthAt(size_t index, SourceHealth& out) const {
-    MutexLock lock(_registryMutex);
+    std::lock_guard<std::mutex> lock(_registryMutex);
     if (index >= _registry.size()) return false;
     snapshotHealth(_registry[index], out);
     return true;
@@ -604,7 +610,7 @@ bool DataManager::getSourceHealthAt(size_t index, SourceHealth& out) const {
 
 void DataManager::resetSourceHealth(IDataSource* source) {
     if (!source) return;
-    MutexLock lock(_registryMutex);
+    std::lock_guard<std::mutex> lock(_registryMutex);
     for (auto& r : _registry) {
         if (r.source == source) {
             ESP_LOGI(TAG, "Health reset for source: %s", source->getSourceName());
@@ -725,7 +731,7 @@ void DataManager::executeLoop() {
     // driven by Application state transitions, not a removed setter.
     const bool appRunning = true;
 
-    MutexLock lock(_registryMutex);
+    std::unique_lock<std::mutex> lock(_registryMutex);
     if (_registry.empty()) return;
 
     uint32_t now = getCurrentTimeMs();
@@ -785,29 +791,74 @@ void DataManager::executeLoop() {
         IDataSource* fetchTarget = r.source;
         ESP_LOGD(TAG, "Selected source for fetch: %s", fetchTarget->getSourceName());
 
-        // Unlock mutex during fetch to prevent holding the lock during potentially long network calls
-        if (_registryMutex) xSemaphoreGive(_registryMutex);
-
-        // --- Execute the fetch cycle ---
+        // Construct DeadlineToken before publishing in-flight state so
+        // _inFlightDeadline always points to a live object while visible under
+        // _registryMutex, and outlives the RAII guard that clears it.
         uint32_t fetchStart = getCurrentTimeMs();
-
         DeadlineToken token(fetchStart + FetchContext::FETCH_TOTAL_TIMEOUT_MS,
                             [](void* ctx) -> uint32_t { return static_cast<DataManager*>(ctx)->getCurrentTimeMs(); },
                             this);
-        FetchContext ctx{token};
+
+        _inFlightSource = fetchTarget;
+        _inFlightDeadline = &token;
 #ifdef ESP_PLATFORM
-        if (fetchTarget->requiresTls()) {
-            ensureClients_();
-        }
-        FetchGuard fg(fetchTarget, ctx, _secureClient, _plainClient);
+        _inFlightTask = xTaskGetCurrentTaskHandle();
+#else
+        _inFlightThreadId = std::this_thread::get_id();
 #endif
 
-        UpdateStatus result = fetchTarget->fetchUpdate(ctx);
-        if (ctx.deadline.isExpired()) {
+        // RAII guard declared AFTER `token` so it destroys BEFORE `token` leaves scope.
+        // Clears in-flight tracking under _registryMutex and wakes waiters after
+        // fetchUpdate(), post-fetch logging, _registry bookkeeping, and EventBus
+        // publishing complete (including any early return path).
+        struct InFlightGuard {
+            DataManager& dm;
+            std::unique_lock<std::mutex>& lock;
+            bool active = true;
+            ~InFlightGuard() {
+                if (!active) return;
+                if (!lock.owns_lock()) {
+                    lock.lock();
+                }
+                dm._inFlightSource = nullptr;
+                dm._inFlightDeadline = nullptr;
+#ifdef ESP_PLATFORM
+                dm._inFlightTask = nullptr;
+#else
+                dm._inFlightThreadId = std::thread::id{};
+#endif
+                active = false;
+                lock.unlock();
+                dm._fetchDoneCv.notify_all();
+            }
+        } inFlightGuard{*this, lock};
+
+        // Unlock mutex during fetch to prevent holding the lock during potentially long network calls
+        lock.unlock();
+
+        // --- Execute the fetch cycle ---
+        FetchContext ctx{token};
+        UpdateStatus result = UpdateStatus::FetchError;
+        {
+#ifdef ESP_PLATFORM
+            if (fetchTarget->requiresTls()) {
+                ensureClients_();
+            }
+            FetchGuard fg(fetchTarget, ctx, _secureClient, _plainClient);
+#endif
+            result = fetchTarget->fetchUpdate(ctx);
+        }
+
+        const bool wasCancelled = ctx.deadline.isCancelled();
+        const bool wasExpired = ctx.deadline.isExpired();
+        if (wasCancelled) {
+            ESP_LOGW(TAG, "Fetch for '%s' was cancelled — discarding outcome",
+                     fetchTarget->getSourceName());
+        } else if (wasExpired) {
             ESP_LOGW(TAG, "Fetch for '%s' exceeded deadline — marking as FetchError",
                      fetchTarget->getSourceName());
         }
-        if (ctx.deadline.isExpired() && result == UpdateStatus::Success) {
+        if (!wasCancelled && wasExpired && result == UpdateStatus::Success) {
             result = UpdateStatus::FetchError;
         }
 
@@ -818,40 +869,41 @@ void DataManager::executeLoop() {
         }
 
         // Re-acquire mutex to update state
-        if (_registryMutex) xSemaphoreTake(_registryMutex, portMAX_DELAY);
+        lock.lock();
 
         const DataSourceHealthPayload* publishPayload = nullptr;
 
-        // Ensure source is still registered before updating tracking data.
-        // A source can be unregistered while its fetch is in flight, in which
-        // case the outcome is simply discarded along with its health.
-        for (auto& r2 : _registry) {
-            if (r2.source == fetchTarget) {
-                // One clock read for both: lastFetchTimeMs gates the next
-                // scheduling pass and lastAttemptMs gates backoff, and there is no
-                // reason for them to disagree by the width of two millis() calls.
-                uint32_t completedAt = getCurrentTimeMs();
-                r2.lastFetchTimeMs = completedAt;
-                recordFetchOutcome(r2, result, completedAt);
-                
-                if (r2._hasPendingHealthTransition) {
-                    _healthPayloadRing[_healthPayloadRingHead] = r2._healthPayload;
-                    publishPayload = &_healthPayloadRing[_healthPayloadRingHead];
-                    _healthPayloadRingHead = (_healthPayloadRingHead + 1) % HEALTH_PAYLOAD_RING_SIZE;
-                    r2._hasPendingHealthTransition = false;
+        // Ensure source is still registered and fetch was not cancelled before updating
+        // tracking data. A source unregistered or cancelled while its fetch is in flight
+        // discards the outcome along with its health and emits no DATA_SOURCE_HEALTH event.
+        const bool cancelledAtUpdate = wasCancelled || ctx.deadline.isCancelled();
+        if (!cancelledAtUpdate) {
+            for (auto& r2 : _registry) {
+                if (r2.source == fetchTarget) {
+                    // One clock read for both: lastFetchTimeMs gates the next
+                    // scheduling pass and lastAttemptMs gates backoff, and there is no
+                    // reason for them to disagree by the width of two millis() calls.
+                    uint32_t completedAt = getCurrentTimeMs();
+                    r2.lastFetchTimeMs = completedAt;
+                    recordFetchOutcome(r2, result, completedAt);
+
+                    if (r2._hasPendingHealthTransition) {
+                        _healthPayloadRing[_healthPayloadRingHead] = r2._healthPayload;
+                        publishPayload = &_healthPayloadRing[_healthPayloadRingHead];
+                        _healthPayloadRingHead = (_healthPayloadRingHead + 1) % HEALTH_PAYLOAD_RING_SIZE;
+                        r2._hasPendingHealthTransition = false;
+                    }
+                    break;
                 }
-                break;
             }
         }
-        
-        // Temporarily release lock to publish event safely
-        if (_registryMutex) xSemaphoreGive(_registryMutex);
+
+        // Release lock before publishing event safely; inFlightGuard clears in-flight
+        // state and notifies unregisterSource() waiters right after publishing returns.
+        lock.unlock();
 
         if (publishPayload != nullptr && _eventBus) {
             _eventBus->publish(ApplicationEvents::DATA_SOURCE_HEALTH, publishPayload);
         }
-
-        // Re-acquire lock to maintain MutexLock destructor balance
-        if (_registryMutex) xSemaphoreTake(_registryMutex, portMAX_DELAY);
     }
 }
