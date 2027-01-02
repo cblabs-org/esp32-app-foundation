@@ -44,6 +44,9 @@ public:
     IPAddress stub_local_ip{192, 168, 1, 100};
     IPAddress stub_gateway_ip{192, 168, 1, 1};
     int16_t stub_scan_complete = 0;
+    int32_t stub_rssi = -50;
+    int stub_channel = 1;
+    std::string stub_bssid = "AA:BB:CC:DD:EE:FF";
     int disconnect_call_count = 0;
     void resetTestStubs() {
         last_softAP_ssid.clear();
@@ -53,6 +56,9 @@ public:
         stub_local_ip = IPAddress(192, 168, 1, 100);
         stub_gateway_ip = IPAddress(192, 168, 1, 1);
         stub_scan_complete = 0;
+        stub_rssi = -50;
+        stub_channel = 1;
+        stub_bssid = "AA:BB:CC:DD:EE:FF";
         disconnect_call_count = 0;
     }
     void setHostname(const char* hostname) { last_hostname = hostname ? hostname : ""; }
@@ -62,16 +68,16 @@ public:
     }
     bool softAPConfig(IPAddress local_ip, IPAddress gateway, IPAddress subnet) { return true; }
     bool softAPdisconnect(bool wifioff = false) { return true; }
-    int32_t RSSI(int i = 0) { (void)i; return -50; }
+    int32_t RSSI(int i = 0) { (void)i; return stub_rssi; }
     int16_t scanNetworks(bool async = false, bool show_hidden = false, bool passive = false, uint32_t max_ms_per_chan = 300, uint8_t channel = 0) { return 0; }
     void scanDelete() {}
     int16_t scanComplete() { return stub_scan_complete; }
     int encryptionType(int i) { (void)i; return WIFI_AUTH_OPEN; }
-    int channel() { return 1; }
-    int channel(int i) { (void)i; return 1; }
+    int channel() { return stub_channel; }
+    int channel(int i) { (void)i; return stub_channel; }
     int getMode() { return WIFI_STA; }
     IPAddress gatewayIP() { return stub_gateway_ip; }
     IPAddress subnetMask() { return IPAddress(255, 255, 255, 0); }
-    std::string BSSIDstr() { return "AA:BB:CC:DD:EE:FF"; }
+    std::string BSSIDstr() { return stub_bssid; }
 };
 inline WiFiClass WiFi;

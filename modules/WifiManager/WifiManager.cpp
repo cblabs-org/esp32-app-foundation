@@ -56,6 +56,9 @@
 #include <DNSServer.h>
 #include <ESPmDNS.h>
 #include "esp_wifi.h"
+#include "esp_event.h"
+#include "esp_rrm.h"
+#include "esp_wnm.h"
 #ifdef ESP_PLATFORM
 #include "ping/ping_sock.h"
 #include "lwip/ip_addr.h"
@@ -124,6 +127,7 @@ WifiManager::WifiManager() : _wifiDisconnectTimer(0) {
 }
 
 WifiManager::~WifiManager() {
+    unregisterWifiEventHandlers_();
     stopGatewayPing_();
     // std::unique_ptr automatically handles deallocation of _dnsServer
 }
@@ -204,6 +208,26 @@ void WifiManager::applyConfig(const JsonObject& section) {
         }
     }
 
+    // --- Optional additive 802.11k/v roaming config (#200) ---
+    if (section["roamEnabled"].is<bool>()) {
+        const bool enabled = section["roamEnabled"].as<bool>();
+        _roamEnabled.store(enabled, std::memory_order_release);
+        if (!enabled) {
+            _pendingRssiLow.store(false, std::memory_order_release);
+            _pendingThresholdRearm.store(false, std::memory_order_release);
+        }
+    }
+    if (section["rssiThreshold"].is<int>()) {
+        const int8_t clamped = clampRssiThreshold(section["rssiThreshold"].as<int>());
+        _rssiThreshold.store(clamped, std::memory_order_release);
+        _activeRssiThreshold.store(clamped, std::memory_order_release);
+        if (_currentState.load(std::memory_order_acquire) == WiFiState::Ready &&
+            !_isAPMode.load() &&
+            _roamEnabled.load(std::memory_order_acquire)) {
+            _pendingThresholdRearm.store(true, std::memory_order_release);
+        }
+    }
+
     if (hasSsid) {
         ESP_LOGI(TAG, "Config applied — SSID: %s", appliedSsid);
     }
@@ -231,6 +255,8 @@ void WifiManager::serializeConfig(JsonObject& section) const {
     std::lock_guard<FreeRTOSMutex> guard(_credMutex);
     section["ssid"] = _hasPendingSsid ? _pendingSsid : _wifiSsid;
     section["hostname"] = _currentHostname;
+    section["roamEnabled"] = _roamEnabled.load(std::memory_order_acquire);
+    section["rssiThreshold"] = _rssiThreshold.load(std::memory_order_acquire);
     // Password deliberately excluded — managed by KeyManager
 }
 
@@ -247,41 +273,55 @@ void WifiManager::resetConfig() {
         memset(_wifiPass, 0, sizeof(_wifiPass));
         memset(_pendingSsid, 0, sizeof(_pendingSsid));
         _hasPendingSsid = false;
+        _hasLastAssoc = false;
+        memset(_lastAssocBssid, 0, sizeof(_lastAssocBssid));
+        memset(_lastAssocSsid, 0, sizeof(_lastAssocSsid));
+        _lastAssocSsidLen = 0;
         strlcpy(_currentHostname, _defaultHostname, sizeof(_currentHostname));
     }
+    _roamEnabled.store(ROAM_ENABLED_DEFAULT, std::memory_order_release);
+    _rssiThreshold.store(RSSI_THRESHOLD_DEFAULT, std::memory_order_release);
+    _activeRssiThreshold.store(RSSI_THRESHOLD_DEFAULT, std::memory_order_release);
+    _roamCooldownActive = false;
+    _lastRoamAttemptMs = 0;
+    _pendingRssiLow.store(false, std::memory_order_release);
+    _pendingThresholdRearm.store(false, std::memory_order_release);
+    _rrmSupported.store(false, std::memory_order_release);
+    _btmSupported.store(false, std::memory_order_release);
+    _roamCount.store(0, std::memory_order_release);
     WiFi.disconnect(true, true);
     esp_wifi_restore();
     ESP_LOGI(TAG, "WiFi settings erased and restored to factory defaults.");
 }
 
 /**
- * @brief Connects to a WiFi station with all-channel scanning and signal-strength sorting.
+ * @brief Connects to a WiFi station with all-channel scanning, signal-strength
+ *        sorting, and 802.11k/v capability advertisement (#200).
  *
- * Configures all-channel scanning and signal-strength based AP selection so that
- * the device always associates with the strongest AP on the SSID at connection time.
- * Actual 802.11k/v roaming (BTM, RRM) is enabled via CONFIG_ESP_WIFI_11KV_SUPPORT
- * in sdkconfig.defaults — the IDF supplicant handles mesh steering natively.
+ * Advertises RRM (802.11k) and BTM (802.11v) when roamEnabled is true while
+ * keeping 802.11r (ft_enabled) explicitly disabled.
  *
  * Uses the two-stage pattern (WiFi.begin with connect=false, then esp_wifi_set_config
- * + esp_wifi_connect) to prevent the Arduino core from overwriting the IDF config.
+ * + esp_wifi_connect) to prevent the Arduino core from overwriting the IDF config
+ * (WiFi.begin(ssid, pass) directly resets threshold.rssi and clears btm_enabled/rm_enabled).
  *
  * @param ssid WiFi network SSID.
  * @param pass WiFi network password.
  */
 void WifiManager::connectStation(const char* ssid, const char* pass) {
-#ifndef UNIT_TEST
     WiFi.begin(ssid, pass, 0, nullptr, false);
 
-    wifi_config_t conf;
+    wifi_config_t conf{};
     if (esp_wifi_get_config(WIFI_IF_STA, &conf) == ESP_OK) {
         conf.sta.scan_method = WIFI_ALL_CHANNEL_SCAN;
         conf.sta.sort_method = WIFI_CONNECT_AP_BY_SIGNAL;
+        const bool roamEnabled = _roamEnabled.load(std::memory_order_acquire);
+        conf.sta.rm_enabled  = roamEnabled ? 1 : 0;
+        conf.sta.btm_enabled = roamEnabled ? 1 : 0;
+        conf.sta.ft_enabled  = 0; // Explicitly OFF per Issue #200 scope
         esp_wifi_set_config(WIFI_IF_STA, &conf);
     }
     esp_wifi_connect();
-#else
-    WiFi.begin(ssid, pass);
-#endif
 }
 
 /**
@@ -336,12 +376,27 @@ void WifiManager::begin() {
     _awaitingDisconnectClear = false;
     _disconnectSettleUntil = 0;
     _asyncScanInProgress.store(false, std::memory_order_release);
+    _pendingRssiLow.store(false, std::memory_order_release);
+    _pendingThresholdRearm.store(false, std::memory_order_release);
+    _rrmSupported.store(false, std::memory_order_release);
+    _btmSupported.store(false, std::memory_order_release);
+    _activeRssiThreshold.store(_rssiThreshold.load(std::memory_order_acquire), std::memory_order_release);
+    _roamCooldownActive = false;
+    _lastRoamAttemptMs = 0;
+    {
+        std::lock_guard<FreeRTOSMutex> guard(_credMutex);
+        _hasLastAssoc = false;
+        memset(_lastAssocBssid, 0, sizeof(_lastAssocBssid));
+        memset(_lastAssocSsid, 0, sizeof(_lastAssocSsid));
+        _lastAssocSsidLen = 0;
+    }
 
     _lastApiRequestTime.store(millis());
     // Prepare for tick-based init
     WiFi.persistent(false);
     WiFi.disconnect(true, true);
     WiFi.mode(WIFI_OFF);
+    registerWifiEventHandlers_();
     
     _stateTimer.setInterval(2000);  // 2s debounce before Init fires (pre-MK: `elapsed > 2000`)
     transitionTo(WiFiState::Init, millis());
@@ -700,6 +755,7 @@ void WifiManager::tick(uint32_t currentMillis) {
                 onStaConnected(currentMillis);
             } else {
                 tickGatewayPing_(currentMillis);
+                tickRoaming_(currentMillis);
             }
             break;
 
@@ -815,6 +871,7 @@ void WifiManager::registerMCPTools(MCPToolRegistry& registry) {
                 result["subnet"] = "";
                 result["rssi"] = 0;
                 result["bssid"] = "";
+                result["channel"] = 1;
                 result["ap_mode"] = true;
             } else {
                 result["connected"] = (WiFi.status() == WL_CONNECTED);
@@ -823,8 +880,14 @@ void WifiManager::registerMCPTools(MCPToolRegistry& registry) {
                 result["subnet"] = WiFi.subnetMask().toString();
                 result["rssi"] = WiFi.RSSI();
                 result["bssid"] = WiFi.BSSIDstr();
+                result["channel"] = WiFi.channel();
                 result["ap_mode"] = false;
             }
+            result["rrmSupported"] = self->_rrmSupported.load(std::memory_order_acquire);
+            result["btmSupported"] = self->_btmSupported.load(std::memory_order_acquire);
+            result["roamEnabled"] = self->_roamEnabled.load(std::memory_order_acquire);
+            result["rssiThreshold"] = self->_rssiThreshold.load(std::memory_order_acquire);
+            result["roamCount"] = self->_roamCount.load(std::memory_order_acquire);
         }, this, false);
 
     registry.addTool("wifi_scan_networks", "Force a WiFi scan and return discovered networks",
@@ -911,19 +974,30 @@ esp_err_t WifiManager::handleStatus(PsychicRequest* request, PsychicResponse* re
     doc["ap_mode"]        = apMode;
     doc["ip"]             = WiFi.localIP().toString();
     doc["mac"]            = WiFi.macAddress();
+    doc["roamEnabled"]    = _roamEnabled.load(std::memory_order_acquire);
+    doc["rssiThreshold"]  = _rssiThreshold.load(std::memory_order_acquire);
+    doc["rrmSupported"]   = _rrmSupported.load(std::memory_order_acquire);
+    doc["btmSupported"]   = _btmSupported.load(std::memory_order_acquire);
+    doc["roamCount"]      = _roamCount.load(std::memory_order_acquire);
 
     // --- STA-mode specific fields ---
     if (!apMode && WiFi.status() == WL_CONNECTED) {
         doc["mode"]    = "STA";
         doc["rssi"]    = WiFi.RSSI();
         doc["channel"] = WiFi.channel();
+        doc["bssid"]   = WiFi.BSSIDstr();
         doc["gateway"] = WiFi.gatewayIP().toString();
     } else if (apMode) {
         doc["mode"]    = "AP";
         doc["ip"]      = WiFi.softAPIP().toString();
         doc["channel"] = 1; // Default AP channel
+        doc["rssi"]    = 0;
+        doc["bssid"]   = "";
     } else {
         doc["mode"]    = "DISCONNECTED";
+        doc["channel"] = 0;
+        doc["rssi"]    = 0;
+        doc["bssid"]   = "";
     }
 
     std::string output;
@@ -1329,6 +1403,10 @@ void WifiManager::commitStagedErasure() {
     memset(_wifiPass, 0, sizeof(_wifiPass));
     memset(_pendingSsid, 0, sizeof(_pendingSsid));
     _hasPendingSsid = false;
+    _hasLastAssoc = false;
+    memset(_lastAssocBssid, 0, sizeof(_lastAssocBssid));
+    memset(_lastAssocSsid, 0, sizeof(_lastAssocSsid));
+    _lastAssocSsidLen = 0;
 }
 
 /**
@@ -1641,6 +1719,218 @@ void WifiManager::updateRadioCoexState_(uint32_t now) {
     } else {
         _staCoexActive.store(false, std::memory_order_release);
     }
+}
+
+// =============================================================================
+// 802.11k/v Active Roaming (#200)
+// =============================================================================
+
+void WifiManager::wifiEventTrampoline_(void* ctx, const char* /*eventBase*/, int32_t eventId, void* eventData) {
+    auto* self = static_cast<WifiManager*>(ctx);
+    if (!self) return;
+
+    if (eventId == WIFI_EVENT_STA_CONNECTED) {
+        if (eventData != nullptr) {
+            const auto* ev = static_cast<const wifi_event_sta_connected_t*>(eventData);
+            self->onWifiStaConnected_(ev->ssid, ev->ssid_len, ev->bssid, ev->channel);
+        } else {
+            self->onWifiStaConnected_(nullptr, 0, nullptr, 0);
+        }
+    } else if (eventId == WIFI_EVENT_STA_BSS_RSSI_LOW) {
+        self->onWifiRssiLow_();
+    }
+}
+
+void WifiManager::registerWifiEventHandlers_() {
+    if (_wifiEventConnectedInstance == nullptr) {
+        esp_event_handler_instance_t inst = nullptr;
+        const esp_err_t err = esp_event_handler_instance_register(
+            WIFI_EVENT,
+            WIFI_EVENT_STA_CONNECTED,
+            &WifiManager::wifiEventTrampoline_,
+            this,
+            &inst);
+        if (err == ESP_OK) {
+            _wifiEventConnectedInstance = static_cast<void*>(inst);
+        } else {
+            ESP_LOGW(TAG, "Failed to register WIFI_EVENT_STA_CONNECTED handler (err=%d)", (int)err);
+        }
+    }
+
+    if (_wifiEventRssiLowInstance == nullptr) {
+        esp_event_handler_instance_t inst = nullptr;
+        const esp_err_t err = esp_event_handler_instance_register(
+            WIFI_EVENT,
+            WIFI_EVENT_STA_BSS_RSSI_LOW,
+            &WifiManager::wifiEventTrampoline_,
+            this,
+            &inst);
+        if (err == ESP_OK) {
+            _wifiEventRssiLowInstance = static_cast<void*>(inst);
+        } else {
+            ESP_LOGW(TAG, "Failed to register WIFI_EVENT_STA_BSS_RSSI_LOW handler (err=%d)", (int)err);
+        }
+    }
+}
+
+void WifiManager::unregisterWifiEventHandlers_() {
+    if (_wifiEventConnectedInstance != nullptr) {
+        esp_event_handler_instance_unregister(
+            WIFI_EVENT,
+            WIFI_EVENT_STA_CONNECTED,
+            static_cast<esp_event_handler_instance_t>(_wifiEventConnectedInstance));
+        _wifiEventConnectedInstance = nullptr;
+    }
+
+    if (_wifiEventRssiLowInstance != nullptr) {
+        esp_event_handler_instance_unregister(
+            WIFI_EVENT,
+            WIFI_EVENT_STA_BSS_RSSI_LOW,
+            static_cast<esp_event_handler_instance_t>(_wifiEventRssiLowInstance));
+        _wifiEventRssiLowInstance = nullptr;
+    }
+}
+
+void WifiManager::onWifiStaConnected_(const uint8_t* ssid, uint8_t ssidLen, const uint8_t* bssid, uint8_t channel) {
+    const bool rrm = esp_rrm_is_rrm_supported_connection();
+    const bool btm = esp_wnm_is_btm_supported_connection();
+    _rrmSupported.store(rrm, std::memory_order_release);
+    _btmSupported.store(btm, std::memory_order_release);
+
+    bool roamed = false;
+    uint32_t roamNum = 0;
+    if (ssid != nullptr && bssid != nullptr) {
+        if (ssidLen > sizeof(_lastAssocSsid)) {
+            ssidLen = sizeof(_lastAssocSsid);
+        }
+        std::lock_guard<FreeRTOSMutex> guard(_credMutex);
+        const bool sameSsid = _hasLastAssoc &&
+                              ssidLen == _lastAssocSsidLen &&
+                              memcmp(ssid, _lastAssocSsid, ssidLen) == 0;
+        const bool diffBssid = memcmp(bssid, _lastAssocBssid, sizeof(_lastAssocBssid)) != 0;
+        if (sameSsid && diffBssid) {
+            roamNum = _roamCount.fetch_add(1, std::memory_order_acq_rel) + 1;
+            roamed = true;
+        }
+        _hasLastAssoc = true;
+        memcpy(_lastAssocBssid, bssid, sizeof(_lastAssocBssid));
+        memcpy(_lastAssocSsid, ssid, ssidLen);
+        if (ssidLen < sizeof(_lastAssocSsid)) {
+            memset(_lastAssocSsid + ssidLen, 0, sizeof(_lastAssocSsid) - ssidLen);
+        }
+        _lastAssocSsidLen = ssidLen;
+    }
+
+    const int8_t baseThresh = _rssiThreshold.load(std::memory_order_acquire);
+    _activeRssiThreshold.store(baseThresh, std::memory_order_release);
+    _pendingRssiLow.store(false, std::memory_order_release);
+    _pendingThresholdRearm.store(false, std::memory_order_release);
+
+    if (_roamEnabled.load(std::memory_order_acquire)) {
+        armRssiThreshold_(baseThresh);
+    }
+
+    if (roamed) {
+        ESP_LOGI(TAG, "Roamed to BSSID %02X:%02X:%02X:%02X:%02X:%02X (ch %u, roam #%u, RRM=%d, BTM=%d)",
+                 bssid[0], bssid[1], bssid[2], bssid[3], bssid[4], bssid[5],
+                 (unsigned)channel, (unsigned)roamNum, rrm ? 1 : 0, btm ? 1 : 0);
+    } else {
+        ESP_LOGI(TAG, "STA associated (ch %u, RRM=%d, BTM=%d, roamEnabled=%d, thresh=%d dBm)",
+                 (unsigned)channel, rrm ? 1 : 0, btm ? 1 : 0,
+                 _roamEnabled.load(std::memory_order_acquire) ? 1 : 0, (int)baseThresh);
+    }
+}
+
+void WifiManager::onWifiRssiLow_() {
+    _pendingRssiLow.store(true, std::memory_order_release);
+}
+
+void WifiManager::armRssiThreshold_(int8_t thresholdDbm) {
+    const int8_t clamped = clampRssiThreshold(thresholdDbm);
+    const esp_err_t err = esp_wifi_set_rssi_threshold(static_cast<int32_t>(clamped));
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "esp_wifi_set_rssi_threshold(%d) failed (err=%d)", (int)clamped, (int)err);
+    }
+}
+
+void WifiManager::tickRoaming_(uint32_t now) {
+    if (_otaMaintenanceMode.load(std::memory_order_acquire) ||
+        !_roamEnabled.load(std::memory_order_acquire) ||
+        _isAPMode.load() ||
+        isProvisioningOrRestarting() ||
+        _currentState.load(std::memory_order_acquire) != WiFiState::Ready) {
+        _pendingRssiLow.store(false, std::memory_order_release);
+        _pendingThresholdRearm.store(false, std::memory_order_release);
+        return;
+    }
+
+    if (_asyncScanInProgress.load(std::memory_order_acquire) ||
+        _syncRadioOps.load(std::memory_order_acquire) > 0) {
+        return;
+    }
+
+    const int8_t baseThresh = _rssiThreshold.load(std::memory_order_acquire);
+
+    if (_pendingThresholdRearm.exchange(false, std::memory_order_acq_rel)) {
+        _activeRssiThreshold.store(baseThresh, std::memory_order_release);
+        armRssiThreshold_(baseThresh);
+    }
+
+    // Expire anti-thrash cooldown using unsigned subtraction for millis() wrap safety.
+    if (_roamCooldownActive && (uint32_t)(now - _lastRoamAttemptMs) >= _roamCooldownMs) {
+        _roamCooldownActive = false;
+        if (_activeRssiThreshold.load(std::memory_order_acquire) != baseThresh) {
+            _activeRssiThreshold.store(baseThresh, std::memory_order_release);
+            armRssiThreshold_(baseThresh);
+        }
+    }
+
+    if (!_roamCooldownActive && _activeRssiThreshold.load(std::memory_order_acquire) != baseThresh) {
+        _activeRssiThreshold.store(baseThresh, std::memory_order_release);
+        armRssiThreshold_(baseThresh);
+    }
+
+    if (!_pendingRssiLow.exchange(false, std::memory_order_acq_rel)) {
+        return;
+    }
+
+    // Compute stepped hysteresis threshold to re-arm ESP-IDF's one-shot event.
+    const int8_t currentActive = _activeRssiThreshold.load(std::memory_order_acquire);
+    const int8_t nextThresh = clampRssiThreshold(static_cast<int>(currentActive) - RSSI_HYSTERESIS_STEP_DB);
+
+    if (_roamCooldownActive) {
+        ESP_LOGD(TAG, "RSSI low suppressed by roam cooldown; stepping threshold %d -> %d dBm",
+                 (int)currentActive, (int)nextThresh);
+        _activeRssiThreshold.store(nextThresh, std::memory_order_release);
+        armRssiThreshold_(nextThresh);
+        return;
+    }
+
+    const bool rrm = _rrmSupported.load(std::memory_order_acquire);
+    const bool btm = _btmSupported.load(std::memory_order_acquire);
+    if (rrm) {
+        const int rc = esp_rrm_send_neighbor_report_request();
+        if (rc < 0) {
+            ESP_LOGW(TAG, "RRM neighbor report request failed (rc=%d)", rc);
+        }
+    }
+    if (btm) {
+        const int rc = esp_wnm_send_bss_transition_mgmt_query(REASON_RSSI, nullptr, 0);
+        if (rc < 0) {
+            ESP_LOGW(TAG, "BTM query failed (rc=%d)", rc);
+        }
+    }
+    if (!rrm && !btm) {
+        ESP_LOGD(TAG, "RSSI low on AP without RRM/BTM support — pure 11k/v mode, no fallback scan");
+    } else {
+        ESP_LOGI(TAG, "802.11k/v roam query sent (RRM=%d, BTM=%d, thresh %d -> %d dBm)",
+                 rrm ? 1 : 0, btm ? 1 : 0, (int)currentActive, (int)nextThresh);
+    }
+
+    _lastRoamAttemptMs = now;
+    _roamCooldownActive = true;
+    _activeRssiThreshold.store(nextThresh, std::memory_order_release);
+    armRssiThreshold_(nextThresh);
 }
 
 #ifdef UNIT_TEST

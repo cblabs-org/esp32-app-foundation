@@ -27,8 +27,10 @@
  *                strength (WIFI_CONNECT_AP_BY_SIGNAL) during connection so the
  *                device always associates with the strongest AP at boot/reconnect.
  *              - 802.11k/v roaming (BTM, RRM) is enabled via CONFIG_ESP_WIFI_11KV_SUPPORT
- *                in sdkconfig.defaults — the IDF supplicant handles mesh controller
- *                steering requests natively, requiring no application-layer code.
+ *                in sdkconfig.defaults. WifiManager advertises rm_enabled/btm_enabled
+ *                (keeping 802.11r ft_enabled off), monitors WIFI_EVENT_STA_BSS_RSSI_LOW,
+ *                and triggers RRM neighbor report + BTM query from tick() with stepped
+ *                hysteresis and cooldown suppression (pure 11k/v — no fallback scan).
  *
  *              Implements IConfigurable via ConfigManager gateway pattern:
  *              - Namespace: "wifi" (config stored at /mod/wifi.json)
@@ -188,6 +190,25 @@ private:
     std::atomic<bool>    _asyncScanInProgress{false}; ///< Async /api/wifi/scan in flight (self-healed in tick)
     std::atomic<uint8_t> _syncRadioOps{0};            ///< Active synchronous radio ops (testConnection, MCP scan)
 
+    // --- 802.11k/v roaming state (#200) ---
+    std::atomic<bool>     _roamEnabled{true};
+    std::atomic<int8_t>   _rssiThreshold{-75};
+    std::atomic<int8_t>   _activeRssiThreshold{-75};
+    uint32_t              _roamCooldownMs = 60000;
+    std::atomic<bool>     _pendingRssiLow{false};
+    std::atomic<bool>     _pendingThresholdRearm{false};
+    std::atomic<bool>     _rrmSupported{false};
+    std::atomic<bool>     _btmSupported{false};
+    std::atomic<uint32_t> _roamCount{0};
+    bool                  _roamCooldownActive = false;
+    uint32_t              _lastRoamAttemptMs = 0;
+    bool                  _hasLastAssoc = false;       ///< Protected by _credMutex
+    uint8_t               _lastAssocBssid[6] = {};     ///< Protected by _credMutex
+    uint8_t               _lastAssocSsid[32] = {};     ///< Protected by _credMutex
+    uint8_t               _lastAssocSsidLen = 0;       ///< Protected by _credMutex
+    void*                 _wifiEventConnectedInstance = nullptr; ///< Opaque esp_event_handler_instance_t
+    void*                 _wifiEventRssiLowInstance = nullptr;   ///< Opaque esp_event_handler_instance_t
+
     ConfigManager* _configManager = nullptr; ///< Pointer to ConfigManager for save operations
     KeyManager* _keyManager = nullptr;       ///< Pointer to KeyManager for encrypted password storage
     EventBus* _eventBus = nullptr;           ///< Pointer to EventBus for publishing wifi state events
@@ -242,6 +263,20 @@ private:
     void triggerSilentLinkLoss_(uint32_t now);
     /** @brief Update bounded WiFi/BLE coexistence window flag. */
     void updateRadioCoexState_(uint32_t now);
+    /** @brief Static ESP-IDF WIFI_EVENT trampoline (no std::function). */
+    static void wifiEventTrampoline_(void* ctx, const char* eventBase, int32_t eventId, void* eventData);
+    /** @brief Register WIFI_EVENT_STA_CONNECTED / WIFI_EVENT_STA_BSS_RSSI_LOW handlers (idempotent). */
+    void registerWifiEventHandlers_();
+    /** @brief Unregister WIFI_EVENT handlers if active. */
+    void unregisterWifiEventHandlers_();
+    /** @brief Handle WIFI_EVENT_STA_CONNECTED: record RRM/BTM caps, track roams, arm threshold. */
+    void onWifiStaConnected_(const uint8_t* ssid, uint8_t ssidLen, const uint8_t* bssid, uint8_t channel);
+    /** @brief Handle WIFI_EVENT_STA_BSS_RSSI_LOW: set atomic flag only. */
+    void onWifiRssiLow_();
+    /** @brief Arm ESP-IDF RSSI low threshold driver hook. */
+    void armRssiThreshold_(int8_t thresholdDbm);
+    /** @brief Service deferred 802.11k/v roaming queries and stepped threshold hysteresis in tick(). */
+    void tickRoaming_(uint32_t now);
 
     // --- RESTful API Handlers (PR-04a/WO1) ---
 
@@ -301,6 +336,21 @@ public:
     // --- WiFi/BLE coexistence scan-inhibit windows (#345) ---
     static constexpr uint32_t STA_COEX_INHIBIT_FIRST_MS   = 15000;   ///< Max BLE scan-inhibit window on initial STA attempt
     static constexpr uint32_t STA_COEX_INHIBIT_RETRY_MS   = 10000;   ///< Max BLE scan-inhibit window on STA backoff retries
+
+    // --- 802.11k/v roaming defaults & bounds (#200) ---
+    static constexpr bool     ROAM_ENABLED_DEFAULT    = true;
+    static constexpr int8_t   RSSI_THRESHOLD_DEFAULT  = -75;
+    static constexpr int8_t   RSSI_THRESHOLD_MIN      = -95;
+    static constexpr int8_t   RSSI_THRESHOLD_MAX      = -50;
+    static constexpr int8_t   RSSI_HYSTERESIS_STEP_DB = 5;
+    static constexpr uint32_t ROAM_COOLDOWN_MS        = 60000;
+
+    /** @brief Clamp roaming RSSI threshold into [RSSI_THRESHOLD_MIN, RSSI_THRESHOLD_MAX]. */
+    static int8_t clampRssiThreshold(int value) {
+        if (value < RSSI_THRESHOLD_MIN) return RSSI_THRESHOLD_MIN;
+        if (value > RSSI_THRESHOLD_MAX) return RSSI_THRESHOLD_MAX;
+        return static_cast<int8_t>(value);
+    }
 
     /** @brief Construct a WifiManager instance. */
     WifiManager();
@@ -641,14 +691,26 @@ public:
 
     /**
      * @brief Notify WifiManager whether device is running in Dedicated OTA Maintenance Boot.
-     *        Disables the esp_ping gateway watchdog to save internal DRAM and sockets.
+     *        Disables the esp_ping gateway watchdog and 802.11k/v roaming queries.
      */
     void setOtaMaintenanceMode(bool enabled) {
         _otaMaintenanceMode.store(enabled, std::memory_order_release);
         if (enabled) {
             stopGatewayPing_();
+            _pendingRssiLow.store(false, std::memory_order_release);
         }
     }
+
+    /** @brief Returns true if active 802.11k/v roaming is enabled. */
+    bool isRoamEnabled() const { return _roamEnabled.load(std::memory_order_acquire); }
+    /** @brief Returns the configured 802.11k/v roaming RSSI threshold (dBm). */
+    int8_t getRssiThreshold() const { return _rssiThreshold.load(std::memory_order_acquire); }
+    /** @brief Returns true if the currently associated AP advertised 802.11k RRM support. */
+    bool isRrmSupported() const { return _rrmSupported.load(std::memory_order_acquire); }
+    /** @brief Returns true if the currently associated AP advertised 802.11v BTM support. */
+    bool isBtmSupported() const { return _btmSupported.load(std::memory_order_acquire); }
+    /** @brief Returns count of same-SSID BSSID transitions observed since boot/reset. */
+    uint32_t getRoamCount() const { return _roamCount.load(std::memory_order_acquire); }
 
     /**
      * @brief Level-triggered indicator that WiFi radio operations contending with
@@ -677,5 +739,8 @@ public:
     bool isGatewayIcmpSupportedForTesting() const { return _gatewaySupportsIcmp; }
     bool isPingDisabledForSessionForTesting() const { return _pingDisabledForSession; }
     uint8_t getPingConsecutiveFailuresForTesting() const { return _pingConsecutiveFailures; }
+    bool isPendingRssiLowForTesting() const { return _pendingRssiLow.load(std::memory_order_acquire); }
+    int8_t getActiveRssiThresholdForTesting() const { return _activeRssiThreshold.load(std::memory_order_acquire); }
+    bool isRoamCooldownActiveForTesting() const { return _roamCooldownActive; }
 #endif
 };
