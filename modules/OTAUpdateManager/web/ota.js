@@ -241,7 +241,7 @@
     if (!/^(https?:\/\/|\/)/i.test(url)) {
       return esc(tag);
     }
-    return `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer" style="color:var(--primary); text-decoration:underline;">${esc(tag)}</a>`;
+    return `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer" style="text-decoration:underline;">${esc(tag)}</a>`;
   }
 
   // -------------------------------------------------------------------------

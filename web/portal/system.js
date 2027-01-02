@@ -232,7 +232,7 @@
     const url = template.includes('{version}')
       ? template.replace('{version}', encodeURIComponent(tag))
       : template.replace(/\/+$/, '') + '/' + encodeURIComponent(tag);
-    return `<a href="${url}" target="_blank" rel="noopener noreferrer" style="color:var(--primary); text-decoration:underline;">${tag}</a>`;
+    return `<a href="${url}" target="_blank" rel="noopener noreferrer" style="text-decoration:underline;">${tag}</a>`;
   }
 
   // -------------------------------------------------------------------------

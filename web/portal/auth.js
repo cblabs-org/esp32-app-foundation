@@ -17,9 +17,10 @@
     '<div id="login-overlay" class="login-overlay login-overlay--hidden">' +
       '<div class="login-card">' +
         '<div class="login-icon">' +
-          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
+          '<img id="login-brand-icon" width="48" height="48" alt="" aria-hidden="true" hidden>' +
+          '<svg id="login-fallback-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
                'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" ' +
-               'width="24" height="24" style="width:48px;height:48px">' +
+               'width="48" height="48">' +
             '<rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>' +
             '<path d="M7 11V7a5 5 0 0 1 10 0v4"/>' +
           '</svg>' +
@@ -38,12 +39,91 @@
       '</div>' +
     '</div>';
 
+  function showFallbackIcon(brandImg, fallbackSvg) {
+    if (brandImg) {
+      brandImg.hidden = true;
+      brandImg.removeAttribute('src');
+    }
+    if (fallbackSvg) {
+      fallbackSvg.hidden = false;
+      fallbackSvg.style.display = '';
+    }
+  }
+
+  function showBrandIcon(brandImg, fallbackSvg) {
+    if (brandImg) {
+      brandImg.hidden = false;
+    }
+    if (fallbackSvg) {
+      fallbackSvg.hidden = true;
+      fallbackSvg.style.display = 'none';
+    }
+  }
+
+  function syncLoginBranding() {
+    var info = window.getPortalAppInfo ? window.getPortalAppInfo() : null;
+    var portalTitle = document.getElementById('portal-title');
+    var portalBrandIcon = document.getElementById('portal-brand-icon');
+    var loginTitle = document.getElementById('login-title');
+    var brandImg = document.getElementById('login-brand-icon');
+    var fallbackSvg = document.getElementById('login-fallback-icon');
+
+    var titleText = (info && info.name)
+      ? String(info.name)
+      : (portalTitle && portalTitle.textContent ? portalTitle.textContent.trim() : '');
+    if (loginTitle && titleText) {
+      loginTitle.textContent = titleText;
+    }
+
+    if (!brandImg) return;
+
+    var iconUrl = '';
+    if (info && info.brand_icon) {
+      iconUrl = String(info.brand_icon);
+    } else if (portalBrandIcon && !portalBrandIcon.hidden) {
+      iconUrl = portalBrandIcon.getAttribute('src') || '';
+    }
+
+    if (!iconUrl) {
+      brandImg.onload = null;
+      brandImg.onerror = null;
+      showFallbackIcon(brandImg, fallbackSvg);
+      return;
+    }
+
+    brandImg.onload = function () {
+      showBrandIcon(brandImg, fallbackSvg);
+    };
+    brandImg.onerror = function () {
+      brandImg.onload = null;
+      brandImg.onerror = null;
+      showFallbackIcon(brandImg, fallbackSvg);
+    };
+
+    if (brandImg.getAttribute('src') === iconUrl) {
+      if (brandImg.complete) {
+        if (brandImg.naturalWidth > 0) {
+          showBrandIcon(brandImg, fallbackSvg);
+        } else {
+          showFallbackIcon(brandImg, fallbackSvg);
+        }
+      }
+      return;
+    }
+
+    brandImg.src = iconUrl;
+  }
+
+  window.syncLoginBranding = syncLoginBranding;
+
   // Inject overlay into body once DOM is ready
   function injectOverlay() {
     if (document.getElementById('login-overlay')) return;
     var div = document.createElement('div');
     div.innerHTML = overlayHTML;
     document.body.appendChild(div.firstChild);
+
+    syncLoginBranding();
 
     // Wire up form submission
     var form = document.getElementById('login-form');
@@ -75,6 +155,7 @@
 
       var overlay = document.getElementById('login-overlay');
       if (overlay) {
+        syncLoginBranding();
         overlay.classList.remove('login-overlay--hidden');
         var pwField = document.getElementById('login-password');
         if (pwField) { pwField.value = ''; pwField.focus(); }

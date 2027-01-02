@@ -144,4 +144,61 @@ test.describe('Theme Toggle', () => {
     await expect(page.locator('.theme-btn[data-theme="light"]')).not.toHaveClass(/theme-btn--active/);
     await expect(page.locator('.theme-btn[data-theme="dark"]')).not.toHaveClass(/theme-btn--active/);
   });
+
+  test('dark-mode links use --primary while preserving .tab-link colors', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await bootPortal(page);
+
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+
+    // Bottom nav tab-link colors must remain preserved
+    const activeTab = page.locator('.tab-link.tab-link--active').first();
+    const inactiveTab = page.locator('.tab-link:not(.tab-link--active)').first();
+    expect(await activeTab.evaluate(el => getComputedStyle(el).color)).toBe('rgb(33, 150, 243)');
+    expect(await inactiveTab.evaluate(el => getComputedStyle(el).color)).toBe('rgb(173, 181, 189)');
+
+    // Hovering an inactive tab-link should not turn it into a blue <a> hover color
+    await inactiveTab.hover();
+    expect(await inactiveTab.evaluate(el => getComputedStyle(el).color)).toBe('rgb(173, 181, 189)');
+
+    // Credits modal links must inherit base a { color: var(--primary) }
+    await page.locator('#credits-btn').click();
+    await expect(page.locator('#credits-dialog')).toBeVisible();
+    const linkColors = await page.locator('#tab-credits a').evaluateAll(
+      links => links.map(a => getComputedStyle(a).color)
+    );
+    expect(linkColors.length).toBeGreaterThan(1);
+    for (const c of linkColors) {
+      expect(c).toBe('rgb(33, 150, 243)');
+    }
+  });
+
+  test('meta theme-color tracks light, dark, auto, and consumer --theme-color overrides', async ({ page }) => {
+    await bootPortal(page);
+    const meta = page.locator('#meta-theme-color');
+
+    // Light mode -> #ffffff
+    await page.locator('.theme-btn[data-theme="light"]').click();
+    await expect(meta).toHaveAttribute('content', '#ffffff');
+
+    // Dark mode -> #121212
+    await page.locator('.theme-btn[data-theme="dark"]').click();
+    await expect(meta).toHaveAttribute('content', '#121212');
+
+    // Auto mode follows system dark preference
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.locator('.theme-btn[data-theme="auto"]').click();
+    await expect(meta).toHaveAttribute('content', '#121212');
+
+    // Auto mode follows system light preference
+    await page.emulateMedia({ colorScheme: 'light' });
+    await expect(meta).toHaveAttribute('content', '#ffffff');
+
+    // Consumer --theme-color token overrides --bg
+    await page.evaluate(() => {
+      document.documentElement.style.setProperty('--theme-color', '#1a237e');
+    });
+    await page.locator('.theme-btn[data-theme="dark"]').click();
+    await expect(meta).toHaveAttribute('content', '#1a237e');
+  });
 });
