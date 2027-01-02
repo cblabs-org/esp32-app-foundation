@@ -9,9 +9,15 @@
 #include <unistd.h>
 #include "KeyManager.hpp"
 #include "DeviceCrypto.hpp"
+#include "MCPToolRegistry.hpp"
+#include <atomic>
+#include <filesystem>
 #include <fstream>
 #include <stdio.h>
 #include <string>
+#include <sys/stat.h>
+#include <thread>
+#include <vector>
 
 /**
  * @brief Mock implementation of DeviceCrypto for testing round-trip.
@@ -54,12 +60,20 @@ protected:
     MockDeviceCrypto mockCrypto;
 
     void SetUp() override {
-        unlink(KEY_MANAGER_PATH);
+        const String path = ConfigRoot::getEtcFilePath("keys.json");
+        const String tmpPath = ConfigRoot::getEtcFilePath("keys.json.tmp");
+        rmdir(tmpPath.c_str());
+        unlink(tmpPath.c_str());
+        unlink(path.c_str());
         keyManager.begin(&mockCrypto);
     }
 
     void TearDown() override {
-        unlink(KEY_MANAGER_PATH);
+        const String path = ConfigRoot::getEtcFilePath("keys.json");
+        const String tmpPath = ConfigRoot::getEtcFilePath("keys.json.tmp");
+        rmdir(tmpPath.c_str());
+        unlink(tmpPath.c_str());
+        unlink(path.c_str());
     }
 };
 
@@ -276,6 +290,288 @@ TEST_F(KeyManagerTest, GetOwner_UnmanagedOrNonExistent) {
     EXPECT_EQ(keyManager.getOwner("unmanaged"), "");
     EXPECT_EQ(keyManager.getOwner("does_not_exist"), "");
     EXPECT_FALSE(keyManager.isSystemLocked("does_not_exist"));
+}
+
+// =============================================================================
+// Atomic Write, Recovery & Concurrency Tests (#388)
+// =============================================================================
+
+TEST_F(KeyManagerTest, AtomicWrite_NoLeftoverTempFile) {
+    const String path = ConfigRoot::getEtcFilePath("keys.json");
+    const String tmpPath = ConfigRoot::getEtcFilePath("keys.json.tmp");
+
+    EXPECT_TRUE(keyManager.addKey("atomic_key", "atomic_secret"));
+    struct stat st;
+    EXPECT_EQ(stat(path.c_str(), &st), 0);
+    EXPECT_NE(stat(tmpPath.c_str(), &st), 0);
+
+    EXPECT_TRUE(keyManager.deleteKey("atomic_key"));
+    EXPECT_NE(stat(tmpPath.c_str(), &st), 0);
+}
+
+TEST_F(KeyManagerTest, BeginRemovesOrphanedTempFile_PreservesValidRegistry) {
+    const String tmpPath = ConfigRoot::getEtcFilePath("keys.json.tmp");
+
+    EXPECT_TRUE(keyManager.addKey("good_key", "good_secret"));
+
+    // Simulate an interrupted write leaving an orphaned .tmp file behind.
+    {
+        std::ofstream ofs(tmpPath.c_str(), std::ios::trunc);
+        ASSERT_TRUE(ofs.is_open());
+        ofs << "{\"orphan\":{\"value\":\"ENC:wrong\"}}";
+    }
+
+    struct stat st;
+    ASSERT_EQ(stat(tmpPath.c_str(), &st), 0);
+
+    KeyManager restarted;
+    restarted.begin(&mockCrypto);
+
+    EXPECT_NE(stat(tmpPath.c_str(), &st), 0);
+    EXPECT_EQ(restarted.getKeyById("good_key"), "good_secret");
+    EXPECT_EQ(restarted.getKeyById("orphan"), "");
+}
+
+TEST_F(KeyManagerTest, BeginRemovesOrphanedTempFile_WithoutRegistry) {
+    const String path = ConfigRoot::getEtcFilePath("keys.json");
+    const String tmpPath = ConfigRoot::getEtcFilePath("keys.json.tmp");
+
+    std::error_code ec;
+    std::filesystem::create_directories(ConfigRoot::getEtcPath(), ec);
+    unlink(path.c_str());
+
+    {
+        std::ofstream ofs(tmpPath.c_str(), std::ios::trunc);
+        ASSERT_TRUE(ofs.is_open());
+        ofs << "{\"partial\":";
+    }
+
+    struct stat st;
+    ASSERT_EQ(stat(tmpPath.c_str(), &st), 0);
+
+    KeyManager restarted;
+    restarted.begin(&mockCrypto);
+
+    EXPECT_NE(stat(tmpPath.c_str(), &st), 0);
+    EXPECT_NE(stat(path.c_str(), &st), 0);
+    EXPECT_TRUE(restarted.listKeys().empty());
+}
+
+TEST_F(KeyManagerTest, EmptyRegistryFile_RejectedCleanly) {
+    const String path = ConfigRoot::getEtcFilePath("keys.json");
+
+    std::error_code ec;
+    std::filesystem::create_directories(ConfigRoot::getEtcPath(), ec);
+    {
+        std::ofstream ofs(path.c_str(), std::ios::trunc);
+        ASSERT_TRUE(ofs.is_open());
+    }
+
+    struct stat st;
+    ASSERT_EQ(stat(path.c_str(), &st), 0);
+    EXPECT_EQ(st.st_size, 0);
+
+    EXPECT_TRUE(keyManager.listKeys().empty());
+    EXPECT_TRUE(keyManager.listKeysWithMetadata().empty());
+    EXPECT_EQ(keyManager.getKeyById("missing"), "");
+    EXPECT_FALSE(keyManager.isExclusive("missing"));
+    EXPECT_FALSE(keyManager.isSystemLocked("missing"));
+    EXPECT_EQ(keyManager.getOwner("missing"), "");
+    EXPECT_FALSE(keyManager.addKey("new_key", "secret"));
+}
+
+TEST_F(KeyManagerTest, SaveFailure_LeavesExistingRegistryIntact) {
+    const String tmpPath = ConfigRoot::getEtcFilePath("keys.json.tmp");
+
+    ASSERT_TRUE(keyManager.addKey("keep_me", "original_secret"));
+
+    // Create a directory at keys.json.tmp so fopen(tmpPath, "w") fails (EISDIR).
+    ASSERT_EQ(mkdir(tmpPath.c_str(), 0755), 0);
+
+    EXPECT_FALSE(keyManager.addKey("new_key", "new_secret"));
+    EXPECT_FALSE(keyManager.deleteKey("keep_me"));
+
+    EXPECT_EQ(rmdir(tmpPath.c_str()), 0);
+    EXPECT_EQ(keyManager.getKeyById("keep_me"), "original_secret");
+    EXPECT_EQ(keyManager.getKeyById("new_key"), "");
+    EXPECT_TRUE(keyManager.addKey("after_recovery", "ok_secret"));
+}
+
+TEST_F(KeyManagerTest, ConcurrentReadersAndWriters_Stress) {
+    ASSERT_TRUE(keyManager.addKey("sentinel", "stable_sentinel_value"));
+
+    constexpr int kWriterThreads = 4;
+    constexpr int kReaderThreads = 4;
+    constexpr int kIterations = 40;
+
+    std::atomic<int> failures{0};
+    std::vector<std::thread> threads;
+    threads.reserve(kWriterThreads + kReaderThreads);
+
+    for (int t = 0; t < kWriterThreads; ++t) {
+        threads.emplace_back([this, t, &failures]() {
+            for (int i = 0; i < kIterations; ++i) {
+                std::string key = "w_" + std::to_string(t) + "_" + std::to_string(i);
+                std::string val = "v_" + std::to_string(t) + "_" + std::to_string(i);
+                if (!keyManager.addKey(key.c_str(), val.c_str())) {
+                    failures.fetch_add(1);
+                }
+                if (keyManager.getKeyById(key.c_str()) != val) {
+                    failures.fetch_add(1);
+                }
+                if (!keyManager.deleteKey(key.c_str())) {
+                    failures.fetch_add(1);
+                }
+            }
+        });
+    }
+
+    for (int t = 0; t < kReaderThreads; ++t) {
+        threads.emplace_back([this, &failures]() {
+            for (int i = 0; i < kIterations * 2; ++i) {
+                if (keyManager.getKeyById("sentinel") != "stable_sentinel_value") {
+                    failures.fetch_add(1);
+                }
+                auto keys = keyManager.listKeysWithMetadata();
+                bool foundSentinel = false;
+                for (const auto& info : keys) {
+                    if (info.id == "sentinel" && info.hasValue) {
+                        foundSentinel = true;
+                        break;
+                    }
+                }
+                if (!foundSentinel) {
+                    failures.fetch_add(1);
+                }
+            }
+        });
+    }
+
+    for (auto& th : threads) {
+        th.join();
+    }
+
+    EXPECT_EQ(failures.load(), 0);
+    EXPECT_EQ(keyManager.getKeyById("sentinel"), "stable_sentinel_value");
+
+    const String tmpPath = ConfigRoot::getEtcFilePath("keys.json.tmp");
+    struct stat st;
+    EXPECT_NE(stat(tmpPath.c_str(), &st), 0);
+}
+
+TEST_F(KeyManagerTest, McpToctouGuard_PreservesSystemLockedAndExclusive) {
+    ASSERT_TRUE(keyManager.addKey("sys_key", "sys_secret", "Security", true, true));
+    ASSERT_TRUE(keyManager.addKey("exc_key", "exc_v0", "WiFi", true, false));
+
+    MCPToolRegistry registry;
+    keyManager.registerMCPTools(registry);
+
+    const MCPToolEntry* addTool = registry.findTool("key_add");
+    const MCPToolEntry* deleteTool = registry.findTool("key_delete");
+    ASSERT_NE(addTool, nullptr);
+    ASSERT_NE(deleteTool, nullptr);
+
+    constexpr int kIterations = 40;
+    std::atomic<int> unauthorizedSuccesses{0};
+    std::atomic<int> ownerFailures{0};
+    std::atomic<int> invariantFailures{0};
+
+    std::thread unauthorizedAdd([addTool, &unauthorizedSuccesses]() {
+        for (int i = 0; i < kIterations; ++i) {
+            {
+                JsonDocument argsDoc;
+                JsonObject args = argsDoc.to<JsonObject>();
+                args["id"] = "sys_key";
+                args["value"] = "tampered";
+                args["managedBy"] = "Security";
+                JsonDocument resDoc;
+                JsonObject res = resDoc.to<JsonObject>();
+                addTool->handler(addTool->context, args, res);
+                if (res["success"] | false) unauthorizedSuccesses.fetch_add(1);
+            }
+            {
+                JsonDocument argsDoc;
+                JsonObject args = argsDoc.to<JsonObject>();
+                args["id"] = "exc_key";
+                args["value"] = "tampered";
+                args["managedBy"] = "OtherModule";
+                JsonDocument resDoc;
+                JsonObject res = resDoc.to<JsonObject>();
+                addTool->handler(addTool->context, args, res);
+                if (res["success"] | false) unauthorizedSuccesses.fetch_add(1);
+            }
+        }
+    });
+
+    std::thread unauthorizedDelete([deleteTool, &unauthorizedSuccesses]() {
+        for (int i = 0; i < kIterations; ++i) {
+            {
+                JsonDocument argsDoc;
+                JsonObject args = argsDoc.to<JsonObject>();
+                args["id"] = "sys_key";
+                args["managedBy"] = "Security";
+                JsonDocument resDoc;
+                JsonObject res = resDoc.to<JsonObject>();
+                deleteTool->handler(deleteTool->context, args, res);
+                if (res["success"] | false) unauthorizedSuccesses.fetch_add(1);
+            }
+            {
+                JsonDocument argsDoc;
+                JsonObject args = argsDoc.to<JsonObject>();
+                args["id"] = "exc_key";
+                JsonDocument resDoc;
+                JsonObject res = resDoc.to<JsonObject>();
+                deleteTool->handler(deleteTool->context, args, res);
+                if (res["success"] | false) unauthorizedSuccesses.fetch_add(1);
+            }
+        }
+    });
+
+    std::thread ownerUpdater([addTool, &ownerFailures]() {
+        for (int i = 1; i <= kIterations; ++i) {
+            JsonDocument argsDoc;
+            JsonObject args = argsDoc.to<JsonObject>();
+            args["id"] = "exc_key";
+            args["value"] = "exc_v" + std::to_string(i);
+            args["managedBy"] = "WiFi";
+            JsonDocument resDoc;
+            JsonObject res = resDoc.to<JsonObject>();
+            addTool->handler(addTool->context, args, res);
+            if (!(res["success"] | false)) {
+                ownerFailures.fetch_add(1);
+            }
+        }
+    });
+
+    std::thread observer([this, &invariantFailures]() {
+        for (int i = 0; i < kIterations; ++i) {
+            if (!keyManager.isSystemLocked("sys_key") ||
+                !keyManager.isExclusive("sys_key") ||
+                keyManager.getOwner("sys_key") != "Security") {
+                invariantFailures.fetch_add(1);
+            }
+            if (!keyManager.isExclusive("exc_key") ||
+                keyManager.getOwner("exc_key") != "WiFi") {
+                invariantFailures.fetch_add(1);
+            }
+        }
+    });
+
+    unauthorizedAdd.join();
+    unauthorizedDelete.join();
+    ownerUpdater.join();
+    observer.join();
+
+    EXPECT_EQ(unauthorizedSuccesses.load(), 0);
+    EXPECT_EQ(ownerFailures.load(), 0);
+    EXPECT_EQ(invariantFailures.load(), 0);
+    EXPECT_EQ(keyManager.getKeyById("sys_key"), "sys_secret");
+    EXPECT_TRUE(keyManager.isSystemLocked("sys_key"));
+    EXPECT_TRUE(keyManager.isExclusive("sys_key"));
+    EXPECT_EQ(keyManager.getOwner("sys_key"), "Security");
+    EXPECT_TRUE(keyManager.isExclusive("exc_key"));
+    EXPECT_EQ(keyManager.getOwner("exc_key"), "WiFi");
+    EXPECT_EQ(keyManager.getKeyById("exc_key"), "exc_v" + std::to_string(kIterations));
 }
 
 int main(int argc, char** argv) {
